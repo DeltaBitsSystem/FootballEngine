@@ -207,7 +207,9 @@ module JobMarketTests =
                       |> setClub c (fun x -> { x with BoardConfidence = 90 })
                       |> setClub after.UserClubId (fun x -> { x with BoardConfidence = 0 })
 
-                  let offered = JobMarket.refresh config false day gs
+                  let offered =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config false day gs
+
                   Expect.equal (offered.JobOffers |> List.map _.ClubId) [ b; a ] "crisis clubs, lowest confidence first"
                   let offer = offered.JobOffers.Head
                   Expect.equal offer.Expires (day.AddDays(float config.JobOfferDays)) "expiry"
@@ -229,7 +231,9 @@ module JobMarketTests =
                           { x with
                               Reputation = manager.Reputation + config.JobReputationReach + 1 })
 
-                  let offered = JobMarket.refresh config false day outOfReach
+                  let offered =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config false day outOfReach
+
                   Expect.equal (offered.JobOffers |> List.map _.ClubId) [ a ] "a club above his standing does not call"
 
               testCase "an unemployed manager always has somewhere to go"
@@ -241,7 +245,10 @@ module JobMarketTests =
                       |> List.fold (fun g club -> g |> setClub club.Id (fun x -> { x with BoardConfidence = 90 })) after
 
                   let happy = { happy with JobOffers = [] }
-                  Expect.isNonEmpty (JobMarket.refresh config false day happy).JobOffers "no crisis anywhere"
+
+                  Expect.isNonEmpty
+                      (JobMarket.refresh WorldEngineConfig.defaults.Character config false day happy).JobOffers
+                      "no crisis anywhere"
 
                   let unknown =
                       { happy with
@@ -256,16 +263,23 @@ module JobMarketTests =
                       aiClubs unknown
                       |> List.fold (fun g club -> g |> setClub club.Id (fun x -> { x with Reputation = 9999 })) unknown
 
-                  Expect.isNonEmpty (JobMarket.refresh config false day unknown).JobOffers "nobody within reach"
+                  Expect.isNonEmpty
+                      (JobMarket.refresh WorldEngineConfig.defaults.Character config false day unknown).JobOffers
+                      "nobody within reach"
 
               testCase "offers wait on quiet days, expire, and the weekly round respects the cap"
               <| fun _ ->
                   let _, after, day = dismissed ()
                   let first = after.JobOffers
-                  let quiet = JobMarket.refresh config false (day.AddDays 1.0) after
+
+                  let quiet =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config false (day.AddDays 1.0) after
+
                   Expect.equal quiet.JobOffers first "nothing new on a quiet day"
 
-                  let weekly = JobMarket.refresh config true (day.AddDays 1.0) after
+                  let weekly =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config true (day.AddDays 1.0) after
+
                   Expect.isLessThanOrEqual weekly.JobOffers.Length config.MaxJobOffers "cap"
 
                   Expect.equal
@@ -274,14 +288,20 @@ module JobMarketTests =
                       "one offer per club"
 
                   let late = day.AddDays(float config.JobOfferDays + 1.0)
-                  let renewed = JobMarket.refresh config false late after
+
+                  let renewed =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config false late after
+
                   Expect.isNonEmpty renewed.JobOffers "expired offers are replaced"
                   Expect.isTrue (renewed.JobOffers |> List.forall (fun o -> o.Offered = late)) "only fresh offers"
 
               testCase "declining removes only that offer"
               <| fun _ ->
                   let _, after, day = dismissed ()
-                  let after = JobMarket.refresh config true day after
+
+                  let after =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config true day after
+
                   let first = after.JobOffers.Head
                   let declined = JobMarket.decline first.Id after
                   Expect.equal declined.JobOffers after.JobOffers.Tail "the rest stay" ]
@@ -331,7 +351,10 @@ module JobMarketTests =
                            |> List.exists (fun n -> n.Kind = NewsKind.ManagerAppointed(offer.ClubId, hired.UserStaffId)))
                           "appointment news"
 
-                      Expect.equal (JobMarket.refresh config true day hired).JobOffers [] "no offers once employed"
+                      Expect.equal
+                          (JobMarket.refresh WorldEngineConfig.defaults.Character config true day hired).JobOffers
+                          []
+                          "no offers once employed"
 
               testCase "invalid acceptances are refused without changing the career"
               <| fun _ ->

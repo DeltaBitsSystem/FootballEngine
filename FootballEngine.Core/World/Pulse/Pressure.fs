@@ -47,7 +47,7 @@ module Pressure =
             FansMoodBand.Euphoric
 
     let private applyFixture
-        (rivalry: RivalryConfig)
+        (engine: WorldEngineConfig)
         (config: WorldPulseConfig)
         (before: GameState)
         (m: MatchFacts.PlayedMatch)
@@ -55,10 +55,19 @@ module Pressure =
         =
         // A result against a rival is felt more: the fans of both sides remember the derby, not just the points.
         let moodScale =
-            if GameState.isRivalry rivalry m.Fixture.HomeClubId m.Fixture.AwayClubId before then
-                rivalry.RivalryMoodMultiplier
+            if GameState.isRivalry engine.Rivalry m.Fixture.HomeClubId m.Fixture.AwayClubId before then
+                engine.Rivalry.RivalryMoodMultiplier
             else
                 1.0
+
+        let managed = GameState.managedClub before
+
+        // What the manager is known for changes how a bad result is taken, never what a good one is worth.
+        let felt (channel: TraitChannel) (club: ClubId) (surplus: float) =
+            if surplus < 0.0 && managed = Some club then
+                ManagerTraits.scaled engine.Character channel before surplus
+            else
+                surplus
 
         let side (club: ClubId) (rival: ClubId) (isHome: bool) (clubs: Map<ClubId, Club>) =
             match Map.tryFind club clubs, Map.tryFind rival clubs with
@@ -76,9 +85,14 @@ module Pressure =
                                 config.InitialBoardConfidence
                                 own.BoardConfidence
                                 config.ConfidenceGain
-                                surplus
+                                (felt TraitChannel.BoardImpatience club surplus)
                         FansMood =
-                            adjust config config.InitialFansMood own.FansMood config.FansMoodGain (surplus * moodScale) }
+                            adjust
+                                config
+                                config.InitialFansMood
+                                own.FansMood
+                                config.FansMoodGain
+                                (felt TraitChannel.FansImpatience club surplus * moodScale) }
                     clubs
             | _ -> clubs
 
@@ -357,8 +371,8 @@ module Pressure =
                                 TeamSheet = None
                                 StaffIds = c.StaffIds |> List.filter ((<>) coach.Id) })) }
 
-        // New games seed the user's club with its generated head coach beside the user; in that case the existing
-        // coach already runs the team and a third one must not be created.
+        // A world generated for a user but never started as a career, as tools do, still has the club's own coach beside
+        // him; that coach already runs the team and a third one must not be created.
         let successor =
             match GameState.headCoach clubId fired with
             | Some existing ->
@@ -500,17 +514,23 @@ module Pressure =
         | Some manager ->
             match replaceCoach engine config date clubId manager taken gs with
             | Some(next, news, _) ->
-                let current = next.Staff |> Map.tryFind manager.Id |> Option.defaultValue manager
+                // The country that saw it happen thinks the least of him; elsewhere it is only news.
+                let disgraced =
+                    match ManagerStanding.home gs with
+                    | Some country ->
+                        let standing = ManagerStanding.inCountry engine.Character gs country
 
-                let unemployed =
-                    { current with
-                        Reputation = int (float manager.Reputation * config.SackReputationFactor) }
+                        ManagerStanding.move
+                            engine.Character
+                            country
+                            (int (float standing * config.SackReputationFactor) - standing)
+                            next
+                    | None -> next
 
-                { next with
-                    Staff = GameState.addStaff unemployed next.Staff
+                { disgraced with
                     CareerHistory =
                         ManagerCareerEvent.ManagerDismissed(date, clubId, "Board confidence collapsed")
-                        :: next.CareerHistory }
+                        :: disgraced.CareerHistory }
                 |> boardMessage date InboxContent.Dismissed,
                 news
             | None -> gs, []
@@ -526,8 +546,7 @@ module Pressure =
         let before = gs.Clubs
 
         let updated =
-            fresh
-            |> List.fold (fun clubs m -> applyFixture engine.Rivalry config gs m clubs) before
+            fresh |> List.fold (fun clubs m -> applyFixture engine config gs m clubs) before
 
         let gs = { gs with Clubs = updated }
 

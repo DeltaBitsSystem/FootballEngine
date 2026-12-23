@@ -243,7 +243,8 @@ module ManagerCommands =
     let handle (config: WorldEngineConfig) (gs: GameState) (command: ManagerCommand) : Result<GameState, ManagerError> =
         decide config gs command |> Result.map (List.fold (evolve config) gs)
 
-    /// The new career: the user takes the club and the manager's contract moves there. A manager the generator did
+    /// The new career: the user takes the club and the manager's contract moves there. The coach the world was made with
+    /// leaves, or the club would have two and the user's own record, eye and fame would belong to the other. A manager the generator did
     /// not produce is the only way this fails, and it is reported rather than papered over.
     let startCareer (club: ClubId) (emphasis: TeamEmphasis option) (gs: GameState) : Result<GameState, ManagerError> =
         match gs.Staff |> Map.tryFind gs.UserStaffId with
@@ -257,16 +258,43 @@ module ManagerCommands =
                       Salary = 50_000m<eur>
                       ExpiryYear = gs.Season + 3 }
 
+            let incumbents =
+                GameState.getStaff club gs
+                |> List.filter (fun s -> s.Role = HeadCoach && s.Id <> manager.Id)
+
+            let left = incumbents |> List.map _.Id |> Set.ofList
+
+            let cleared =
+                incumbents
+                |> List.fold
+                    (fun state coach ->
+                        GameState.updateStaff
+                            { coach with
+                                Contract = None
+                                Status = StaffStatus.Unemployed }
+                            state)
+                    gs
+
             Ok
-                { gs with
+                { cleared with
                     UserClubId = club
                     TeamEmphasis = emphasis |> Option.defaultValue gs.TeamEmphasis
                     Staff =
-                        gs.Staff
-                        |> Map.add
-                            manager.Id
+                        cleared.Staff
+                        |> GameState.addStaff
                             { manager with
-                                Contract = Some contract } }
+                                Contract = Some contract }
+                    Clubs =
+                        cleared.Clubs
+                        |> Map.change
+                            club
+                            (Option.map (fun c ->
+                                { c with
+                                    ManagerSince = Some gs.CurrentDate
+                                    StaffIds =
+                                        (c.StaffIds
+                                         |> List.filter (fun id -> id <> manager.Id && not (left.Contains id)))
+                                        @ [ manager.Id ] })) }
 
     /// Messages the world addresses to the manager (development reports, season openers) arrive through here, so no
     /// screen writes the inbox.

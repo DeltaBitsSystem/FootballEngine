@@ -72,6 +72,84 @@ module PeopleDemo =
         { gs with
             Situations = situation :: gs.Situations }
 
+    /// The manager after a few seasons: things he did, on their dates, and what the record makes of them. The name
+    /// "unemployed" as the open decision takes his club away, so the job offers can be looked at.
+    let private career (gs: GameState) : GameState =
+        let today = gs.CurrentDate
+        let config = engine.Character
+        let squad = GameState.getUserSquad gs |> PlayerStories.bySkill
+        let ago (years: float) = today.AddDays(-365.0 * years)
+
+        let bigger =
+            gs.Clubs.Values
+            |> Seq.filter (fun c -> c.Id <> gs.UserClubId && c.Kind = ClubKind.Professional)
+            |> Seq.sortByDescending (fun c -> c.Reputation, c.Id)
+            |> Seq.truncate 6
+            |> List.ofSeq
+
+        let deeds =
+            [ for i in 0..15 ->
+                  2.8 - 0.17 * float i, ManagerDeedKind.DebutOfYoungster squad[squad.Length - 1 - i % 12].Id
+              for i, club in List.indexed bigger -> 2.5 - 0.4 * float i, ManagerDeedKind.BeatStronger club.Id
+              for i in 0..13 ->
+                  2.6 - 0.18 * float i,
+                  ManagerDeedKind.HandledPeople(
+                      if i % 2 = 0 then
+                          SituationKind.PlayingTimeDemand squad[i].Id
+                      else
+                          SituationKind.TeammatesFallOut(squad[i].Id, squad[i + 1].Id)
+                  )
+              yield 0.6, ManagerDeedKind.SoldWell(squad[3].Id, 18_500_000m<eur>)
+              yield 0.5, ManagerDeedKind.SigningGrew squad[4].Id ]
+            |> List.sortByDescending fst
+
+        let taught =
+            deeds
+            |> List.fold (fun state (years, deed) -> ManagerAbilities.learn config (ago years) deed state) gs
+
+        let met: Map<StaffId, RivalRecord> =
+            [ for i, club in List.indexed bigger do
+                  match GameState.headCoach club.Id gs with
+                  | Some coach ->
+                      coach.Id,
+                      { Played = 6 - i / 2
+                        Won = 1 + i % 3
+                        Drawn = 1
+                        Lost = 4 - i / 2 - i % 3 |> max 0
+                        GoalsFor = 6
+                        GoalsAgainst = 8
+                        LastMargin = 1
+                        LastMet = ago 0.1 }
+                  | None -> () ]
+            |> Map.ofList
+
+        let known =
+            match GameState.userManager taught with
+            | Some user ->
+                taught
+                |> GameState.updateStaff
+                    { user with
+                        Mind = { user.Mind with Rivals = met } }
+            | None -> taught
+
+        let shaped =
+            { known with
+                Manager =
+                    { known.Manager with
+                        Shapes =
+                            [ { Season = gs.Season
+                                Matches = Map.ofList [ F433, 74; F442, 4 ] } ] } }
+
+        let home = gs.Clubs[gs.UserClubId].Nationality
+
+        let struct (reviewed, _, _) =
+            shaped
+            |> ProjectStories.ensureProject engine.Economy engine.Rivalry
+            |> ManagerStanding.move config home 900
+            |> ManagerTraits.review config
+
+        CareerGoals.daily config WorldPulseConfig.defaults true [] reviewed
+
     /// The career with its people. An unknown kind leaves the first of the list open.
     let furnish (openKind: string) (gs: GameState) : GameState =
         let kinds = kindsOf gs
@@ -108,6 +186,7 @@ module PeopleDemo =
 
         let withPromises =
             gs
+            |> career
             |> history
             |> answered "minutes" SituationChoice.PromisePlayingTime
             |> answered "star" SituationChoice.PromiseMoveNextSummer
@@ -149,4 +228,8 @@ module PeopleDemo =
             |> Option.defaultValue kinds.Head
             |> snd
 
-        raise' asked today told |> snd
+        if openKind = "unemployed" then
+            Career.resign today gs.UserStaffId told
+            |> JobMarket.refresh engine.Character WorldPulseConfig.defaults true today
+        else
+            raise' asked today told |> snd

@@ -1062,7 +1062,10 @@ module EntityProfiles =
                       s.Name
                       (Some
                           $"{staffRoleLabel s.Role} · {Formatters.years (Staff.age gs.CurrentDate s)} · {badgeLabel s.Badge}")
-                      []
+                      [ if staffId = gs.UserStaffId then
+                            Button.secondary
+                                (Localization.resolve TranslationKey.Career [])
+                                [ onClick (fun () -> dispatch (Navigate Route.Career)) ] ]
                       []
                   Ui.cards
                       170f
@@ -1098,9 +1101,6 @@ module EntityProfiles =
                             (Ui.countryLink countryName s.Nationality (Palette.bodyBold 12f Palette.accent) dispatch [])
                             [] ]
                   Ui.cards 360f [ coachingCard; knowledgeCard ]
-                  match ClubHistoryView.legacyPanel gs with
-                  | Some legacy when staffId = gs.UserStaffId -> legacy
-                  | _ -> ()
                   Card.create
                       [ widthFill; padding 16f; gap 8f ]
                       [ Label.overline

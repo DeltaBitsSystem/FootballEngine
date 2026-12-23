@@ -88,7 +88,7 @@ let state date dataLock =
       Rivalries = Map.empty
       InternationalRecords = Map.empty
       Situations = []
-      ManagerMilestones = Map.empty
+      Manager = ManagerCharacter.newcomer
       Chronicle = Chronicle.empty
       ManagerMemories = Map.empty
       Season = 1
@@ -1738,7 +1738,8 @@ let generatedCareerTests =
                         Expires = gs.CurrentDate.AddDays 14.0
                         Salary = 75_000m<eur>
                         ContractYears = 2
-                        Approach = false } ]
+                        Approach = false
+                        Because = Some ManagerTrait.Firefighter } ]
                 Ids = { gs.Ids with JobOffer = 8 } }
 
         let root = tempRoot ()

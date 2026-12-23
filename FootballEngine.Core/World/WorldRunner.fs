@@ -217,7 +217,10 @@ module WorldRunner =
         let nextGs =
             SeasonPhase.runAfterRetirements balance.World.Engine staleFreeAgents rolled retired
             |> FootballEngine.World.Pulse.SeasonCeremony.apply balance.World.Engine.Reputation balance.World.Pulse gs
-            |> FootballEngine.World.Pulse.ProjectStories.closeSeason balance.World.Pulse gs
+            |> FootballEngine.World.Pulse.ProjectStories.closeSeason
+                balance.World.Engine.Character
+                balance.World.Pulse
+                gs
             |> FootballEngine.World.Pulse.PeopleMemories.closeSeason balance.World.Engine gs
 
         let nextClock =

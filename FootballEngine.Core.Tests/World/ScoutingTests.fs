@@ -205,7 +205,11 @@ module WorldScoutingTests =
                       |> List.filter (fun p -> Player.clubOf p <> Some gs.UserClubId)
                       |> List.truncate 200
 
-                  let hearsay = PlayerSight.reader config gs
+                  let hearsay =
+                      PlayerSight.reader
+                          { WorldEngineConfig.defaults with
+                              Scouting = config }
+                          gs
 
                   for p in outsiders do
                       let sight = hearsay p
@@ -232,7 +236,14 @@ module WorldScoutingTests =
                   let target = outsiders |> List.find (fun p -> p.CurrentSkill > 60)
                   let scoutId, withScoutGs = withScout 15 gs
                   let reported = commission 1 target.Id scoutId 14 withScoutGs |> onDay 14
-                  let seen = PlayerSight.reader config reported target
+
+                  let seen =
+                      PlayerSight.reader
+                          { WorldEngineConfig.defaults with
+                              Scouting = config }
+                          reported
+                          target
+
                   let width (range: int * int) = snd range - fst range
 
                   Expect.isLessThan (width seen.Skill) (width (hearsay target).Skill) "a report narrows the range"
@@ -241,7 +252,12 @@ module WorldScoutingTests =
               testCase "the manager reads his own players exactly today, but their potential only as a range"
               <| fun _ ->
                   let gs = baseWorld ()
-                  let read = PlayerSight.reader config gs
+
+                  let read =
+                      PlayerSight.reader
+                          { WorldEngineConfig.defaults with
+                              Scouting = config }
+                          gs
 
                   for p in Roster.squadOf gs.UserClubId gs do
                       let sight = read p

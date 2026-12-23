@@ -22,6 +22,8 @@ type JobOffer =
         ContractYears: int
         /// A bigger club sounding out the user while he still has a job: taking it means leaving his club.
         Approach: bool
+        /// What he is known for that made this club ask, when it was that rather than his name alone.
+        Because: ManagerTrait option
     }
 
 /// One of the user's own engine matches as a rival can study it: the plan he took in and how it ended. Only matches
@@ -123,8 +125,8 @@ type GameState =
         InternationalRecords: Map<PlayerId, InternationalRecord>
         /// Decisions put to the user, newest first. Resolved ones are kept for a season, then dropped.
         Situations: Situation list
-        /// Milestones the user's manager earned this season, by the ability each one trains. Levelled at the season roll.
-        ManagerMilestones: Map<ManagerAbility, int>
+        /// The user's manager as a person: abilities, traits, standing by country and goals.
+        Manager: ManagerCharacter
         /// The user's project at his club and the ones before it.
         Chronicle: Chronicle
         /// What people remember of the user's manager, newest first. Faded memories leave at the season roll.

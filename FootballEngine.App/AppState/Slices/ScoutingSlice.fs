@@ -106,9 +106,15 @@ module ScoutingSlice =
                     if tipped then
                         0.0
                     else
-                        match scoutingStaff gs with
-                        | Some s -> cfg.NoiseByAbility * (1.0 - float s.Knowledge.JudgingPlayerAbility / 100.0)
-                        | None -> cfg.NoiseByAbility
+                        let judging =
+                            scoutingStaff gs
+                            |> Option.map _.Knowledge.JudgingPlayerAbility
+                            |> Option.defaultValue 0
+
+                        // The staff gather it; the manager's own reading of the game clears part of the doubt.
+                        cfg.NoiseByAbility
+                        * (1.0 - float judging / 100.0)
+                        * ManagerAbilities.reportDoubt balance.World.Engine.Character gs
 
                 // Same day, same report: mixing both club ids with the day keeps
                 // the distortion stable within a day yet shifts it with the

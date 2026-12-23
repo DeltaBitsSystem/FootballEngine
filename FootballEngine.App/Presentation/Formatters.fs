@@ -25,6 +25,9 @@ module Formatters =
     let salary (v: Money) : string =
         Localization.resolveVariant "salary" "{money}/sem" "{money}/wk" [ "money", money v ]
 
+    /// The last word of a full name, for places too narrow for all of it.
+    let familyName (name: string) : string = name.Split(' ') |> Array.last
+
     let age (currentDate: DateTime) (p: Player) : int = Player.age currentDate p
 
     /// An age as a profile line reads it: "26 años", "26y".

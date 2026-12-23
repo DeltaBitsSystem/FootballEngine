@@ -8,8 +8,7 @@ open FootballEngine.World
 
 /// Decisions the user is asked to make. Each day answers left open expire, what earlier answers set in motion comes back,
 /// and now and then something new is put to him. What can arise is in SituationDetectors, what an answer does in
-/// SituationAnswers and what comes of it in SituationFollowUps. The manager's milestones are counted here, where the
-/// facts of the day are known.
+/// SituationAnswers and what comes of it in SituationFollowUps.
 module Situations =
 
     open SituationTerms
@@ -20,17 +19,6 @@ module Situations =
             match comp.Type with
             | NationalLeague(LeagueLevel 0, _) -> List.contains clubId comp.ClubIds
             | _ -> false)
-
-    let private addMilestones (ability: ManagerAbility) (earned: int) (gs: GameState) : GameState =
-        if earned = 0 then
-            gs
-        else
-            let count = gs.ManagerMilestones.TryFind ability |> Option.defaultValue 0
-
-            { gs with
-                ManagerMilestones = gs.ManagerMilestones |> Map.add ability (count + earned) }
-
-    let private addMilestone ability = addMilestones ability 1
 
     // ---- raising -----------------------------------------------------------------------------------------
 
@@ -103,7 +91,15 @@ module Situations =
                                 FollowUp = outcome.FollowUp }
                         else
                             s) }
-            |> addMilestones ManagerAbility.ManManagement (if outcome.Positive then 1 else 0)
+            |> fun state ->
+                if outcome.Positive then
+                    ManagerAbilities.learn
+                        engine.Character
+                        gs.CurrentDate
+                        (ManagerDeedKind.HandledPeople situation.Kind)
+                        state
+                else
+                    state
             |> GameState.markMessageActionTaken situation.MessageId)
 
     /// Promises still to keep, soonest first.
@@ -179,81 +175,31 @@ module Situations =
                     acc)
             gs
 
-    // ---- milestones and news -----------------------------------------------------------------------------
+    // ---- news --------------------------------------------------------------------------------------------
 
-    /// Each youth debut at the user's club trains the youth ability; a debut from a revealed hidden academy in a top
-    /// league is news. Both read the appearance queue before PlayerStories drains it.
-    let private debutMilestones (gs: GameState) : GameState * NewsCandidate list =
+    /// A debut from a revealed hidden academy in a top league is news. It reads the appearance queue before
+    /// PlayerStories drains it.
+    let private hiddenGems (gs: GameState) : NewsCandidate list =
         gs.PulseQueues.Appearances
         |> List.rev
         |> List.filter (fun a -> a.Matches = 1)
-        |> List.fold
-            (fun (acc: GameState, news: NewsCandidate list) appearance ->
-                match acc.Players.TryFind appearance.Player with
-                | None -> acc, news
-                | Some p ->
-                    let youthClub = p.History |> List.tryFind _.Youth |> Option.map _.Club
-
-                    match youthClub, Player.clubOf p with
-                    | Some academy, Some current ->
-                        let withYouth =
-                            if current = acc.UserClubId && academy = acc.UserClubId then
-                                addMilestone ManagerAbility.YouthDevelopment acc
-                            else
-                                acc
-
-                        let revealed =
-                            match acc.Clubs.TryFind academy with
-                            | Some club -> club.AcademyRevealed && club.AcademyQuality > 1.0
-                            | None -> false
-
-                        let gem =
-                            if revealed && isTopLeague acc current then
-                                [ NewsKind.HiddenGem(p.Id, academy),
-                                  NewsImportance.Major,
-                                  NewsDesk.classifyScope acc [ current ],
-                                  [ current ],
-                                  [ p.Id ] ]
-                            else
-                                []
-
-                        withYouth, news @ gem
-                    | _ -> acc, news)
-            (gs, [])
-
-    /// The user's upsets: a win over a club whose reputation beat his by the pulse's upset gap.
-    let private upsetMilestones
-        (pulse: WorldPulseConfig)
-        (fresh: MatchFacts.PlayedMatch list)
-        (gs: GameState)
-        : GameState =
-        fresh
-        |> List.fold
-            (fun (acc: GameState) (m: MatchFacts.PlayedMatch) ->
-                let user = acc.UserClubId
-                let home = m.Fixture.HomeClubId = user
-                let away = m.Fixture.AwayClubId = user
-
-                if not home && not away then
-                    acc
-                else
-                    let ownGoals, theirGoals, opponent =
-                        if home then
-                            m.HomeGoals, m.AwayGoals, m.Fixture.AwayClubId
-                        else
-                            m.AwayGoals, m.HomeGoals, m.Fixture.HomeClubId
-
-                    let reputation id =
-                        acc.Clubs.TryFind id |> Option.map _.Reputation |> Option.defaultValue 0
-
-                    if
-                        ownGoals > theirGoals
-                        && reputation opponent > reputation user + pulse.UpsetReputationGap
-                    then
-                        addMilestone ManagerAbility.ReadingTheGame acc
-                    else
-                        acc)
-            gs
+        |> List.choose (fun appearance ->
+            gs.Players.TryFind appearance.Player
+            |> Option.bind (fun p ->
+                match p.History |> List.tryFind _.Youth |> Option.map _.Club, Player.clubOf p with
+                | Some academy, Some current when
+                    gs.Clubs.TryFind academy
+                    |> Option.exists (fun club -> club.AcademyRevealed && club.AcademyQuality > 1.0)
+                    && isTopLeague gs current
+                    ->
+                    Some(
+                        NewsKind.HiddenGem(p.Id, academy),
+                        NewsImportance.Major,
+                        NewsDesk.classifyScope gs [ current ],
+                        [ current ],
+                        [ p.Id ]
+                    )
+                | _ -> None))
 
     /// Resolved situations stay a season; the message that carried one goes with it, since it can no longer say what it
     /// was about.
@@ -297,14 +243,13 @@ module Situations =
                 | None -> state)
             gs
 
-    /// The daily pass: lapses and follow-ups first, then the milestones of the day, then at most one new situation on
+    /// The daily pass: lapses and follow-ups first, then at most one new situation on
     /// the weeks' start (or the winter window's opening, whose offer does not wait). The news a debut earns is returned
     /// for the desk to judge.
     let apply
         (engine: WorldEngineConfig)
         (pulse: WorldPulseConfig)
         (today: AgendaEvent list)
-        (fresh: MatchFacts.PlayedMatch list)
         (date: DateTime)
         (gs: GameState)
         : GameState * NewsCandidate list =
@@ -314,12 +259,14 @@ module Situations =
             lapse engine pulse date gs |> SituationFollowUps.run engine pulse date
 
         let gs =
-            returned.State
-            |> addMilestones ManagerAbility.ManManagement returned.GoodCalls
+            returned.GoodCalls
+            |> List.fold
+                (fun state kind ->
+                    ManagerAbilities.learn engine.Character date (ManagerDeedKind.HandledPeople kind) state)
+                returned.State
             |> callMoves engine pulse returned.MovesCalled
-            |> upsetMilestones pulse fresh
 
-        let gs, news = debutMilestones gs
+        let news = hiddenGems gs
 
         let windowOpen = WorldAgenda.contains (WindowOpens WindowKind.Winter) today
 

@@ -52,7 +52,7 @@ module ClubFacilitiesTests =
                               (fun (s: GameState) week ->
                                   TrainingPhaseEngine.applyWeekly
                                       WorldTestContext.balance.Training
-                                      infra
+                                      WorldEngineConfig.defaults
                                       (openMonday.AddDays(7.0 * float week))
                                       s)
                               gs

@@ -13,6 +13,7 @@ module Navigation =
         | Today
         | Inbox
         | News
+        | Career
         | Squad
         | Tactics
         | Training
@@ -45,7 +46,8 @@ module Navigation =
             Items =
               [ entry Today TranslationKey.Today IconName.home
                 entry Inbox TranslationKey.Inbox IconName.inbox
-                entry News TranslationKey.News IconName.bullhorn ] }
+                entry News TranslationKey.News IconName.bullhorn
+                entry Career TranslationKey.Career IconKind.Tie ] }
           { Title = TranslationKey.Prepare
             Items =
               [ entry Squad TranslationKey.Squad IconName.squad
@@ -74,6 +76,7 @@ module Navigation =
         | Route.Home -> Some Today
         | Route.Inbox _ -> Some Inbox
         | Route.News -> Some News
+        | Route.Career -> Some Career
         | Route.Squad _ -> Some Squad
         | Route.Tactics _ -> Some Tactics
         | Route.Training _ -> Some Training
@@ -101,6 +104,7 @@ module Navigation =
         | Today -> Some Route.Home
         | Inbox -> Some(Route.Inbox(InboxRoute None))
         | News -> Some Route.News
+        | Career -> Some Route.Career
         | Squad -> Some(Route.Squad SquadRoute.All)
         | Tactics -> Some(Route.Tactics TacticsRoute.Overview)
         | Training -> Some(Route.Training TrainingRoute.Overview)

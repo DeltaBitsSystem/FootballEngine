@@ -15,7 +15,6 @@
     <Compile Include="ProjectTextTests.fs" />
     <Compile Include="JobsPageTests.fs" />
     <Compile Include="TransferOffersTests.fs" />
-    <Compile Include="ScoutingAssignmentsTests.fs" />
     <Compile Include="SituationInboxTests.fs" />
     <Compile Include="ViewerQualityTests.fs" />
     <Compile Include="PersistenceTests.fs" />
@@ -24,6 +23,7 @@
     <Compile Include="ModEditorTests.fs" />
     <Compile Include="ModEditorPackageTests.fs" />
     <Compile Include="LiveMatchTests.fs" />
+    <Compile Include="ScoutingAssignmentsTests.fs" />
     <Compile Include="KeyMomentsTests.fs" />
     <Compile Include="NavigationTests.fs" />
     <Compile Include="SetPieceClipCatalogueTests.fs" />

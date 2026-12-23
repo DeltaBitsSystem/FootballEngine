@@ -168,8 +168,7 @@ type TranslationKey =
     | JobsNationalSquad
     | JobsAccept
     | JobsDecline
-    | JobsCareerTitle
-    | JobsReputation
+    | Career
     | CareerHiredEvent
     | CareerDismissedEvent
     | CareerResignedEvent
@@ -440,7 +439,6 @@ type TranslationKey =
     | NextMatchBadge
     | VenueHome
     | VenueAway
-    | Versus
     | RivalSeenTitle
     | SightOwn
     | SetupErrorClubMissing
@@ -1471,8 +1469,7 @@ module Localization =
           "National squad · plays only in the international windows"
           TranslationKey.JobsAccept, "Aceptar", "Accept"
           TranslationKey.JobsDecline, "Rechazar", "Decline"
-          TranslationKey.JobsCareerTitle, "Tu carrera", "Your career"
-          TranslationKey.JobsReputation, "Reputación como técnico: {value}", "Reputation as a manager: {value}"
+          TranslationKey.Career, "Tu carrera", "Your career"
           TranslationKey.CareerHiredEvent, "Llegaste a {club}", "Joined {club}"
           TranslationKey.CareerDismissedEvent, "Despedido de {club}", "Dismissed by {club}"
           TranslationKey.CareerResignedEvent, "Renunciaste a {club}", "Resigned from {club}"
@@ -1841,7 +1838,6 @@ module Localization =
           TranslationKey.NextMatchBadge, "Próximo partido · {date}", "Next match · {date}"
           TranslationKey.VenueHome, "Local", "Home"
           TranslationKey.VenueAway, "De visitante", "Away"
-          TranslationKey.Versus, "vs", "vs"
           TranslationKey.PrematchComparison, "Cómo llegan", "How they arrive"
           TranslationKey.ColumnWage, "Sueldo", "Wage"
           TranslationKey.ColumnPlayer, "Jugador", "Player"

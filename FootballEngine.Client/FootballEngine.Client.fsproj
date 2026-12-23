@@ -25,6 +25,7 @@
         <Compile Include="Views\Pages\Calendar.fs"/>
         <Compile Include="Views\Pages\News.fs"/>
         <Compile Include="Views\Pages\Jobs.fs"/>
+        <Compile Include="Views\Pages\Career.fs"/>
         <Compile Include="Views\Pages\ClubHistory.fs"/>
         <Compile Include="Views\Pages\Stadium.fs"/>
         <Compile Include="Views\Pages\Board.fs"/>

@@ -6,9 +6,60 @@ open System
 open FootballEngine.Domain
 open FootballEngine.Domain.LineupOps
 
+/// How much a board wants the user's manager, and what about him it wants.
+type ManagerDraw =
+    {
+        /// Boards are asked in this order, the highest first.
+        Weight: float
+        /// What his fame does to the plain interest of the club: 1 for a manager known for nothing.
+        Fame: float
+        /// The trait that draws the club most, when one does.
+        Because: ManagerTrait option
+    }
+
 /// Offers for the unemployed user. They come from boards that are already losing patience with their own coach,
 /// so every offer has a cause in the world: a club in crisis whose standing the user can reach.
 module JobMarket =
+
+    // However badly his fame sits with a club, a board that needs a coach still looks at him.
+    let private leastFame = 0.1
+
+    /// A board in crisis wants a coach more than one that is only unhappy, and what the manager is known for makes each
+    /// kind of club want him more or less: one in trouble, one above his standing, one in another country.
+    let draw (character: ManagerCharacterConfig) (config: WorldPulseConfig) (gs: GameState) (club: Club) : ManagerDraw =
+        let crisis = club.BoardConfidence < config.BoardWarningThreshold
+
+        let channels =
+            [ if crisis then
+                  TraitChannel.CrisisOffers
+              if club.Reputation > ManagerStanding.at character gs club then
+                  TraitChannel.GiantOffers
+              if ManagerStanding.home gs <> Some club.Nationality then
+                  TraitChannel.OffersAbroad ]
+
+        let fame =
+            1.0
+            + (channels |> List.sumBy (fun channel -> ManagerTraits.pull character channel gs))
+            |> max leastFame
+
+        let because =
+            character.TraitEffects
+            |> List.filter (fun e ->
+                e.Value > 0.0
+                && List.contains e.Channel channels
+                && ManagerTraits.has gs e.Trait)
+            |> function
+                | [] -> None
+                | drawn -> drawn |> List.maxBy _.Value |> (fun e -> Some e.Trait)
+
+        let need =
+            1.0
+            + (if crisis then 1.0 else 0.0)
+            + (100.0 - float club.BoardConfidence) / 100.0
+
+        { Weight = need * fame
+          Fame = fame
+          Because = because }
 
     let private isActive (date: DateTime) (offer: JobOffer) = offer.Expires.Date >= date.Date
 
@@ -37,12 +88,19 @@ module JobMarket =
         |> Option.map _.Salary
         |> Option.defaultValue 50_000m<eur>
 
-    /// Ordered best-first. Crisis boards come first; with none, the reachable clubs whose boards are least happy;
-    /// with none reachable at all, the most modest clubs, so an unemployed career is never a dead end.
-    let private candidates (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : Club list =
-        let standing =
-            GameState.userManager gs |> Option.map _.Reputation |> Option.defaultValue 0
+    let private inReach (character: ManagerCharacterConfig) (config: WorldPulseConfig) (gs: GameState) (club: Club) =
+        club.Reputation
+        <= ManagerStanding.at character gs club + config.JobReputationReach
 
+    /// The boards in crisis he can reach, the ones that want him most first; with none, the other clubs in reach; with
+    /// none at all, the most modest ones, so an unemployed career is never a dead end. Reach is his standing in the
+    /// club's own country.
+    let private candidates
+        (character: ManagerCharacterConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : Club list =
         let excluded =
             recentlyDismissedBy date gs
             |> Set.union (gs.JobOffers |> List.map _.ClubId |> Set.ofList)
@@ -58,8 +116,9 @@ module JobMarket =
 
         let reachable =
             open'
-            |> List.filter (fun club -> club.Reputation <= standing + config.JobReputationReach)
-            |> List.sortBy (fun club -> club.BoardConfidence, -club.Reputation, club.Id)
+            |> List.filter (inReach character config gs)
+            |> List.sortBy (fun club ->
+                -(draw character config gs club).Weight, club.BoardConfidence, -club.Reputation, club.Id)
 
         let crisis =
             reachable
@@ -71,6 +130,20 @@ module JobMarket =
             reachable
         else
             open' |> List.sortBy (fun club -> club.Reputation, club.Id)
+
+    /// The league clubs of each country and how many of them his standing there reaches.
+    let reachByCountry
+        (character: ManagerCharacterConfig)
+        (config: WorldPulseConfig)
+        (gs: GameState)
+        : (CountryCode * struct (int * int)) list =
+        leagueClubs gs
+        |> Seq.choose gs.Clubs.TryFind
+        |> Seq.groupBy _.Nationality
+        |> Seq.map (fun (country, clubs) ->
+            let clubs = List.ofSeq clubs
+            country, struct ((clubs |> List.filter (inReach character config gs)).Length, clubs.Length))
+        |> List.ofSeq
 
     let private offerMessage (date: DateTime) (club: Club) (gs: GameState) =
         GameState.addInboxMessage
@@ -98,7 +171,13 @@ module JobMarket =
 
     /// Daily. Expired offers drop; new ones arrive weekly, or at once whenever the user has none to consider. A user with
     /// a club keeps only the approaches of bigger clubs, and one that runs out unanswered is a moment he stayed.
-    let refresh (config: WorldPulseConfig) (weekly: bool) (date: DateTime) (gs: GameState) : GameState =
+    let refresh
+        (character: ManagerCharacterConfig)
+        (config: WorldPulseConfig)
+        (weekly: bool)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState =
         match GameState.managedClub gs with
         | Some _ when gs.JobOffers.IsEmpty -> gs
         | Some _ ->
@@ -123,7 +202,7 @@ module JobMarket =
             else
                 let room = min config.JobOffersPerWeek (config.MaxJobOffers - alive.Length)
 
-                candidates config date gs
+                candidates character config date gs
                 |> List.truncate (max 0 room)
                 |> List.fold
                     (fun (state: GameState) club ->
@@ -136,7 +215,8 @@ module JobMarket =
                               Expires = date.AddDays(float config.JobOfferDays)
                               Salary = salaryAt club.Id state
                               ContractYears = config.JobContractYears
-                              Approach = false }
+                              Approach = false
+                              Because = (draw character config state club).Because }
 
                         { state with
                             JobOffers = state.JobOffers @ [ offer ] }

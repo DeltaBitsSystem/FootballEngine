@@ -1518,6 +1518,319 @@ module ManagerMemoryConfig =
           if config.FacesPreviewDays < 1 then
               yield "WorldEngine.Memory.FacesPreviewDays must be >= 1" ]
 
+/// The user's manager as a character: how he grows, what earns him a name and what that name changes, his standing from
+/// country to country and the goals his career proposes.
+type ManagerCharacterConfig =
+    {
+        /// Points that take each ability from its first level to its second. The chances to learn differ: the dressing
+        /// room asks him something every month, and a far bigger club is beaten once a year.
+        ReadingPoints: int
+        YouthPoints: int
+        PeoplePoints: int
+        RecruitmentPoints: int
+        NegotiationPoints: int
+        /// What each further level costs over the one before it, as a share of the first.
+        AbilityPointsStep: float
+        AbilityMaxLevel: int
+        /// Share of the doubt in the report on the next rival that each level of reading the game removes.
+        ReadingPerLevel: float
+        /// Share by which each level of youth development speeds up the training of his young players.
+        YouthGrowthPerLevel: float
+        /// Oldest age that counts as young, for the training above and for the players his fame with youngsters draws.
+        YoungAge: int
+        /// Share of a morale loss he causes that each level of man management takes away.
+        ShieldPerLevel: float
+        /// What each level of man management adds to the chance that a quarrel he settles stays settled.
+        PeacePerLevel: float
+        /// Share of the doubt about a player that each level of recruitment removes.
+        RecruitmentPerLevel: float
+        /// Share each level of negotiation takes off the wages his players ask and the prices clubs ask him.
+        NegotiationPerLevel: float
+        /// Skill a player he signed has to gain at the club to prove him right about the signing.
+        SigningGrowth: int
+        /// A sale at this multiple of the player's value or more was well sold.
+        SoldWellRatio: float
+        /// A purchase at this multiple of the player's value or less was well bought.
+        BoughtWellRatio: float
+        /// Years his acts are kept as evidence.
+        DeedYears: int
+
+        /// Years back a trait looks for the behaviour that earns it.
+        TraitYears: int
+        /// Once earned, a trait stays while at least this share of what earned it is still true.
+        TraitKeepShare: float
+        /// Debuts given to players of his own academy.
+        YoungsterDebuts: int
+        /// Promises kept, or broken, that make his word known.
+        WordPromises: int
+        /// Broken promises, for each one kept, that are too many for a man of his word.
+        WordBrokenShare: float
+        /// Wins over clubs far bigger than his.
+        GiantWins: int
+        /// Fees paid in the last two seasons, as a multiple of the club's yearly wage budget.
+        SpenderWageBudgets: float
+        /// Days from the first of July in which a big spender is not yet judged on the new season.
+        SpenderSummerDays: int
+        /// Clubs taken near the bottom and kept up.
+        Rescues: int
+        /// Places from the bottom that count as near it.
+        RescuePlaces: int
+        /// Years back a rescue still counts; longer than other traits, since a manager does one at a time.
+        RescueYears: int
+        LoyalYears: int
+        /// Clubs taken inside WandererYears.
+        WandererClubs: int
+        WandererYears: int
+        /// Matches with a recorded shape before he can be known for one, or for many.
+        ShapeMatches: int
+        /// Share of those matches in one shape that makes him the man of one idea.
+        OneIdeaShare: float
+        /// Share of matches a shape needs to count as one he really uses.
+        ShapeUsedShare: float
+        /// Shapes really used that make him the one who reinvents himself.
+        ReinventorShapes: int
+        /// Trophies inside WinnerYears.
+        WinnerTrophies: int
+        WinnerYears: int
+        /// What each trait changes: at least one help and one cost for every trait.
+        TraitEffects: TraitEffect list
+        /// The furthest the traits of one manager can push a channel together, either way.
+        TraitEffectMax: float
+
+        /// Highest standing a manager can reach.
+        ReputationMax: int
+        /// Share of what a season's results are worth that is heard in every country; the rest stays where he won it.
+        FameAbroadShare: float
+
+        /// Goals the career keeps open at a time.
+        OpenGoals: int
+        /// Debuts a goal about the academy asks for.
+        GoalDebuts: int
+        /// How far behind a rival coach the user has to be for beating him to be a goal.
+        GoalRivalDeficit: int
+        /// Years a goal waits to be reached before another takes its place.
+        GoalYears: int
+        /// Places in the top division from which the title is close enough to be a goal.
+        GoalTitleReach: int
+        /// Goals reached that are remembered when proposing new ones, so the same kind does not come twice in a row.
+        GoalVariety: int
+    }
+
+module ManagerCharacterConfig =
+
+    let private effect who channel value =
+        { Trait = who
+          Channel = channel
+          Value = value }
+
+    let defaults =
+        { // A manager who lives off one of them gains about a level a season at first, whichever it is.
+          ReadingPoints = 1
+          YouthPoints = 4
+          PeoplePoints = 6
+          RecruitmentPoints = 2
+          NegotiationPoints = 2
+          // The first seasons show growth and the last levels are a career's work.
+          AbilityPointsStep = 0.5
+          AbilityMaxLevel = 10
+          // At the top level the report keeps about a quarter of its doubt: very good, never certain.
+          ReadingPerLevel = 0.08
+          // The best youth manager adds about a quarter to a youngster's growth, less than a good academy does.
+          YouthGrowthPerLevel = 0.03
+          YoungAge = 21
+          // The same size the attribute it replaces gave to a point of people management.
+          ShieldPerLevel = 0.05
+          PeacePerLevel = 0.03
+          // At the top level half the doubt is left; the rest is what nobody can know about a young player.
+          RecruitmentPerLevel = 0.055
+          // Nine per cent at the top level is a good signing's wage over a season, not a free squad.
+          NegotiationPerLevel = 0.01
+          // More than a year of ordinary growth for a player already signed as a professional.
+          SigningGrowth = 12
+          SoldWellRatio = 1.15
+          BoughtWellRatio = 0.95
+          // Longer than any trait looks back.
+          DeedYears = 6
+
+          TraitYears = 3
+          // Without the margin a trait would come and go with every match at the edge.
+          TraitKeepShare = 0.6
+          // More than five a season for three seasons; a club that only fills its bench from the academy gives three or four.
+          YoungsterDebuts = 16
+          WordPromises = 4
+          WordBrokenShare = 0.34
+          // A club beats one far bigger about once a year; this is twice that.
+          GiantWins = 5
+          // Fewer than one club in thirty spends this much of its wage budget on fees in two seasons.
+          SpenderWageBudgets = 0.2
+          // To the end of September, when the summer window has closed.
+          SpenderSummerDays = 92
+          Rescues = 2
+          RescuePlaces = 5
+          RescueYears = 8
+          LoyalYears = 5
+          WandererClubs = 3
+          WandererYears = 5
+          // More than a season, so nobody is known for the shape he happened to start with.
+          ShapeMatches = 70
+          OneIdeaShare = 0.9
+          ShapeUsedShare = 0.15
+          ReinventorShapes = 3
+          WinnerTrophies = 3
+          WinnerYears = 5
+          TraitEffects =
+            [ // Youngsters and their families go where they will play; big clubs want finished players on the pitch.
+              effect ManagerTrait.TrustsYoungsters TraitChannel.YoungSigningAppeal 0.25
+              effect ManagerTrait.TrustsYoungsters TraitChannel.AcademyMatters 1.0
+              effect ManagerTrait.TrustsYoungsters TraitChannel.GiantOffers -0.3
+              // Players take less from a man who delivers; a board knows whose side he will take.
+              effect ManagerTrait.KeepsHisWord TraitChannel.RenewalWage -0.06
+              effect ManagerTrait.KeepsHisWord TraitChannel.PromiseWorth 0.3
+              effect ManagerTrait.KeepsHisWord TraitChannel.BoardImpatience 0.15
+              // Nobody believes him cheaply, and a board that needs hard decisions looks for exactly that.
+              effect ManagerTrait.BreaksHisWord TraitChannel.RenewalWage 0.1
+              effect ManagerTrait.BreaksHisWord TraitChannel.PromiseWorth -0.5
+              effect ManagerTrait.BreaksHisWord TraitChannel.Grievances 0.5
+              effect ManagerTrait.BreaksHisWord TraitChannel.CrisisOffers 0.4
+              // A giant prefers him on its own bench; his supporters now expect it every week.
+              effect ManagerTrait.GiantKiller TraitChannel.GiantOffers 0.6
+              effect ManagerTrait.GiantKiller TraitChannel.FansImpatience 0.15
+              // Players see a club that invests; sellers see the money coming.
+              effect ManagerTrait.BigSpender TraitChannel.SigningAppeal 0.15
+              effect ManagerTrait.BigSpender TraitChannel.SellerPrice 0.1
+              // The man for a fire is not the man for a title.
+              effect ManagerTrait.Firefighter TraitChannel.CrisisOffers 1.0
+              effect ManagerTrait.Firefighter TraitChannel.GiantOffers -0.4
+              // His people wait for him, and other clubs stop asking.
+              effect ManagerTrait.Loyal TraitChannel.FansImpatience -0.3
+              effect ManagerTrait.Loyal TraitChannel.OffersAbroad -0.5
+              effect ManagerTrait.Loyal TraitChannel.GiantOffers -0.2
+              // He is at home anywhere, and players price in that he may leave.
+              effect ManagerTrait.Wanderer TraitChannel.OffersAbroad 1.0
+              effect ManagerTrait.Wanderer TraitChannel.RenewalWage 0.06
+              // A board knows what it hired; so does the next rival.
+              effect ManagerTrait.OneIdea TraitChannel.BoardImpatience -0.2
+              effect ManagerTrait.OneIdea TraitChannel.RivalPlans 0.2
+              // Nobody knows how he will play, his own supporters included.
+              effect ManagerTrait.Reinventor TraitChannel.RivalPlans -0.2
+              effect ManagerTrait.Reinventor TraitChannel.FansImpatience 0.15
+              // Big clubs and players follow trophies; so do expectations.
+              effect ManagerTrait.Winner TraitChannel.GiantOffers 1.0
+              effect ManagerTrait.Winner TraitChannel.SigningAppeal 0.15
+              effect ManagerTrait.Winner TraitChannel.BoardImpatience 0.2 ]
+          TraitEffectMax = 1.5
+
+          // Ten thousand is the top of the club reputation scale, shared by managers.
+          ReputationMax = 10000
+          // A good season is news abroad, but a board in another country has not seen him work.
+          FameAbroadShare = 0.4
+
+          OpenGoals = 3
+          GoalDebuts = 5
+          GoalRivalDeficit = 2
+          // Long enough for a club to be rebuilt, short enough that a list never fills with what will not happen.
+          GoalYears = 5
+          GoalTitleReach = 4
+          GoalVariety = 3 }
+
+    let validate (config: ManagerCharacterConfig) : string list =
+        let steps = float (config.AbilityMaxLevel - 1)
+
+        let effects who =
+            config.TraitEffects |> List.filter (fun e -> e.Trait = who)
+
+        let traits =
+            [ ManagerTrait.TrustsYoungsters
+              ManagerTrait.KeepsHisWord
+              ManagerTrait.BreaksHisWord
+              ManagerTrait.GiantKiller
+              ManagerTrait.BigSpender
+              ManagerTrait.Firefighter
+              ManagerTrait.Loyal
+              ManagerTrait.Wanderer
+              ManagerTrait.OneIdea
+              ManagerTrait.Reinventor
+              ManagerTrait.Winner ]
+
+        [ for name, value in
+              [ "ReadingPoints", config.ReadingPoints
+                "YouthPoints", config.YouthPoints
+                "PeoplePoints", config.PeoplePoints
+                "RecruitmentPoints", config.RecruitmentPoints
+                "NegotiationPoints", config.NegotiationPoints ] do
+              if value < 1 then
+                  yield $"WorldEngine.Character.{name} must be positive"
+          if config.AbilityPointsStep < 0.0 then
+              yield "WorldEngine.Character.AbilityPointsStep must not be negative"
+          if config.AbilityMaxLevel < 2 then
+              yield "WorldEngine.Character.AbilityMaxLevel must be >= 2"
+          // An effect that reaches the whole figure would remove the doubt, the loss or the price altogether.
+          for name, value in
+              [ "ReadingPerLevel", config.ReadingPerLevel
+                "ShieldPerLevel", config.ShieldPerLevel
+                "PeacePerLevel", config.PeacePerLevel
+                "RecruitmentPerLevel", config.RecruitmentPerLevel
+                "NegotiationPerLevel", config.NegotiationPerLevel
+                "YouthGrowthPerLevel", config.YouthGrowthPerLevel ] do
+              if value <= 0.0 || value * steps >= 1.0 then
+                  yield $"WorldEngine.Character.{name} must be positive and stay below 1 at the top level"
+          for name, value in
+              [ "YoungAge", config.YoungAge
+                "SigningGrowth", config.SigningGrowth
+                "DeedYears", config.DeedYears
+                "TraitYears", config.TraitYears
+                "YoungsterDebuts", config.YoungsterDebuts
+                "WordPromises", config.WordPromises
+                "GiantWins", config.GiantWins
+                "Rescues", config.Rescues
+                "RescuePlaces", config.RescuePlaces
+                "RescueYears", config.RescueYears
+                "LoyalYears", config.LoyalYears
+                "WandererClubs", config.WandererClubs
+                "WandererYears", config.WandererYears
+                "ShapeMatches", config.ShapeMatches
+                "ReinventorShapes", config.ReinventorShapes
+                "WinnerTrophies", config.WinnerTrophies
+                "WinnerYears", config.WinnerYears
+                "ReputationMax", config.ReputationMax
+                "OpenGoals", config.OpenGoals
+                "GoalDebuts", config.GoalDebuts
+                "GoalRivalDeficit", config.GoalRivalDeficit
+                "GoalYears", config.GoalYears
+                "GoalTitleReach", config.GoalTitleReach ] do
+              if value < 1 then
+                  yield $"WorldEngine.Character.{name} must be >= 1"
+          if config.GoalVariety < 0 then
+              yield "WorldEngine.Character.GoalVariety must be >= 0"
+          if config.DeedYears < config.TraitYears then
+              yield "WorldEngine.Character.DeedYears must be >= TraitYears"
+          if config.BoughtWellRatio <= 0.0 || config.SoldWellRatio <= config.BoughtWellRatio then
+              yield "WorldEngine.Character must satisfy 0 < BoughtWellRatio < SoldWellRatio"
+          if config.SpenderWageBudgets <= 0.0 then
+              yield "WorldEngine.Character.SpenderWageBudgets must be > 0"
+          if config.SpenderSummerDays < 0 then
+              yield "WorldEngine.Character.SpenderSummerDays must be >= 0"
+          for name, value in
+              [ "TraitKeepShare", config.TraitKeepShare
+                "WordBrokenShare", config.WordBrokenShare
+                "OneIdeaShare", config.OneIdeaShare
+                "ShapeUsedShare", config.ShapeUsedShare
+                "FameAbroadShare", config.FameAbroadShare ] do
+              if value <= 0.0 || value > 1.0 then
+                  yield $"WorldEngine.Character.{name} must be in (0, 1]"
+          if float config.ReinventorShapes * config.ShapeUsedShare > 1.0 then
+              yield "WorldEngine.Character asks for more shapes than ShapeUsedShare leaves room for"
+          if config.TraitEffectMax <= 0.0 then
+              yield "WorldEngine.Character.TraitEffectMax must be > 0"
+          for who in traits do
+              if not (effects who |> List.exists TraitEffect.helps) then
+                  yield $"WorldEngine.Character.TraitEffects: {who} helps nowhere"
+
+              if effects who |> List.forall TraitEffect.helps then
+                  yield $"WorldEngine.Character.TraitEffects: {who} costs nothing"
+          if config.TraitEffects |> List.exists (fun e -> e.Value = 0.0 || abs e.Value > 1.0) then
+              yield "WorldEngine.Character.TraitEffects must each be in [-1, 1] and not 0" ]
+
 /// Tuning for the decisions the world puts to the user: when they arise, what each one asks, and what an answer costs.
 /// Morale losses are shielded by the manager's people management, so one number here is never the whole story.
 type WorldSituationConfig =
@@ -1559,14 +1872,6 @@ type WorldSituationConfig =
         YouthPleaWindowDays: int
         /// Morale a player gains from being promoted, when the user gives him the chance.
         PromoteMorale: int
-        /// Losses shrink by this share for each point of people management above 10.
-        ShieldPerPoint: float
-        /// Milestones an ability needs in a season before it levels.
-        MilestonesPerLevel: int
-        /// Highest value a coaching or mental attribute reaches through the manager's growth.
-        AbilityCap: int
-        /// Highest reputation a manager can reach through results.
-        ManagerReputationMax: int
         /// How much more than an ordinary matter an urgent one weighs when several could be raised: a chance that passes
         /// within days, or a trouble that will not wait.
         UrgentWeight: float
@@ -1576,6 +1881,8 @@ type WorldSituationConfig =
         DaysBetween: int
         /// Days before the same kind of situation can be raised again.
         KindRestDays: int
+        /// The same for what some player always has reason to ask: minutes, or days at home.
+        EverydayRestDays: int
         /// Days after which a kind weighs in full again; until then it weighs less than kinds not seen lately.
         KindFullDays: int
         /// Days after which a person weighs in full again.
@@ -1778,20 +2085,14 @@ module WorldSituationConfig =
           // A week is enough notice; from his birthday on the question stays open until it is answered.
           YouthPleaWindowDays = 7
           PromoteMorale = 5
-          // Five points of loss saved per point of people management above 10 keeps the skill meaningful without making it a shield.
-          ShieldPerPoint = 0.05
-          // Two milestones in a season are enough to show a habit; one could be luck.
-          MilestonesPerLevel = 2
-          // Twenty is the top of the attribute scale, so growth cannot push an attribute past the game's own range.
-          AbilityCap = 20
-          // Ten thousand is the top of the club reputation scale, shared by managers.
-          ManagerReputationMax = 10000
           UrgentWeight = 3.0
           TimelyWeight = 2.0
           // One a week at most. The rest each kind takes is what paces them: about eighteen a season.
           DaysBetween = 7
           // Four months apart, the same kind comes back at most twice more in a season.
           KindRestDays = 120
+          // With the ordinary rest these two were a quarter of all decisions and came back twice a season.
+          EverydayRestDays = 240
           // Most of a year, so what happened last season gives way to what did not.
           KindFullDays = 330
           // Eight months: the same name does not carry two stories in one season when another has one to tell.
@@ -1964,14 +2265,6 @@ module WorldSituationConfig =
               yield "WorldEngine.Situations.TipLeakChance must be in [0, 1]"
           if config.BoardBudgetShare < 0.0 then
               yield "WorldEngine.Situations.BoardBudgetShare must be >= 0"
-          if config.ShieldPerPoint < 0.0 || config.ShieldPerPoint * 10.0 > 1.0 then
-              yield "WorldEngine.Situations.ShieldPerPoint must be in [0, 0.1]"
-          if config.MilestonesPerLevel < 1 then
-              yield "WorldEngine.Situations.MilestonesPerLevel must be >= 1"
-          if config.AbilityCap < 10 then
-              yield "WorldEngine.Situations.AbilityCap must be >= 10"
-          if config.ManagerReputationMax < 1 then
-              yield "WorldEngine.Situations.ManagerReputationMax must be >= 1"
           for name, value in
               [ "DaysBetween", config.DaysBetween
                 "KindRestDays", config.KindRestDays
@@ -2069,6 +2362,11 @@ module WorldSituationConfig =
               yield "WorldEngine.Situations.RivalTalkHeat must be > 0"
           if config.KindFullDays < config.KindRestDays then
               yield "WorldEngine.Situations.KindFullDays must be >= KindRestDays"
+          if
+              config.EverydayRestDays < config.KindRestDays
+              || config.EverydayRestDays > config.KeptDays
+          then
+              yield "WorldEngine.Situations.EverydayRestDays must be between KindRestDays and KeptDays"
           if config.KeptDays < config.KindFullDays then
               yield "WorldEngine.Situations.KeptDays must be >= KindFullDays" ]
 
@@ -2930,6 +3228,7 @@ type WorldEngineConfig =
       People: PeopleConfig
       Rivalry: RivalryConfig
       Memory: ManagerMemoryConfig
+      Character: ManagerCharacterConfig
       Situations: WorldSituationConfig
       Scouting: ScoutingConfig
       Identity: IdentityConfig
@@ -3000,6 +3299,7 @@ module WorldEngineConfig =
           People = PeopleConfig.defaults
           Rivalry = RivalryConfig.defaults
           Memory = ManagerMemoryConfig.defaults
+          Character = ManagerCharacterConfig.defaults
           Situations = WorldSituationConfig.defaults
           Scouting = ScoutingConfig.defaults
           Identity = IdentityConfig.defaults
@@ -3048,6 +3348,7 @@ module WorldEngineConfig =
           yield! PeopleConfig.validate config.People
           yield! RivalryConfig.validate config.Rivalry
           yield! ManagerMemoryConfig.validate config.Memory
+          yield! ManagerCharacterConfig.validate config.Character
           yield! WorldSituationConfig.validate config.Situations
           yield! ScoutingConfig.validate config.Scouting
           yield! IdentityConfig.validate config.Identity

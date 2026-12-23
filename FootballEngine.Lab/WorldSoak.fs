@@ -1010,7 +1010,7 @@ module WorldSoak =
         let steps: (string * (unit -> unit)) list =
             [ "training",
               (fun () ->
-                  TrainingPhaseEngine.applyWeekly balance.Training balance.World.Engine.Infrastructure date gs
+                  TrainingPhaseEngine.applyWeekly balance.Training balance.World.Engine date gs
                   |> ignore)
               "confirm", (fun () -> CompetitionProgress.advance balance.World.Engine date gs |> ignore)
               "settle", (fun () -> FinancePhase.run ctx gs |> ignore)
@@ -1052,7 +1052,7 @@ module WorldSoak =
         mark "pressure"
         let g3, crisisNews = Pressure.financialCrisis econ date g2
         mark "crisis"
-        let g4 = JobMarket.refresh config false date g3
+        let g4 = JobMarket.refresh WorldEngineConfig.defaults.Character config false date g3
         mark "jobmarket"
         let g5, milestoneNews = PlayerStories.milestones config date g4
         mark "milestones"
@@ -1094,7 +1094,7 @@ module WorldSoak =
 
         mark "rivalriesApply"
 
-        let _ = Situations.apply engine config [] fresh date g6 |> fst
+        let _ = Situations.apply engine config [] date g6 |> fst
 
         mark "situationsApply"
         let _ = PlayerStories.injuryReturns config date g6 |> fst

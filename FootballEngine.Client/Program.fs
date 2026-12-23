@@ -253,6 +253,7 @@ let main args =
           Scene.afterMessages "calendar" [ Navigate Route.Calendar ]
           Scene.afterMessages "news" [ Navigate Route.News ]
           Scene.afterMessages "board" [ Navigate Route.Board ]
+          Scene.afterMessages "career" [ Navigate Route.Career ]
           Scene.afterMessages "finances" [ Navigate(Route.Finances FinanceRoute.Overview) ]
           Scene.afterMessages "training" [ Navigate(Route.Training TrainingRoute.Overview) ]
           Scene.afterMessages "scouting" [ Navigate(Route.Scouting ScoutingRoute.Overview) ] ]

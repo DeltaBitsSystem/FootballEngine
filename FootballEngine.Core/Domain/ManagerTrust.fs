@@ -65,17 +65,36 @@ module ManagerTrust =
                 ManagerMemory.deepest config gs.CurrentDate memories
                 |> Option.map (fun memory -> trust, memory)
 
-    /// What working for the club's manager is worth to him, in the units of a move's appeal. Only the user's manager is
-    /// remembered, so it is zero at every other club.
-    let rapport (config: ManagerMemoryConfig) (gs: GameState) (club: ClubId) (player: PlayerId) : float =
+    /// What working for the club's manager is worth to him, in the units of a move's appeal: what he remembers of the
+    /// man and what the man is known for. Only the user's manager is anybody here, so it is zero at every other club.
+    let rapport (engine: WorldEngineConfig) (gs: GameState) (club: ClubId) (player: PlayerId) : float =
         if GameState.managedClub gs = Some club then
-            config.AppealAtFullTrust * float (trustOf config gs player) / 100.0
+            let young =
+                gs.Players
+                |> Map.tryFind player
+                |> Option.exists (fun p -> Player.age gs.CurrentDate p <= engine.Character.YoungAge)
+
+            let known =
+                ManagerTraits.pull engine.Character TraitChannel.SigningAppeal gs
+                + if young then
+                      ManagerTraits.pull engine.Character TraitChannel.YoungSigningAppeal gs
+                  else
+                      0.0
+
+            engine.Memory.AppealAtFullTrust * float (trustOf engine.Memory gs player)
+            / 100.0
+            + known
         else
             0.0
 
     /// The share of its plain value a new promise has for him: nothing to someone who no longer believes a word.
-    let promiseWorth (config: ManagerMemoryConfig) (trust: int) : float =
-        1.0 + float trust / float config.PromiseTrustSpan
+    let promiseWorth (engine: WorldEngineConfig) (gs: GameState) (player: PlayerId) : float =
+        let config = engine.Memory
+
+        // His own memory and the manager's fame add up: a stranger still knows what is said of the man.
+        1.0
+        + float (trustOf config gs player) / float config.PromiseTrustSpan
+        + ManagerTraits.pull engine.Character TraitChannel.PromiseWorth gs
         |> max 0.0
         |> min config.PromiseWorthMax
 

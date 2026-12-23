@@ -492,12 +492,9 @@ module TrainingPhaseEngine =
     // Each player trains under his own seed and the RNG scope is per thread, so players train in parallel and the
     // week is the same whatever thread trains whom. Coaching is read once per club before, since a shared cache filled
     // during the parallel pass would race; the players map is then built once instead of by one add per player.
-    let applyWeekly
-        (cfg: TrainingConfig)
-        (infrastructure: InfrastructureConfig)
-        (date: DateTime)
-        (gs: GameState)
-        : GameState =
+    let applyWeekly (cfg: TrainingConfig) (engine: WorldEngineConfig) (date: DateTime) (gs: GameState) : GameState =
+        // What the manager himself adds to his youngsters, over the coaches and the ground the club has.
+        let manager = ManagerAbilities.youthGrowth engine.Character gs
         let tilt = Training.tiltOf gs.TeamEmphasis
         let recoveryWeek = gs.TeamEmphasis = EmRecovery
         let managedClub = GameState.managedClub gs
@@ -512,7 +509,7 @@ module TrainingPhaseEngine =
                 let facility =
                     gs.Clubs
                     |> Map.tryFind clubId
-                    |> Option.map (FootballEngine.World.ClubInfrastructure.trainingFactor infrastructure)
+                    |> Option.map (FootballEngine.World.ClubInfrastructure.trainingFactor engine.Infrastructure)
                     |> Option.defaultValue 1.0
 
                 clubId, (coachingOf gs clubId, facility))
@@ -532,6 +529,13 @@ module TrainingPhaseEngine =
                     id,
                     seeded gs.ExecutionSeed date "training-week" (int p.Id) (fun () ->
                         let ratings, facility = coaches[clubId]
+
+                        let facility =
+                            if managed && Player.age date p <= engine.Character.YoungAge then
+                                facility * manager
+                            else
+                                facility
+
                         trainPlayerWithRatings cfg date playerTilt recovery ratings facility p)
                 | _ -> id, p)
 
@@ -588,8 +592,4 @@ module TrainingPhase =
         { Tag = Development
           Run =
             fun _clock state ->
-                TrainingPhaseEngine.applyWeekly
-                    balance.Training
-                    balance.World.Engine.Infrastructure
-                    state.CurrentDate
-                    state }
+                TrainingPhaseEngine.applyWeekly balance.Training balance.World.Engine state.CurrentDate state }

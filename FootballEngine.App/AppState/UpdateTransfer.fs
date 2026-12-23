@@ -142,7 +142,7 @@ module UpdateTransfer =
 
     /// Every player the user could sign, as he sees them, with the club each one plays for.
     let marketOf (gs: GameState) : PlayerSight list * Map<PlayerId, string> =
-        let read = PlayerSight.reader (PlayerEye.scoutingRules ()) gs
+        let read = PlayerEye.reader gs
 
         let players =
             gs.Players.Values

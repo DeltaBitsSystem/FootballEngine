@@ -64,6 +64,7 @@
         <Compile Include="Presentation\ClubIdentity.fs"/>
         <Compile Include="Presentation\Formatters.fs"/>
         <Compile Include="Presentation\PlayerEye.fs"/>
+        <Compile Include="Presentation\CharacterText.fs"/>
         <Compile Include="Presentation\ProjectText.fs"/>
         <Compile Include="Presentation\MemoryText.fs"/>
         <Compile Include="Presentation\NewsText.fs"/>

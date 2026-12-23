@@ -994,10 +994,16 @@ module AppState =
                         Mode = InGame(newGs, managerEmployment newGs) },
                     SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
                 | Error reason ->
+                    let title =
+                        gs.Situations
+                        |> List.tryFind (fun s -> s.Id = situationId)
+                        |> Option.map (fun s -> SituationText.choice gs s.Kind choice)
+                        |> Option.defaultValue ""
+
                     state
                     |> pushNotification
                         FootballEngine.Icons.NotificationIcons.error
-                        (SituationText.choice choice)
+                        title
                         (SituationText.refusal reason),
                     Cmd.none)
 

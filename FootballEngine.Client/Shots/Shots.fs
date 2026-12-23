@@ -120,6 +120,7 @@ module Shots =
           Route.Calendar
           Route.News
           Route.Board
+          Route.Career
           Route.Inbox(InboxRoute None)
           Route.Squad SquadRoute.All
           Route.Tactics TacticsRoute.Overview
@@ -140,6 +141,7 @@ module Shots =
         | "calendar" -> Some Route.Calendar
         | "news" -> Some Route.News
         | "board" -> Some Route.Board
+        | "career" -> Some Route.Career
         | "inbox" -> Some(Route.Inbox(InboxRoute None))
         | "squad" -> Some(Route.Squad SquadRoute.All)
         | "tactics" -> Some(Route.Tactics TacticsRoute.Overview)
@@ -437,7 +439,11 @@ module Shots =
         let gs =
             if opts.Unemployed then
                 Career.dismiss gs.CurrentDate "Board confidence collapsed" gs.UserStaffId gs
-                |> FootballEngine.World.Pulse.JobMarket.refresh WorldPulseConfig.defaults true gs.CurrentDate
+                |> FootballEngine.World.Pulse.JobMarket.refresh
+                    WorldEngineConfig.defaults.Character
+                    WorldPulseConfig.defaults
+                    true
+                    gs.CurrentDate
             else
                 gs
 

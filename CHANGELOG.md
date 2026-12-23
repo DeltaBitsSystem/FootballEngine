@@ -17,6 +17,7 @@ First public snapshot after months of private development.
 * Mod editor with countries, leagues, cups, clubs, kits and squads, plus publishing and a library.
 * Calibration CLI (`Training`) that validates results on held-out matches.
 * English and Spanish interface.
+* Your manager has a character: abilities that grow from what you did, a name you earn or lose, a standing in each country, and goals your career sets you. The "Your career" page explains each one.
 * Every club has its own stadium, drawn from architectural rules, in a town of its own. The board can extend or roof a stand, close the corners or move to a new ground.
 
 ### Changed

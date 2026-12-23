@@ -396,7 +396,7 @@ module LiveMarketTests =
                           (fun (s: GameState) week ->
                               TrainingPhaseEngine.applyWeekly
                                   WorldTestContext.balance.Training
-                                  InfrastructureConfig.defaults
+                                  WorldEngineConfig.defaults
                                   (openMonday.AddDays(7.0 * float week))
                                   s)
                           gs

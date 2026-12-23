@@ -64,7 +64,7 @@ module Reputation =
         int (Math.Round(performance + float movement + reversion, MidpointRounding.AwayFromZero))
 
     /// Champions of each competition this season: a league's leader once it has played, a cup's final winner.
-    let private titleBonuses (config: ReputationConfig) (gs: GameState) : Map<ClubId, int> =
+    let titleBonuses (config: ReputationConfig) (gs: GameState) : Map<ClubId, int> =
         gs.Competitions
         |> Map.values
         |> Seq.fold

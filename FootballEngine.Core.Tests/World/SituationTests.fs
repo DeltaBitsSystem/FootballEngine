@@ -52,7 +52,7 @@ module SituationTests =
     let private kindsOf (gs: GameState) = gs.Situations |> List.map _.Kind
 
     let private raise (gs: GameState) : GameState =
-        Situations.apply engine pulse weekStart [] day0 gs |> fst
+        Situations.apply engine pulse weekStart day0 gs |> fst
 
     /// The user's best player, made a regular who has grown past the wage he signed for, or not, as the test needs.
     let private grownPlayer (riseBy: int) (salaryShare: float) (gs: GameState) : PlayerId * GameState =
@@ -192,12 +192,19 @@ module SituationTests =
                                       ResolvedOn = Some day0 }) }
 
                   let on (days: float) =
-                      Situations.apply engine pulse weekStart [] (day0.AddDays days) answered
+                      Situations.apply engine pulse weekStart (day0.AddDays days) answered
                       |> fst
                       |> fun state -> state.Situations |> List.filter SituationRules.isOpen |> List.map _.Kind
 
                   Expect.isFalse (asks star (on 14.0)) "two weeks later he does not ask again"
-                  Expect.isTrue (asks star (on (float config.KindRestDays + 1.0))) "after the pause he may ask again"
+
+                  Expect.isFalse
+                      (asks star (on (float config.KindRestDays + 1.0)))
+                      "nor as soon as a rarer matter would come back"
+
+                  Expect.isTrue
+                      (asks star (on (float config.EverydayRestDays + 1.0)))
+                      "after the pause he may ask again"
 
               testCase "a player whose morale has fallen asks for leave, unless he is not low enough"
               <| fun _ ->
@@ -298,7 +305,7 @@ module SituationTests =
                       gs |> withClub gs.UserClubId (fun c -> { c with BoardConfidence = 75 })
 
                   let winter = [ WindowOpens WindowKind.Winter ]
-                  let offered = Situations.apply engine pulse winter [] day0 confident |> fst
+                  let offered = Situations.apply engine pulse winter day0 confident |> fst
 
                   Expect.isTrue
                       (kindsOf offered
@@ -308,7 +315,7 @@ module SituationTests =
                       "confidence 75 at the window"
 
                   let shaky = gs |> withClub gs.UserClubId (fun c -> { c with BoardConfidence = 60 })
-                  let refused = Situations.apply engine pulse winter [] day0 shaky |> fst
+                  let refused = Situations.apply engine pulse winter day0 shaky |> fst
 
                   Expect.isFalse
                       (kindsOf refused
@@ -317,7 +324,7 @@ module SituationTests =
                            | _ -> false))
                       "confidence 60 gets nothing"
 
-                  let noWindow = Situations.apply engine pulse weekStart [] day0 confident |> fst
+                  let noWindow = Situations.apply engine pulse weekStart day0 confident |> fst
 
                   Expect.isFalse
                       (kindsOf noWindow
@@ -377,7 +384,7 @@ module SituationTests =
                                           Resolved = Some SituationChoice.KeepInAcademy
                                           ResolvedOn = Some day0 }) }
 
-                      Situations.apply engine pulse weekStart [] (day0.AddDays(float config.KindRestDays)) kept
+                      Situations.apply engine pulse weekStart (day0.AddDays(float config.KindRestDays)) kept
                       |> fst
                       |> fun state -> state.Situations |> List.filter SituationRules.isOpen |> List.map _.Kind
 
@@ -399,15 +406,15 @@ module SituationTests =
                                       Mood = { p.Mood with Morale = 20 } }))
                           gs
 
-                  let first = Situations.apply engine pulse weekStart [] day0 tired |> fst
+                  let first = Situations.apply engine pulse weekStart day0 tired |> fst
                   Expect.equal first.Situations.Length 1 "one situation on the day"
 
                   let sameWeek =
-                      Situations.apply engine pulse weekStart [] (day0.AddDays 1.0) first |> fst
+                      Situations.apply engine pulse weekStart (day0.AddDays 1.0) first |> fst
 
                   Expect.equal sameWeek.Situations.Length 1 "the week's cap holds"
 
-                  let again = Situations.apply engine pulse weekStart [] day0 tired |> fst
+                  let again = Situations.apply engine pulse weekStart day0 tired |> fst
                   Expect.equal (kindsOf again) (kindsOf first) "deterministic for a seed"
 
               testCase "answering applies the consequence once, and a second answer is ignored"
@@ -485,7 +492,7 @@ module SituationTests =
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
                   let lapsed =
-                      Situations.apply engine pulse [] [] (sit.Expires.AddDays 1.0) raised |> fst
+                      Situations.apply engine pulse [] (sit.Expires.AddDays 1.0) raised |> fst
 
                   let closed = lapsed.Situations |> List.find (fun s -> s.Id = sit.Id)
                   Expect.equal closed.Resolved (Some sit.Default) "the default applies"
@@ -506,7 +513,7 @@ module SituationTests =
 
                   let due = DateTime(gs.Season + 1, 7, 1)
 
-                  let broken = Situations.apply engine pulse [] [] due promised |> fst
+                  let broken = Situations.apply engine pulse [] due promised |> fst
 
                   Expect.equal
                       broken.Players[pid].Mood.Unrest
@@ -522,7 +529,7 @@ module SituationTests =
                                   | Contracted(club, c) -> Contracted(club, { c with ExpiryYear = c.ExpiryYear + 2 })
                                   | other -> other })
 
-                  let kept = Situations.apply engine pulse [] [] due renewed |> fst
+                  let kept = Situations.apply engine pulse [] due renewed |> fst
                   Expect.equal kept.Players[pid].Mood.Unrest None "renewed, the promise holds"
 
               testCase "hidden academies are chosen by the seed, one per country, and stay inside the configured range"
@@ -653,8 +660,7 @@ module SituationTests =
                   let untouched, _ = Academy.revealFromReport plainProspect plainReport
                   Expect.isFalse untouched.Clubs[clubId].AcademyRevealed "an ordinary academy is not a secret"
 
-              testCase
-                  "a debut from a revealed hidden academy in the top league is news, and a debut at the user's club trains youth"
+              testCase "a debut from a revealed hidden academy in the top league is news"
               <| fun _ ->
                   let gs = isolate (baseWorld ())
                   let clubId = gs.UserClubId
@@ -685,10 +691,7 @@ module SituationTests =
                                           GoalsAfter = 0
                                           GoalsInMatch = 0 } ] } }
 
-                  let before =
-                      debuted.Staff[debuted.UserStaffId].Attributes.Coaching.WorkingWithYoungsters
-
-                  let next, news = Situations.apply engine pulse [] [] day0 debuted
+                  let _, news = Situations.apply engine pulse [] day0 debuted
 
                   let gem =
                       news
@@ -698,16 +701,6 @@ module SituationTests =
                           | _ -> false)
 
                   Expect.isTrue gem "a hidden gem is announced"
-
-                  Expect.equal
-                      (next.ManagerMilestones.TryFind ManagerAbility.YouthDevelopment)
-                      (Some 1)
-                      "the debut trains youth"
-
-                  Expect.equal
-                      next.Staff[next.UserStaffId].Attributes.Coaching.WorkingWithYoungsters
-                      before
-                      "milestones wait for the season roll"
 
               testCase "a season above the board's expectation raises the manager's reputation, and below it lowers it"
               <| fun _ ->
@@ -765,84 +758,17 @@ module SituationTests =
                   let above = gs |> rig 1000 100
                   let below = gs |> rig 9000 0
                   let before = gs.Staff[gs.UserStaffId].Reputation
-
-                  let risen =
-                      ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config above
-
-                  let fallen =
-                      ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config below
+                  let risen = ManagerGrowth.closeSeason WorldEngineConfig.defaults above
+                  let fallen = ManagerGrowth.closeSeason WorldEngineConfig.defaults below
 
                   Expect.isGreaterThan risen.Staff[risen.UserStaffId].Reputation before "above expectation raises"
                   Expect.isLessThan fallen.Staff[fallen.UserStaffId].Reputation before "below expectation lowers"
 
-              testCase "a levelled ability raises the attribute its hook reads, and only that one"
-              <| fun _ ->
-                  let gs = baseWorld ()
-                  let staff = gs.Staff[gs.UserStaffId]
+                  // The favourite who wins finishes where he was expected; only the title can raise his name.
+                  let champion =
+                      gs |> rig 9000 100 |> ManagerGrowth.closeSeason WorldEngineConfig.defaults
 
-                  let trained =
-                      { gs with
-                          ManagerMilestones =
-                              Map.ofList [ ManagerAbility.ReadingTheGame, 2; ManagerAbility.YouthDevelopment, 1 ] }
-                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config
-
-                  let after = trained.Staff[trained.UserStaffId]
-
-                  Expect.equal
-                      after.Mental.Adaptability
-                      (min config.AbilityCap (staff.Mental.Adaptability + 1))
-                      "reading the game levels"
-
-                  Expect.equal
-                      after.Attributes.Coaching.WorkingWithYoungsters
-                      staff.Attributes.Coaching.WorkingWithYoungsters
-                      "one ability a season"
-
-                  Expect.equal
-                      after.Mental.PeopleManagement
-                      staff.Mental.PeopleManagement
-                      "people management is untouched"
-
-                  Expect.isEmpty (trained.ManagerMilestones |> Map.toList) "the season's milestones are spent"
-
-              testCase "a youth-trained manager changes the coaching rating that training reads"
-              <| fun _ ->
-                  let gs = baseWorld ()
-                  let clubId = gs.UserClubId
-
-                  let coaches =
-                      gs.Staff
-                      |> Map.map (fun _ s ->
-                          if s.Contract |> Option.exists (fun c -> c.ClubId = clubId) then
-                              { s with
-                                  Attributes =
-                                      { s.Attributes with
-                                          Coaching =
-                                              { s.Attributes.Coaching with
-                                                  WorkingWithYoungsters = 1 } } }
-                          else
-                              s)
-
-                  let set15 =
-                      { gs with
-                          Staff =
-                              coaches
-                              |> Map.add
-                                  gs.UserStaffId
-                                  { coaches[gs.UserStaffId] with
-                                      Attributes =
-                                          { coaches[gs.UserStaffId].Attributes with
-                                              Coaching =
-                                                  { coaches[gs.UserStaffId].Attributes.Coaching with
-                                                      WorkingWithYoungsters = 15 } } } }
-
-                  let before = TrainingPhaseEngine.coachingOf set15 clubId
-
-                  let trained =
-                      { set15 with
-                          ManagerMilestones = Map.ofList [ ManagerAbility.YouthDevelopment, 2 ] }
-                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config
-
-                  let after = TrainingPhaseEngine.coachingOf trained clubId
-                  Expect.equal before.Youngsters 15 "the rating before growth"
-                  Expect.equal after.Youngsters 16 "the rating the training hook reads grows by one" ]
+                  Expect.isGreaterThan
+                      champion.Staff[champion.UserStaffId].Reputation
+                      before
+                      "a favourite's title still raises" ]

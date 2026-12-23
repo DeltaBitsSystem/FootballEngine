@@ -11,7 +11,7 @@ open FootballEngine.World.Phases
 /// budget or a chance: the project only remembers and tells.
 module ProjectStories =
 
-    let private leagueOf (gs: GameState) (clubId: ClubId) : (Competition * int) option =
+    let leagueOf (gs: GameState) (clubId: ClubId) : (Competition * int) option =
         gs.Competitions.Values
         |> Seq.tryPick (fun comp ->
             match comp.Type with
@@ -33,7 +33,7 @@ module ProjectStories =
 
         above + position
 
-    let private positionIn (comp: Competition) (clubId: ClubId) =
+    let positionIn (comp: Competition) (clubId: ClubId) =
         Competition.rankedStandings comp
         |> List.tryFindIndex (fun (id, _) -> id = clubId)
         |> Option.map ((+) 1)
@@ -99,7 +99,7 @@ module ProjectStories =
             false
             false
 
-    let private moment (gs: GameState) (club: ClubId) (kind: MomentKind) : Moment =
+    let moment (gs: GameState) (club: ClubId) (kind: MomentKind) : Moment =
         { Date = gs.CurrentDate
           Season = gs.Season
           Club = club
@@ -108,7 +108,7 @@ module ProjectStories =
     let private message (m: Moment) =
         Inbox.create m.Date (InboxContent.ProjectMoment m) InboxMessageCategory.BoardUpdate false
 
-    let private withProject (project: ClubProject option) (gs: GameState) =
+    let withProject (project: ClubProject option) (gs: GameState) =
         { gs with
             Chronicle = { gs.Chronicle with Project = project } }
 
@@ -406,11 +406,12 @@ module ProjectStories =
 
     /// The bigger club that sounds the user out after a season that beat what his club was expected to do, if any.
     let private suitorFor
+        (character: ManagerCharacterConfig)
         (config: WorldPulseConfig)
         (finished: GameState)
         (rolled: GameState)
         (project: ClubProject)
-        : Club option =
+        : (Club * ManagerTrait option) option =
         let club = finished.Clubs[project.Club]
 
         let promotedOrWon =
@@ -430,8 +431,14 @@ module ProjectStories =
                 | None -> false
             | None -> false
 
-        let standing =
-            GameState.userManager rolled |> Option.map _.Reputation |> Option.defaultValue 0
+        // At home a season that beat the board's hopes speaks for the club too; abroad only his name travels.
+        let standing (other: Club) =
+            let his = ManagerStanding.at character rolled other
+
+            if other.Nationality = club.Nationality then
+                max his club.Reputation
+            else
+                his
 
         let wanted =
             (promotedOrWon || beatExpectation)
@@ -445,15 +452,25 @@ module ProjectStories =
                 other.Kind = ClubKind.Professional
                 && other.Id <> project.Club
                 && other.Reputation >= club.Reputation + config.ApproachReputationGap
-                && other.Reputation <= max standing club.Reputation + config.JobReputationReach
+                && other.Reputation <= standing other + config.JobReputationReach
                 && (GameState.headCoach other.Id rolled).IsSome)
-            |> Seq.sortBy (fun other -> other.BoardConfidence, -other.Reputation, other.Id)
+            |> Seq.map (fun other -> other, JobMarket.draw character config rolled other)
+            |> Seq.sortBy (fun (other, draw) -> -draw.Weight, other.BoardConfidence, -other.Reputation, other.Id)
             |> Seq.tryHead
+            // A name that puts clubs off makes the call come less often, not from a worse club.
+            |> Option.filter (fun (_, draw) ->
+                PulseRandom.roll (PulseRandom.seedFor rolled.ExecutionSeed rolled.CurrentDate "approach" 0) < draw.Fame)
+            |> Option.map (fun (other, draw) -> other, draw.Because)
 
     /// The season's close for the user's project: its chapter, its promotion, relegation and trophies, its legends, a
     /// message comparing it with the day he arrived, and the approach of a bigger club when it went well. `finished` is
     /// the state as the season ended, `rolled` the state after the roll that this publishes onto.
-    let closeSeason (config: WorldPulseConfig) (finished: GameState) (rolled: GameState) : GameState =
+    let closeSeason
+        (character: ManagerCharacterConfig)
+        (config: WorldPulseConfig)
+        (finished: GameState)
+        (rolled: GameState)
+        : GameState =
         match rolled.Chronicle.Project with
         | Some project when finished.Clubs.ContainsKey project.Club && rolled.Clubs.ContainsKey project.Club ->
             let crowd =
@@ -544,9 +561,9 @@ module ProjectStories =
             match
                 GameState.managedClub state
                 |> Option.filter ((=) project.Club)
-                |> Option.bind (fun _ -> suitorFor config finished state project)
+                |> Option.bind (fun _ -> suitorFor character config finished state project)
             with
-            | Some suitor ->
+            | Some(suitor, because) ->
                 let offerId, state = GameState.nextJobOfferId state
 
                 let salary =
@@ -562,7 +579,8 @@ module ProjectStories =
                       Expires = state.CurrentDate.AddDays(float config.ApproachDays)
                       Salary = salary
                       ContractYears = config.JobContractYears
-                      Approach = true }
+                      Approach = true
+                      Because = because }
 
                 { state with
                     JobOffers = state.JobOffers @ [ offer ] }

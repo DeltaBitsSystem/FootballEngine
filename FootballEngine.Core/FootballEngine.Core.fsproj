@@ -23,6 +23,7 @@
     <Compile Include="Match\Contracts\MatchEvent.fs"/>
     <Compile Include="Match\Contracts\ScoutingConfig.fs"/>
     <Compile Include="Domain\DomainTypes.fs"/>
+    <Compile Include="Domain\ManagerKinds.fs"/>
     <Compile Include="Domain\WorldConfig.fs"/>
     <Compile Include="Domain\ManagerMemory.fs"/>
     <Compile Include="Domain\Country.fs"/>
@@ -58,9 +59,13 @@
     <Compile Include="Domain\Negotiation.fs"/>
     <Compile Include="Domain\Chronicle.fs"/>
     <Compile Include="Domain\Situation.fs"/>
+    <Compile Include="Domain\ManagerCharacter.fs"/>
     <Compile Include="Domain\Inbox.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
     <Compile Include="Domain\GameState.fs"/>
+    <Compile Include="Domain\ManagerAbilities.fs"/>
+    <Compile Include="Domain\ManagerTraits.fs"/>
+    <Compile Include="Domain\ManagerStanding.fs"/>
     <Compile Include="Domain\ManagerTrust.fs"/>
     <Compile Include="Domain\LeagueProfile.fs"/>
     <Compile Include="Domain\Roster.fs"/>
@@ -257,6 +262,8 @@
     <Compile Include="World\Pulse\Situations.fs"/>
     <Compile Include="World\Pulse\PeopleMemories.fs"/>
     <Compile Include="World\Pulse\ProjectStories.fs"/>
+    <Compile Include="World\Pulse\CareerGoals.fs"/>
+    <Compile Include="World\Pulse\CharacterStories.fs"/>
     <Compile Include="World\Pulse\WorldPulse.fs"/>
     <Compile Include="World\Phases\NationalTeams.fs"/>
     <Compile Include="World\WorldScheduler.fs"/>

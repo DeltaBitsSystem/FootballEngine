@@ -10,14 +10,6 @@ type MessageId = MessageId of int
 module MessageId =
     let value (MessageId v) = v
 
-/// The three things the user's own manager grows. Each one is a documented hook on an existing attribute, so the
-/// growth changes what the game already reads rather than a parallel number.
-[<RequireQualifiedAccess>]
-type ManagerAbility =
-    | ReadingTheGame
-    | YouthDevelopment
-    | ManManagement
-
 /// An answer the user can give to a situation. The options a kind offers are listed in `Situation.optionsFor`.
 [<RequireQualifiedAccess>]
 type SituationChoice =

@@ -22,7 +22,7 @@ open FootballEngine.World.Pulse
 module PeopleSoak =
 
     /// Days a season may last before the run is called stuck.
-    let private maxDaysPerSeason = 400
+    let maxDaysPerSeason = 400
 
     /// The bot does not manage well enough to keep a job for a decade; this keeps him in it while leaving him under
     /// the confidence that earns the board's offers, so those still have to be won.
@@ -32,7 +32,7 @@ module PeopleSoak =
     let private renewRank = 20
 
     /// The squad the bot buys back up to, and never sells below.
-    let private squadGoal = 25
+    let squadGoal = 25
 
     /// Skill a signing needs, as a share of the squad's median: cover as well as starters.
     let private squadBar = 0.9
@@ -42,6 +42,9 @@ module PeopleSoak =
 
     /// Players of one position after which the bot looks elsewhere.
     let private deepEnough = 3
+
+    /// Years the bot gives a free agent or a promoted youngster.
+    let contractYears = 3
 
     /// Asking more than one club at a time would spend the same money twice.
     let private openTalks = 2
@@ -74,12 +77,12 @@ module PeopleSoak =
     let private caseName (value: 'T) : string =
         (FSharpValue.GetUnionFields(value, typeof<'T>) |> fst).Name
 
-    let private engine = WorldEngineConfig.defaults
-    let private pulse = WorldPulseConfig.defaults
+    let engine = WorldEngineConfig.defaults
+    let pulse = WorldPulseConfig.defaults
 
-    let private squadOf = SituationTerms.userSquad
+    let squadOf = SituationTerms.userSquad
 
-    let private command (cmd: ManagerCommand) (gs: GameState) : GameState =
+    let command (cmd: ManagerCommand) (gs: GameState) : GameState =
         match ManagerCommands.handle engine gs cmd with
         | Ok next -> next
         | Error _ -> gs
@@ -123,14 +126,14 @@ module PeopleSoak =
                       Kind = caseName situation.Kind
                       Answer = None }
 
-    let private renew (gs: GameState) : GameState =
+    let renew (gs: GameState) : GameState =
         squadOf gs
         |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
         |> List.truncate renewRank
         |> List.filter (fun p -> Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear <= gs.Season))
         |> List.fold (fun state p -> command (RenewContract p.Id) state) gs
 
-    let private answerBids (gs: GameState) : GameState =
+    let answerBids (gs: GameState) : GameState =
         gs.PendingNegotiations.Values
         |> Seq.filter (fun n -> n.SellerClubId = gs.UserClubId && Negotiation.isOfferMade n)
         |> List.ofSeq
@@ -141,7 +144,7 @@ module PeopleSoak =
             gs
 
     /// Meets the price a seller came back with.
-    let private meetCounters (gs: GameState) : GameState =
+    let meetCounters (gs: GameState) : GameState =
         gs.PendingNegotiations.Values
         |> Seq.choose (fun n ->
             match n.Stage with
@@ -150,7 +153,7 @@ module PeopleSoak =
         |> List.ofSeq
         |> List.fold (fun state (id, asked) -> command (ManagerCommand.Transfer(Revise(id, asked, None))) state) gs
 
-    let private buy (gs: GameState) : GameState =
+    let buy (gs: GameState) : GameState =
         let mine =
             gs.PendingNegotiations.Values
             |> Seq.filter (fun n -> n.BuyerClubId = gs.UserClubId && not (Negotiation.isClosed n))
@@ -194,7 +197,73 @@ module PeopleSoak =
                     gs)
             |> Option.defaultValue gs
 
-    let private steadyBoard (gs: GameState) : GameState =
+    /// Signs the best free agent of at least `quality` of the squad's median that the wages allow, for a position that is
+    /// not already deep; nobody once the squad is complete.
+    let signFree (quality: float) (gs: GameState) : GameState =
+        let squad = squadOf gs
+
+        if squad.Length >= squadGoal then
+            gs
+        else
+            let finance = gs.Clubs[gs.UserClubId].Finance
+            let room = finance.WageBudget - finance.WageCommitment
+            let bar = quality * float (Club.medianSkill squad)
+
+            let at position =
+                squad |> List.filter (fun p -> p.Position = position) |> List.length
+
+            GameState.freeAgents gs
+            |> Seq.filter (fun p ->
+                at p.Position < deepEnough
+                && p.Status = Available
+                && float p.CurrentSkill >= bar
+                && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room)
+            |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
+            |> Seq.tryHead
+            |> Option.map (fun p ->
+                Transfer.signFreeAgent
+                    gs.UserClubId
+                    (Player.playerSalary p.CurrentSkill)
+                    contractYears
+                    (ContractRules.clausesFor engine.Market p None)
+                    p.Id
+                    gs)
+            |> Option.defaultValue gs
+
+    /// Brings the best of the academy into the first team.
+    let promoteBest (youngest: int) (gs: GameState) : GameState =
+        GameState.affiliatedPlayers gs.UserClubId gs
+        |> List.filter (fun p ->
+            p.Affiliation = YouthProspect gs.UserClubId
+            && Player.age gs.CurrentDate p >= youngest)
+        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+        |> List.tryHead
+        |> Option.map (fun p ->
+            TransferMarket.promoteYouth
+                gs.CurrentDate
+                gs.UserClubId
+                p.Id
+                (Player.playerSalary p.CurrentSkill)
+                contractYears
+                ContractRole.Prospect
+                0
+                gs
+            |> Result.defaultValue gs)
+        |> Option.defaultValue gs
+
+    /// What a manager does when no club will sell to him: a free agent good enough for the squad, or else the best of
+    /// the academy. Without it the bot's squad fell to 15 players in ten years, and a squad that thin has no fringe to
+    /// complain, nor the minutes a normal one shares out.
+    let fill (gs: GameState) : GameState =
+        let before = (squadOf gs).Length
+        let signed = signFree squadBar gs
+
+        if before >= squadGoal || (squadOf signed).Length > before then
+            signed
+        else
+            promoteBest 0 signed
+
+    let steadyBoard (gs: GameState) : GameState =
         let club = gs.Clubs[gs.UserClubId]
 
         if club.BoardConfidence >= boardFloor then
@@ -208,7 +277,7 @@ module PeopleSoak =
                         { club with
                             BoardConfidence = boardFloor } }
 
-    let private seasonComplete (gs: GameState) : bool =
+    let seasonComplete (gs: GameState) : bool =
         let relevant =
             gs.Competitions.Values
             |> Seq.filter (fun comp -> comp.Season = gs.Season)
@@ -216,8 +285,10 @@ module PeopleSoak =
 
         not relevant.IsEmpty && relevant |> List.forall Competition.isComplete
 
-    /// One day in the order the desktop plays it: the world stops before the user's match, then the day's fixtures run.
-    let private playDay
+    /// One day in the order the desktop plays it: the world stops before the user's match, he does `beforeMatch`, then
+    /// the day's fixtures run.
+    let playDay
+        (beforeMatch: GameState -> GameState)
         (balance: BalanceConfig)
         (clock: WorldClock)
         (gs: GameState)
@@ -236,7 +307,7 @@ module PeopleSoak =
                     |> Seq.sortBy fst
                     |> List.ofSeq
 
-                Ok(MatchPhase.runFixturesInBackground balance fixtures day.State, day.Clock)
+                Ok(MatchPhase.runFixturesInBackground balance fixtures (beforeMatch day.State), day.Clock)
 
     let private saveSize (name: string) (gs: GameState) (clock: WorldClock) : int64 =
         let directory =
@@ -278,23 +349,22 @@ module PeopleSoak =
         |> List.map (fst >> caseName)
         |> List.distinct
 
+    /// A mid-table club of the top league: neither a giant that keeps everybody happy nor one that cannot pay.
+    let midTableClub (gs: GameState) : ClubId =
+        gs.Competitions.Values
+        |> Seq.pick (fun comp ->
+            match comp.Type with
+            | NationalLeague(LeagueLevel 0, _) ->
+                let ranked = comp.ClubIds |> List.sortBy (fun id -> -gs.Clubs[id].Reputation, id)
+                Some ranked[ranked.Length / 2]
+            | _ -> None)
+
     let private play (resolved: ResolvedDataSet) (seasons: int) (seed: uint64) : Career =
         // Two countries, so there are foreigners to sign and clubs abroad that come for the best.
         match WorldGen.generateNewGame resolved seed (DateTime(2026, 7, 1)) "ARG" "Soak" [ "BRA" ] with
         | Error error -> failwithf "could not generate the world: %A" error.Diagnostics
         | Ok generated ->
-            // A mid-table club of the top league: neither a giant that keeps everybody happy nor one that cannot pay.
-            let club =
-                generated.Competitions.Values
-                |> Seq.pick (fun comp ->
-                    match comp.Type with
-                    | NationalLeague(LeagueLevel 0, _) ->
-                        let ranked =
-                            comp.ClubIds |> List.sortBy (fun id -> -generated.Clubs[id].Reputation, id)
-
-                        Some ranked[ranked.Length / 2]
-                    | _ -> None)
-
+            let club = midTableClub generated
             let balance = CareerBalance.forSave None
             let seen = Dictionary<SituationId, Raised>()
             let countedMessages = HashSet<MessageId>()
@@ -321,7 +391,7 @@ module PeopleSoak =
                       && not (seasonComplete gs)
                       && days < maxDaysPerSeason
                       && gs.CurrentDate.AddDays 1.0 < nextStart do
-                    match playDay balance clock gs with
+                    match playDay id balance clock gs with
                     | Error message -> failure <- Some message
                     | Ok(state, nextClock) ->
                         clock <- nextClock
@@ -340,7 +410,7 @@ module PeopleSoak =
 
                         gs <-
                             (if managed.CurrentDate.DayOfWeek = DayOfWeek.Monday then
-                                 buy managed
+                                 managed |> buy |> fill
                              else
                                  managed)
                             |> fun s ->
@@ -463,7 +533,8 @@ module PeopleSoak =
         for kind in unseen do
             printfn "  %-20s never drawn, possible %.1f weeks a season" kind (float (weeksOf kind) / float seasons)
 
-    let run (seasons: int) (seeds: int) : int =
+    /// Runs `work` on the data the game ships.
+    let withShippedData (work: ResolvedDataSet -> int) : int =
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
         Directory.CreateDirectory modsDir |> ignore
 
@@ -471,10 +542,15 @@ module PeopleSoak =
         | Error error ->
             eprintfn "could not load the shipped data: %A" error.Diagnostics
             1
-        | Ok resolved ->
-            let careers =
-                [ for index in 0 .. seeds - 1 -> 0x5EEDUL + uint64 index ]
-                |> List.map (play resolved seasons)
+        | Ok resolved -> work resolved
 
+    let seedsFrom (first: uint64) (count: int) =
+        [ for index in 0 .. count - 1 -> first + uint64 index ]
+
+    let seedsOf (count: int) = seedsFrom 0x5EEDUL count
+
+    let run (seasons: int) (seeds: int) : int =
+        withShippedData (fun resolved ->
+            let careers = seedsOf seeds |> List.map (play resolved seasons)
             report careers
-            if careers |> List.exists _.Failure.IsSome then 1 else 0
+            if careers |> List.exists _.Failure.IsSome then 1 else 0)

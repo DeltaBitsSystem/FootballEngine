@@ -62,6 +62,8 @@ type Route =
     | Calendar
     | Match of MatchId * MatchPhase
     | Board
+    /// The manager himself; it is his with or without a club.
+    | Career
     | News
     | Settings
     | ModEditor
@@ -130,6 +132,7 @@ module Route =
         | Route.Match(id, Replay) -> $"/match/%d{int id}/replay"
         | Route.Match(id, Postmatch) -> $"/match/%d{int id}/postmatch"
         | Route.Board -> "/board"
+        | Route.Career -> "/career"
         | Route.News -> "/news"
         | Route.Settings -> "/settings"
         | Route.ModEditor -> "/mods"
@@ -195,6 +198,7 @@ module Route =
             | Some value, "postmatch" -> Some(Route.Match(MatchId value, Postmatch))
             | _ -> None
         | [ "board" ] -> Some Route.Board
+        | [ "career" ] -> Some Route.Career
         | [ "news" ] -> Some Route.News
         | [ "settings" ] -> Some Route.Settings
         | [ "mods" ] -> Some Route.ModEditor

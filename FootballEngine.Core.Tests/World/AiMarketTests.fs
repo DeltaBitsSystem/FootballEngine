@@ -168,7 +168,7 @@ module AiMarketTests =
           Rivalries = Map.empty
           InternationalRecords = Map.empty
           Situations = []
-          ManagerMilestones = Map.empty
+          Manager = ManagerCharacter.newcomer
           Chronicle = Chronicle.empty
           ManagerMemories = Map.empty
           Season = date.Year
@@ -1051,7 +1051,6 @@ module AiMarketTests =
                           WorldEngineConfig.defaults
                           pulseConfig
                           [ WeekStarts ]
-                          []
                           d0
                           baseState
 
@@ -1096,13 +1095,7 @@ module AiMarketTests =
                           promised
 
                   let keptState, _ =
-                      FootballEngine.World.Pulse.Situations.apply
-                          WorldEngineConfig.defaults
-                          pulseConfig
-                          []
-                          []
-                          due
-                          withApps
+                      FootballEngine.World.Pulse.Situations.apply WorldEngineConfig.defaults pulseConfig [] due withApps
 
                   let keptPlayer = keptState.Players[PlayerId 1]
                   Expect.isNone keptPlayer.Mood.Unrest "LackOfMinutes unrest cleared when promise kept"
@@ -1111,13 +1104,7 @@ module AiMarketTests =
 
                   // Case 2: Promise broken (no new appearances by due date)
                   let brokenState, _ =
-                      FootballEngine.World.Pulse.Situations.apply
-                          WorldEngineConfig.defaults
-                          pulseConfig
-                          []
-                          []
-                          due
-                          promised
+                      FootballEngine.World.Pulse.Situations.apply WorldEngineConfig.defaults pulseConfig [] due promised
 
                   let brokenPlayer = brokenState.Players[PlayerId 1]
                   Expect.isTrue brokenPlayer.Mood.TransferListed "broken promise transfer-lists player"

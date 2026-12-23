@@ -178,7 +178,7 @@ module SituationFollowUps =
                 |> badly
 
         | FeudDue(first, second, due) when atClub gs first && atClub gs second ->
-            if roll situation due "feud" gs < peaceChance config [ first; second ] gs then
+            if roll situation due "feud" gs < peaceChance engine [ first; second ] gs then
                 gs
                 |> moveMoraleOf engine date MoraleCause.DressingRoomTalk config.PeaceMorale [ first; second ]
                 |> well
@@ -308,7 +308,7 @@ module SituationFollowUps =
                 match situation.Resolved with
                 // Showing him the door settles it only once he has gone through it.
                 | Some SituationChoice.ShowTheDoor -> voices |> List.tryHead |> Option.forall (atClub gs >> not)
-                | _ -> roll situation due "split" gs < peaceChance config voices gs
+                | _ -> roll situation due "split" gs < peaceChance engine voices gs
 
             if healed then
                 gs
@@ -354,7 +354,7 @@ module SituationFollowUps =
     /// summer has come, for the caller to put to the user.
     type Returned =
         { State: GameState
-          GoodCalls: int
+          GoodCalls: SituationKind list
           MovesCalled: PlayerId list }
 
     /// Runs every follow-up that is due. A manager who has lost his job is not asked about promises he can no longer keep.
@@ -407,8 +407,9 @@ module SituationFollowUps =
                         State = finish situation.Id told
                         GoodCalls =
                             match verdict with
-                            | Judged SituationResult.WentWell when isPromise followUp -> returned.GoodCalls + 1
+                            | Judged SituationResult.WentWell when isPromise followUp ->
+                                returned.GoodCalls @ [ situation.Kind ]
                             | _ -> returned.GoodCalls })
             { State = gs
-              GoodCalls = 0
+              GoodCalls = []
               MovesCalled = [] }

@@ -47,6 +47,7 @@ module AppViews =
         | Route.Calendar -> CalendarView.view state dispatch
         | Route.Match(id, phase) -> MatchView.view state id phase dispatch
         | Route.Board -> BoardView.view state dispatch
+        | Route.Career -> CareerView.view state dispatch
         | Route.News -> NewsView.view state dispatch
         | Route.Settings -> SettingsView.view state dispatch
         | Route.Loading -> fullPage (loadingPage ())

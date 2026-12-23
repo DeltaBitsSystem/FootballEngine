@@ -156,7 +156,7 @@ module SituationKindTests =
         | Error reason -> failtest $"{choice} was refused: {reason}"
 
     let private on (date: DateTime) (gs: GameState) : GameState =
-        Situations.apply engine pulse [] [] date { gs with CurrentDate = date } |> fst
+        Situations.apply engine pulse [] date { gs with CurrentDate = date } |> fst
 
     /// The day the only pending follow-up comes due.
     let private due (gs: GameState) : GameState =
@@ -174,28 +174,43 @@ module SituationKindTests =
     let private told (choice: SituationChoice) (result: SituationResult) (gs: GameState) =
         Expect.equal (outcomes gs) [ choice, result ] "one message names the answer and how it went"
 
+    /// How often a talk with the group holds over careers that differ only in their luck.
+    let private heldShare (talk: GameState -> GameState) (gs: GameState) : float =
+        let held =
+            [ 1UL .. 60UL ]
+            |> List.filter (fun seed ->
+                { gs with ExecutionSeed = seed }
+                |> talk
+                |> outcomes
+                |> List.exists (fun (_, result) -> result = SituationResult.WentWell))
+
+        float held.Length / 60.0
+
     let private lapse (gs: GameState) : GameState =
         let situation = gs.Situations.Head
         on situation.Expires gs
 
-    /// Sets the manager's people management and the squad's best leader, which decide how a talk with the group ends.
-    let private authority (level: int) (gs: GameState) : GameState =
+    /// Sets how well the manager handles people and the squad's best leader, which decide how a talk with the group
+    /// ends: all he can have, or none of it.
+    let private authority (has: bool) (gs: GameState) : GameState =
+        let leadership = if has then 20 else 1
+
         { gs with
-            Staff =
-                gs.Staff
-                |> Map.change
-                    gs.UserStaffId
-                    (Option.map (fun s ->
-                        { s with
-                            Mental =
-                                { s.Mental with
-                                    PeopleManagement = level } }))
+            Manager =
+                { gs.Manager with
+                    Points =
+                        if has then
+                            Map.ofList [ ManagerAbility.ManManagement, 1000 ]
+                        else
+                            Map.empty }
             Players =
                 gs.Players
                 |> Map.map (fun _ p ->
                     if Player.clubOf p = Some gs.UserClubId then
                         { p with
-                            Mental = { p.Mental with Leadership = level } }
+                            Mental =
+                                { p.Mental with
+                                    Leadership = leadership } }
                     else
                         p) }
 
@@ -450,17 +465,28 @@ module SituationKindTests =
               <| fun _ ->
                   let hothead, other, gs = quarrel (calm summer)
 
-                  let ending level =
-                      gs
-                      |> authority level
+                  let ending has seed =
+                      { gs with ExecutionSeed = seed }
+                      |> authority has
                       |> answer SituationChoice.SitThemDown (SituationKind.TeammatesFallOut(hothead, other))
                       |> due
 
-                  let held = ending 20
+                  let share has =
+                      gs |> heldShare (fun state -> ending has state.ExecutionSeed)
+
+                  Expect.isGreaterThan (share true) (share false + 0.2) "authority holds more of them"
+                  Expect.isGreaterThan (share false) 0.1 "without it some hold still"
+
+                  let withResult result =
+                      [ 1UL .. 60UL ]
+                      |> List.map (ending false)
+                      |> List.find (fun state -> outcomes state |> List.exists (fun (_, ended) -> ended = result))
+
+                  let held = withResult SituationResult.WentWell
                   told SituationChoice.SitThemDown SituationResult.WentWell held
                   Expect.isGreaterThan (morale other held) (morale other gs) "both come out of it better"
 
-                  let broken = ending 1
+                  let broken = withResult SituationResult.WentBadly
                   told SituationChoice.SitThemDown SituationResult.WentBadly broken
                   Expect.isLessThan (morale hothead broken) (morale hothead gs) "both come out of it worse"
                   Expect.isLessThan (morale other broken) (morale other gs) "both"
@@ -502,11 +528,12 @@ module SituationKindTests =
                   let voices, gs = against config.SplitVoices (calm summer)
                   let kind = SituationKind.DressingRoomSplit voices
 
-                  let meeting level =
-                      gs |> authority level |> answer SituationChoice.HoldMeeting kind |> due
+                  let meeting has state =
+                      state |> authority has |> answer SituationChoice.HoldMeeting kind |> due
 
-                  told SituationChoice.HoldMeeting SituationResult.WentWell (meeting 20)
-                  told SituationChoice.HoldMeeting SituationResult.WentBadly (meeting 1)
+                  let mended has = heldShare (meeting has) gs
+                  Expect.isGreaterThan (mended true) (mended false + 0.2) "authority mends more of them"
+                  Expect.isLessThan (mended false) 0.9 "and without it many stay broken"
 
                   let shown = answer SituationChoice.ShowTheDoor kind gs
                   Expect.isTrue shown.Players[voices.Head].Mood.ClubListed "he is on the market"
@@ -1158,7 +1185,7 @@ module SituationKindTests =
                   let _, _, gs = quarrel (calm summer)
 
                   let raise date state =
-                      Situations.apply engine pulse [ WeekStarts ] [] date { state with CurrentDate = date }
+                      Situations.apply engine pulse [ WeekStarts ] date { state with CurrentDate = date }
                       |> fst
 
                   let first = raise summer gs
@@ -1198,8 +1225,7 @@ module SituationKindTests =
                                           Contract = None
                                           Status = Unemployed })) }
 
-                  let raised =
-                      Situations.apply engine pulse [ WeekStarts ] [] summer (sacked gs) |> fst
+                  let raised = Situations.apply engine pulse [ WeekStarts ] summer (sacked gs) |> fst
 
                   Expect.isEmpty raised.Situations "nothing is raised"
 

@@ -168,8 +168,24 @@ module SituationText =
                         $"{names} ya no confían en vos y se lo dicen al resto. Si no hacés nada, se extiende."
                         $"{names} no longer trust you and are telling the others. If you do nothing, it spreads.")
 
-    /// The button, without names: the question above it already says who.
-    let choice (choice: SituationChoice) : string =
+    /// The button. Where the matter is about more than one person, or about somebody only the body of the question
+    /// names, the button says who it touches.
+    let choice (gs: GameState) (kind: SituationKind) (choice: SituationChoice) : string =
+        let person (index: int) =
+            SituationRules.people kind
+            |> List.tryItem index
+            |> Option.bind (GameState.playerName gs)
+
+        // Two brothers in one quarrel need more than the surname they share.
+        let label (name: string option) (other: string option) =
+            match name, other with
+            | Some name, Some other when Formatters.familyName name = Formatters.familyName other -> name
+            | Some name, _ -> Formatters.familyName name
+            | None, _ -> missing
+
+        let first = label (person 0) (person 1)
+        let second = label (person 1) (person 0)
+
         match choice with
         | SituationChoice.RaiseSalary -> es' "Subirle el sueldo" "Raise his wage"
         | SituationChoice.PromiseNextSummer -> es' "Prometerle otro contrato" "Promise him a new contract"
@@ -191,8 +207,8 @@ module SituationText =
         | SituationChoice.BlockMove -> es' "No dejarlo ir" "Keep him"
         | SituationChoice.HonourMovePromise -> es' "Cumplir y dejarlo ir" "Keep your word"
         | SituationChoice.GoBackOnMove -> es' "Echarte atrás" "Go back on it"
-        | SituationChoice.BackFirst -> es' "Bancar al que empezó" "Back the one who started it"
-        | SituationChoice.BackSecond -> es' "Bancar al otro" "Back the other one"
+        | SituationChoice.BackFirst -> es' $"Bancar a {first}" $"Back {first}"
+        | SituationChoice.BackSecond -> es' $"Bancar a {second}" $"Back {second}"
         | SituationChoice.SitThemDown -> es' "Sentarlos a hablar" "Sit them down to talk"
         | SituationChoice.GiveLastYear -> es' "Darle un año más" "Give him one more year"
         | SituationChoice.PrepareFarewell -> es' "Prometerle una despedida" "Promise him a farewell"
@@ -200,17 +216,17 @@ module SituationText =
         | SituationChoice.PayForSettling -> es' "Traerle a la familia" "Bring his family over"
         | SituationChoice.GiveTimeAtHome -> es' "Darle unos días en su país" "Give him time at home"
         | SituationChoice.SendHome -> es' "Buscarle otro club" "Find him another club"
-        | SituationChoice.PairWithVeteran -> es' "Aceptar y renovarle" "Accept and renew him"
-        | SituationChoice.PayACoach -> es' "Pagarle un entrenador" "Pay for a coach instead"
-        | SituationChoice.DeclineMentor -> es' "Agradecerle y dejarlo ahí" "Thank him and move on"
-        | SituationChoice.GiveHimARun -> es' "Prometerle minutos" "Promise him matches"
+        | SituationChoice.PairWithVeteran -> es' $"Renovarle a {first}" $"Renew {first}"
+        | SituationChoice.PayACoach -> es' $"Un entrenador para {second}" $"A coach for {second}"
+        | SituationChoice.DeclineMentor -> es' $"Agradecerle a {first}" $"Thank {first}, but no"
+        | SituationChoice.GiveHimARun -> es' $"Darle minutos a {first}" $"Give {first} matches"
         | SituationChoice.KeepTheEleven -> es' "Seguir con los mismos" "Stay with the same side"
-        | SituationChoice.TakeHimOut -> es' "Sacarlo del equipo" "Take him out of the side"
-        | SituationChoice.StandByHim -> es' "Bancarlo" "Stand by him"
-        | SituationChoice.AgreeToSell -> es' "Ponerlo en venta" "Put him up for sale"
+        | SituationChoice.TakeHimOut -> es' $"Sacar a {first}" $"Leave {first} out"
+        | SituationChoice.StandByHim -> es' $"Bancar a {first}" $"Stand by {first}"
+        | SituationChoice.AgreeToSell -> es' $"Poner en venta a {first}" $"Put {first} up for sale"
         | SituationChoice.AskForTime -> es' "Pedir tiempo" "Ask for time"
-        | SituationChoice.RefuseToSell -> es' "Negarte a vender" "Refuse to sell"
-        | SituationChoice.AnswerBack -> es' "Contestarle" "Answer him"
+        | SituationChoice.RefuseToSell -> es' $"No vender a {first}" $"Do not sell {first}"
+        | SituationChoice.AnswerBack -> es' "Contestarle al técnico" "Answer their coach"
         | SituationChoice.StayQuiet -> es' "No decir nada" "Say nothing"
         | SituationChoice.PraiseRival -> es' "Elogiar al rival" "Praise the rival"
         | SituationChoice.GiveTrial -> es' "Probarlo" "Give him the trial"
@@ -218,8 +234,8 @@ module SituationText =
         | SituationChoice.OfferStaffJob -> es' "Darle el trabajo" "Give him the job"
         | SituationChoice.DeclineStaffJob -> es' "Decirle que no hay lugar" "Tell him there is no room"
         | SituationChoice.HoldMeeting -> es' "Hablar con todos" "Talk to everyone"
-        | SituationChoice.BackTheVoice -> es' "Darle la razón al que habla" "Side with the first voice"
-        | SituationChoice.ShowTheDoor -> es' "Ponerlo en venta" "Put him up for sale"
+        | SituationChoice.BackTheVoice -> es' $"Darle la razón a {first}" $"Side with {first}"
+        | SituationChoice.ShowTheDoor -> es' $"Poner en venta a {first}" $"Put {first} up for sale"
 
     let private lasting = 7
 
@@ -427,10 +443,9 @@ module SituationText =
                 $"{voice} goes on the market. If he is still here in {weeks config.SplitReviewDays} weeks, it gets worse."
 
     /// What a settled question shows under it: the answer and its day.
-    let answered (choiceMade: SituationChoice) (date: DateTime) : string =
-        es'
-            $"Tu respuesta, {Formatters.fullDate date}: {choice choiceMade}."
-            $"Your answer, {Formatters.fullDate date}: {choice choiceMade}."
+    let answered (gs: GameState) (kind: SituationKind) (choiceMade: SituationChoice) (date: DateTime) : string =
+        let label = choice gs kind choiceMade
+        es' $"Tu respuesta, {Formatters.fullDate date}: {label}." $"Your answer, {Formatters.fullDate date}: {label}."
 
     /// Subject and body of what came of an answer. The body opens with the day and the answer it comes from.
     let outcome
@@ -604,9 +619,9 @@ module SituationText =
             | SituationKind.FamilyLeave _
             | SituationKind.BoardOffer _
             | SituationKind.YouthPlea _
-            | SituationKind.StaffRequest _ -> struct (choice made, "")
+            | SituationKind.StaffRequest _ -> struct (choice gs kind made, "")
 
-        struct (subject, $"{answered made date} {body}")
+        struct (subject, $"{answered gs kind made date} {body}")
 
     /// An open promise: what has to happen before its date.
     let promise (gs: GameState) (open': SituationFollowUps.OpenPromise) : string =

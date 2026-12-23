@@ -52,6 +52,8 @@ type InboxContent =
     | Decision
     /// What came of an answer the user gave: the decision, what he chose and when, and how it went.
     | SituationOutcome of kind: SituationKind * choice: SituationChoice * answered: DateTime * result: SituationResult
+    /// Something new about the manager himself.
+    | Character of note: CharacterNote
     /// A message a save stored as text before messages were typed; it is shown as it was written.
     | Recorded of from: string * subject: string * body: string
 

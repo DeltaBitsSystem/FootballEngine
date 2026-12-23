@@ -52,6 +52,7 @@ module FlowBench =
           "calendar", Route.Calendar
           "news", Route.News
           "board", Route.Board
+          "career", Route.Career
           "world", Route.World
           "competition", Route.Competition(SimHelpers.primaryLeagueId gs)
           "club", Route.Club gs.UserClubId

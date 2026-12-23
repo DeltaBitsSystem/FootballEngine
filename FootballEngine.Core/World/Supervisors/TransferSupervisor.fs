@@ -42,6 +42,7 @@ module TransferSupervisor =
 
     /// The seller's verdict on a bid. Squad floors come first: a fee cannot buy a player the club must keep.
     let private evaluateBid
+        (character: ManagerCharacterConfig)
         (market: MarketConfig)
         (identity: IdentityConfig)
         (people: PeopleConfig)
@@ -60,7 +61,18 @@ module TransferSupervisor =
                 skillRanks squad |> Map.tryFind player.Id |> Option.defaultValue Int32.MaxValue
 
             // The seller's model sets the price: a title chaser keeps its starters, a developer sells at a profit.
-            let asking = ClubPolicy.askingPrice market identity seller rank player
+            let plain = ClubPolicy.askingPrice market identity seller rank player
+
+            // The user is asked what his name and his way of bargaining get him; every other buyer the plain price.
+            let asking =
+                if isUser (GameState.managedClub state) buyerId then
+                    Money.toFloat plain
+                    |> ManagerTraits.scaled character TraitChannel.SellerPrice state
+                    |> (*) (ManagerAbilities.bargain character state)
+                    |> decimal
+                    |> Money.ofDecimal
+                else
+                    plain
 
             match sellerVerdict market asking fee with
             | AcceptFee -> AwaitingPlayerResponse(fee, offerSalaryFor market people buyerId player)
@@ -69,7 +81,7 @@ module TransferSupervisor =
 
     /// The move as the player weighs it: the buyer's squad against the squad he is in now.
     let private moveOf
-        (memory: ManagerMemoryConfig)
+        (engine: WorldEngineConfig)
         (state: GameState)
         (buyer: Club)
         (seller: Club)
@@ -79,7 +91,7 @@ module TransferSupervisor =
           BuyerSquad = contractedSquad buyer.Id state
           Current = Some seller
           CurrentSquad = contractedSquad seller.Id state
-          Rapport = ManagerTrust.rapport memory state buyer.Id player }
+          Rapport = ManagerTrust.rapport engine state buyer.Id player }
 
     /// A completed or refused deal leaves the state through here, so a deal never half-completes. The new contract
     /// carries the buyer's release clause and the sell-on the seller's model keeps on a young player.
@@ -148,7 +160,7 @@ module TransferSupervisor =
         (market: MarketConfig)
         (identity: IdentityConfig)
         (people: PeopleConfig)
-        (memory: ManagerMemoryConfig)
+        (engine: WorldEngineConfig)
         (managed: ClubId option)
         (auction: Auction)
         (state: GameState)
@@ -213,7 +225,16 @@ module TransferSupervisor =
                             (state, Some neg)
                         else
                             let stage =
-                                evaluateBid market identity people state neg.BuyerClubId seller player fee
+                                evaluateBid
+                                    engine.Character
+                                    market
+                                    identity
+                                    people
+                                    state
+                                    neg.BuyerClubId
+                                    seller
+                                    player
+                                    fee
 
                             (state,
                              Some
@@ -245,7 +266,7 @@ module TransferSupervisor =
 
                     | AwaitingPlayerResponse(fee, salary) ->
                         match
-                            playerResponse market people (moveOf memory state buyer seller player.Id) player salary
+                            playerResponse market people (moveOf engine state buyer seller player.Id) player salary
                         with
                         | ContractOffered(agreedSalary, years) ->
                             finishDeal market identity state buyer seller player fee agreedSalary years neg
@@ -381,7 +402,7 @@ module TransferSupervisor =
         |> List.fold
             (fun current neg ->
                 let next, updated =
-                    stepStage market identity people ctx.Engine.Memory managed auction current neg
+                    stepStage market identity people ctx.Engine managed auction current neg
 
                 let next =
                     match updated with

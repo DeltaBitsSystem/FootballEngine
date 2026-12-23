@@ -509,6 +509,41 @@ module RivalManagersTests =
                           (approaches adaptive |> List.forall ((=) (Some(CounterRecipe F433))))
                           "an adaptive coach answers the 4-3-3 every time")
 
+              testCase
+                  "a man of one idea is prepared for more often than a stranger, and one who reinvents himself less"
+              <| fun _ ->
+                  let strong =
+                      scenario ()
+                      |> withStudy (winning 6)
+                      |> editRival (
+                          withMind (fun m -> { m with Imitation = 2; Pride = 3 })
+                          >> withAdaptability 10
+                          >> withSkill 200 200
+                      )
+
+                  let counters traits =
+                      let s =
+                          { strong with
+                              State =
+                                  { strong.State with
+                                      Manager =
+                                          { strong.State.Manager with
+                                              Traits =
+                                                  traits
+                                                  |> List.map (fun who -> who, strong.State.CurrentDate)
+                                                  |> Map.ofList } } }
+
+                      [ for i in 1..80 -> uint64 i * 0x9E3779B97F4A7C15UL ]
+                      |> List.filter (fun seed ->
+                          match approachOf (plan noUnderdog seed s) with
+                          | Some(CounterRecipe _) -> true
+                          | _ -> false)
+                      |> List.length
+
+                  let stranger = counters []
+                  Expect.isGreaterThan (counters [ ManagerTrait.OneIdea ]) stranger "they know what is coming"
+                  Expect.isLessThan (counters [ ManagerTrait.Reinventor ]) stranger "they do not"
+
               testCase "an adaptive coach narrows his width against a centre-heavy side" (fun _ ->
                   let prepared =
                       scenario ()

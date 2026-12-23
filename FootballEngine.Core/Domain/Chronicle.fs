@@ -38,6 +38,8 @@ type MomentKind =
     | LegendNamed of player: PlayerId * name: string
     /// The user turned down a bigger club to stay.
     | Stayed of suitor: ClubId * suitorName: string
+    /// The user reached a goal his career had proposed.
+    | GoalReached of goal: CareerGoalKind
 
 type Moment =
     { Date: DateTime
@@ -104,20 +106,24 @@ type ClubProject =
 
 /// A closed project, kept for the manager's legacy after he leaves the club.
 type ProjectSummary =
-    { Club: ClubId
-      ClubName: string
-      From: int
-      Until: int
-      StartLevel: int option
-      BestLevel: int option
-      StartRank: int option
-      BestRank: int option
-      StartReputation: int
-      EndReputation: int
-      Promotions: int
-      Trophies: string list
-      Legends: int
-      OffersDeclined: int }
+    {
+        Club: ClubId
+        ClubName: string
+        From: int
+        Until: int
+        StartLevel: int option
+        BestLevel: int option
+        StartRank: int option
+        BestRank: int option
+        StartReputation: int
+        EndReputation: int
+        Promotions: int
+        Trophies: string list
+        Legends: int
+        OffersDeclined: int
+        /// See Chronicle.rescuedFrom.
+        RescuedFrom: int option
+    }
 
 /// What the world remembers of the user's career: the project at his current club and every one before it.
 type Chronicle =
@@ -157,6 +163,22 @@ module Chronicle =
     let latest (project: ClubProject) =
         project.Chapters |> List.tryHead |> Option.defaultValue project.Origin
 
+    /// How many places from the bottom of its league the club was the day he took it, if he kept it up that season.
+    let rescuedFrom (project: ClubProject) : int option =
+        let origin = project.Origin
+
+        let survived =
+            not project.Chapters.IsEmpty
+            && project.Moments
+               |> List.forall (fun m ->
+                   match m.Kind with
+                   | MomentKind.Relegated _ -> m.Season <> origin.Season
+                   | _ -> true)
+
+        origin.Position
+        |> Option.filter (fun _ -> survived)
+        |> Option.map (fun position -> origin.LeagueSize - position + 1)
+
     let summarize (until: int) (project: ClubProject) : ProjectSummary =
         let snapshots = project.Origin :: project.Chapters
 
@@ -176,7 +198,8 @@ module Chronicle =
           Promotions = promotions project
           Trophies = trophies project
           Legends = project.Legends.Length
-          OffersDeclined = offersDeclined project }
+          OffersDeclined = offersDeclined project
+          RescuedFrom = rescuedFrom project }
 
     /// The manager's legacy: every closed project and the current one, newest first.
     let legacy (season: int) (chronicle: Chronicle) : ProjectSummary list =

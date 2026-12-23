@@ -130,7 +130,7 @@ module SeasonPhase =
 
         state
         // The manager is judged on the standings the roll is about to replace, so he goes first.
-        |> ManagerGrowth.closeSeason config.Reputation config.Situations
+        |> ManagerGrowth.closeSeason config
         // The season's last day is not always a month end, so the closing accounts settle insolvency before the roll.
         |> Administration.closeAccounts config balance.World.Pulse
         |> archiveSeason

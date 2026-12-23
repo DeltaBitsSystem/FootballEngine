@@ -404,7 +404,8 @@ module NationalTeamTests =
                         Expires = gs.CurrentDate.AddDays 30.0
                         Salary = 60_000m<eur>
                         ContractYears = 2
-                        Approach = false }
+                        Approach = false
+                        Because = None }
 
                   let state =
                       { unemployed with

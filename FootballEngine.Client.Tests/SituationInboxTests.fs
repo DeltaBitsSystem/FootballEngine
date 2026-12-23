@@ -114,7 +114,7 @@ let tests =
                   | other -> failtestf "expected the career to stay in game, got %A" other
               | other -> failtestf "expected the career to stay in game, got %A" other
 
-          testCase "an open situation, its follow-up and the manager's milestones survive a save and load"
+          testCase "an open situation, its follow-up and all that is known of the manager survive a save and load"
           <| fun _ ->
               let _, game, situation = withOpenSituation ()
 
@@ -123,13 +123,34 @@ let tests =
                       Situations =
                           [ { situation with
                                 FollowUp = Some(PromiseDue((PlayerId 1), 2027, DateTime(2028, 7, 1))) } ]
-                      ManagerMilestones = Map.ofList [ ManagerAbility.YouthDevelopment, 2 ] }
+                      Manager =
+                          { Points = Map.ofList [ ManagerAbility.YouthDevelopment, 2 ]
+                            Deeds =
+                              [ { Date = DateTime(2027, 3, 1)
+                                  Club = ClubId 1
+                                  Kind = ManagerDeedKind.SoldWell(PlayerId 1, Money.ofDecimal 2_000_000m) }
+                                { Date = DateTime(2027, 2, 1)
+                                  Club = ClubId 1
+                                  Kind = ManagerDeedKind.HandledPeople situation.Kind } ]
+                            Shapes =
+                              [ { Season = 2026
+                                  Matches = Map.ofList [ Formation.F442, 30; Formation.F433, 4 ] } ]
+                            Traits = Map.ofList [ ManagerTrait.KeepsHisWord, DateTime(2027, 1, 4) ]
+                            Regard = Map.ofList [ "ARG", 300; "ESP", -120 ]
+                            Goals =
+                              [ { Kind = CareerGoalKind.BestFinish(ClubId 1, 3)
+                                  Set = DateTime(2026, 8, 3)
+                                  From = 9 } ]
+                            Reached =
+                              [ { Kind = CareerGoalKind.BeatRival(StaffId 4)
+                                  On = DateTime(2027, 4, 4)
+                                  Club = ClubId 1 } ] } }
 
               let json = FootballEngine.Database.JsonCodec.serialize withFollowUp
               let loaded = FootballEngine.Database.JsonCodec.deserialize<GameState> json
 
               Expect.equal loaded.Situations withFollowUp.Situations "the situation round-trips with its follow-up"
-              Expect.equal loaded.ManagerMilestones withFollowUp.ManagerMilestones "the milestones round-trip"
+              Expect.equal loaded.Manager withFollowUp.Manager "abilities, traits, standing and goals round-trip"
               Expect.equal loaded.Inbox withFollowUp.Inbox "the situation's message round-trips"
 
           testCase "what players remember, every kind of follow-up and a manager's listing survive a save and load"

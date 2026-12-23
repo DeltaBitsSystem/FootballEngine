@@ -37,6 +37,7 @@ let private everyCase () =
     [ Navigation.Today
       Navigation.Inbox
       Navigation.News
+      Navigation.Career
       Navigation.Squad
       Navigation.Tactics
       Navigation.Training

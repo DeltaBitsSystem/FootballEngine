@@ -254,7 +254,7 @@ module TrainingTests =
           Rivalries = Map.empty
           InternationalRecords = Map.empty
           Situations = []
-          ManagerMilestones = Map.empty
+          Manager = ManagerCharacter.newcomer
           Chronicle = Chronicle.empty
           ManagerMemories = Map.empty
           Season = 2026
@@ -876,8 +876,7 @@ module TrainingTests =
                   let gs =
                       makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 (ClubId 1) ]
 
-                  let after =
-                      TrainingPhaseEngine.applyWeekly quiet InfrastructureConfig.defaults date gs
+                  let after = TrainingPhaseEngine.applyWeekly quiet WorldEngineConfig.defaults date gs
 
                   Expect.equal after.TrainingWeeksApplied 1 "exactly one week is booked"
                   Expect.equal after.Players[(PlayerId 2)] drifter "a free agent answers to no training ground"
@@ -909,7 +908,7 @@ module TrainingTests =
                           ExecutionSeed = 0xC0FFEEUL }
 
                   let weekly () =
-                      TrainingPhaseEngine.applyWeekly coinFlip InfrastructureConfig.defaults date gs
+                      TrainingPhaseEngine.applyWeekly coinFlip WorldEngineConfig.defaults date gs
 
                   let bulk () =
                       TrainingPhaseEngine.applyBulk coinFlip date 6 gs
@@ -931,7 +930,7 @@ module TrainingTests =
                   let reseeded =
                       TrainingPhaseEngine.applyWeekly
                           coinFlip
-                          InfrastructureConfig.defaults
+                          WorldEngineConfig.defaults
                           date
                           { gs with ExecutionSeed = 0xBEEFUL }
 

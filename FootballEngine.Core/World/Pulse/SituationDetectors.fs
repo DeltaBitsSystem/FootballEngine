@@ -407,6 +407,27 @@ module SituationDetectors =
         | SituationKind.HomesickForeigner _
         | SituationKind.VeteranMentor _ -> 1.0
 
+    /// What the manager is known for draws some matters to him: a man who breaks his word hears more grievances, and
+    /// the academy brings its own to one who trusts youngsters.
+    let private fame (character: ManagerCharacterConfig) (gs: GameState) (kind: SituationKind) : float =
+        match kind with
+        | SituationKind.WageDemand _
+        | SituationKind.PlayingTimeDemand _
+        | SituationKind.StarWantsMove _
+        | SituationKind.DressingRoomSplit _ -> ManagerTraits.scaled character TraitChannel.Grievances gs 1.0
+        | SituationKind.YouthPlea _
+        | SituationKind.VeteranMentor _
+        | SituationKind.StaffRequest _ -> ManagerTraits.scaled character TraitChannel.AcademyMatters gs 1.0
+        | _ -> 1.0
+
+    /// Days a kind rests after it was raised. Weight alone cannot hold back what some player always has reason to ask:
+    /// in a quiet week it is the only thing to draw.
+    let private restDays (config: WorldSituationConfig) (kind: SituationKind) : int =
+        match kind with
+        | SituationKind.PlayingTimeDemand _
+        | SituationKind.FamilyLeave _ -> config.EverydayRestDays
+        | _ -> config.KindRestDays
+
     /// Days since the newest situation that matches, or None when there is none on record.
     let private daysSince (date: DateTime) (gs: GameState) (matches: Situation -> bool) : float option =
         gs.Situations
@@ -434,7 +455,7 @@ module SituationDetectors =
                 daysSince facts.Date facts.State (fun s -> SituationRules.sameKind s.Kind kind)
 
             kind, sinceKind)
-        |> List.filter (fun (_, since) -> since |> Option.forall (fun days -> days >= float config.KindRestDays))
+        |> List.filter (fun (kind, since) -> since |> Option.forall (fun days -> days >= float (restDays config kind)))
         |> fun found ->
             found
             |> List.map (fun (kind, since) ->
@@ -453,7 +474,10 @@ module SituationDetectors =
                         |> freshness config.PersonFullDays
 
                 kind,
-                relevance config kind * freshness config.KindFullDays since * person
+                relevance config kind
+                * fame facts.Engine.Character facts.State kind
+                * freshness config.KindFullDays since
+                * person
                 / float sharing)
             |> List.filter (fun (_, weight) -> weight > 0.0)
 

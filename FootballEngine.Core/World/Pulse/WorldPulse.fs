@@ -31,16 +31,18 @@ module WorldPulse =
 
         let gs, crisisNews = Pressure.financialCrisis engine.Economy date gs
         // Right after pressure so a manager dismissed today already has offers to read tonight.
-        let gs = JobMarket.refresh config weekly date gs
+        let gs = JobMarket.refresh engine.Character config weekly date gs
 
         // Situations read the day's debuts before PlayerStories drains the appearance queue.
-        let gs, situationNews = Situations.apply engine config today fresh date gs
+        let gs, situationNews = Situations.apply engine config today date gs
         // So do the memories the day leaves, and they read what a sold player wanted before the market settles his mood.
         let gs = PeopleMemories.daily engine today date gs
         let memoryNews = MemoryStories.detect engine.Memory fresh date gs
 
         // The user's project reads the day's matches before the desk publishes, so a moment and its news agree.
         let gs = ProjectStories.daily engine config fresh gs
+        // What the day says of the manager himself, once his project has written its moments.
+        let gs = CharacterStories.daily engine config today fresh date gs
 
         let gs, milestoneNews = PlayerStories.milestones config date gs
         let gs, injuryNews = PlayerStories.injuryReturns config date gs

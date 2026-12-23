@@ -235,19 +235,13 @@ module SituationTerms =
         club.Finance.Control = FinancialControl.Clear
         && Money.toFloat club.Finance.Cash >= config.BoardSaleMonths * monthly
 
-    /// Losses the manager causes are softened by his people management.
-    let shieldOf (config: WorldSituationConfig) (gs: GameState) : float =
-        match GameState.userManager gs with
-        | Some manager -> max 0.0 (1.0 - config.ShieldPerPoint * float (manager.Mental.PeopleManagement - 10))
-        | None -> 1.0
-
     let updatePlayerIn (pid: PlayerId) (update: Player -> Player) (gs: GameState) : GameState =
         match gs.Players |> Map.tryFind pid with
         | Some p -> GameState.updatePlayer (update p) gs
         | None -> gs
 
     /// Every morale move the manager's decisions cause goes through here: his memory of the manager scales it, and
-    /// people management softens a loss.
+    /// man management softens a loss.
     let moveMorale
         (engine: WorldEngineConfig)
         (date: DateTime)
@@ -261,7 +255,9 @@ module SituationTerms =
 
         let amount =
             if felt < 0 then
-                int (Math.Round(float felt * shieldOf engine.Situations gs, MidpointRounding.AwayFromZero))
+                int (
+                    Math.Round(float felt * ManagerAbilities.shield engine.Character gs, MidpointRounding.AwayFromZero)
+                )
             else
                 felt
 
@@ -281,8 +277,7 @@ module SituationTerms =
         (pid: PlayerId)
         (gs: GameState)
         : GameState =
-        let worth =
-            ManagerTrust.promiseWorth engine.Memory (ManagerTrust.trustOf engine.Memory gs pid)
+        let worth = ManagerTrust.promiseWorth engine gs pid
 
         updatePlayerIn
             pid
@@ -416,13 +411,13 @@ module SituationTerms =
         |> List.map _.Mental.Leadership
         |> List.fold max 0
 
-    /// Chance that a talk with the group holds: the manager's people management and the best leader he has.
-    let peaceChance (config: WorldSituationConfig) (involved: PlayerId list) (gs: GameState) : float =
-        let manager =
-            GameState.userManager gs
-            |> Option.map _.Mental.PeopleManagement
-            |> Option.defaultValue 10
+    /// Chance that a talk with the group holds: how well the manager handles people and the best leader he has.
+    let peaceChance (engine: WorldEngineConfig) (involved: PlayerId list) (gs: GameState) : float =
+        let config = engine.Situations
 
-        let points = (manager - 10) + max 0 (bestLeader involved gs - 10)
+        let level = ManagerAbilities.level engine.Character gs ManagerAbility.ManManagement
 
-        config.PeaceChance + config.PeacePerPoint * float points |> max 0.0 |> min 1.0
+        config.PeaceChance
+        + engine.Character.PeacePerLevel * float (level - 1)
+        + config.PeacePerPoint * float (max 0 (bestLeader involved gs - 10))
+        |> min 1.0

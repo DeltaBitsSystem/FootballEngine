@@ -109,4 +109,67 @@ let tests =
               Expect.equal
                   (ScoutingSlice.status secondRow)
                   (Localization.resolve TranslationKey.AssignmentGiven [])
-                  "and is still assigned" ]
+                  "and is still assigned"
+
+          testCase "the better he reads the game, the nearer the report on the next rival is to what they do"
+          <| fun _ ->
+              let gs = LiveMatchTests.scheduledCareer () |> snd
+              let balance = FootballEngine.Core.Match.BalanceConfig.defaultConfig
+              let config = balance.World.Engine.Character
+              let rival = ScoutingSlice.nextOpponent gs |> Option.get
+
+              let truth =
+                  { PatternVector.empty with
+                      CorridorLeft = 0.5
+                      CorridorCenter = 0.5
+                      CorridorRight = 0.5
+                      PassShort = 0.5
+                      PassLong = 0.5
+                      ShotNear = 0.5
+                      CrossRate = 0.5
+                      Directness = 0.5 }
+
+              let club = gs.Clubs[gs.UserClubId]
+
+              let studied =
+                  { gs with
+                      Clubs =
+                          gs.Clubs
+                          |> Map.add
+                              club.Id
+                              { club with
+                                  ScoutingMemory =
+                                      Map.ofList
+                                          [ rival,
+                                            { OpponentId = rival
+                                              Pattern = truth
+                                              Weighted = truth
+                                              MatchesSeen = 20.0
+                                              LastSeen = gs.CurrentDate } ] } }
+
+              // Many days, because one day's report can be right by luck.
+              let error points =
+                  [ for day in 0..40 ->
+                        let state =
+                            { studied with
+                                CurrentDate = gs.CurrentDate.AddTicks(int64 day)
+                                Manager =
+                                    { studied.Manager with
+                                        Points = Map.ofList [ ManagerAbility.ReadingTheGame, points ] } }
+
+                        match ScoutingSlice.rivalReport balance state with
+                        | Some report -> report.Findings |> List.sumBy (fun f -> abs (f.Strength - 0.5))
+                        | None -> failtest "a rival seen this often has a report" ]
+                  |> List.sum
+
+              let newcomer, master = error 0, error 10_000
+
+              Expect.isGreaterThan newcomer 0.0 "a newcomer's report has doubt in it"
+
+              // A figure stops at 0 and 1, so the widest errors of the newcomer are cut a little short.
+              Expect.floatClose
+                  { absolute = 0.01; relative = 0.0 }
+                  (master / newcomer)
+                  (1.0
+                   - ManagerAbilities.effectAt config ManagerAbility.ReadingTheGame config.AbilityMaxLevel)
+                  "the page promises the share of error that goes" ]

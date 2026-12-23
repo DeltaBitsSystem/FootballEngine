@@ -73,9 +73,9 @@ module InboxView =
               background (fill Palette.bgElevated)
               border (stroke Palette.border) ]
             [ vstack
-                  [ width 240f; shrink 0f ]
+                  [ width 270f; shrink 0f ]
                   [ Button.secondary
-                        (SituationText.choice choice)
+                        (SituationText.choice game situation.Kind choice)
                         [ widthFill
                           (match refusal with
                            | Some reason -> disabledBecause reason
@@ -250,7 +250,7 @@ module InboxView =
                                   (Localization.resolve
                                       TranslationKey.SituationExpires
                                       [ "date", Formatters.fullDate open'.Expires
-                                        "choice", SituationText.choice open'.Default ])
+                                        "choice", SituationText.choice game open'.Kind open'.Default ])
                                   [ textWrap true ]
                           | None -> ()
                           Divider.horizontal []

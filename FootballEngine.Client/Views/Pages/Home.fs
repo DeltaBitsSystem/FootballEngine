@@ -75,10 +75,10 @@ module Home =
                               [ "date", longDate fixture.ScheduledDate ])
                               .ToUpperInvariant())
                           []
-                  hstack
-                      [ gap 18f; align Align.Center; widthFill ]
+                  // One club under the other: side by side, two long names never fit beside the rival coach.
+                  vstack
+                      [ gap 6f; widthFill ]
                       [ teamLine gs fixture.HomeClubId Palette.textMain
-                        Label.title (tr TranslationKey.Versus) [ fontSize 22f; foreground Palette.textDim ]
                         teamLine gs fixture.AwayClubId Palette.textSub ]
                   Ui.body
                       14f

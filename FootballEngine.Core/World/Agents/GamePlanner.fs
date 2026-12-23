@@ -285,6 +285,11 @@ module GamePlanner =
                 let recipe = dominantRecipe cfg gs
                 let danger = threat cfg coach recipe
 
+                // A manager known for one idea is easier to prepare for, and one who keeps changing is harder.
+                let willing =
+                    float coach.Mental.Adaptability / 20.0
+                    + ManagerTraits.pull balance.World.Engine.Character TraitChannel.RivalPlans gs
+
                 // Rivalries are between coaches: the one the user's club has now, whoever signed the contract.
                 let rival =
                     GameState.headCoach userClub gs
@@ -316,10 +321,7 @@ module GamePlanner =
                         match recipe with
                         | _ when revenge ->
                             identity, TacticalInstructions.shift cfg.RevengeShift identityInstructions, Revenge
-                        | Some r when
-                            danger >= cfg.CounterThreatMin
-                            && counterDraw < float coach.Mental.Adaptability / 20.0
-                            ->
+                        | Some r when danger >= cfg.CounterThreatMin && counterDraw < willing ->
                             let intensity = danger * reading
 
                             let wanted = counterFormation r.Formation

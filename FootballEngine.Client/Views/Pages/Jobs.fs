@@ -8,10 +8,11 @@ open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
+open FootballEngine.Routing
 open FootballEngine.World.Pulse
 open FootballEngine.Views.Ui
 
-/// The unemployed manager's home: who wants him, on what terms, and the career that brought him here.
+/// The unemployed manager's home: who wants him, on what terms and because of what.
 module JobsView =
 
     let private tr key = Localization.resolve key []
@@ -60,6 +61,9 @@ module JobsView =
                           Label.muted
                               (Localization.resolve TranslationKey.JobsBoardMood [ "value", string confidence ])
                               [ textWrap true ]
+                          match CharacterText.offerReason offer with
+                          | Some reason -> label (Palette.body 13f Palette.accent) reason [ textWrap true ]
+                          | None -> ()
                           if isNational then
                               Label.muted (tr TranslationKey.JobsNationalSquad) [ textWrap true ]
                           label
@@ -74,25 +78,6 @@ module JobsView =
                           Button.secondary
                               (tr TranslationKey.JobsDecline)
                               [ onClick (fun () -> dispatch (CareerMsg(DeclineJobOffer offer.Id))) ] ] ] ]
-
-    let private careerPanel (gs: GameState) : Element =
-        let reputation =
-            GameState.userManager gs |> Option.map _.Reputation |> Option.defaultValue 0
-
-        Card.create
-            [ widthFill; padding 22f; gap 10f ]
-            [ Label.overline (tr TranslationKey.JobsCareerTitle) [ textColor _.Dim ]
-              label
-                  (Palette.bodyBold 15f Palette.textMain)
-                  (Localization.resolve TranslationKey.JobsReputation [ "value", string reputation ])
-                  []
-              for event in gs.CareerHistory |> List.truncate 8 do
-                  let date, text = FootballEngine.Pages.Jobs.careerLine gs event
-
-                  hstack
-                      [ widthFill; gap 12f ]
-                      [ label (Palette.body 13f Palette.textDim) (date.ToString "dd/MM/yyyy") [ width 86f ]
-                        label (Palette.body 13f Palette.textSub) text [ textWrap true; flex 1f ] ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -109,7 +94,9 @@ module JobsView =
                 [ PageHeader.create
                       (tr TranslationKey.JobsTitle)
                       (Some(Localization.resolve TranslationKey.JobsSubtitle [ "club", clubName ]))
-                      []
+                      [ Button.secondary
+                            (tr TranslationKey.Career)
+                            [ onClick (fun () -> dispatch (Navigate Route.Career)) ] ]
                       []
                   Label.overline (tr TranslationKey.JobsOffersTitle) [ textColor _.Dim ]
                   if offers.IsEmpty then
@@ -120,6 +107,5 @@ module JobsView =
                                 [ fontSize 22f; foreground Palette.textMain ]
                             Label.muted (tr TranslationKey.JobsNoOffersSub) [ textWrap true ] ]
                   else
-                      vstack [ widthFill; gap 12f ] [ for offer in offers -> offerCard gs dispatch offer ]
-                  careerPanel gs ]
+                      vstack [ widthFill; gap 12f ] [ for offer in offers -> offerCard gs dispatch offer ] ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

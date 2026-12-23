@@ -12,7 +12,7 @@ open FootballEngine.Domain
 open FootballEngine.Views.Ui
 
 /// The user's time at his club, as the board page shows it: what the club was the day he arrived against what it is
-/// now, the season-by-season curve, the moments, records and legends, and his legacy at every club before.
+/// now, the season-by-season curve, the moments, records and legends.
 module ClubHistoryView =
 
     let private es' (es: string) (en: string) =
@@ -137,34 +137,6 @@ module ClubHistoryView =
                       $"{legend.Seasons} seas. · {legend.Appearances} apps · {legend.Goals} goals")
                   [] ]
 
-    let private legacyRow (s: ProjectSummary) : Element =
-        let level (l: int option) =
-            l |> Option.map ProjectText.levelName |> Option.defaultValue "—"
-
-        let trophies =
-            if s.Trophies.IsEmpty then
-                ""
-            else
-                " · " + String.concat ", " s.Trophies
-
-        vstack
-            [ widthFill; gap 4f ]
-            [ hstack
-                  [ widthFill; gap 12f ]
-                  [ label (Palette.bodyBold 15f Palette.textMain) s.ClubName [ flex 1f ]
-                    label (Palette.body 13f Palette.textMuted) $"{s.From}–{s.Until}" [] ]
-              Label.muted
-                  (es'
-                      $"De {level s.StartLevel} a {level s.BestLevel} · reputación {s.StartReputation} → {s.EndReputation} · {s.Promotions} ascensos{trophies}"
-                      $"From {level s.StartLevel} to {level s.BestLevel} · reputation {s.StartReputation} → {s.EndReputation} · {s.Promotions} promotions{trophies}")
-                  []
-              if s.OffersDeclined > 0 then
-                  Label.muted
-                      (es'
-                          $"Rechazó {s.OffersDeclined} ofertas para quedarse."
-                          $"Turned down {s.OffersDeclined} offers to stay.")
-                      [] ]
-
     let private body (dispatch: Msg -> unit) (gs: GameState) (project: ClubProject) : Element list =
         let o = project.Origin
 
@@ -246,18 +218,6 @@ module ClubHistoryView =
                                     (project.Legends
                                      |> List.sortBy (fun l -> -(l.Promotions * 100 + l.Trophies * 100 + l.Appearances))
                                      |> List.map (legendRow dispatch)) ] ] ] ]
-
-    /// The user's legacy across clubs, also shown on his staff profile.
-    let legacyPanel (gs: GameState) : Element option =
-        match Chronicle.legacy gs.Season gs.Chronicle with
-        | [] -> None
-        | summaries ->
-            Some(
-                Panel.create
-                    (es' $"Legado de {GameState.userManagerName gs}" $"{GameState.userManagerName gs}'s legacy")
-                    [ padding 22f ]
-                    [ (vstack [ widthFill; gap 14f ] (summaries |> List.map legacyRow)) ]
-            )
 
     /// The club's journey since the user arrived, read on the board page beside its objectives and supporters: the
     /// bigger clubs sounding him out, then and now, the curve, moments, records and legends. Empty without a project

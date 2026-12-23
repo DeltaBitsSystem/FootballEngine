@@ -49,7 +49,11 @@ module InboxText =
             | Some choice ->
                 body
                 + "\n\n"
-                + SituationText.answered choice (situation.ResolvedOn |> Option.defaultValue situation.Created)
+                + SituationText.answered
+                    gs
+                    situation.Kind
+                    choice
+                    (situation.ResolvedOn |> Option.defaultValue situation.Created)
             | None -> body
 
         struct (SituationText.sender situation.Kind, subject, body)
@@ -60,6 +64,14 @@ module InboxText =
         let squad = es' "Gestión del plantel" "Squad management"
         let board = es' "Directiva" "Board"
         let desk = es' "Mesa de competición" "Competition desk"
+
+        // What about him made the club ask, while the offer is still open.
+        let because id =
+            gs.JobOffers
+            |> List.tryFind (fun o -> o.ClubId = id)
+            |> Option.bind CharacterText.offerReason
+            |> Option.map (fun line -> " " + line)
+            |> Option.defaultValue ""
 
         match content with
         | InboxContent.Injury(id, severity, out) ->
@@ -131,6 +143,7 @@ module InboxText =
         | InboxContent.StadiumOpened(id, work, seats) ->
             let subject, body = StadiumText.opened (club id) work seats
             struct (desk, subject, body)
+        | InboxContent.Character note -> CharacterText.noteMessage gs note
         | InboxContent.ProjectMoment m -> ProjectText.momentMessage gs m
         | InboxContent.SeasonChapter(id, season) -> ProjectText.chapterMessage gs id season
         | InboxContent.Relegation(id, season) ->
@@ -169,14 +182,14 @@ module InboxText =
             struct (club id,
                     es' $"{club id} pregunta por vos" $"{club id} ask about you",
                     es'
-                        $"La directiva de {club id} siguió tu trabajo. {ProjectText.approachReasons gs} Te ofrece el cargo de entrenador; aceptar significa dejar {current}. La oferta está en Club, Directiva."
-                        $"The board of {club id} has followed your work. {ProjectText.approachReasons gs} They offer you the head coach job; taking it means leaving {current}. The offer is in Club, Board.")
+                        $"La directiva de {club id} siguió tu trabajo. {ProjectText.approachReasons gs}{because id} Te ofrece el cargo de entrenador; aceptar significa dejar {current}. La oferta está en Club, Directiva."
+                        $"The board of {club id} has followed your work. {ProjectText.approachReasons gs}{because id} They offer you the head coach job; taking it means leaving {current}. The offer is in Club, Board.")
         | InboxContent.JobOffer id ->
             struct (club id,
                     es' $"Oferta de trabajo: {club id}" $"Job offer: {club id}",
                     es'
-                        $"La directiva de {club id} te quiere como entrenador. La oferta está abierta en Carrera."
-                        $"The board of {club id} wants you as head coach. The offer is open in Career.")
+                        $"La directiva de {club id} te quiere como entrenador.{because id} La oferta está abierta en Carrera."
+                        $"The board of {club id} wants you as head coach.{because id} The offer is open in Career.")
         | InboxContent.NationalSquad id ->
             struct (club id,
                     es' $"Nombrado: {club id}" $"Appointed: {club id}",

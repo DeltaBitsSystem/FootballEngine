@@ -77,12 +77,26 @@ module PlayerSight =
                   AttributeHalfWidth = cfg.HearsayAttributeHalfWidth
                   Seed = seed }
 
-    /// Reads any player of the world as the manager sees him.
-    let reader (cfg: ScoutingConfig) (game: GameState) : Player -> PlayerSight =
-        let ownHalfWidth =
-            lazy (ScoutingSupervisor.halfWidth cfg (bestPotentialJudge game) cfg.OwnPlayerDays)
+    /// A half width as an eye for players leaves it; a judgement never becomes a certainty.
+    let private doubted (left: float) (half: int) : int =
+        max 1 (int (Math.Round(float half * left, MidpointRounding.AwayFromZero)))
 
-        read cfg ownHalfWidth game
+    /// Reads any player of the world as the manager sees him.
+    let reader (engine: WorldEngineConfig) (game: GameState) : Player -> PlayerSight =
+        let cfg = engine.Scouting
+        let eye = ManagerAbilities.playerDoubt engine.Character game
+
+        let ownHalfWidth =
+            lazy
+                (ScoutingSupervisor.halfWidth cfg (bestPotentialJudge game) cfg.OwnPlayerDays
+                 |> doubted eye)
+
+        // Reports are the scouts' work; what the manager judges himself is his own squad and the players he hears of.
+        read
+            { cfg with
+                HearsayHalfWidth = doubted eye cfg.HearsayHalfWidth }
+            ownHalfWidth
+            game
 
     /// One attribute as the manager sees it. `slot` tells the attributes of a player apart, so each has its own error.
     let attribute (sight: PlayerSight) (slot: int) (value: int) : int * int =

@@ -32,7 +32,8 @@ load and never damages a career, but it is reported. The saved configuration is
 not an independent runtime override.
 
 The other `GameState` fields, including market, negotiations, histories,
-experiences, the memories players keep of the manager, situations, inbox and cached
+experiences, the memories players keep of the manager, the manager's own abilities,
+traits, standing and goals, situations, inbox and cached
 profiles, remain in the snapshot payload. The
 `DataLock` identity and package metadata stay there, while its immutable resolved
 content is a separate chunk. The complete clock includes scheduled and consumed work,

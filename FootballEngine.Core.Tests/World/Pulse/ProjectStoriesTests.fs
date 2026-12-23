@@ -193,7 +193,10 @@ module ProjectStoriesTests =
               <| fun _ ->
                   let gs = opened ()
                   let rolled = finishedSeason gs [ gs.UserClubId ] []
-                  let after = ProjectStories.closeSeason config gs rolled
+
+                  let after =
+                      ProjectStories.closeSeason WorldEngineConfig.defaults.Character config gs rolled
+
                   let p = project after
                   Expect.equal p.Chapters.Length 1 "one chapter"
 
@@ -219,7 +222,10 @@ module ProjectStoriesTests =
               <| fun _ ->
                   let gs = opened ()
                   let rolled = finishedSeason gs [ gs.UserClubId ] []
-                  let after = ProjectStories.closeSeason config gs rolled
+
+                  let after =
+                      ProjectStories.closeSeason WorldEngineConfig.defaults.Character config gs rolled
+
                   let approaches = after.JobOffers |> List.filter _.Approach
                   Expect.equal approaches.Length 1 "one approach"
                   let suitor = after.Clubs[approaches.Head.ClubId]
@@ -229,7 +235,9 @@ module ProjectStoriesTests =
                       (after.Clubs[gs.UserClubId].Reputation + config.ApproachReputationGap)
                       "a step up"
 
-                  let refreshed = JobMarket.refresh config true after.CurrentDate after
+                  let refreshed =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config true after.CurrentDate after
+
                   Expect.equal (refreshed.JobOffers |> List.filter _.Approach) approaches "still open"
 
               testCase "turning an approach down is a moment of the project"
@@ -237,7 +245,11 @@ module ProjectStoriesTests =
                   let gs = opened ()
 
                   let after =
-                      ProjectStories.closeSeason config gs (finishedSeason gs [ gs.UserClubId ] [])
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [ gs.UserClubId ] [])
 
                   let offer = after.JobOffers |> List.find _.Approach
                   let declined = JobMarket.decline offer.Id after
@@ -249,10 +261,17 @@ module ProjectStoriesTests =
                   let gs = opened ()
 
                   let after =
-                      ProjectStories.closeSeason config gs (finishedSeason gs [ gs.UserClubId ] [])
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [ gs.UserClubId ] [])
 
                   let late = after.CurrentDate.AddDays(float config.ApproachDays + 1.0)
-                  let expired = JobMarket.refresh config true late after
+
+                  let expired =
+                      JobMarket.refresh WorldEngineConfig.defaults.Character config true late after
+
                   Expect.isEmpty expired.JobOffers "gone"
                   Expect.equal (Chronicle.offersDeclined (project expired)) 1 "stayed"
 
@@ -261,7 +280,11 @@ module ProjectStoriesTests =
                   let gs = opened ()
 
                   let after =
-                      ProjectStories.closeSeason config gs (finishedSeason gs [ gs.UserClubId ] [])
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [ gs.UserClubId ] [])
 
                   let offer = after.JobOffers |> List.find _.Approach
 
@@ -277,7 +300,14 @@ module ProjectStoriesTests =
               testCase "a season as expected brings no approach"
               <| fun _ ->
                   let gs = opened ()
-                  let after = ProjectStories.closeSeason config gs (finishedSeason gs [] [])
+
+                  let after =
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [] [])
+
                   Expect.isEmpty (after.JobOffers |> List.filter _.Approach) "no approach" ]
 
     let private legendTests =
@@ -323,8 +353,19 @@ module ProjectStoriesTests =
                                                         { chapter with
                                                             Season = gs.Season - back } ] } } }
 
-                  let once = ProjectStories.closeSeason config gs (finishedSeason gs [] [])
-                  let twice = ProjectStories.closeSeason config once (finishedSeason once [] [])
+                  let once =
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [] [])
+
+                  let twice =
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          once
+                          (finishedSeason once [] [])
 
                   let named =
                       (project twice).Moments
@@ -376,7 +417,13 @@ module ProjectStoriesTests =
                                                         { chapter with
                                                             Season = gs.Season - back } ] } } }
 
-                  let after = ProjectStories.closeSeason config gs (finishedSeason gs [] [])
+                  let after =
+                      ProjectStories.closeSeason
+                          WorldEngineConfig.defaults.Character
+                          config
+                          gs
+                          (finishedSeason gs [] [])
+
                   Expect.isEmpty (project after).Legends "ten matches of the user's time are not enough" ]
 
     let tests =

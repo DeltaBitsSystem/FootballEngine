@@ -795,6 +795,9 @@ module Program =
             "  people [seasons=10] [seeds=3]         a manager who answers every decision: what he is asked, how often, what is remembered, save size"
 
         printfn
+            "  careers [seasons=10] [seeds=1] [first seed]  three managers of different manner in the same world: abilities, traits, goals and who offers them a job"
+
+        printfn
             "  world-validate [seasons=5] [seed=0x5EED] [--countries ARG,BRA]  run headless seasons and judge the world's ecology"
 
         printfn
@@ -1183,6 +1186,12 @@ module Program =
                     rest |> List.tryItem index |> Option.map int |> Option.defaultValue fallback
 
                 PeopleSoak.run (number 0 10) (number 1 3)
+            | "careers" :: rest ->
+                let number index fallback =
+                    rest |> List.tryItem index |> Option.map int |> Option.defaultValue fallback
+
+                // A third number starts the seeds elsewhere, to judge on careers the tuning never saw.
+                CareerSoak.run (number 0 10) (number 1 1) (uint64 (number 2 0x5EED))
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
 

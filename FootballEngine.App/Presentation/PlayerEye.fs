@@ -8,13 +8,13 @@ open FootballEngine.World.Supervisors
 module PlayerEye =
 
     // Difficulty does not touch the scouting rules, so any save reads the same ones.
-    let private rules = lazy ((CareerBalance.forSave None).World.Engine.Scouting)
+    let private rules = lazy ((CareerBalance.forSave None).World.Engine)
 
     // Reading the staff once per world keeps a list of a hundred players cheap; the world is immutable, so the
     // reference is a sound key.
     let mutable private cache: (GameState * (Player -> PlayerSight)) option = None
 
-    let scoutingRules () : ScoutingConfig = rules.Force()
+    let scoutingRules () : ScoutingConfig = rules.Force().Scouting
 
     let reader (gs: GameState) : Player -> PlayerSight =
         match cache with

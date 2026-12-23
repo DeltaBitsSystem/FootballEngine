@@ -64,8 +64,6 @@ module TacticsView =
 
         word.Substring(0, min 12 word.Length).ToUpperInvariant()
 
-    let private lastName (name: string) = name.Split(' ') |> Array.last
-
     let private fitnessColorOf (fitness: int) =
         if fitness >= 75 then Palette.success
         elif fitness >= 50 then Palette.warning
@@ -749,12 +747,14 @@ module TacticsView =
                 let weak =
                     Localization.resolve
                         TranslationKey.TacticsAdviceWeak
-                        [ "name", lastName p.Name; "role", string role; "stars", mine.ToString("0.0") ]
+                        [ "name", Formatters.familyName p.Name
+                          "role", string role
+                          "stars", mine.ToString("0.0") ]
 
                 let tryText =
                     Localization.resolve
                         TranslationKey.TacticsAdviceTry
-                        [ "name", lastName q.Name; "stars", theirs.ToString("0.0") ]
+                        [ "name", Formatters.familyName q.Name; "stars", theirs.ToString("0.0") ]
 
                 weak, tryText)
 
@@ -874,7 +874,7 @@ module TacticsView =
             match player with
             | Some p ->
                 let color = positionColorOf p.Position
-                lastName p.Name, string p.Position, Palette.textMain, color.WithOpacity 0.14f
+                Formatters.familyName p.Name, string p.Position, Palette.textMain, color.WithOpacity 0.14f
             | None -> $"S{index + 1}", "", Palette.textDim, Palette.bgMain.WithOpacity 0.3f
 
         let borderColor =

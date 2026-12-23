@@ -93,6 +93,7 @@ module ProjectText =
             es' $"Récord de público: {Formatters.thousands crowd}" $"Record crowd: {Formatters.thousands crowd}"
         | MomentKind.LegendNamed(_, name) -> es' $"{name}, leyenda del club" $"{name}, a club legend"
         | MomentKind.Stayed(_, suitor) -> es' $"Rechazaste a {suitor}" $"Turned down {suitor}"
+        | MomentKind.GoalReached goal -> CharacterText.goalTitle gs goal
 
     /// A moment as an inbox message: sender, subject and body.
     let momentMessage (gs: GameState) (m: Moment) : struct (string * string * string) =
@@ -149,7 +150,8 @@ module ProjectText =
                     $"You said no to {suitor} and stay at {club}. The club knows it."
             | MomentKind.Promoted _
             | MomentKind.Relegated _
-            | MomentKind.Trophy _ -> origin
+            | MomentKind.Trophy _
+            | MomentKind.GoalReached _ -> origin
 
         struct (sender, momentTitle gs m, body.Trim())
 

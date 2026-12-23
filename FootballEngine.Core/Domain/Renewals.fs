@@ -116,7 +116,11 @@ module Renewals =
                     let asked =
                         ContractRules.renewalSalary engine.Population.RenewRaise contract.Salary p
 
-                    let share = 1.0 - engine.Memory.RenewWageSwing * float trust / 100.0
+                    let share =
+                        1.0 - engine.Memory.RenewWageSwing * float trust / 100.0
+                        |> ManagerTraits.scaled engine.Character TraitChannel.RenewalWage gs
+                        |> (*) (ManagerAbilities.bargain engine.Character gs)
+
                     Money.ofDecimal (Decimal.Round(Money.toDecimal asked * decimal share, 2))
 
                 // The same room an AI club reads at the roll: the budget less the contracts that run on past this

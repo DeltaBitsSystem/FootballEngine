@@ -198,6 +198,7 @@ dotnet fsi scripts/dev.fsx hash                                         # event 
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- people 10 3            # what a manager is asked over ten seasons, and what is remembered
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- careers 10 1           # three managers in the same world: what each is known for and who wants him
 ```
 
 Match calibration is tracked in [docs/CALIBRATION.md](docs/CALIBRATION.md) and the match performance budget lives in [perf/budget.txt](perf/budget.txt).

@@ -65,6 +65,10 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.BoardConcern
       InboxContent.BoardUltimatum
       InboxContent.Dismissed
+      InboxContent.Character(CharacterNote.AbilityRaised(ManagerAbility.ManManagement, 3))
+      InboxContent.Character(CharacterNote.TraitEarned ManagerTrait.KeepsHisWord)
+      InboxContent.Character(CharacterNote.TraitLost ManagerTrait.KeepsHisWord)
+      InboxContent.Character(CharacterNote.GoalReached(CareerGoalKind.WinPromotion club))
       InboxContent.SituationOutcome(
           SituationKind.WageDemand player,
           SituationChoice.PromiseNextSummer,
@@ -158,9 +162,9 @@ let tests =
 
                   for option in SituationRules.optionsFor kind do
                       bothWays $"{option}" (fun () ->
-                          let label = SituationText.choice option
-                          // The answer buttons are 240 px wide; a longer label is cut on the smallest window.
-                          Expect.isLessThanOrEqual label.Length 27 $"\"{label}\" fits its button"
+                          let label = SituationText.choice gs kind option
+                          // The answer buttons are 270 px wide; a longer label is cut on the smallest window.
+                          Expect.isLessThanOrEqual label.Length 30 $"\"{label}\" fits its button"
                           label)
 
                       bothWays $"what is known of {option}" (fun () ->
@@ -172,6 +176,107 @@ let tests =
                                   SituationText.outcome gs kind option (DateTime(2026, 9, 1)) result
 
                               subject + body)
+          }
+          test "an answer that takes a side says whose, and two of the same surname are told apart" {
+              let named (first: string) (second: string) =
+                  let gs = LiveMatchTests.scheduledCareer () |> snd
+                  let one = gs.Players.Values |> Seq.head
+
+                  let players =
+                      gs.Players
+                      |> Map.add
+                          (PlayerId 901)
+                          { one with
+                              Id = PlayerId 901
+                              Name = first }
+                      |> Map.add
+                          (PlayerId 902)
+                          { one with
+                              Id = PlayerId 902
+                              Name = second }
+
+                  { gs with Players = players }
+
+              let a, b = PlayerId 901, PlayerId 902
+
+              for locale in [ Locale.Es; Locale.En ] do
+                  inLocale locale (fun () ->
+                      let gs = named "Bruno Rivas" "Facundo Ledesma"
+
+                      let label kind option =
+                          let text = SituationText.choice gs kind option
+                          Expect.isLessThanOrEqual text.Length 30 $"\"{text}\" fits its button"
+                          text
+
+                      let split = SituationKind.DressingRoomSplit [ a; b ]
+                      let quarrel = SituationKind.TeammatesFallOut(a, b)
+                      Expect.stringContains (label split SituationChoice.BackTheVoice) "Rivas" "whose side"
+                      Expect.stringContains (label split SituationChoice.ShowTheDoor) "Rivas" "who is sold"
+                      Expect.stringContains (label quarrel SituationChoice.BackFirst) "Rivas" "the first"
+                      Expect.stringContains (label quarrel SituationChoice.BackSecond) "Ledesma" "the second"
+
+                      let brothers = named "Bruno Rivas" "Facundo Rivas"
+
+                      Expect.stringContains
+                          (SituationText.choice brothers quarrel SituationChoice.BackSecond)
+                          "Facundo"
+                          "brothers are told apart")
+          }
+          test "abilities, traits, what they change, deeds and goals are phrased in both languages" {
+              let gs = NewsPageTests.emptyState
+              let config = CharacterText.rules ()
+              let player, club = PlayerId 1, ClubId 1
+
+              let bothWays (what: string) (read: unit -> string) =
+                  let es = inLocale Locale.Es read
+                  let en = inLocale Locale.En read
+                  Expect.isNotEmpty (es.Trim()) $"{what} says something"
+                  Expect.notEqual es en $"{what} is phrased twice"
+                  Expect.isFalse (es.Contains "%%" || en.Contains "%%") $"{what} has one percent sign: {es}"
+
+              for ability in ManagerAbilities.all do
+                  bothWays $"{ability}" (fun () -> CharacterText.abilityName ability)
+                  bothWays $"effect of {ability}" (fun () -> CharacterText.abilityEffect config ability 3)
+                  bothWays $"source of {ability}" (fun () -> CharacterText.abilitySource ability)
+
+              for who in ManagerTraits.all do
+                  bothWays $"{who}" (fun () -> CharacterText.traitName who)
+
+                  bothWays $"reason of {who}" (fun () ->
+                      CharacterText.traitReason config gs (ManagerTraits.read config gs who))
+
+              for effect in config.TraitEffects do
+                  bothWays $"{effect}" (fun () -> CharacterText.traitEffect effect)
+
+              for kind in
+                  [ ManagerDeedKind.BeatStronger club
+                    ManagerDeedKind.DebutOfYoungster player
+                    ManagerDeedKind.SigningGrew player
+                    ManagerDeedKind.SoldWell(player, Money.ofDecimal 1_000_000m)
+                    ManagerDeedKind.BoughtWell(player, Money.ofDecimal 1_000_000m) ]
+                  @ (everySituation player (PlayerId 2) club
+                     |> List.map ManagerDeedKind.HandledPeople) do
+                  bothWays $"{kind}" (fun () ->
+                      CharacterText.deed
+                          gs
+                          { Date = gs.CurrentDate
+                            Club = club
+                            Kind = kind })
+
+              let goals =
+                  [ CareerGoalKind.BestFinish(club, 3)
+                    CareerGoalKind.WinPromotion club
+                    CareerGoalKind.WinLeague club
+                    CareerGoalKind.TitleCountries 1
+                    CareerGoalKind.TitleCountries 2
+                    CareerGoalKind.TitleCountries 3
+                    CareerGoalKind.AcademyInternational player
+                    CareerGoalKind.BeatRival(StaffId 1)
+                    CareerGoalKind.AcademyDebuts 8
+                    CareerGoalKind.BeatGiant(club, ClubId 2) ]
+
+              for goal in goals do
+                  bothWays $"{goal}" (fun () -> CharacterText.goalTitle gs goal)
           }
           test "every act a player remembers is said to the manager and told of him, in both languages" {
               for case in FSharpType.GetUnionCases typeof<ManagerMemoryKind> do
