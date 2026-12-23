@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.World
 open FootballEngine.World.Agents
 open FootballEngine.World.Phases
@@ -32,20 +33,17 @@ module SituationTests =
         GameState.getUserSquad gs |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
     /// Only the detector under test may fire: the squad is content, no fixtures are scheduled, no coach is new, and
-    /// no prospect is near eighteen. Each test then opens exactly the condition it is about.
+    /// the academy is empty. Each test then opens exactly the condition it is about.
     let private isolate (gs: GameState) : GameState =
         let userClub = gs.UserClubId
 
         { gs with
             Players =
                 gs.Players
+                |> Map.filter (fun _ p -> p.Affiliation <> YouthProspect userClub)
                 |> Map.map (fun _ p ->
                     { p with
-                        Mood = { p.Mood with Morale = 80 }
-                        Birthday =
-                            match p.Affiliation with
-                            | YouthProspect club when club = userClub -> DateTime(1990, 1, 1)
-                            | _ -> p.Birthday })
+                        Mood = { p.Mood with Morale = 80 } })
             Competitions = gs.Competitions |> Map.map (fun _ c -> { c with Fixtures = Map.empty })
             Clubs = gs.Clubs |> Map.map (fun _ c -> { c with ManagerSince = None }) }
 

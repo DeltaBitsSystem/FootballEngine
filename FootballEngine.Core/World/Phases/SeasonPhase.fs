@@ -209,6 +209,7 @@ module SeasonPhase =
         |> Economy.refreshWageCommitments
         |> YouthSupervisor.lifecycle config.Population config.Identity config.Market (GameState.managedClub state)
         |> Population.settleStaleFreeAgents config.Population staleFreeAgents
+        |> Population.growUp
         |> YouthSupervisor.intake config.Population config.Infrastructure
         |> Population.archiveRetired config.Population beforeRetirements
         |> Population.retireStaff config.Population

@@ -183,6 +183,7 @@ module ClubGen =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              AcademyPlan = AcademyPlan.general
               // WorldGen builds the ground once it knows what the economy expects of the club.
               Stadium = Stadium.forCapacity (int clubId) 0
               StadiumProject = None

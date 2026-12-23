@@ -7,6 +7,7 @@ open System.IO
 open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.World
+open FootballEngine.World.Phases
 open FootballEngine.Data
 open FootballEngine.Generation
 open FootballEngine.Core.Match
@@ -42,6 +43,23 @@ module WorldValidate =
     // A world where one idea holds more than two benches in five, or one has all but died, has found a winning recipe.
     let private styleShareBand = 0.05, 0.40
 
+    // How far the median player and the best hundred may drift before a long career is played in another world than the
+    // one it started in. A new world settles in its first seasons, while a snapshot of contracts turns into squads
+    // somebody planned, so the drift is counted from the average of those.
+    let private settlingSeasons = 5
+    let private talentDrift = 0.05
+
+    /// The level of the players under contract: how good the ordinary and the best are, and who they are by age.
+    type private Talent =
+        {
+            Median: float
+            Top100: float
+            Top11: float
+            /// Age band, share of the players under contract, their mean skill, the ceiling they still have and the skill
+            /// their attributes show on the pitch.
+            Ages: (string * float * float * float * float) list
+        }
+
     type private SeasonFigures =
         { Season: int
           Violations: string list
@@ -56,6 +74,7 @@ module WorldValidate =
           EmbargoedClubs: int
           Entropy: float
           Styles: Map<Philosophy, float>
+          Talent: Talent
           MeanFacilityLevel: float
           Milliseconds: float
           Megabytes: float }
@@ -80,6 +99,65 @@ module WorldValidate =
         gs.Players.Values
         |> Seq.filter (fun p -> (Player.contractOf p).IsSome)
         |> List.ofSeq
+
+    let private ageBands =
+        [ "under 19", 0, 18
+          "19 to 20", 19, 20
+          "21 to 23", 21, 23
+          "24 to 28", 24, 28
+          "29 to 32", 29, 32
+          "33 up", 33, 99 ]
+
+    /// Ten times the mean of the attributes an outfielder plays with, on the scale of the skill rating.
+    let private shownSkill (p: Player) =
+        let t, m, b = p.Technical, p.Mental, p.Physical
+
+        [ t.Finishing
+          t.Passing
+          t.Dribbling
+          t.BallControl
+          t.Crossing
+          t.Tackling
+          t.Marking
+          m.Vision
+          m.Positioning
+          m.Composure
+          m.Concentration
+          b.Pace
+          b.Stamina
+          b.Strength ]
+        |> List.averageBy float
+        |> (*) 10.0
+
+    let private talentOf (gs: GameState) : Talent =
+        let players = contracted gs |> Array.ofList
+
+        let skills =
+            players |> Array.map (fun p -> float p.CurrentSkill) |> Array.sortDescending
+
+        let bestOf n =
+            skills |> Array.truncate n |> Array.average
+
+        { Median = skills[skills.Length / 2]
+          Top100 = bestOf 100
+          Top11 = bestOf 11
+          Ages =
+            ageBands
+            |> List.map (fun (name, low, high) ->
+                let band =
+                    players
+                    |> Array.filter (fun p ->
+                        let age = Player.age gs.CurrentDate p
+                        age >= low && age <= high)
+
+                let mean f =
+                    if band.Length = 0 then 0.0 else band |> Array.averageBy f
+
+                name,
+                float band.Length / float players.Length,
+                mean (fun p -> float p.CurrentSkill),
+                mean (fun p -> float p.PotentialSkill),
+                mean shownSkill) }
 
     let private meanSalary (gs: GameState) =
         let salaries =
@@ -280,9 +358,11 @@ module WorldValidate =
             Ok(
                 { Season = season
                   // Read at the season's close, as the soak reads it: the roll lets expiring contracts go and the
-                  // squads are refilled in pre-season, so the roll's own result is judged at the next season's close.
+                  // squads are refilled in pre-season, so the roll's own result is judged at the next season's close. The
+                  // closing accounts put a club that has just gone under into administration, so they come first.
                   Violations =
-                    WorldInvariants.check config gs
+                    Administration.closeAccounts config WorldPulseConfig.defaults gs
+                    |> WorldInvariants.check config
                     |> List.map (fun v -> $"{v.Code} {v.Entity} {v.Detail}")
                   MeanAge = if ages.IsEmpty then 0.0 else List.average ages
                   Promoted = promoted.Length
@@ -299,6 +379,7 @@ module WorldValidate =
                   EmbargoedClubs = embargoed.Count
                   Entropy = entropyOf season gs
                   Styles = styleShares gs
+                  Talent = talentOf gs
                   MeanFacilityLevel = if levels.IsEmpty then 0.0 else List.average levels
                   Milliseconds = elapsed
                   Megabytes = allocated },
@@ -401,6 +482,18 @@ module WorldValidate =
                             |> String.concat ", "
                             |> printfn "    styles: %s"
 
+                            printfn
+                                "    talent: median %.0f, best hundred %.1f, best eleven %.1f"
+                                figures.Talent.Median
+                                figures.Talent.Top100
+                                figures.Talent.Top11
+
+                            figures.Talent.Ages
+                            |> List.map (fun (band, share, skill, potential, shown) ->
+                                $"{band}: {100.0 * share:F0}%% {skill:F0}/{potential:F0}/{shown:F0}")
+                            |> String.concat ", "
+                            |> printfn "    squads by age (share, skill/potential/on the pitch): %s"
+
                             for v in figures.Violations |> List.truncate 10 do
                                 printfn "    violation: %s" v
 
@@ -411,9 +504,30 @@ module WorldValidate =
                     printfn "FAIL %s" message
                     1
                 | Ok figures ->
+                    let settling = figures |> List.truncate settlingSeasons
+
+                    let settledAt value =
+                        settling |> List.averageBy (fun f -> value f.Talent)
+
+                    let drift name value start =
+                        let change = value / start - 1.0
+
+                        if abs change > talentDrift then
+                            [ sprintf
+                                  "%s moved %+.1f%% since the first seasons (max %.0f%%)"
+                                  name
+                                  (100.0 * change)
+                                  (100.0 * talentDrift) ]
+                        else
+                            []
+
                     let failures =
                         figures
-                        |> List.collect (fun f -> problems f |> List.map (sprintf "season %d: %s" f.Season))
+                        |> List.collect (fun f ->
+                            problems f
+                            @ drift "the median player" f.Talent.Median (settledAt _.Median)
+                            @ drift "the best hundred" f.Talent.Top100 (settledAt _.Top100)
+                            |> List.map (sprintf "season %d: %s" f.Season))
 
                     let moved (key: string) =
                         figures

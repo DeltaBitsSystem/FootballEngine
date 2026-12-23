@@ -590,7 +590,13 @@ module MatchOutcome =
                         Fitness =
                             { p.Fitness with
                                 Condition = max 0 (p.Fitness.Condition - matchCost cfg p.Physical.Stamina played)
-                                MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
+                                MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain)
+                                // A full match puts back what a week takes from a man who plays every week.
+                                Rhythm =
+                                    min
+                                        100
+                                        (p.Fitness.Rhythm
+                                         + int (Math.Round(100.0 * cfg.RhythmDecay * float played / 90.0))) } }
                 | None ->
                     { p with
                         Fitness =

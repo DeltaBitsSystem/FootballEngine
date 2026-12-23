@@ -97,6 +97,59 @@ type ClubIdentity =
         Patience: int
     }
 
+/// Which part of the pitch an academy recruits for above the others.
+[<RequireQualifiedAccess>]
+type AcademyLine =
+    | Everywhere
+    | Defence
+    | Midfield
+    | Attack
+
+/// What an academy looks for in a boy and how it brings him up.
+type AcademySchool =
+    {
+        /// The football it teaches, or none in particular.
+        Idea: Philosophy option
+        Line: AcademyLine
+    }
+
+/// An academy turns slowly: the boys already being watched and the coaches who watch them belong to the school before.
+type AcademyPlan =
+    {
+        School: AcademySchool
+        Before: AcademySchool
+        /// The season the present school was decided.
+        Since: int
+    }
+
+module AcademyPlan =
+
+    let general =
+        let school =
+            { Idea = None
+              Line = AcademyLine.Everywhere }
+
+        { School = school
+          Before = school
+          Since = 0 }
+
+    /// The share (0 to 1) of an intake taken in `season` that belongs to the present school.
+    let turned (turnSeasons: int) (season: int) (plan: AcademyPlan) : float =
+        float (season - plan.Since) / float (max 1 turnSeasons) |> max 0.0 |> min 1.0
+
+    /// A new school. What it replaces is whatever the academy was closer to when it was decided.
+    let decide (turnSeasons: int) (season: int) (school: AcademySchool) (plan: AcademyPlan) : AcademyPlan =
+        if school = plan.School then
+            plan
+        else
+            { School = school
+              Before =
+                if turned turnSeasons season plan >= 0.5 then
+                    plan.School
+                else
+                    plan.Before
+              Since = season }
+
 /// A professional club plays in a league. A national team has no contracts: its squad is the call-up list of the
 /// window in progress, and it plays only inside the international windows.
 type ClubKind =
@@ -137,6 +190,7 @@ type Club =
         AcademyQuality: float
         /// Set once a scouting report has revealed a hidden academy.
         AcademyRevealed: bool
+        AcademyPlan: AcademyPlan
         /// The lineup the club's head coach has picked, or None until one is built. It names this club's players, so
         /// it is cleared whenever the head coach changes and the next one builds his own.
         TeamSheet: Lineup option

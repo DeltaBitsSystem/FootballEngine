@@ -4,6 +4,7 @@ open FootballEngine
 
 open System
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.World
 open FootballEngine.World.Agents
 
@@ -71,17 +72,7 @@ module YouthSupervisor =
         promoteEligible config identity market clubId state
         |> List.fold
             (fun (acc: GameState) prospect ->
-                match
-                    TransferMarket.promoteYouth
-                        acc.CurrentDate
-                        clubId
-                        prospect.Id
-                        (Wages.at state.Clubs[clubId] prospect.CurrentSkill)
-                        3
-                        Prospect
-                        0
-                        acc
-                with
+                match Prospects.promote clubId prospect.Id acc with
                 | Ok promoted -> promoted
                 | Error _ -> acc)
             state

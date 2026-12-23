@@ -108,10 +108,15 @@ type PlayerSpell =
 
 /// How ready the body is: what training, matches and rest move from day to day.
 type PlayerFitness =
-    { Condition: int
-      Fatigue: int
-      MatchFitness: int
-      RecentLoad: int }
+    {
+        Condition: int
+        Fatigue: int
+        MatchFitness: int
+        RecentLoad: int
+        /// 0..100: how much football he has played lately, from none to a full match every week. What a young player
+        /// learns depends on it.
+        Rhythm: int
+    }
 
 /// Why a player's morale moved, so every shift is traceable on his profile.
 [<RequireQualifiedAccess>]
@@ -319,6 +324,22 @@ module Player =
             years - 1
         else
             years
+
+    /// The age a frame is done filling out.
+    let grownAge = 21
+
+    /// The points of body-mass index a frame gains each year until then.
+    let massIndexPerYear = 0.35
+
+    /// One more year of growing up: a boy who arrives light at 16 is a man's weight at 21.
+    let fillOut (currentDate: DateTime) (p: Player) : Player =
+        if age currentDate p > grownAge then
+            p
+        else
+            let metres = float p.Height / 100.0
+
+            { p with
+                Weight = p.Weight + int (Math.Round(massIndexPerYear * metres * metres)) }
 
     let physique (currentDate: DateTime) (p: Player) : PlayerPhysique =
         { HeightCm = p.Height

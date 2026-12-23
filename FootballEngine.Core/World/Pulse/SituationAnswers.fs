@@ -29,30 +29,6 @@ module SituationAnswers =
         { gs with
             Clubs = gs.Clubs |> Map.change gs.UserClubId (Option.map update) }
 
-    /// A prospect's first professional contract is at his market salary for three years.
-    let private promoteProspect
-        (engine: WorldEngineConfig)
-        (pid: PlayerId)
-        (gs: GameState)
-        : Result<GameState, SituationRefusal> =
-        match gs.Players |> Map.tryFind pid, gs.Clubs |> Map.tryFind gs.UserClubId with
-        | None, _
-        | _, None -> Error SituationRefusal.NoLongerPossible
-        | Some prospect, Some club ->
-            TransferMarket.promoteYouth
-                gs.CurrentDate
-                gs.UserClubId
-                pid
-                (Wages.at club prospect.CurrentSkill)
-                3
-                ContractRole.Prospect
-                0
-                gs
-            |> Result.mapError (fun _ -> SituationRefusal.NoLongerPossible)
-            |> Result.map (
-                moveMorale engine gs.CurrentDate MoraleCause.PromotedToFirstTeam engine.Situations.PromoteMorale pid
-            )
-
     let private hireStaff
         (pulse: WorldPulseConfig)
         (pid: PlayerId)
@@ -198,15 +174,13 @@ module SituationAnswers =
         | SituationKind.BoardOffer _, SituationChoice.KeepObjective -> badly None gs
 
         | SituationKind.YouthPlea pid, SituationChoice.PromoteNow ->
-            promoteProspect engine pid gs |> Result.bind (well None)
+            Prospects.promoteByManager engine pid gs
+            |> Result.mapError (fun _ -> SituationRefusal.NoLongerPossible)
+            |> Result.bind (well None)
 
         | SituationKind.YouthPlea _, SituationChoice.KeepInAcademy -> badly None gs
 
-        | SituationKind.YouthPlea pid, SituationChoice.LetGo ->
-            gs
-            |> remember ManagerMemoryKind.ReleasedYoung pid
-            |> Transfer.release pid
-            |> badly None
+        | SituationKind.YouthPlea pid, SituationChoice.LetGo -> Prospects.letGo engine pid gs |> badly None
 
         | SituationKind.PlayingTimeDemand pid, SituationChoice.PromisePlayingTime ->
             gs

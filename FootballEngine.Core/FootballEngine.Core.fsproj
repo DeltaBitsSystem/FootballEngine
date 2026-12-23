@@ -79,6 +79,7 @@
     <Compile Include="Domain\FreeAgency.fs"/>
     <Compile Include="Domain\Transfers.fs"/>
     <Compile Include="Domain\Renewals.fs"/>
+    <Compile Include="Domain\Pathway.fs"/>
     <Compile Include="Domain\ManagerCommands.fs"/>
     <Compile Include="Domain\Manager.fs"/>
     <Compile Include="Domain\SquadPlanner.fs"/>
@@ -99,6 +100,7 @@
     <Compile Include="Engine\RNG.fs"/>
     <Compile Include="Engine\Distributions.fs"/>
     <Compile Include="Engine\Stats.fs"/>
+    <Compile Include="Engine\PlayerAttributes.fs"/>
     <Compile Include="Engine\InboxMessages.fs"/>
     <Compile Include="Match\Contracts\MatchState.fs"/>
     <Compile Include="Match\Contracts\Frames.fs"/>
@@ -212,6 +214,7 @@
     <Compile Include="WorldGeneration\PlayerGen.fs"/>
     <Compile Include="WorldGeneration\StaffGen.fs"/>
     <Compile Include="WorldGeneration\ClubGen.fs"/>
+    <Compile Include="WorldGeneration\YouthGen.fs"/>
     <Compile Include="WorldGeneration\SeasonCalendar.fs"/>
     <Compile Include="WorldGeneration\FixtureGen.fs"/>
     <Compile Include="WorldGeneration\NationalTeamGen.fs"/>

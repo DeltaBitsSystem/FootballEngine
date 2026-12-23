@@ -59,7 +59,12 @@ module PlayerSight =
 
         if Player.clubOf player = Some game.UserClubId then
             let low, high =
-                around seed player.PotentialSkill (ownHalfWidth.Force()) player.CurrentSkill Player.maxSkill
+                around
+                    seed
+                    player.PotentialSkill
+                    (ScoutingSupervisor.ceilingHalfWidth cfg game.CurrentDate player (ownHalfWidth.Force()))
+                    player.CurrentSkill
+                    Player.maxSkill
 
             { Player = player
               Source = SightSource.OwnSquad

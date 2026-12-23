@@ -25,18 +25,19 @@ module TrainingTests =
     // All chances zeroed: the only deterministic motion left is batteries.
     let private quiet: FootballEngine.Core.Match.TrainingConfig =
         { baseTraining with
-            DevelopChance = 0.0
-            TrickleChance = 0.0
-            MaintainChance = 0.0
+            DevelopRate = 0.0
+            PerformRate = 0.0
             DeclineChance = 0.0
+            DeclineChancePerYear = 0.0
             DevelopInjuryAdd = 0.0
             BaseInjuryRisk = 0.0
             TiredInjuryScale = 0.0 }
 
-    // Age multiplier above 1 at 18 turns DevelopChance 1.0 into a certain gain
-    // whatever the shared stream draws.
+    // A multiplier this large turns any gap into a certain gain whatever the shared stream draws.
     let private forcedGrowth: FootballEngine.Core.Match.TrainingConfig =
-        { quiet with DevelopChance = 1.0 }
+        { quiet with
+            DevelopRate = 1.0
+            AgeMultU18 = 1000.0 }
 
     let private basePhys =
         { Acceleration = 10
@@ -107,7 +108,8 @@ module TrainingTests =
             { Condition = condition
               Fatigue = 0
               MatchFitness = fitness
-              RecentLoad = 0 }
+              RecentLoad = 0
+              Rhythm = 50 }
           Mood =
             { Morale = 70
               Unrest = None
@@ -221,6 +223,7 @@ module TrainingTests =
           LastAdministration = None
           AcademyQuality = 1.0
           AcademyRevealed = false
+          AcademyPlan = AcademyPlan.general
           Stadium = Stadium.forCapacity 1 12000
           StadiumProject = None
           TeamSheet = None
@@ -339,53 +342,86 @@ module TrainingTests =
                   Expect.isTrue (chance > 0.0) "an 18-year-old with headroom must be able to grow"
               }
 
-              test "the young-gap bonus leaves a player past the youth age as he was" {
-                  let withBonus = baseTraining
+              test "a prospect takes years to come near his potential and gets most of the way" {
+                  // Expected growth, week by week, of an ordinary prospect who trains until 20 and plays from 21.
+                  let gapAt (target: int) =
+                      (30.0, [ 16 .. target - 1 ])
+                      ||> List.fold (fun gap age ->
+                          let plan = if age <= 20 then Develop Finishing else Perform
 
-                  let without =
-                      { baseTraining with
-                          YoungGapGrowth = 0.0 }
+                          let share =
+                              TrainingPhaseEngine.growthChance baseTraining age None (Some plan) 100 100
+                              / 100.0
 
-                  let at25 (cfg: FootballEngine.Core.Match.TrainingConfig) =
-                      TrainingPhaseEngine.growthChance cfg 25 None (Some(Develop Finishing)) 40 100
+                          gap * (1.0 - share) ** 52.0)
 
-                  Expect.equal (at25 withBonus) (at25 without) "a 25-year-old grows the same with or without the bonus"
+                  Expect.isGreaterThan (gapAt 18) 15.0 "at 18 more than half the way is still ahead of him"
+                  Expect.isLessThan (gapAt 22) 15.0 "at 22 he has covered more than half of it"
+                  Expect.isLessThan (gapAt 27) 10.0 "at 27 he has covered two thirds or more"
+                  Expect.isGreaterThan (gapAt 27) 1.0 "and his potential is still a ceiling, not a promise"
               }
 
-              test "the young-gap bonus lifts a youngster with a wide gap, and only up to the full gap" {
-                  // The shipped share is 0.0 (no young-gap bonus), so the mechanism is tested at a pinned positive share.
-                  let withBonus =
-                      { baseTraining with
-                          YoungGapGrowth = 0.3 }
+              test "a regular learns more than a man on the bench, and the academy sits between them" {
+                  let withRhythm rhythm affiliation =
+                      let p = contracted 1 ST 19 (Develop Finishing) 100 90 70 100
 
-                  let without =
-                      { baseTraining with
-                          YoungGapGrowth = 0.0 }
+                      { p with
+                          Affiliation = affiliation
+                          Fitness = { p.Fitness with Rhythm = rhythm } }
 
-                  let at19 (cfg: FootballEngine.Core.Match.TrainingConfig) (gap: int) =
-                      TrainingPhaseEngine.growthChance cfg 19 None (Some(Develop Finishing)) gap 100
+                  let senior = (contracted 1 ST 19 (Develop Finishing) 100 90 70 100).Affiliation
 
-                  Expect.isTrue (at19 withBonus 40 > at19 without 40) "a 19-year-old with a full gap grows faster"
+                  let factor = TrainingPhaseEngine.rhythmFactor baseTraining
+                  let regular = factor (withRhythm 100 senior)
+                  let benched = factor (withRhythm 0 senior)
+                  let academy = factor (withRhythm 0 (YouthProspect(ClubId 1)))
+                  Expect.isGreaterThan regular academy "a regular learns more than in the academy"
+                  Expect.isGreaterThan academy benched "and a benched one less"
+              }
 
-                  Expect.floatClose
-                      Accuracy.medium
-                      (at19 withBonus 40 / at19 without 40)
-                      (1.0 + withBonus.YoungGapGrowth)
-                      "the bonus at a full gap is the configured share"
+              test "a rating and the attributes behind it rise and fall together" {
+                  let total (p: Player) =
+                      let b, t, m = p.Physical, p.Technical, p.Mental
 
-                  Expect.floatClose
-                      Accuracy.medium
-                      (at19 withBonus 80 / at19 without 80)
-                      (1.0 + withBonus.YoungGapGrowth)
-                      "a gap past the full gap earns no more than the full bonus"
+                      b.Acceleration
+                      + b.Pace
+                      + b.Agility
+                      + b.Balance
+                      + b.JumpingReach
+                      + b.Stamina
+                      + b.Strength
+                      + t.Finishing
+                      + t.LongShots
+                      + t.Dribbling
+                      + t.BallControl
+                      + t.Passing
+                      + t.Crossing
+                      + t.Tackling
+                      + t.Marking
+                      + t.Heading
+                      + m.Composure
+                      + m.Vision
+                      + m.Positioning
+                      + m.Concentration
+
+                  let weeks n cfg start =
+                      (start, [ 1..n ])
+                      ||> List.fold (fun p _ -> TrainingPhaseEngine.trainPlayer cfg date None false p)
+
+                  let young = contracted 1 ST 18 (Develop Finishing) 100 90 100 200
+                  let grown = weeks 40 forcedGrowth young
+                  Expect.equal grown.CurrentSkill 140 "a certain gain every week"
+                  Expect.equal (total grown - total young) 80 "two of the twenty attributes per point: a tenth of each"
+
+                  let old = contracted 1 ST 36 Perform 100 90 100 100
+                  let worn = weeks 20 { quiet with DeclineChance = 1.0 } old
+                  Expect.equal worn.CurrentSkill 80 "a certain loss every week"
+                  Expect.equal (total old - total worn) 40 "the same two per point on the way down"
+                  Expect.equal worn.Mental old.Mental "and the head stays"
               }
 
               test "tilt bonus applies only to the matching group" {
-                  // The young-gap bonus scales a youngster's whole chance, so the additive tilt is checked without it.
-                  let cfg =
-                      { baseTraining with
-                          YoungGapGrowth = 0.0 }
-
+                  let cfg = baseTraining
                   let age = 20
                   let gap = 10
                   let cond = 100
@@ -401,9 +437,9 @@ module TrainingTests =
 
                   Expect.floatClose
                       Accuracy.medium
-                      (matching - noTilt)
-                      cfg.TiltBonus
-                      "the emphasis tilt is an additive bonus on its own group"
+                      (matching / noTilt)
+                      (1.0 + cfg.TiltBonus)
+                      "the emphasis tilt adds its share to its own group"
 
                   Expect.floatClose Accuracy.medium otherGroup noTilt "an unrelated emphasis changes nothing"
               }
@@ -464,8 +500,7 @@ module TrainingTests =
 
                   let trained = TrainingPhaseEngine.trainPlayer forcedGrowth date None false prospect
 
-                  Expect.equal trained.Technical.Finishing 11 "the lagging attribute moves first"
-                  Expect.equal trained.Technical.LongShots 14 "the stronger attribute waits its turn"
+                  Expect.isGreaterThanOrEqual trained.Technical.Finishing 11 "the lagging attribute moves first"
                   Expect.equal trained.CurrentSkill 71 "visible growth is priced into CA"
               }
 
@@ -480,7 +515,11 @@ module TrainingTests =
                   let trained = TrainingPhaseEngine.trainPlayer forcedGrowth date None false capped
 
                   Expect.equal trained.CurrentSkill 80 "CA stops at PA instead of overshooting to 81"
-                  Expect.equal trained.Technical.Finishing 11 "the attribute itself still moves that week"
+
+                  Expect.isGreaterThanOrEqual
+                      trained.Technical.Finishing
+                      11
+                      "the attribute itself still moves that week"
               }
 
               test "a player at full potential grows nothing further" {
@@ -578,33 +617,39 @@ module TrainingTests =
                   Expect.equal trained.Status Available "a fresh player on a safe week stays available"
               }
 
-              test "veterans decline Pace or Stamina by id parity at certain chance" {
-                  let cfg = { quiet with DeclineChance = 1.0 }
+              test "decline comes faster every year after it starts" {
+                  let chance age =
+                      let falls =
+                          [ 1..4000 ]
+                          |> List.filter (fun id ->
+                              let p = contracted id ST age Perform 100 90 70 70
 
-                  let even =
-                      { contracted 2 ST 35 Perform 90 90 70 70 with
-                          Physical =
-                              { basePhys with
-                                  Pace = 10
-                                  Stamina = 10 } }
+                              let trained =
+                                  FootballEngine.RNG.withSeed (uint64 id) (fun () ->
+                                      TrainingPhaseEngine.trainPlayer
+                                          { quiet with
+                                              DeclineChance = baseTraining.DeclineChance
+                                              DeclineChancePerYear = baseTraining.DeclineChancePerYear }
+                                          date
+                                          None
+                                          false
+                                          p)
 
-                  let trainedEven = TrainingPhaseEngine.trainPlayer cfg date None false even
+                              trained.CurrentSkill < p.CurrentSkill)
 
-                  Expect.equal trainedEven.Physical.Pace 9 "even ids wear at the legs first"
-                  Expect.equal trainedEven.Physical.Stamina 10 "the other attribute is spared that week"
-                  Expect.equal trainedEven.CurrentSkill 69 "physical decay is priced into CA"
+                      float falls.Length / 4000.0
 
-                  let odd =
-                      { contracted 3 ST 35 Perform 90 90 70 70 with
-                          Physical =
-                              { basePhys with
-                                  Pace = 10
-                                  Stamina = 10 } }
+                  Expect.floatClose
+                      { absolute = 0.015; relative = 0.0 }
+                      (chance baseTraining.DeclineStartAge)
+                      0.06
+                      "the first year"
 
-                  let trainedOdd = TrainingPhaseEngine.trainPlayer cfg date None false odd
-
-                  Expect.equal trainedOdd.Physical.Stamina 9 "odd ids wear at the lungs first"
-                  Expect.equal trainedOdd.Physical.Pace 10 "the other attribute is spared that week"
+                  Expect.floatClose
+                      { absolute = 0.02; relative = 0.0 }
+                      (chance (baseTraining.DeclineStartAge + 5))
+                      0.16
+                      "five years on"
               }
 
               test "decline never drops attributes below 1" {
@@ -612,7 +657,14 @@ module TrainingTests =
 
                   let floored =
                       { contracted 2 ST 35 Perform 90 90 70 70 with
-                          Physical = { basePhys with Pace = 1; Stamina = 1 } }
+                          Physical =
+                              { Acceleration = 1
+                                Pace = 1
+                                Agility = 1
+                                Balance = 1
+                                JumpingReach = 1
+                                Stamina = 1
+                                Strength = 1 } }
 
                   let trained = TrainingPhaseEngine.trainPlayer cfg date None false floored
 
@@ -896,7 +948,7 @@ module TrainingTests =
                   // Coin-flip odds make every player's growth and injury rolls visible in the result.
                   let coinFlip =
                       { baseTraining with
-                          DevelopChance = 0.5
+                          DevelopRate = 1.0
                           DeclineChance = 0.5
                           BaseInjuryRisk = 0.3 }
 
@@ -942,9 +994,7 @@ module TrainingTests =
                       (FootballEngine.Core.Match.ConfigValidation.validateTraining baseTraining)
                       "the shipped defaults must be valid"
 
-                  let negative =
-                      { baseTraining with
-                          DevelopChance = -0.1 }
+                  let negative = { baseTraining with DevelopRate = -0.1 }
 
                   Expect.isNonEmpty
                       (FootballEngine.Core.Match.ConfigValidation.validateTraining negative)

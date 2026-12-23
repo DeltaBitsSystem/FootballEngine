@@ -49,6 +49,7 @@ module PlayerStoriesTests =
         let gs = LineupOps.ensureForClub club gs
 
         squadOf club gs
+        |> List.filter (fun p -> (Player.contractOf p).IsSome)
         |> List.fold
             (fun state p ->
                 setPlayer

@@ -649,6 +649,7 @@ module WorldGen =
                                 |> FootballEngine.World.ClubPolicy.assignAll
                                     WorldEngineConfig.defaults.Identity
                                     allCountries
+                                |> Academy.found seed
                                 |> Map.map (fun _ club ->
                                     { club with
                                         ManagerSince = Some startDate })
@@ -697,6 +698,7 @@ module WorldGen =
                                         config.Stadium
                                         config.Infrastructure
                                         gs.Clubs }
+                            |> YouthGen.foundCohorts config.Population config.Infrastructure
                             |> FootballEngine.World.Economy.signSponsors config.Economy config.Sponsor true gs.Season
 
                         // The first season's objectives come from the same expected finish as every later one.

@@ -130,14 +130,11 @@ module TrainingPhaseEngine =
                           { p.Goalkeeping with
                               OneOnOne = min 20 v } }) ]
 
-    let private allAttrs: ((Player -> int) * (int -> Player -> Player)) list =
-        Training.allGroups |> List.collect groupAttrs
-
     let private growWeakest (lenses: ((Player -> int) * (int -> Player -> Player)) list) (p: Player) : Player =
-        match lenses with
-        | [] -> p
-        | _ ->
-            let get, set = lenses |> List.minBy (fun (get, _) -> get p)
+        match lenses |> List.filter (fun (get, _) -> get p < 20) with
+        | [] -> PlayerAttributes.moveAny 1 PlayerAttributes.outfield p
+        | open' ->
+            let get, set = open' |> List.minBy (fun (get, _) -> get p)
             set (get p + 1) p
 
     let private tiredFactor (cfg: TrainingConfig) (condition: int) : float =
@@ -222,6 +219,15 @@ module TrainingPhaseEngine =
 
         max 0.0 (area * youth)
 
+    /// How recent football moves what a man learns: 1 at half a match a week. An academy side plays its own matches,
+    /// enough to learn from and less than a season of men's football.
+    let rhythmFactor (cfg: TrainingConfig) (p: Player) : float =
+        match p.Affiliation with
+        | YouthProspect _ -> 1.0
+        | _ -> 1.0 + cfg.RhythmGrowth * float (p.Fitness.Rhythm - 50) / 50.0
+
+    /// The weekly chance that his skill rises a point. A share of the distance to his potential is covered every year,
+    /// so the young and gifted grow fast and nobody reaches his ceiling overnight.
     let growthChanceWith
         (cfg: TrainingConfig)
         (age: int)
@@ -231,37 +237,15 @@ module TrainingPhaseEngine =
         (condition: int)
         (ratings: CoachRatings)
         : float =
-        let groupOf =
+        let yearly =
             match plan with
-            | Some(Develop g) -> Some g
-            | _ -> None
+            | Some(Develop g) ->
+                let emphasis = if tilt = Some g then 1.0 + cfg.TiltBonus else 1.0
+                cfg.DevelopRate * emphasis * coachGrowthMult cfg age (Some g) ratings
+            | Some Perform -> cfg.PerformRate * coachGrowthMult cfg age None ratings
+            | _ -> 0.0
 
-        let coach = coachGrowthMult cfg age groupOf ratings
-
-        // Only a young player with room to grow gets the gap bonus; past YoungGapMaxAge the chance is what it was.
-        let youngGap =
-            if age <= cfg.YoungGapMaxAge && gap > 0 then
-                1.0 + cfg.YoungGapGrowth * min 1.0 (float gap / float cfg.YoungGapFullGap)
-            else
-                1.0
-
-        match plan with
-        | Some(Develop g) when gap > 0 ->
-            let tiltBonus =
-                match tilt with
-                | Some t when t = g -> cfg.TiltBonus
-                | _ -> 0.0
-
-            (cfg.DevelopChance * ageMult cfg age * tiredFactor cfg condition + tiltBonus)
-            * coach
-            * youngGap
-        | Some Perform when gap > 0 ->
-            cfg.MaintainChance
-            * ageMult cfg age
-            * tiredFactor cfg condition
-            * coach
-            * youngGap
-        | _ -> 0.0
+        float (max 0 gap) * yearly * ageMult cfg age * tiredFactor cfg condition / 52.0
 
     let growthChance
         (cfg: TrainingConfig)
@@ -330,7 +314,10 @@ module TrainingPhaseEngine =
             | Some Perform -> TargetSharpness
             | Some Rest -> TargetRecovery
 
-        { GrowthPct = growthChanceWith cfg age tilt plan gap p.Fitness.Condition r * 100.0
+        { GrowthPct =
+            growthChanceWith cfg age tilt plan gap p.Fitness.Condition r
+            * rhythmFactor cfg p
+            * 100.0
           Target = target
           ConditionDelta =
             condDelta
@@ -348,6 +335,32 @@ module TrainingPhaseEngine =
         : WeeklyPreview =
         previewWith cfg date tilt recoveryWeek neutralCoaching p
 
+    /// A tenth of the attributes behind a rating move with each point of it, so what a man is rated is what he plays
+    /// like: two for an outfielder, one in the group he works on and one anywhere. A keeper has a quarter more of them.
+    let private raise (group: AttributeGroup option) (p: Player) : Player =
+        let every =
+            if p.Position = GK then
+                PlayerAttributes.keeper
+            else
+                PlayerAttributes.outfield
+
+        let first =
+            match group with
+            | Some g -> growWeakest (groupAttrs g) p
+            | None when p.Position = GK -> PlayerAttributes.moveAny 1 PlayerAttributes.hands p
+            | None -> PlayerAttributes.moveAny 1 every p
+
+        let second = PlayerAttributes.moveAny 1 every first
+
+        let grown =
+            if p.Position = GK && rollProbability () < 0.5 then
+                PlayerAttributes.moveAny 1 PlayerAttributes.hands second
+            else
+                second
+
+        { grown with
+            CurrentSkill = p.CurrentSkill + 1 }
+
     let private applyGrowth
         (cfg: TrainingConfig)
         (age: int)
@@ -361,49 +374,42 @@ module TrainingPhaseEngine =
 
         // The training centre scales the chance the coaches give: better pitches, gyms and analysts, more growth.
         let chance =
-            growthChanceWith cfg age tilt plan gap p.Fitness.Condition ratings * facility
-
-        let roll = rollProbability ()
+            growthChanceWith cfg age tilt plan gap p.Fitness.Condition ratings
+            * facility
+            * rhythmFactor cfg p
 
         match plan with
-        | Some(Develop g) when gap > 0 ->
-            if g = AttributeGroup.Goalkeeping && p.Position <> GK then
-                p
-            elif roll < chance then
-                let grown = growWeakest (groupAttrs g) p
-
-                // Growth no longer moves the wage by itself: a player who outgrows his contract asks for a raise.
-                { grown with
-                    CurrentSkill = min p.PotentialSkill (grown.CurrentSkill + 1) }
-            elif roll < chance + cfg.TrickleChance then
-                growWeakest allAttrs p
-            else
-                p
-        | Some Perform when gap > 0 ->
-            if roll < chance then
-                { p with
-                    CurrentSkill = min p.PotentialSkill (p.CurrentSkill + 1) }
-            else
-                p
+        | Some(Develop AttributeGroup.Goalkeeping) when p.Position <> GK -> p
+        | Some plan when gap > 0 && rollProbability () < chance ->
+            match plan with
+            | Develop g -> raise (Some g) p
+            | _ -> raise None p
         | _ -> p
 
+    /// The legs go first and the head stays: one point of the body and one of the body or the feet with each point of
+    /// skill, so an old player reads the game as he did and arrives later.
     let private applyDecline (cfg: TrainingConfig) (age: int) (p: Player) : Player =
         if age < cfg.DeclineStartAge then
             p
-        elif rollProbability () < cfg.DeclineChance then
-            let physical =
-                if int p.Id % 2 = 0 then
-                    { p.Physical with
-                        Pace = max 1 (p.Physical.Pace - 1) }
-                else
-                    { p.Physical with
-                        Stamina = max 1 (p.Physical.Stamina - 1) }
-
-            { p with
-                Physical = physical
-                CurrentSkill = max 1 (p.CurrentSkill - 1) }
         else
-            p
+            let chance =
+                cfg.DeclineChance + cfg.DeclineChancePerYear * float (age - cfg.DeclineStartAge)
+
+            if rollProbability () < chance then
+                let worn =
+                    p
+                    |> PlayerAttributes.moveAny -1 PlayerAttributes.body
+                    |> PlayerAttributes.moveAny
+                        -1
+                        (if p.Position = GK then
+                             PlayerAttributes.body @ PlayerAttributes.hands
+                         else
+                             PlayerAttributes.body @ PlayerAttributes.feet)
+
+                { worn with
+                    CurrentSkill = max 1 (p.CurrentSkill - 1) }
+            else
+                p
 
     let private applyBatteries (cfg: TrainingConfig) (plan: IndividualPlan option) (p: Player) : Player =
         let condDelta, fitDelta = batteryDeltas cfg plan
@@ -412,7 +418,8 @@ module TrainingPhaseEngine =
             Fitness =
                 { p.Fitness with
                     Condition = Scale.clamp100 (p.Fitness.Condition + condDelta + cfg.WeeklyConditionRecovery)
-                    MatchFitness = Scale.clamp100 (p.Fitness.MatchFitness + fitDelta) } }
+                    MatchFitness = Scale.clamp100 (p.Fitness.MatchFitness + fitDelta)
+                    Rhythm = int (round (float p.Fitness.Rhythm * (1.0 - cfg.RhythmDecay))) } }
 
     let private applyHealthTransition (plan: IndividualPlan option) (p: Player) : Player =
         let transition = Training.healthTransition plan

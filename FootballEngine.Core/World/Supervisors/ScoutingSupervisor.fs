@@ -29,6 +29,11 @@ module ScoutingSupervisor =
 
         max cfg.MinHalfWidth (int (ceil (cfg.BaseHalfWidth * judgingFactor * lengthFactor)))
 
+    /// `half` as it stands for the ceiling of `player`: wider for every year he still has to grow.
+    let ceilingHalfWidth (cfg: ScoutingConfig) (today: DateTime) (player: Player) (half: int) : int =
+        let yearsToGrow = max 0 (Player.grownAge - Player.age today player)
+        int (Math.Round(float half * (1.0 + cfg.YoungDoubtPerYear * float yearsToGrow)))
+
     /// The centre misses the truth by at most half the width, so a report is informative rather than an exact reading,
     /// and the truth always stays inside the range.
     let private rangeAround (seed: uint64) (truth: int) (half: int) : int * int =
@@ -37,8 +42,8 @@ module ScoutingSupervisor =
 
         let centre = truth + offset
 
-        // A rating cannot read below zero, and the truth is never negative, so the clamp keeps the truth inside.
-        max 0 (centre - half), centre + half
+        // A rating cannot read below zero, and the truth is never negative, nor above the top of the scale, so the clamps keep the truth inside.
+        max 0 (centre - half), min Player.maxSkill (centre + half)
 
     let private evidence
         (cfg: ScoutingConfig)
@@ -82,7 +87,10 @@ module ScoutingSupervisor =
         let judgingAbility, judgingPotential = judging scout
 
         let currentHalf = halfWidth cfg judgingAbility days
-        let potentialHalf = halfWidth cfg judgingPotential days
+
+        let potentialHalf =
+            halfWidth cfg judgingPotential days |> ceilingHalfWidth cfg today player
+
 
         // The potential draw takes the next seed so the two ranges move independently of each other.
         let currentRange = rangeAround seed player.CurrentSkill currentHalf

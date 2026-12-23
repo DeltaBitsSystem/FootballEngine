@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Agents
@@ -248,6 +249,29 @@ module WorldScoutingTests =
 
                   Expect.isLessThan (width seen.Skill) (width (hearsay target).Skill) "a report narrows the range"
                   Expect.isSome seen.Potential "and judges how far he can go"
+
+              testCase "the staff doubt a boy's ceiling far more than a grown man's, and less every year"
+              <| fun _ ->
+                  let gs = baseWorld ()
+                  let own = Roster.squadOf gs.UserClubId gs |> List.head
+
+                  let widthAt age =
+                      let player =
+                          { own with
+                              CurrentSkill = 60
+                              PotentialSkill = 120
+                              Birthday = gs.CurrentDate.AddYears(-age).AddDays -1.0 }
+
+                      match (PlayerSight.reader WorldEngineConfig.defaults gs player).Potential with
+                      | None -> failtest "his staff have an opinion"
+                      | Some(low, high) ->
+                          Expect.isTrue (low <= 120 && 120 <= high) $"the truth is outside {low} to {high} at {age}"
+                          high - low
+
+                  let widths = [ 16..21 ] |> List.map widthAt
+                  Expect.equal widths (List.sortDescending widths) "the doubt only closes"
+                  Expect.isGreaterThan widths.Head (3 * List.last widths) "a boy of sixteen is a guess"
+                  Expect.equal (widthAt 30) (List.last widths) "a grown man is read as well at any age"
 
               testCase "the manager reads his own players exactly today, but their potential only as a range"
               <| fun _ ->

@@ -106,6 +106,7 @@ module NationalTeamGen =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              AcademyPlan = AcademyPlan.general
               Stadium = Stadium.forCapacity 1 12000
               StadiumProject = None
               TeamSheet = None

@@ -328,6 +328,11 @@ module Population =
             Players = gs.Players |> Map.filter (fun id _ -> not (leaving.Contains id))
             PlayerExperiences = gs.PlayerExperiences |> Map.filter (fun id _ -> not (leaving.Contains id)) }
 
+    /// A year older: whoever is still growing fills out a little more.
+    let growUp (gs: GameState) : GameState =
+        { gs with
+            Players = gs.Players |> Map.map (fun _ p -> Player.fillOut gs.CurrentDate p) }
+
     /// Every retiree gets a record when he retires, and his row leaves the player map once RetiredKeepSeasons have
     /// passed. The record keeps his name and career totals, so news and history still resolve him after that.
     let archiveRetired (config: PopulationConfig) (beforeRetirements: GameState) (gs: GameState) : GameState =

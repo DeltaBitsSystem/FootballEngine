@@ -49,22 +49,25 @@ module PlayerGen =
 
         min 200 (max currentSkill (rawPotential - agePenalty))
 
+    // Spread like the squads a long career settles into, where a third are 24 to 28 and a third older. Born bunched
+    // around 25, the whole world grew old together: ten seasons on a quarter of it was past 33, and when that quarter
+    // retired at once boys took its place.
     let private ageForPosition (position: Position) =
         match position with
-        | GK -> normalInt 27.0 4.0 18 38
+        | GK -> normalInt 28.0 5.0 19 38
         | DC
-        | DM -> normalInt 26.0 4.0 17 36
+        | DM -> normalInt 27.0 5.0 18 36
         | ST
         | AML
-        | AMR -> normalInt 24.0 4.0 16 33
+        | AMR -> normalInt 25.5 5.0 18 35
         | DL
         | DR
         | WBL
-        | WBR -> normalInt 25.0 4.0 17 34
+        | WBR
         | ML
         | MR
         | MC
-        | AMC -> normalInt 25.0 4.0 16 35
+        | AMC -> normalInt 26.0 5.0 18 35
 
     // A generated world is a snapshot of contracts signed in past years, so the years left are spread evenly up to the
     // longest a player of that age signs for. ExpiryYear = year lapses at the first season roll. The old distribution
@@ -145,8 +148,7 @@ module PlayerGen =
 
         let height = authoredHeight |> Option.defaultValue drawn
 
-        // A frame fills out until the early twenties.
-        let growing = 0.35 * float (max 0 (21 - age))
+        let growing = Player.massIndexPerYear * float (max 0 (Player.grownAge - age))
         let metres = float height / 100.0
         let index = massIndex - growing
         let weigh index = index * metres * metres
@@ -294,7 +296,8 @@ module PlayerGen =
             { Condition = normalInt 95.0 5.0 75 100
               Fatigue = 0
               MatchFitness = normalInt 90.0 8.0 60 100
-              RecentLoad = 0 }
+              RecentLoad = 0
+              Rhythm = 50 }
           Mood = PlayerMood.create (normalInt 65.0 10.0 40 90)
           Status = Available
           CurrentSkill = currentSkill
@@ -349,7 +352,8 @@ module PlayerGen =
             { Condition = normalInt 95.0 5.0 75 100
               Fatigue = 0
               MatchFitness = normalInt 90.0 8.0 60 100
-              RecentLoad = 0 }
+              RecentLoad = 0
+              Rhythm = 50 }
           Mood = PlayerMood.create (normalInt 65.0 10.0 40 90)
           Status = Available
           CurrentSkill = currentSkill
@@ -374,6 +378,9 @@ module PlayerGen =
                 Youth = false
                 SkillAtJoin = currentSkill } ] }
 
+    /// The age a boy enters an academy at.
+    let prospectAge = 16
+
     /// A prospect enters at 16 with the skill the club's academy gives him. His potential is drawn by the academy, since
     /// the generic age table would put every prospect far below the clubs' own level.
     let createYouthProspect
@@ -386,9 +393,17 @@ module PlayerGen =
         (potential: int)
         : Player =
         let player = create id position clubId countryData 2 0.5 cohort
-        let prospectAge = 16
+        let bias = attributeBiasFor countryData.Culture position skill
+        let _, weight = bodyFor position prospectAge (Some player.Height) None
 
         { player with
+            Weight = weight
+            // Drawn around the skill he arrives with: with a second-division senior's instead, a prospect grew into the
+            // rating of a star and still played like one of them.
+            Physical = buildPhysical bias
+            Technical = buildTechnical bias
+            Mental = buildMental countryData.Culture skill
+            Goalkeeping = buildGoalkeeping position skill
             Birthday = DateTime(cohort - prospectAge, 7, 1)
             // The plan a senior player is given would hold a prospect on maintenance; he is on development at his age.
             TrainingPlan = TrainingPlans.defaultPlanFor position prospectAge
@@ -403,8 +418,11 @@ module PlayerGen =
                     SkillAtJoin = skill } ]
             CurrentSkill = skill
             PotentialSkill = potential
+            // What he has learnt since: measured from a senior's skill, every boy was news as a breakout in his first week.
+            SeasonStartSkill = skill
             Fitness =
                 { Condition = 100
                   Fatigue = 0
                   MatchFitness = 0
-                  RecentLoad = 0 } }
+                  RecentLoad = 0
+                  Rhythm = 50 } }

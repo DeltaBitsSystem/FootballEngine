@@ -225,6 +225,7 @@ let main argv =
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
           FootballEngine.Core.Tests.World.RosterTests.tests
           FootballEngine.Core.Tests.World.ManagerCommandsTests.tests
+          FootballEngine.Core.Tests.World.AcademyTests.tests
           FootballEngine.Core.Tests.World.StadiumWorksTests.tests
           FootballEngine.Core.Tests.World.GameStateTests.tests
           FootballEngine.Core.Tests.World.SeasonCalendarTests.tests

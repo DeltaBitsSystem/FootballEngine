@@ -2505,6 +2505,10 @@ type PopulationConfig =
         StaffPoolMinPerClub: float
         AcademyQualityMin: float
         AcademyQualityMax: float
+        AcademyTurnSeasons: int
+        AcademyLineWeight: float
+        AcademySchoolPoints: int
+        GeneratedProspectYearShare: float
         InitialFreeAgentShare: float
         /// Players drawn at most for each place of the first pool, until one is found his club would leave out.
         ReleaseDraws: int
@@ -2545,29 +2549,31 @@ module PopulationConfig =
           GeneratedStatureSkillSpan = 12.0
           // At nineteen a prospect the club did not promote has no further use to it and goes to the free-agent pool.
           YouthReleaseAge = 19
-          // Rare enough that a wonderkid is news, common enough that one turns up in most decades of a save.
-          WonderkidChance = 0.03
+          // One boy in twenty: enough stars are born to replace the hundred best of the world, which at 0.03 fell a point
+          // a season, and most clubs still wait years for theirs.
+          WonderkidChance = 0.05
           // A wonderkid gains enough potential to become a star, far above the normal spread of prospects.
-          WonderkidPotentialBonus = 30
+          WonderkidPotentialBonus = 50
           // The game's potential ceiling: no prospect can be projected beyond what any player can reach.
           WonderkidPotentialCap = 200
           // Below 40 a prospect is not a player the game can meaningfully develop within a career.
           YouthSkillMin = 40
           // Above 95 a prospect would already be a senior starter, which a youth cohort is not meant to produce.
           YouthSkillMax = 95
-          // A prospect starts near seven-tenths of a club's senior median, a step behind the first team rather than far below it.
-          YouthSkillShareOfMedian = 0.70
+          // Two thirds of the senior median at 16 leaves the four or five years of growing up that a career can follow.
+          YouthSkillShareOfMedian = 0.64
           // Spread of a cohort's starting skill, so a club's intake varies rather than arriving in identical copies.
           YouthSkillSd = 8.0
-          // A prospect projects under his academy's level: measured over ten seasons, 1.0 and 0.9 both lifted the world's
-          // mean skill season after season, because a club picks its best from a larger pool than it needs.
-          YouthPotentialShareOfMedian = 0.85
-          // A cohort spans fringe players to future starters, so one academy yields both promotions and releases.
-          YouthPotentialSd = 14.0
-          // A prospect needs close to the club's median potential for a contract; a lower one would not play for it.
-          YouthPromotePotentialShare = 0.9
-          // Three promotions a season per club keeps the academy's output near its intake, not a swelling squad.
-          YouthPromotionsPerSeason = 3
+          // Most boys project under the first team, because a club keeps its best from a larger pool than it needs. The
+          // share and the spread below were set together over twenty seasons and three worlds, so that neither the
+          // ordinary player nor the hundred best drift.
+          YouthPotentialShareOfMedian = 0.79
+          // Wide on purpose: most of a cohort leaves football and now and then a small club finds a great player.
+          YouthPotentialSd = 26.0
+          // A contract is for a boy who may become as good as the players already here.
+          YouthPromotePotentialShare = 1.0
+          // Two a season replace the men who retire; at three, boys took more minutes than they take in real leagues.
+          YouthPromotionsPerSeason = 2
           // A player a whole season without a club past 31 has no market left, so his career ends.
           FreeAgentRetireAge = 31
           // A retiree's row stays for one season: the season's ceremony and news still read him from the player map, and
@@ -2581,6 +2587,15 @@ module PopulationConfig =
           AcademyQualityMin = 0.9
           // Up to 1.25 a hidden academy turns out a clearly better intake, without making a small club rival the giants.
           AcademyQualityMax = 1.25
+          // The boys of a new idea are found and brought in over three intakes; the first season changes nothing.
+          AcademyTurnSeasons = 3
+          // An academy that looks for attackers still needs a keeper: three times the weight makes half the intake.
+          AcademyLineWeight = 3.0
+          // Two points of twenty in four things: plain to see in a cohort, and paid for with everything else.
+          AcademySchoolPoints = 2
+          // The part of the distance to their potential that the boys of 17 and 18 a world is born with have already
+          // covered each year since they arrived, as the training of an ordinary academy would have done.
+          GeneratedProspectYearShare = 0.2
           // A summer window in the long-run soak opens with about 15% of contracted players free, the contracts that ended
           // the day before. A world born on 1 July holds that same pool, or its first windows have nobody to sign.
           InitialFreeAgentShare = 0.15
@@ -2594,7 +2609,18 @@ module PopulationConfig =
             |> List.pairwise
             |> List.forall (fun ((a, _), (b, _)) -> a < b)
 
-        [ if config.RenewMaxAge < 16 then
+        [ if config.AcademyTurnSeasons < 1 || config.AcademyTurnSeasons > 10 then
+              yield "WorldEngine.Population.AcademyTurnSeasons must be in [1, 10]"
+          if config.AcademyLineWeight < 1.0 || config.AcademyLineWeight > 10.0 then
+              yield "WorldEngine.Population.AcademyLineWeight must be in [1, 10]"
+          if config.AcademySchoolPoints < 0 || config.AcademySchoolPoints > 6 then
+              yield "WorldEngine.Population.AcademySchoolPoints must be in [0, 6]"
+          if
+              config.GeneratedProspectYearShare < 0.0
+              || config.GeneratedProspectYearShare > 1.0
+          then
+              yield "WorldEngine.Population.GeneratedProspectYearShare must be in [0, 1]"
+          if config.RenewMaxAge < 16 then
               yield "WorldEngine.Population.RenewMaxAge must be >= 16"
           if config.CrisisRenewRank < 1 || config.CrisisRenewRank > config.RenewSquadRank then
               yield "WorldEngine.Population.CrisisRenewRank must be in [1, RenewSquadRank]"
@@ -2783,6 +2809,7 @@ type ScoutingConfig =
         HearsayAttributeHalfWidth: int
         /// Days of watching that seeing your own player in training is worth when his potential is judged.
         OwnPlayerDays: int
+        YoungDoubtPerYear: float
     }
 
 module ScoutingConfig =
@@ -2811,7 +2838,10 @@ module ScoutingConfig =
           HearsayAttributeHalfWidth = 3
           // Four weeks of daily training: the staff know their own better than any report, but nobody reads a
           // ceiling exactly.
-          OwnPlayerDays = 28 }
+          OwnPlayerDays = 28
+          // Nobody knows how far a boy of sixteen will go: his ceiling is read four times as wide as a grown man's, and
+          // the doubt closes a little every year, which is what makes keeping him or letting him go a decision.
+          YoungDoubtPerYear = 0.6 }
 
     let validate (config: ScoutingConfig) : string list =
         [ if config.BaseHalfWidth <= 0.0 then
@@ -2833,7 +2863,9 @@ module ScoutingConfig =
           if config.HearsayAttributeHalfWidth < 0 then
               yield "WorldEngine.Scouting.HearsayAttributeHalfWidth must be >= 0"
           if config.OwnPlayerDays < 1 then
-              yield "WorldEngine.Scouting.OwnPlayerDays must be >= 1" ]
+              yield "WorldEngine.Scouting.OwnPlayerDays must be >= 1"
+          if config.YoungDoubtPerYear < 0.0 || config.YoungDoubtPerYear > 2.0 then
+              yield "WorldEngine.Scouting.YoungDoubtPerYear must be in [0, 2]" ]
 
 /// How a club of one model spends and sells. The shares scale the season budget the economy plans for every club; the
 /// selling terms scale the price the market would ask.
@@ -2983,8 +3015,9 @@ module IdentityConfig =
           // Up to 21 a player is still growing into his level; past it, what he is counts, not what he may become.
           YoungPlayerMaxAge = 21
           // At patience 75 (a youth developer) a prospect 40 points short of his potential is picked over a veteran
-          // up to 15 points better; at patience 25 (a club chasing trophies) over one only 5 points better.
-          YouthPotentialWeight = 0.5
+          // up to 6 points better; at patience 25 (a club chasing trophies) over one only 2 points better. At 0.5 boys
+          // of twenty took more of the season's minutes than their share of the squads.
+          YouthPotentialWeight = 0.2
           // A fully patient club promotes a prospect whose potential is 30% below the bar an impatient one sets.
           YouthPromotionLeniency = 0.3
           YouthDeveloper =

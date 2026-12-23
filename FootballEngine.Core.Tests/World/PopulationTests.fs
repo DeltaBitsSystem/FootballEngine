@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Agents
@@ -664,18 +665,19 @@ module PopulationTests =
                       |> List.ofSeq
 
                   Expect.equal potentials.Length 200 "every generated prospect is in the cohort"
-                  let mean = List.average potentials
+                  // The floor under a boy's potential cuts the lower tail, so the middle of the cohort is its median.
+                  let middle = potentials |> List.sort |> List.item 100
                   let centre = 120.0 * population.YouthPotentialShareOfMedian
 
                   Expect.isTrue
-                      (abs (mean - centre) <= 6.0)
-                      $"mean potential {mean:F1} is within 6 of the {centre:F1} centre (median times the share)"
+                      (abs (middle - centre) <= 6.0)
+                      $"median potential {middle:F1} is within 6 of the {centre:F1} centre (median times the share)"
 
                   Expect.isTrue (List.exists (fun v -> v < 105.0) potentials) "some prospects project below the median"
                   Expect.isTrue (List.exists (fun v -> v > 135.0) potentials) "some prospects project well above it"
 
               testCase
-                  "a club promotes at most three prospects a season, best potential first, and none below the share of the median"
+                  "a club promotes no more than its yearly number of prospects, best potential first, and none below the share of the median"
               <| fun _ ->
                   let gs0 = world.Value
                   let club = aiClub gs0
@@ -684,7 +686,13 @@ module PopulationTests =
                       setSquadSkill club 120 (richClub club gs0)
                       |> withDate (DateTime(gs0.Season + 1, 7, 1))
 
-                  let template = GameState.getSquad club gs |> List.head
+                  // The boys the world was born with leave, so only the ones below compete for the places.
+                  let gs =
+                      { gs with
+                          Players = gs.Players |> Map.filter (fun _ p -> p.Affiliation <> YouthProspect club) }
+
+                  let template =
+                      GameState.getSquad club gs |> List.find (fun p -> (Player.contractOf p).IsSome)
 
                   let potentials = [ 150; 140; 130; 125; 110; 102 ]
 
@@ -724,8 +732,8 @@ module PopulationTests =
 
                   Expect.equal
                       (ids |> List.filter isContracted)
-                      (List.take 3 ids)
-                      "the three best potentials are promoted, in order"
+                      (List.take population.YouthPromotionsPerSeason ids)
+                      "the best potentials are promoted, in order"
 
                   Expect.isFalse (isContracted ids[5]) "a prospect at 0.85 of the median (102 of 120) is not promoted"
 

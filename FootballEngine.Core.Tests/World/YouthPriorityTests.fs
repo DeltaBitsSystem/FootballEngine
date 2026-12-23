@@ -32,7 +32,7 @@ module YouthPriorityTests =
             Birthday = DateTime(2007, 1, 1) }
 
     let private veteran id clubId =
-        { mkPlayer id clubId ST 110 1_000m<eur> with
+        { mkPlayer id clubId ST 106 1_000m<eur> with
             Birthday = DateTime(1996, 1, 1) }
 
     let private scoreTests =
@@ -50,7 +50,7 @@ module YouthPriorityTests =
 
                   Expect.isGreaterThan (rate 75 young) (rate 75 old) "a youth developer gives him the place"
                   Expect.isLessThan (rate 25 young) (rate 25 old) "a club chasing trophies plays the veteran"
-                  Expect.equal (rate 75 old) 110.0 "a veteran is rated on what he is"
+                  Expect.equal (rate 75 old) 106.0 "a veteran is rated on what he is"
 
               testCase "past the young age the same untapped potential earns nothing"
               <| fun _ ->

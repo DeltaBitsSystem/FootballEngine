@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.World
 open FootballEngine.World.Agents
 open FootballEngine.World.Phases

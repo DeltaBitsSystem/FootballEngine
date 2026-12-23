@@ -54,6 +54,29 @@ module Academy =
                         AcademyQuality = Math.Round(quality, 3) })
             clubs
 
+    /// Every academy is known for something from the first day: the football of its club, and in three clubs of four the
+    /// part of the pitch it brings players through for.
+    let found (seed: uint64) (clubs: Map<ClubId, Club>) : Map<ClubId, Club> =
+        let lines =
+            [| AcademyLine.Everywhere
+               AcademyLine.Defence
+               AcademyLine.Midfield
+               AcademyLine.Attack |]
+
+        clubs
+        |> Map.map (fun id club ->
+            let h = hash seed $"academy-line-{int id}"
+
+            let school =
+                { Idea = club.Identity.Philosophy
+                  Line = lines[int (h % uint64 lines.Length)] }
+
+            { club with
+                AcademyPlan =
+                    { School = school
+                      Before = school
+                      Since = 0 } })
+
     /// The academy as the user can see it: a secret stays unknown until revealed, and an ordinary academy has nothing to say.
     let view (club: Club) : AcademyView =
         if not club.AcademyRevealed then AcademyView.Unknown

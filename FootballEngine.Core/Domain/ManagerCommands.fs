@@ -20,6 +20,11 @@ type ManagerCommand =
     | SetLineup of Lineup option
     | BuildStadium of StadiumWork
     | RenewContract of PlayerId
+    | SetAcademySchool of AcademySchool
+    | PromoteProspect of PlayerId
+    | ReleaseProspect of PlayerId
+    /// To the best club that would play him; the manager decides that he goes, the market where.
+    | LendPlayer of PlayerId
     | MarkMessageRead of MessageId
     | MarkMessageActionTaken of MessageId
 
@@ -34,6 +39,9 @@ type ManagerError =
     | NoHeadCoach
     | StadiumRefused of StadiumRefusal
     | RenewalRefused of RenewalRefusal
+    | NotYourProspect
+    | PromotionRefused of TransferReason
+    | LoanRefused of LoanRefusal
     | UnknownMessage
     | ManagerNotFound
 
@@ -47,6 +55,10 @@ type ManagerEvent =
     | LineupSet of Lineup option
     | StadiumCommissioned of StadiumWork
     | ContractRenewed of PlayerId * RenewalTerms
+    | AcademySchoolSet of AcademySchool
+    | ProspectPromoted of PlayerId
+    | ProspectReleased of PlayerId
+    | PlayerLent of PlayerId * ClubId
     | MessageRead of MessageId
     | MessageActionTaken of MessageId
 
@@ -101,6 +113,12 @@ module ManagerCommands =
         | None -> Error UnknownPlayer
         | Some p when Roster.squadOf gs.UserClubId gs |> List.exists (fun s -> s.Id = p.Id) -> Ok p
         | Some _ -> Error NotInYourSquad
+
+    let private prospect (gs: GameState) (playerId: PlayerId) : Result<Player, ManagerError> =
+        match gs.Players |> Map.tryFind playerId with
+        | None -> Error UnknownPlayer
+        | Some p when Prospects.isOf gs.UserClubId p -> Ok p
+        | Some _ -> Error NotYourProspect
 
     let private tryCommission
         (config: WorldEngineConfig)
@@ -177,6 +195,21 @@ module ManagerCommands =
             Renewals.terms config gs player
             |> Result.map (fun terms -> [ ContractRenewed(player, terms) ])
             |> Result.mapError RenewalRefused
+        | SetAcademySchool school ->
+            match GameState.managedClub gs with
+            | Some _ -> Ok [ AcademySchoolSet school ]
+            | None -> Error NoHeadCoach
+        | PromoteProspect player ->
+            prospect gs player
+            |> Result.bind (fun _ ->
+                Prospects.promoteByManager config player gs
+                |> Result.map (fun _ -> [ ProspectPromoted player ])
+                |> Result.mapError PromotionRefused)
+        | ReleaseProspect player -> prospect gs player |> Result.map (fun _ -> [ ProspectReleased player ])
+        | LendPlayer player ->
+            inSquad gs player
+            |> Result.bind (Loans.destination config.Market gs >> Result.mapError LoanRefused)
+            |> Result.map (fun club -> [ PlayerLent(player, club) ])
         | MarkMessageRead id ->
             if gs.Inbox |> List.exists (fun m -> m.Id = id) then
                 Ok [ MessageRead id ]
@@ -237,6 +270,23 @@ module ManagerCommands =
                             StadiumWorks.commission config.Stadium gs.CurrentDate work club
                             |> Result.defaultValue club)) }
         | ContractRenewed(player, terms) -> Renewals.sign config player terms gs
+        | AcademySchoolSet school ->
+            { gs with
+                Clubs =
+                    gs.Clubs
+                    |> Map.change
+                        gs.UserClubId
+                        (Option.map (fun club ->
+                            { club with
+                                AcademyPlan =
+                                    AcademyPlan.decide
+                                        config.Population.AcademyTurnSeasons
+                                        gs.Season
+                                        school
+                                        club.AcademyPlan })) }
+        | ProspectPromoted player -> Prospects.promoteByManager config player gs |> Result.defaultValue gs
+        | ProspectReleased player -> Prospects.letGo config player gs
+        | PlayerLent(player, club) -> Loans.send config.Market gs.UserClubId club player gs |> Result.defaultValue gs
         | MessageRead id -> GameState.markMessageAsRead id gs
         | MessageActionTaken id -> GameState.markMessageActionTaken id gs
 

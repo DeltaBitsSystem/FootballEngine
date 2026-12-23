@@ -377,12 +377,14 @@ module ConfigValidation =
               yield "Training.DeclineStartAge must be in [25, 40]"
           if c.DeclineChance < 0.0 || c.DeclineChance > 1.0 then
               yield "Training.DeclineChance must be in [0, 1]"
-          if c.DevelopChance < 0.0 || c.DevelopChance > 1.0 then
-              yield "Training.DevelopChance must be in [0, 1]"
-          if c.TrickleChance < 0.0 || c.TrickleChance > 1.0 then
-              yield "Training.TrickleChance must be in [0, 1]"
-          if c.MaintainChance < 0.0 || c.MaintainChance > 1.0 then
-              yield "Training.MaintainChance must be in [0, 1]"
+          for name, value in
+              [ "DeclineChancePerYear", c.DeclineChancePerYear
+                "DevelopRate", c.DevelopRate
+                "PerformRate", c.PerformRate
+                "RhythmGrowth", c.RhythmGrowth
+                "RhythmDecay", c.RhythmDecay ] do
+              if value < 0.0 || value > 1.0 then
+                  yield $"Training.{name} must be in [0, 1]"
           if c.TiltBonus < 0.0 || c.TiltBonus > 1.0 then
               yield "Training.TiltBonus must be in [0, 1]"
           if c.TiredConditionThreshold < 0 || c.TiredConditionThreshold > 100 then
@@ -429,12 +431,6 @@ module ConfigValidation =
               yield "Training.CoachGrowthInfluence must be in [0, 1]"
           if c.YouthCoachBonus < 0.0 || c.YouthCoachBonus > 1.0 then
               yield "Training.YouthCoachBonus must be in [0, 1]"
-          if c.YoungGapGrowth < 0.0 then
-              yield "Training.YoungGapGrowth must be >= 0"
-          if c.YoungGapMaxAge < 16 || c.YoungGapMaxAge > 25 then
-              yield "Training.YoungGapMaxAge must be in [16, 25]"
-          if c.YoungGapFullGap < 1 then
-              yield "Training.YoungGapFullGap must be >= 1"
           if c.PhysioInjuryReduction < 0.0 || c.PhysioInjuryReduction > 0.05 then
               yield "Training.PhysioInjuryReduction must be in [0, 0.05]" ]
 

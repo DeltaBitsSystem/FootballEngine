@@ -1448,13 +1448,16 @@ type TrainingConfig =
       // Veterans decline instead of growing
       DeclineStartAge: int
       DeclineChance: float
-      // Weekly chance that a targeted attribute moves +1 (scaled by age mult and gap)
-      DevelopChance: float
-      // Chance for off-target attributes (keeps squads rounded, never spiky)
-      TrickleChance: float
-      // Perform plan keeps a small maintenance chance
-      MaintainChance: float
-      // Extra chance when the attribute group matches the team emphasis tilt
+      // Added to the weekly chance for every year past DeclineStartAge
+      DeclineChancePerYear: float
+      // Share of the distance to his potential a player covers in a year on each kind of plan, before his age
+      DevelopRate: float
+      PerformRate: float
+      // How far recent football moves growth: this much less for a man who never plays, this much more for a regular
+      RhythmGrowth: float
+      // Weekly share of the rhythm that fades without football
+      RhythmDecay: float
+      // Share of the growth added when the attribute group matches the team emphasis tilt
       TiltBonus: float
       // Tired players barely learn: below this condition, growth scales down
       TiredConditionThreshold: int
@@ -1488,10 +1491,6 @@ type TrainingConfig =
       // Coaching staff: best rating per area blends into growth (1.0 = neutral at 10)
       CoachGrowthInfluence: float
       YouthCoachBonus: float
-      // Young players with a wide potential gap grow faster: the bonus scales with the gap up to YoungGapFullGap
-      YoungGapGrowth: float
-      YoungGapMaxAge: int
-      YoungGapFullGap: int
       // Medical staff: injury risk shaved per Physiotherapy point
       PhysioInjuryReduction: float }
 
@@ -3388,9 +3387,9 @@ module BalanceConfig =
           StyleEvidencePrior = 20.0
           // About the size of a real edge between two styles, so poor readers of the game follow fashion badly.
           StyleJudgementNoise = 0.25
-          // With a clear gain of a third of a goal about one ordinary coach in thirty changes his idea in a summer. At
-          // three times this the strongest style was played by most of a league within eight seasons.
-          StyleSwitchRate = 0.35
+          // With a clear gain of a third of a goal about one ordinary coach in forty changes his idea in a summer. At
+          // four times this the strongest style was played by most of a league within eight seasons.
+          StyleSwitchRate = 0.25
           RivalMemoryYears = 5 }
 
     let defaultTransfer: TransferConfig =
@@ -3444,12 +3443,23 @@ module BalanceConfig =
           AgeMultU21 = 1.2
           AgeMultU25 = 1.0
           AgeMultU28 = 0.5
-          DeclineStartAge = 31
-          DeclineChance = 0.08
-          DevelopChance = 0.22
-          TrickleChance = 0.02
-          MaintainChance = 0.05
-          TiltBonus = 0.10
+          // At 31 the hundred best players of the world had lost four points in every hundred after twenty seasons.
+          DeclineStartAge = 32
+          // About three points in the first year and seven by the fifth: a man of 31 is nearly what he was, one of 35 is not.
+          DeclineChance = 0.06
+          DeclineChancePerYear = 0.02
+          // Growth is a share of the distance left, so it is fast at 17 and slow at 24. With the age multipliers a
+          // prospect of 16 who trains and plays normally has covered a third of the way at 19 and more than half at 22.
+          // Faster, clubs filled with twenty year olds as good as the men they replaced.
+          DevelopRate = 0.10
+          // A senior on match duty learns from the matches, at two thirds of the pace of one built up in training.
+          PerformRate = 0.08
+          // A regular learns about twice as fast as one who never plays: what makes a loan or an early debut a decision.
+          RhythmGrowth = 0.35
+          // A full match every week holds a player at 100; one who stops playing has lost half of it in a month.
+          RhythmDecay = 0.15
+          // An emphasis on his group makes a week worth a quarter more.
+          TiltBonus = 0.25
           TiredConditionThreshold = 55
           TiredGrowthPenalty = 0.5
           DevelopConditionCost = 8
@@ -3484,13 +3494,6 @@ module BalanceConfig =
           WeeklyConditionRecovery = 18
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5
-          // Measured on world 10: with training applied to prospects, a youth already reached his potential at 19 or 20, so
-          // a gap bonus on top only pushed the world's mean skill upward. Kept as a knob at zero.
-          YoungGapGrowth = 0.0
-          // The bonus stops at 21, where growth is already the age multiplier's business and not a pace to catch up.
-          YoungGapMaxAge = 21
-          // A gap of 40 is where the bonus reaches its full size; a smaller gap gets a proportional share.
-          YoungGapFullGap = 40
           PhysioInjuryReduction = 0.0015 }
 
     /// Real-league priors until `Training quick-fit` can be trusted: on 2026-11-12 the engine showed no gain

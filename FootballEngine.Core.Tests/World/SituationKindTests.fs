@@ -95,7 +95,7 @@ module SituationKindTests =
                             Nationality = country
                             Birthday =
                                 match p.Affiliation with
-                                | YouthProspect _ -> DateTime(1990, 1, 1)
+                                | YouthProspect _ -> date.AddYears -16
                                 | _ -> DateTime(date.Year - 26, 1, 1)
                             History =
                                 [ { spell user (date.AddYears -4) 20 with
