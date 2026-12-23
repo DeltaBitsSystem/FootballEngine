@@ -5,7 +5,8 @@
 09_01 09_02 09_03 09_04 09_05 09_06 09_07 09_08 09_09 09_10 09_11
 35_17 35_18 35_19 35_20 35_21 35_22 35_23 35_24 35_25 35_26
 127_03 127_04 127_05 127_06 127_07 127_08 127_09 127_10 127_11 127_12 127_13 127_14 127_15 127_16 127_17 127_18 127_19 127_20
-143_01 143_02 143_03 143_04 143_42
+# 143_04's feet jump several centimetres between frames along the whole figure of eight
+143_01 143_02 143_03 143_42
 # Subject 104 is left out because its foot channels flip by 50-130 degrees every few frames, which no repair can
 # tell apart from motion (8-14 bursts per trial after spike repair)
 134_12 134_13 134_14

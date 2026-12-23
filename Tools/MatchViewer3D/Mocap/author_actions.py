@@ -1,4 +1,4 @@
-"""Author goalkeeper ready, defensive jockeying, and aerial header clips on the player rig in Blender.
+"""Author the aerial header clip on the player rig in Blender.
 
     blender -b --factory-startup --python author_actions.py -- <player.glb> <out-dir>
 """
@@ -17,105 +17,6 @@ import author_run as run  # noqa: E402
 def ease(x):
     x = min(1.0, max(0.0, x))
     return 3.0 * x * x - 2.0 * x * x * x
-
-
-class KeeperReadyGait:
-    """Athletic goalkeeper ready crouch: wide stance, bent knees, chest pitched forward, hands up in front."""
-
-    def __init__(self, body):
-        self.body = body
-        self.speed = 0.0
-        self.period = 2.0
-
-    def phase(self, t, side="L"):
-        return (t / self.period) % 1.0
-
-    def sway(self, t):
-        return math.sin(2.0 * math.pi * t / self.period)
-
-    def pelvis_rotation(self, t):
-        return run.rot_x(math.radians(10.0)) @ run.rot_y(math.radians(2.0) * self.sway(t))
-
-    def pelvis_position(self, t):
-        hip_offset = self.body.head["pelvis"].z - self.body.head["thigh.L"].z
-        # Athletic ready crouch: ~10 cm lower than upright standing.
-        return Vector((0.03 * self.sway(t), 0.0, 0.77 + hip_offset - 0.01 * abs(self.sway(t))))
-
-    def hip(self, t, side):
-        offset = self.body.head[f"thigh.{side}"] - self.body.head["pelvis"]
-        return self.pelvis_position(t) + self.pelvis_rotation(t) @ offset
-
-    def chest_rotation(self, t, share):
-        return run.rot_x(math.radians(16.0) * share)
-
-    def head_rotation(self, t):
-        # Eyes level on the play despite forward chest lean.
-        return run.rot_x(-math.radians(14.0))
-
-    def arm_abduction(self, t, side):
-        return math.radians(24.0)
-
-    def arm_swing(self, t, side):
-        # Hands up and forward ready to parry or catch.
-        return math.radians(42.0), math.radians(78.0)
-
-    def foot_pitch(self, side, p):
-        return 0.0
-
-    def foot_turn(self, t, side):
-        return math.radians(10.0) if side == "R" else -math.radians(10.0)
-
-    def toe_follow(self, t, side):
-        return 0.0
-
-    def planted(self, t, side):
-        return True
-
-    def swing_smoothing(self, t, side):
-        return 0.0
-
-    def clear(self, t, side, ankle):
-        return ankle
-
-    def ankle(self, t, side):
-        base_ball = Vector((run.SIDES[side] * 0.21, -0.02, self.body.ball_height))
-        return base_ball + self.body.ankle_from_ball[side], True
-
-    def leg_angles(self, hip, ankle):
-        forward = -(ankle.y - hip.y)
-        down = hip.z - ankle.z
-        reach = math.hypot(forward, down)
-        a, b = self.body.thigh, self.body.shin
-        reach = min(reach, a + b - 1e-6)
-        knee = math.pi - math.acos(max(-1.0, min(1.0, (a * a + b * b - reach * reach) / (2 * a * b))))
-        theta = math.atan2(forward, down) + math.asin(max(-1.0, min(1.0, b * math.sin(knee) / reach)))
-        return theta, knee
-
-    def knee_pole(self, t, side, ankle):
-        hip = self.hip(t, side)
-        return (hip + ankle) / 2.0 + Vector((run.SIDES[side] * 0.14, -0.8, 0.0))
-
-
-class JockeyGait(run.Gait):
-    """Low-CG side-on defensive jockeying shuffle."""
-
-    def __init__(self, body, speed=2.0):
-        super().__init__(body, speed)
-        self.base_width = 0.16
-
-    def pelvis_rotation(self, t):
-        # Side-on defensive stance (~22 deg yaw) with athletic forward tilt.
-        return super().pelvis_rotation(t) @ run.rot_z(math.radians(22.0)) @ run.rot_x(math.radians(6.0))
-
-    def pelvis_position(self, t):
-        p = super().pelvis_position(t)
-        return Vector((p.x, p.y, p.z - 0.055))
-
-    def chest_rotation(self, t, share):
-        return super().chest_rotation(t, share) @ run.rot_x(math.radians(8.0) * share)
-
-    def arm_abduction(self, t, side):
-        return math.radians(22.0)
 
 
 class HeaderGait(run.Gait):
@@ -188,10 +89,6 @@ def main():
     glb, out_dir = pathlib.Path(argv[0]), pathlib.Path(argv[1])
     out_dir.mkdir(parents=True, exist_ok=True)
     specs = [
-        ("keeper_00", 0.0, 1, "goalkeeper", lambda body: KeeperReadyGait(body),
-         "FootballEngine authored: goalkeeper ready crouch at 0.0 m/s, Blender IK (author_actions.py)"),
-        ("jockey_20", 2.0, 4, "footwork", lambda body: JockeyGait(body, 2.0),
-         "FootballEngine authored: defensive jockeying at 2.0 m/s, Blender IK (author_actions.py)"),
         ("header_35", 3.5, 4, "locomotion", lambda body: HeaderGait(body, 3.5),
          "FootballEngine authored: aerial header approach and jump at 3.5 m/s, Blender IK (author_actions.py)"),
     ]

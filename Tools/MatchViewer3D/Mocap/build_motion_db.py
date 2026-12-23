@@ -10,8 +10,11 @@ Foot contacts are labelled on the retargeted rig, not on CMU markers, because th
 Usage: python3 -I build_motion_db.py <player.glb> <out motion-db.bin> <out report.json>
 """
 
+import gzip
 import hashlib
 import json
+import multiprocessing
+import os
 import math
 import pathlib
 import re
@@ -21,7 +24,8 @@ import sys
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent
-SOURCE = ROOT / "source"
+# The capture trials are not in the repository; a second checkout can share the ones fetched for the first.
+SOURCE = pathlib.Path(os.environ.get("FOOTBALLENGINE_CMU", ROOT / "source"))
 # Cycles authored on the player rig by author_run.py: original motion, committed as the build's input.
 AUTHORED = ROOT / "authored"
 OUTPUT_HZ = 60
@@ -575,7 +579,8 @@ def build_clip(rig, skeleton, trial, family, fps):
 
 def read_authored(rig, path):
     """World rotations and pelvis path of a cycle authored on this rig by author_run.py (already in glTF axes)."""
-    data = json.loads(pathlib.Path(path).read_text())
+    raw = pathlib.Path(path).read_bytes()
+    data = json.loads(gzip.decompress(raw) if path.suffix == ".gz" else raw)
     if data["rateHz"] != OUTPUT_HZ:
         raise SystemExit(f"{path} is authored at {data['rateHz']} Hz, not {OUTPUT_HZ}")
     count = len(data["frames"])
@@ -595,10 +600,11 @@ def read_authored(rig, path):
         pelvis[f] = frame["pelvis"]
     contacts = np.array([frame["contacts"] for frame in data["frames"]], dtype=bool)
     touches = np.array([frame.get("touches", [False, False]) for frame in data["frames"]], dtype=bool)
-    return data, world, pelvis, contacts, touches
+    facing = np.array([frame["yaw"] for frame in data["frames"]]) if "yaw" in data["frames"][0] else None
+    return data, world, pelvis, contacts, touches, facing
 
 
-def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, authored_contacts=None):
+def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, authored_contacts=None, facing=None):
     head_pitch, head_roll = stabilise_head(rig, world)
     count = len(world)
 
@@ -651,6 +657,9 @@ def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, autho
     pelvis_forward = np.array([world[f, rig.index["pelvis"]] @ np.linalg.inv(rig.rest_rotation[rig.index["pelvis"]]) @ [0, 0, 1] for f in range(count)])
     yaw = np.unwrap(np.arctan2(pelvis_forward[:, 0], pelvis_forward[:, 2]))
     yaw = gaussian_smooth(yaw[:, None], HEADING_SMOOTHING_SECONDS * OUTPUT_HZ)[:, 0]
+    if facing is not None:
+        # An author knows which way the man faces; his hips turn off it when he moves across it.
+        yaw = np.unwrap(facing)
 
     local = np.zeros((count, len(rig.driven), 4))
     pelvis_local = np.zeros((count, 3))
@@ -715,6 +724,26 @@ def write_clip(out, name, source, family, clip, stats):
         out += quantized.tobytes()
 
 
+def build_job(job):
+    """One clip from its own source: (name, source, family, clip, stats)."""
+    rig = Rig(job[0])
+    if len(job) == 4:
+        _, trial, group, about = job
+        subject = trial.split("_")[0]
+        clip, stats = build_clip(rig, Skeleton(SOURCE / subject / f"{subject}.asf"), trial, group, about["fps"])
+        stats["description"] = about["description"]
+        return trial, f"CMU {trial}: {about['description']}", group, clip, stats
+
+    data, world, pelvis, contacts, touches, facing = read_authored(rig, job[1])
+    family = data.get("family", "locomotion")
+    clip, stats = finish_clip(rig, world, pelvis, data["name"], family, 1.0, 0.0, contacts, facing)
+    # The frame an authored foot meets the ball, which the viewer brings onto Core's contact.
+    clip["touches"] = touches
+    stats["description"] = data["source"]
+    stats["touchFrames"] = [[int(f) for f in np.flatnonzero(touches[:, s])] for s in range(2)]
+    return data["name"], data["source"], family, clip, stats
+
+
 def main():
     glb, output, report_path = sys.argv[1:4]
     rig = Rig(glb)
@@ -737,30 +766,21 @@ def main():
     count_offset = len(out)
     out += struct.pack("<I", 0)
 
-    skeletons = {}
-    clips = []
-    for trial, group in selection:
-        subject = trial.split("_")[0]
-        for relative in (f"{subject}/{subject}.asf", f"{subject}/{trial}.amc"):
+    for subject in sorted({trial.split("_")[0] for trial, _ in selection}):
+        trials_of = [f"{subject}/{trial}.amc" for trial, _ in selection if trial.split("_")[0] == subject]
+        for relative in (f"{subject}/{subject}.asf", *trials_of):
             if hashlib.sha256((SOURCE / relative).read_bytes()).hexdigest() != manifest[relative]:
                 raise SystemExit(f"{relative} does not match the pinned manifest; run fetch_cmu.py --verify-only")
-        skeleton = skeletons.setdefault(subject, Skeleton(SOURCE / subject / f"{subject}.asf"))
-        clip, stats = build_clip(rig, skeleton, trial, group, trials[trial]["fps"])
-        stats["description"] = trials[trial]["description"]
-        clips.append(stats)
-        write_clip(out, trial, f"CMU {trial}: {trials[trial]['description']}", group, clip, stats)
-        print(f"{trial:7s} {group:12s} {stats['frames']:5d} frames  dir-err {stats['maxDirectionErrorDegrees']:.2f}°  contact {stats['contactFraction']}")
 
-    for path in sorted(AUTHORED.glob("*_[0-9][0-9].json")):
-        data, world, pelvis, contacts, touches = read_authored(rig, path)
-        family = data.get("family", "locomotion")
-        clip, stats = finish_clip(rig, world, pelvis, data["name"], family, 1.0, 0.0, contacts)
-        # The frame an authored foot meets the ball, which the viewer brings onto Core's contact.
-        clip["touches"] = touches
-        stats["description"] = data["source"]
-        stats["touchFrames"] = [[int(f) for f in np.flatnonzero(touches[:, s])] for s in range(2)]
-        clips.append(stats)
-        write_clip(out, data["name"], data["source"], family, clip, stats)
+    jobs = [(glb, trial, group, trials[trial]) for trial, group in selection]
+    jobs += [(glb, path) for path in sorted([*AUTHORED.glob("*_[0-9][0-9].json"), *AUTHORED.glob("*_[0-9][0-9].json.gz")])]
+    clips = []
+    # Each clip depends on nothing but its own file, and they are written in the order of the jobs.
+    with multiprocessing.Pool() as pool:
+        for name, source, group, clip, stats in pool.imap(build_job, jobs):
+            clips.append(stats)
+            write_clip(out, name, source, group, clip, stats)
+            print(f"{name:7s} {group:12s} {stats['frames']:5d} frames  dir-err {stats['maxDirectionErrorDegrees']:.2f}°  contact {stats['contactFraction']}")
 
     struct.pack_into("<I", out, count_offset, len(clips))
     pathlib.Path(output).write_bytes(bytes(out))

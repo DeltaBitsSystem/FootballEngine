@@ -217,6 +217,9 @@ class Gait:
             hermite([0.0, 0.3, 0.75, 1.0], [35.0, 15.0, -2.0, 10.0], [push * to_swing, -60.0, 0.0, landing * to_swing], u)
         )
 
+    def pitch_at(self, t, side):
+        return self.foot_pitch(side, self.phase(t, side))
+
     def stance_ball(self, t, side):
         p = self.phase(t, side)
         start = t - p * self.period
@@ -456,7 +459,7 @@ def key_frame(armature, body, controls, gait, frame, ankles):
         stance[side] = planted
         target.location = ankle
         pole.location = gait.knee_pole(t, side, ankle)
-        pitch = gait.foot_pitch(side, gait.phase(t, side))
+        pitch = gait.pitch_at(t, side)
         turn = rot_z(SIDES[side] * gait.foot_turn(t, side))
         foot.rotation_quaternion = (turn @ rot_x(pitch) @ body.rest[f"foot.{side}"]).to_quaternion()
         # A planted ball keeps the toes flat on the pitch; in the air they follow the foot, slightly extended. The
@@ -471,7 +474,13 @@ def key_frame(armature, body, controls, gait, frame, ankles):
 
 
 def choose_pole_angle(armature, body, controls, gait):
-    """The IK pole angle depends on the shin's roll; pick the one that bends the knee where the plan puts it."""
+    """The IK pole angle depends on the shin's roll; pick the one that bends the knee where the plan puts it. It is a
+    property of the rig, so a gait whose legs leave the sagittal plane, where the plan cannot be read, names it."""
+    known = getattr(gait, "pole_angle", None)
+    if known is not None:
+        for control in controls.values():
+            control[4].pole_angle = math.radians(known)
+        return known, 0.0
     scene = bpy.context.scene
     frame = int(gait.period * RATE * 0.6)
     t = frame / RATE

@@ -24,21 +24,21 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 11553893,
- "sha256": "a7487fb7abf85fe208ea336bea69f9befce7a4fe6a21f55b3b709245dcdcaa73",
- "frames": 59816,
+ "bytes": 15092110,
+ "sha256": "0cc1a33f982238233c0c2bdfe9f66e2be18ff0cb0ff9e2714f53ce284370cda2",
+ "frames": 78098,
  "families": {
   "locomotion": {
-   "clips": 77,
-   "frames": 9139
+   "clips": 94,
+   "frames": 11954
   },
   "footwork": {
-   "clips": 29,
-   "frames": 3066
+   "clips": 48,
+   "frames": 8721
   },
   "walking": {
-   "clips": 21,
-   "frames": 28046
+   "clips": 32,
+   "frames": 30341
   },
   "kick": {
    "clips": 11,
@@ -48,9 +48,13 @@
    "clips": 18,
    "frames": 9967
   },
+  "guard": {
+   "clips": 13,
+   "frames": 4077
+  },
   "goalkeeper": {
-   "clips": 1,
-   "frames": 121
+   "clips": 11,
+   "frames": 3561
   },
   "receive": {
    "clips": 4,
@@ -1292,25 +1296,6 @@
    "sourceHeadRollDegrees": -0.6,
    "meanSpeed": 1.925,
    "description": "Start to Run"
-  },
-  {
-   "trial": "143_04",
-   "family": "locomotion",
-   "frames": 543,
-   "seconds": 9.05,
-   "rootScale": 1.184,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0519,
-   "lowestFootMetres": -0.0197,
-   "contactFraction": [
-    0.398,
-    0.403
-   ],
-   "repairedSpikeFrames": 2,
-   "sourceHeadPitchDownDegrees": 21.2,
-   "sourceHeadRollDegrees": 1.8,
-   "meanSpeed": 2.738,
-   "description": "Run Figure 8"
   },
   {
    "trial": "143_42",
@@ -2871,6 +2856,719 @@
    "description": "Throw and Catch"
   },
   {
+   "trial": "backleft_38",
+   "family": "locomotion",
+   "frames": 214,
+   "seconds": 3.567,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.299,
+    0.178
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.881,
+   "description": "FootballEngine authored: stops and turns back to the left at 3.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backpedal_10",
+   "family": "footwork",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.514,
+    0.508
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.99,
+   "description": "FootballEngine authored: backpedal at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backpedal_17",
+   "family": "footwork",
+   "frames": 300,
+   "seconds": 5.0,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.44,
+    0.44
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.675,
+   "description": "FootballEngine authored: backpedal at 1.7 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backpedal_24",
+   "family": "footwork",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.369,
+    0.362
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.361,
+   "description": "FootballEngine authored: backpedal at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backpedal_32",
+   "family": "footwork",
+   "frames": 263,
+   "seconds": 4.383,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.312,
+    0.308
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.143,
+   "description": "FootballEngine authored: backpedal at 3.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backright_38",
+   "family": "locomotion",
+   "frames": 214,
+   "seconds": 3.567,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.182,
+    0.299
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.881,
+   "description": "FootballEngine authored: stops and turns back to the right at 3.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backsideleft_14",
+   "family": "footwork",
+   "frames": 309,
+   "seconds": 5.15,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.46,
+    0.46
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.377,
+   "description": "FootballEngine authored: back and to the left at 1.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backsideleft_24",
+   "family": "footwork",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.365,
+    0.355
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.358,
+   "description": "FootballEngine authored: back and to the left at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backsideright_14",
+   "family": "footwork",
+   "frames": 309,
+   "seconds": 5.15,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.463,
+    0.46
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.377,
+   "description": "FootballEngine authored: back and to the right at 1.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "backsideright_24",
+   "family": "footwork",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.355,
+    0.369
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.358,
+   "description": "FootballEngine authored: back and to the right at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "brakeleft_55",
+   "family": "locomotion",
+   "frames": 178,
+   "seconds": 2.967,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.388,
+    0.135
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.905,
+   "description": "FootballEngine authored: brakes from a run, left foot at 5.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "brakeright_55",
+   "family": "locomotion",
+   "frames": 178,
+   "seconds": 2.967,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.146,
+    0.399
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.905,
+   "description": "FootballEngine authored: brakes from a run, right foot at 5.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cutleft_42",
+   "family": "locomotion",
+   "frames": 193,
+   "seconds": 3.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.233,
+    0.181
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.595,
+   "description": "FootballEngine authored: 90 degree cut to the left at 4.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cutright_42",
+   "family": "locomotion",
+   "frames": 193,
+   "seconds": 3.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.181,
+    0.228
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.595,
+   "description": "FootballEngine authored: 90 degree cut to the right at 4.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "diagonalleft_14",
+   "family": "footwork",
+   "frames": 309,
+   "seconds": 5.15,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.417,
+    0.414
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.381,
+   "description": "FootballEngine authored: forward and to the left at 1.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "diagonalleft_24",
+   "family": "footwork",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.312,
+    0.316
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.36,
+   "description": "FootballEngine authored: forward and to the left at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "diagonalright_14",
+   "family": "footwork",
+   "frames": 309,
+   "seconds": 5.15,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.414,
+    0.417
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.381,
+   "description": "FootballEngine authored: forward and to the right at 1.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "diagonalright_24",
+   "family": "footwork",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.316,
+    0.316
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.36,
+   "description": "FootballEngine authored: forward and to the right at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardback_12",
+   "family": "guard",
+   "frames": 315,
+   "seconds": 5.25,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.489,
+    0.483
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.186,
+   "description": "FootballEngine authored: defender giving ground at 1.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardback_24",
+   "family": "guard",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.355,
+    0.348
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.361,
+   "description": "FootballEngine authored: defender giving ground at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardbackleft_24",
+   "family": "guard",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.33,
+    0.316
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.358,
+   "description": "FootballEngine authored: defender giving ground to the left at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardbackright_24",
+   "family": "guard",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.312,
+    0.337
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.358,
+   "description": "FootballEngine authored: defender giving ground to the right at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardleft_10",
+   "family": "guard",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.452,
+    0.449
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.985,
+   "description": "FootballEngine authored: defender on guard to the left at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardleft_19",
+   "family": "guard",
+   "frames": 295,
+   "seconds": 4.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.325,
+    0.356
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.868,
+   "description": "FootballEngine authored: defender on guard to the left at 1.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardleft_28",
+   "family": "guard",
+   "frames": 273,
+   "seconds": 4.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.271,
+    0.282
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.75,
+   "description": "FootballEngine authored: defender on guard to the left at 2.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardright_10",
+   "family": "guard",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.449,
+    0.452
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.985,
+   "description": "FootballEngine authored: defender on guard to the right at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardright_19",
+   "family": "guard",
+   "frames": 295,
+   "seconds": 4.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.353,
+    0.325
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.868,
+   "description": "FootballEngine authored: defender on guard to the right at 1.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardright_28",
+   "family": "guard",
+   "frames": 273,
+   "seconds": 4.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.282,
+    0.267
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.75,
+   "description": "FootballEngine authored: defender on guard to the right at 2.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardstand_00",
+   "family": "guard",
+   "frames": 541,
+   "seconds": 9.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    1.0,
+    0.956
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.053,
+   "description": "FootballEngine authored: defender set on guard at 0.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardup_12",
+   "family": "guard",
+   "frames": 315,
+   "seconds": 5.25,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.425,
+    0.419
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.186,
+   "description": "FootballEngine authored: defender closing down at 1.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "guardup_24",
+   "family": "guard",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.305,
+    0.301
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.361,
+   "description": "FootballEngine authored: defender closing down at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
    "trial": "header_35",
    "family": "locomotion",
    "frames": 169,
@@ -2888,29 +3586,6 @@
    "sourceHeadRollDegrees": 0.0,
    "meanSpeed": 3.46,
    "description": "FootballEngine authored: aerial header approach and jump at 3.5 m/s, Blender IK (author_actions.py)",
-   "touchFrames": [
-    [],
-    []
-   ]
-  },
-  {
-   "trial": "jockey_20",
-   "family": "footwork",
-   "frames": 193,
-   "seconds": 3.217,
-   "rootScale": 1.0,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": -0.0037,
-   "lowestFootMetres": -0.0002,
-   "contactFraction": [
-    0.233,
-    0.228
-   ],
-   "repairedSpikeFrames": 0,
-   "sourceHeadPitchDownDegrees": 0.0,
-   "sourceHeadRollDegrees": 0.0,
-   "meanSpeed": 1.973,
-   "description": "FootballEngine authored: defensive jockeying at 2.0 m/s, Blender IK (author_actions.py)",
    "touchFrames": [
     [],
     []
@@ -2963,23 +3638,437 @@
    ]
   },
   {
-   "trial": "keeper_00",
+   "trial": "keeperback_09",
    "family": "goalkeeper",
-   "frames": 121,
-   "seconds": 2.017,
+   "frames": 324,
+   "seconds": 5.4,
    "rootScale": 1.0,
    "maxDirectionErrorDegrees": 0.0,
    "floorOffsetMetres": -0.0001,
    "lowestFootMetres": -0.0,
    "contactFraction": [
-    1.0,
-    1.0
+    0.522,
+    0.519
    ],
    "repairedSpikeFrames": 0,
-   "sourceHeadPitchDownDegrees": -14.0,
+   "sourceHeadPitchDownDegrees": 3.0,
    "sourceHeadRollDegrees": 0.0,
-   "meanSpeed": 0.054,
-   "description": "FootballEngine authored: goalkeeper ready crouch at 0.0 m/s, Blender IK (author_actions.py)",
+   "meanSpeed": 0.891,
+   "description": "FootballEngine authored: goalkeeper retreating at 0.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperback_18",
+   "family": "goalkeeper",
+   "frames": 297,
+   "seconds": 4.95,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.411,
+    0.407
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.773,
+   "description": "FootballEngine authored: goalkeeper retreating at 1.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperleft_10",
+   "family": "goalkeeper",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.452,
+    0.449
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.985,
+   "description": "FootballEngine authored: goalkeeper on guard to the left at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperleft_19",
+   "family": "goalkeeper",
+   "frames": 295,
+   "seconds": 4.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.325,
+    0.346
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.868,
+   "description": "FootballEngine authored: goalkeeper on guard to the left at 1.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperleft_28",
+   "family": "goalkeeper",
+   "frames": 273,
+   "seconds": 4.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.264,
+    0.278
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.75,
+   "description": "FootballEngine authored: goalkeeper on guard to the left at 2.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperright_10",
+   "family": "goalkeeper",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.449,
+    0.452
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.985,
+   "description": "FootballEngine authored: goalkeeper on guard to the right at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperright_19",
+   "family": "goalkeeper",
+   "frames": 295,
+   "seconds": 4.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.346,
+    0.325
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.868,
+   "description": "FootballEngine authored: goalkeeper on guard to the right at 1.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperright_28",
+   "family": "goalkeeper",
+   "frames": 273,
+   "seconds": 4.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.275,
+    0.267
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.75,
+   "description": "FootballEngine authored: goalkeeper on guard to the right at 2.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperstand_00",
+   "family": "goalkeeper",
+   "frames": 541,
+   "seconds": 9.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    1.0,
+    0.956
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.053,
+   "description": "FootballEngine authored: goalkeeper set at 0.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperup_09",
+   "family": "goalkeeper",
+   "frames": 324,
+   "seconds": 5.4,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.441,
+    0.438
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.891,
+   "description": "FootballEngine authored: goalkeeper coming off his line at 0.9 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeperup_18",
+   "family": "goalkeeper",
+   "frames": 297,
+   "seconds": 4.95,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.364,
+    0.364
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.773,
+   "description": "FootballEngine authored: goalkeeper coming off his line at 1.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "openleft_45",
+   "family": "locomotion",
+   "frames": 211,
+   "seconds": 3.517,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.289,
+    0.256
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.308,
+   "description": "FootballEngine authored: backpedal opened to the left at 4.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "openright_45",
+   "family": "locomotion",
+   "frames": 211,
+   "seconds": 3.517,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.256,
+    0.284
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.308,
+   "description": "FootballEngine authored: backpedal opened to the right at 4.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pivotleft170_04",
+   "family": "walking",
+   "frames": 162,
+   "seconds": 2.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.796,
+    0.642
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.242,
+   "description": "FootballEngine authored: turns left on the spot at 0.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pivotleft90_04",
+   "family": "walking",
+   "frames": 133,
+   "seconds": 2.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.714,
+    0.714
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.195,
+   "description": "FootballEngine authored: turns left on the spot at 0.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pivotright170_04",
+   "family": "walking",
+   "frames": 162,
+   "seconds": 2.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.648,
+    0.796
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.242,
+   "description": "FootballEngine authored: turns right on the spot at 0.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pivotright90_04",
+   "family": "walking",
+   "frames": 133,
+   "seconds": 2.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.714,
+    0.714
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.195,
+   "description": "FootballEngine authored: turns right on the spot at 0.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pullupleft_30",
+   "family": "locomotion",
+   "frames": 157,
+   "seconds": 2.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.471,
+    0.159
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.624,
+   "description": "FootballEngine authored: pulls up from a jog, left foot at 3.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "pullupright_30",
+   "family": "locomotion",
+   "frames": 157,
+   "seconds": 2.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.172,
+    0.484
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.624,
+   "description": "FootballEngine authored: pulls up from a jog, right foot at 3.0 m/s, Blender IK on planned steps (author_steps.py)",
    "touchFrames": [
     [],
     []
@@ -3172,6 +4261,535 @@
    "sourceHeadRollDegrees": 0.0,
    "meanSpeed": 8.434,
    "description": "FootballEngine authored: run at 8.5 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideleft_10",
+   "family": "footwork",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.452,
+    0.449
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.987,
+   "description": "FootballEngine authored: sideways to the left at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideleft_17",
+   "family": "footwork",
+   "frames": 300,
+   "seconds": 5.0,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.393,
+    0.397
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.673,
+   "description": "FootballEngine authored: sideways to the left at 1.7 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideleft_25",
+   "family": "footwork",
+   "frames": 279,
+   "seconds": 4.65,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.323,
+    0.337
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.457,
+   "description": "FootballEngine authored: sideways to the left at 2.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideleft_34",
+   "family": "footwork",
+   "frames": 259,
+   "seconds": 4.317,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.266,
+    0.282
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.337,
+   "description": "FootballEngine authored: sideways to the left at 3.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideright_10",
+   "family": "footwork",
+   "frames": 321,
+   "seconds": 5.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.449,
+    0.452
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.987,
+   "description": "FootballEngine authored: sideways to the right at 1.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideright_17",
+   "family": "footwork",
+   "frames": 300,
+   "seconds": 5.0,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.397,
+    0.397
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.673,
+   "description": "FootballEngine authored: sideways to the right at 1.7 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideright_25",
+   "family": "footwork",
+   "frames": 279,
+   "seconds": 4.65,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.333,
+    0.319
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.457,
+   "description": "FootballEngine authored: sideways to the right at 2.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "sideright_34",
+   "family": "footwork",
+   "frames": 259,
+   "seconds": 4.317,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.278,
+    0.259
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.337,
+   "description": "FootballEngine authored: sideways to the right at 3.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "startleft_55",
+   "family": "locomotion",
+   "frames": 187,
+   "seconds": 3.117,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.342,
+    0.267
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.884,
+   "description": "FootballEngine authored: standing start, left foot first at 5.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "startright_55",
+   "family": "locomotion",
+   "frames": 187,
+   "seconds": 3.117,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.273,
+    0.332
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.884,
+   "description": "FootballEngine authored: standing start, right foot first at 5.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "turnstartleft_45",
+   "family": "locomotion",
+   "frames": 179,
+   "seconds": 2.983,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.397,
+    0.291
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.334,
+   "description": "FootballEngine authored: turns left and goes at 4.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "turnstartright_45",
+   "family": "locomotion",
+   "frames": 179,
+   "seconds": 2.983,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.291,
+    0.397
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.334,
+   "description": "FootballEngine authored: turns right and goes at 4.5 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "veerleft_50",
+   "family": "locomotion",
+   "frames": 181,
+   "seconds": 3.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.182,
+    0.177
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 4.665,
+   "description": "FootballEngine authored: 45 degree cut to the left at 5.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "veerright_50",
+   "family": "locomotion",
+   "frames": 181,
+   "seconds": 3.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.177,
+    0.171
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 4.665,
+   "description": "FootballEngine authored: 45 degree cut to the right at 5.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walk_08",
+   "family": "walking",
+   "frames": 327,
+   "seconds": 5.45,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.446,
+    0.446
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.792,
+   "description": "FootballEngine authored: footballer's walk at 0.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walk_12",
+   "family": "walking",
+   "frames": 315,
+   "seconds": 5.25,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.425,
+    0.419
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.186,
+   "description": "FootballEngine authored: footballer's walk at 1.2 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walk_16",
+   "family": "walking",
+   "frames": 303,
+   "seconds": 5.05,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.409,
+    0.403
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.577,
+   "description": "FootballEngine authored: footballer's walk at 1.6 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walk_20",
+   "family": "walking",
+   "frames": 292,
+   "seconds": 4.867,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.36,
+    0.36
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.969,
+   "description": "FootballEngine authored: footballer's walk at 2.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walk_24",
+   "family": "walking",
+   "frames": 282,
+   "seconds": 4.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.316,
+    0.312
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.361,
+   "description": "FootballEngine authored: footballer's walk at 2.4 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walkoffleft_16",
+   "family": "walking",
+   "frames": 93,
+   "seconds": 1.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.548,
+    0.441
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.627,
+   "description": "FootballEngine authored: walks off, left foot first at 1.6 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "walkoffright_16",
+   "family": "walking",
+   "frames": 93,
+   "seconds": 1.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.452,
+    0.559
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.627,
+   "description": "FootballEngine authored: walks off, right foot first at 1.6 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "wheelleft_40",
+   "family": "locomotion",
+   "frames": 179,
+   "seconds": 2.983,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.391,
+    0.363
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.074,
+   "description": "FootballEngine authored: wheels round to the left and goes at 4.0 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "wheelright_40",
+   "family": "locomotion",
+   "frames": 179,
+   "seconds": 2.983,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.352,
+    0.397
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": -0.0,
+   "meanSpeed": 2.074,
+   "description": "FootballEngine authored: wheels round to the right and goes at 4.0 m/s, Blender IK on planned steps (author_steps.py)",
    "touchFrames": [
     [],
     []
