@@ -68,11 +68,18 @@ module TransferSupervisor =
             | RefuseFee reason -> NegotiationStage.RejectedByClub(fee, reason)
 
     /// The move as the player weighs it: the buyer's squad against the squad he is in now.
-    let private moveOf (state: GameState) (buyer: Club) (seller: Club) : PlayerMove =
+    let private moveOf
+        (memory: ManagerMemoryConfig)
+        (state: GameState)
+        (buyer: Club)
+        (seller: Club)
+        (player: PlayerId)
+        : PlayerMove =
         { Buyer = buyer
           BuyerSquad = contractedSquad buyer.Id state
           Current = Some seller
-          CurrentSquad = contractedSquad seller.Id state }
+          CurrentSquad = contractedSquad seller.Id state
+          Rapport = ManagerTrust.rapport memory state buyer.Id player }
 
     /// A completed or refused deal leaves the state through here, so a deal never half-completes. The new contract
     /// carries the buyer's release clause and the sell-on the seller's model keeps on a young player.
@@ -141,6 +148,7 @@ module TransferSupervisor =
         (market: MarketConfig)
         (identity: IdentityConfig)
         (people: PeopleConfig)
+        (memory: ManagerMemoryConfig)
         (managed: ClubId option)
         (auction: Auction)
         (state: GameState)
@@ -236,7 +244,9 @@ module TransferSupervisor =
                                          Stage = AwaitingPlayerResponse(counter, salary) })
 
                     | AwaitingPlayerResponse(fee, salary) ->
-                        match playerResponse market people (moveOf state buyer seller) player salary with
+                        match
+                            playerResponse market people (moveOf memory state buyer seller player.Id) player salary
+                        with
                         | ContractOffered(agreedSalary, years) ->
                             finishDeal market identity state buyer seller player fee agreedSalary years neg
                         | ContractRejectedByPlayer ->
@@ -370,7 +380,8 @@ module TransferSupervisor =
         negotiations
         |> List.fold
             (fun current neg ->
-                let next, updated = stepStage market identity people managed auction current neg
+                let next, updated =
+                    stepStage market identity people ctx.Engine.Memory managed auction current neg
 
                 let next =
                     match updated with

@@ -220,7 +220,9 @@ module ManagerAgent =
                                             { Buyer = buyer
                                               BuyerSquad = contractedSquadOf buyer.Id state
                                               Current = Some seller
-                                              CurrentSquad = contractedSquadOf seller.Id state }
+                                              CurrentSquad = contractedSquadOf seller.Id state
+                                              // Only clubs run by the AI shop here, and nobody remembers their coach.
+                                              Rapport = 0.0 }
 
                                         match
                                             TransferNegotiation.playerResponse

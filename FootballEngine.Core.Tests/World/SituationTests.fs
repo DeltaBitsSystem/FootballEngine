@@ -137,6 +137,11 @@ module SituationTests =
         | SituationKind.FamilyLeave p -> p = pid
         | _ -> false
 
+    let private answer (situationId: SituationId) (choice: SituationChoice) (gs: GameState) : GameState =
+        match Situations.answer engine pulse situationId choice gs with
+        | Ok next -> next
+        | Error reason -> failtest $"the answer was refused: {reason}"
+
     let tests =
         testList
             "Situations"
@@ -155,7 +160,7 @@ module SituationTests =
                   let pid, fairWage = grownPlayer 10 0.9 gs
                   Expect.isFalse (kindsOf (raise fairWage) |> List.exists (isWage pid)) "a wage near the market is fair"
 
-              testCase "only a regular out of the side asks for minutes, and not again within two months"
+              testCase "only a regular out of the side asks for minutes, and not again until the matter has rested"
               <| fun _ ->
                   let gs = isolate (baseWorld ())
                   let ranked = userSquadContracted gs |> List.sortByDescending _.CurrentSkill
@@ -192,7 +197,7 @@ module SituationTests =
                       |> fun state -> state.Situations |> List.filter SituationRules.isOpen |> List.map _.Kind
 
                   Expect.isFalse (asks star (on 14.0)) "two weeks later he does not ask again"
-                  Expect.isTrue (asks star (on (float config.RepeatDays + 1.0))) "after the pause he may ask again"
+                  Expect.isTrue (asks star (on (float config.KindRestDays + 1.0))) "after the pause he may ask again"
 
               testCase "a player whose morale has fallen asks for leave, unless he is not low enough"
               <| fun _ ->
@@ -357,6 +362,28 @@ module SituationTests =
                            | _ -> false))
                       "turns eighteen in a month"
 
+                  let isPlea = (=) (SituationKind.YouthPlea prospectId)
+                  let older = gs |> asProspect (day0.AddYears(-19)) |> raise
+                  Expect.isTrue (kindsOf older |> List.exists isPlea) "a year late he still needs an answer"
+
+                  let again (season: int) =
+                      let kept =
+                          { older with
+                              Season = season
+                              Situations =
+                                  older.Situations
+                                  |> List.map (fun s ->
+                                      { s with
+                                          Resolved = Some SituationChoice.KeepInAcademy
+                                          ResolvedOn = Some day0 }) }
+
+                      Situations.apply engine pulse weekStart [] (day0.AddDays(float config.KindRestDays)) kept
+                      |> fst
+                      |> fun state -> state.Situations |> List.filter SituationRules.isOpen |> List.map _.Kind
+
+                  Expect.isFalse (again older.Season |> List.exists isPlea) "one more year is one more year"
+                  Expect.isTrue (again (older.Season + 1) |> List.exists isPlea) "and then he asks again"
+
               testCase "at most one situation is raised in a week, and the same seed raises the same one"
               <| fun _ ->
                   let gs = isolate (baseWorld ())
@@ -390,11 +417,14 @@ module SituationTests =
                   let raised = raise grown
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
-                  let once = Situations.answer engine sit.Id SituationChoice.RaiseSalary raised
+                  let once = answer sit.Id SituationChoice.RaiseSalary raised
                   let salaryAfter = (Player.contractOf once.Players[pid]).Value.Salary
                   Expect.equal salaryAfter (Player.playerSalary 190) "the wage is raised to the market"
 
-                  let twice = Situations.answer engine sit.Id SituationChoice.RefuseDemand once
+                  let twice =
+                      Situations.answer engine pulse sit.Id SituationChoice.RefuseDemand once
+                      |> Result.defaultValue once
+
                   let answered = twice.Situations |> List.find (fun s -> s.Id = sit.Id)
                   Expect.equal answered.Resolved (Some SituationChoice.RaiseSalary) "the first answer stands"
                   Expect.equal twice.Players[pid].Mood.Morale once.Players[pid].Mood.Morale "no second consequence"
@@ -408,7 +438,11 @@ module SituationTests =
                   let pid, grown = grownPlayer 10 0.5 gs
                   let raised = raise grown
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
-                  let refused = Situations.answer engine sit.Id SituationChoice.KeepObjective raised
+
+                  let refused =
+                      Situations.answer engine pulse sit.Id SituationChoice.KeepObjective raised
+                      |> Result.defaultValue raised
+
                   Expect.equal refused raised "a board answer to a wage demand is ignored"
 
               testCase "an accepted tip makes that opponent's preview certain for that match only"
@@ -433,14 +467,14 @@ module SituationTests =
                           | SituationKind.JournalistTip _ -> true
                           | _ -> false)
 
-                  let accepted = Situations.answer engine tip.Id SituationChoice.AcceptTip raised
+                  let accepted = answer tip.Id SituationChoice.AcceptTip raised
                   Expect.isTrue (Situations.tipCovers accepted rival fixtureDate) "the tipped match is certain"
 
                   Expect.isFalse
                       (Situations.tipCovers accepted rival (fixtureDate.AddDays 7.0))
                       "the next meeting is not"
 
-                  let declined = Situations.answer engine tip.Id SituationChoice.DeclineTip raised
+                  let declined = answer tip.Id SituationChoice.DeclineTip raised
                   Expect.isFalse (Situations.tipCovers declined rival fixtureDate) "a declined tip covers nothing"
 
               testCase "an unanswered situation takes its default on the day it expires"
@@ -468,8 +502,7 @@ module SituationTests =
                   let raised = raise grown
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
-                  let promised =
-                      Situations.answer engine sit.Id SituationChoice.PromiseNextSummer raised
+                  let promised = answer sit.Id SituationChoice.PromiseNextSummer raised
 
                   let due = DateTime(gs.Season + 1, 7, 1)
 

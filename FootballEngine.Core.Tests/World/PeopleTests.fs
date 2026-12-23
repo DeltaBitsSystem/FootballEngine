@@ -53,6 +53,7 @@ module PeopleTests =
             Mood =
                 { player.Mood with
                     TransferListed = false
+                    ClubListed = false
                     Unrest = None } }
 
     let private accepted (status: PlayerResponse) =
@@ -273,7 +274,7 @@ module PeopleTests =
                                       c) }
 
                   let detect gs =
-                      (MatchStories.returnsToHaunt PeopleConfig.defaults) gs day
+                      (MatchStories.returnsToHaunt WorldEngineConfig.defaults) gs day
 
                   let isHaunting (scorer: Player) (kind: NewsKind) =
                       match kind with

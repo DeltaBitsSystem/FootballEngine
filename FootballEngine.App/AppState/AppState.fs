@@ -709,6 +709,22 @@ module AppState =
                     NextNotificationId = state.NextNotificationId + 1 },
                 Cmd.none
 
+        | SquadMsg(SquadMsg.RenewContract playerId) ->
+            withGame (fun gs ->
+                match manage (RenewContract playerId) gs with
+                | Ok newGs ->
+                    { state with
+                        Mode = InGame(newGs, managerEmployment newGs) },
+                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+                | Error(RenewalRefused reason) ->
+                    state
+                    |> pushNotification
+                        FootballEngine.Icons.NotificationIcons.error
+                        (GameState.playerName gs playerId |> Option.defaultValue "")
+                        (SituationText.renewalRefusal reason),
+                    Cmd.none
+                | Error _ -> state, Cmd.none)
+
         | SquadMsg m ->
             { state with
                 Squad = SquadSlice.update m state.Squad },
@@ -962,16 +978,28 @@ module AppState =
 
         | InboxMsg(InboxMsg.AnswerSituation(situationId, choice)) ->
             withGame (fun gs ->
-                let newGs =
+                let balance =
+                    FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)
+
+                match
                     FootballEngine.World.Pulse.Situations.answer
-                        (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine
+                        balance.World.Engine
+                        balance.World.Pulse
                         situationId
                         choice
                         gs
-
-                { state with
-                    Mode = InGame(newGs, managerEmployment newGs) },
-                SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings)
+                with
+                | Ok newGs ->
+                    { state with
+                        Mode = InGame(newGs, managerEmployment newGs) },
+                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+                | Error reason ->
+                    state
+                    |> pushNotification
+                        FootballEngine.Icons.NotificationIcons.error
+                        (SituationText.choice choice)
+                        (SituationText.refusal reason),
+                    Cmd.none)
 
         | InboxMsg(InboxMsg.SetRequiresActionOnly value) ->
             { state with

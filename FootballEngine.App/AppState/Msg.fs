@@ -121,6 +121,8 @@ module AppMsgs =
         | ClearSelection
         | StartDrag of PlayerId
         | EndDrag
+        /// The player signs the terms the squad page shows.
+        | RenewContract of PlayerId
 
     type TacticsMsg =
         | SelectSlot of int option

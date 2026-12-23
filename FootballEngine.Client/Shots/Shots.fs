@@ -50,6 +50,8 @@ module Shots =
             ScrollY: int
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
             Unemployed: bool
+            /// Give the career promises, players with a past and an open decision of this kind (see PeopleDemo).
+            People: string option
             InspectMatch: bool
             /// Setup is captured at its country step, the screen that lists every installed country.
             SetupCountries: bool
@@ -298,6 +300,7 @@ module Shots =
                   VideoFrames = positiveValue "--video-frames" 3600
                   MatchIndex = nonNegativeValue "--match-index" 0
                   WorldDays = nonNegativeValue "--shots-days" 0
+                  People = getValue "--shots-people"
                   SecondaryCountries =
                     getValue "--shots-countries"
                     |> Option.map (fun codes -> codes.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
@@ -470,6 +473,11 @@ module Shots =
                     CurrentDate = fixture.ScheduledDate.Date
                     Competitions = competitions })
             |> Option.defaultValue gs
+
+        let gs =
+            match opts.People with
+            | Some kind -> PeopleDemo.furnish kind gs
+            | None -> gs
 
         let cachedPlayers, clubNames = transferCacheOf gs
 

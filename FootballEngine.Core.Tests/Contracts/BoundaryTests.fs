@@ -73,6 +73,7 @@ module BoundaryTests =
                         Situations = []
                         ManagerMilestones = Map.empty
                         Chronicle = Chronicle.empty
+                        ManagerMemories = Map.empty
                         Season = 2026
                         TrainingWeeksApplied = 0
                         Clubs = Map.empty

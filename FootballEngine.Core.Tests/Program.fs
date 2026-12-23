@@ -236,6 +236,8 @@ let main argv =
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests
           FootballEngine.Core.Tests.World.PeopleTests.tests
           FootballEngine.Core.Tests.World.SituationTests.tests
+          FootballEngine.Core.Tests.World.ManagerMemoryTests.tests
+          FootballEngine.Core.Tests.World.SituationKindTests.tests
           FootballEngine.Core.Tests.World.ClubFacilitiesTests.tests
           FootballEngine.Core.Tests.World.YouthPriorityTests.tests
           FootballEngine.Core.Tests.World.WorldScoutingTests.tests

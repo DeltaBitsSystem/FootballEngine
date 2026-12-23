@@ -24,6 +24,7 @@
     <Compile Include="Match\Contracts\ScoutingConfig.fs"/>
     <Compile Include="Domain\DomainTypes.fs"/>
     <Compile Include="Domain\WorldConfig.fs"/>
+    <Compile Include="Domain\ManagerMemory.fs"/>
     <Compile Include="Domain\Country.fs"/>
     <Compile Include="Domain\Training.fs"/>
     <Compile Include="Domain\ExperienceModifiers.fs"/>
@@ -56,10 +57,11 @@
     <Compile Include="Domain\CountryData.fs"/>
     <Compile Include="Domain\Negotiation.fs"/>
     <Compile Include="Domain\Chronicle.fs"/>
-    <Compile Include="Domain\Inbox.fs"/>
     <Compile Include="Domain\Situation.fs"/>
+    <Compile Include="Domain\Inbox.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
     <Compile Include="Domain\GameState.fs"/>
+    <Compile Include="Domain\ManagerTrust.fs"/>
     <Compile Include="Domain\LeagueProfile.fs"/>
     <Compile Include="Domain\Roster.fs"/>
     <Compile Include="Domain\Academy.fs"/>
@@ -70,6 +72,7 @@
     <Compile Include="Domain\WorldNews.fs"/>
     <Compile Include="Domain\Transfer.fs"/>
     <Compile Include="Domain\Transfers.fs"/>
+    <Compile Include="Domain\Renewals.fs"/>
     <Compile Include="Domain\ManagerCommands.fs"/>
     <Compile Include="Domain\Manager.fs"/>
     <Compile Include="Domain\SquadPlanner.fs"/>
@@ -238,6 +241,7 @@
     <Compile Include="World\Phases\SquadUpkeep.fs"/>
     <Compile Include="World\Phases\TeamSelection.fs"/>
     <Compile Include="World\Pulse\MatchStories.fs"/>
+    <Compile Include="World\Pulse\MemoryStories.fs"/>
     <Compile Include="World\Pulse\Rivalries.fs"/>
     <Compile Include="World\Pulse\CoachCareers.fs"/>
     <Compile Include="World\Pulse\Pressure.fs"/>
@@ -246,7 +250,12 @@
     <Compile Include="World\Pulse\MarketStories.fs"/>
     <Compile Include="World\Pulse\SeasonCeremony.fs"/>
     <Compile Include="World\Pulse\AgendaStories.fs"/>
+    <Compile Include="World\Pulse\SituationTerms.fs"/>
+    <Compile Include="World\Pulse\SituationDetectors.fs"/>
+    <Compile Include="World\Pulse\SituationAnswers.fs"/>
+    <Compile Include="World\Pulse\SituationFollowUps.fs"/>
     <Compile Include="World\Pulse\Situations.fs"/>
+    <Compile Include="World\Pulse\PeopleMemories.fs"/>
     <Compile Include="World\Pulse\ProjectStories.fs"/>
     <Compile Include="World\Pulse\WorldPulse.fs"/>
     <Compile Include="World\Phases\NationalTeams.fs"/>

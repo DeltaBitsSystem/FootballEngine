@@ -37,7 +37,8 @@ module MarketStories =
                     Unrest = None
                     UnrestWeeks = 0
                     BenchWeeks = 0
-                    TransferListed = false } }
+                    TransferListed = false
+                    ClubListed = false } }
 
     let private applyTransfer
         (people: PeopleConfig)

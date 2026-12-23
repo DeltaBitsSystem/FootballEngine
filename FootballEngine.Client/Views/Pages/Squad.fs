@@ -228,18 +228,29 @@ module SquadView =
         | MoraleCause.SignedForClub -> tr TranslationKey.MoraleCauseSignedForClub
         | MoraleCause.LoanMove -> tr TranslationKey.MoraleCauseLoanMove
         | MoraleCause.NewSeason -> tr TranslationKey.MoraleCauseNewSeason
+        | MoraleCause.ContractRenewed -> tr TranslationKey.MoraleCauseContractRenewed
+        | MoraleCause.ContractPromised -> tr TranslationKey.MoraleCauseContractPromised
+        | MoraleCause.MovePromised -> tr TranslationKey.MoraleCauseMovePromised
+        | MoraleCause.OfferDeclined -> tr TranslationKey.MoraleCauseOfferDeclined
+        | MoraleCause.TookHisSide -> tr TranslationKey.MoraleCauseTookHisSide
+        | MoraleCause.TookAnotherSide -> tr TranslationKey.MoraleCauseTookAnotherSide
+        | MoraleCause.SettledIn -> tr TranslationKey.MoraleCauseSettledIn
+        | MoraleCause.StillHomesick -> tr TranslationKey.MoraleCauseStillHomesick
+        | MoraleCause.FarewellSeason -> tr TranslationKey.MoraleCauseFarewellSeason
+        | MoraleCause.FarewellDenied -> tr TranslationKey.MoraleCauseFarewellDenied
+        | MoraleCause.DressingRoomTalk -> tr TranslationKey.MoraleCauseDressingRoomTalk
+        | MoraleCause.DerbyTalk -> tr TranslationKey.MoraleCauseDerbyTalk
         | MoraleCause.TransferBlocked -> tr TranslationKey.MoraleCauseTransferBlocked
 
     /// An open promise to this player, shown above the stats so the manager remembers what was agreed.
-    let private promiseBanner (player: Player) (situations: Situation list) : Element option =
-        situations
-        |> List.tryPick (fun situation ->
-            match situation.FollowUp with
-            | Some(PromiseDue(pid, _, due)) when pid = player.Id ->
-                Some(Localization.resolve TranslationKey.ActivePromiseWage [ "date", Formatters.fullDate due ])
-            | Some(PlayingTimePromiseDue(pid, _, due)) when pid = player.Id ->
-                Some(Localization.resolve TranslationKey.ActivePromiseMinutes [ "date", Formatters.fullDate due ])
-            | _ -> None)
+    let private promiseBanner (player: Player) (gs: GameState) : Element option =
+        FootballEngine.World.Pulse.Situations.activePromises gs
+        |> List.tryFind (fun promise -> promise.Player = Some player.Id)
+        |> Option.map (fun promise ->
+            Localization.resolve
+                TranslationKey.ActivePromiseBy
+                [ "what", SituationText.promise gs promise
+                  "date", Formatters.fullDate promise.Due ])
         |> Option.map (fun description ->
             vstack
                 [ widthFill
@@ -355,7 +366,6 @@ module SquadView =
         (player: Player option)
         (gs: GameState)
         (clubKit: ClubKit)
-        (situations: Situation list)
         (dispatch: Msg -> unit)
         : Element =
         match player with
@@ -419,11 +429,11 @@ module SquadView =
                                    |> Option.defaultValue "—")
                                   Palette.textMain ] ]
                   vstack
-                      [ widthFill; gap 4f; padding 20f ]
-                      [ match promiseBanner p situations with
-                        | Some banner -> banner
-                        | None -> ()
+                      [ widthFill; gap 8f; padding 20f ]
+                      [ yield! promiseBanner p gs |> Option.toList
+                        yield! PeopleCards.renewal gs p dispatch |> Option.toList
                         moraleHistory p
+                        yield! PeopleCards.memories gs p |> Option.toList
                         for group in statGroupsFor p do
                             Label.overline
                                 (tr group.Title)
@@ -499,5 +509,5 @@ module SquadView =
                   hstack
                       [ gap Ui.gutter; align Align.Start; widthFill ]
                       [ Card.create [ flex 1f; minWidth 0f; overflow Overflow.Hidden ] (squadHeader () :: rows)
-                        detailPanel selected gs clubKit gs.Situations dispatch ] ]
+                        detailPanel selected gs clubKit dispatch ] ]
         | _ -> vstack [] []

@@ -629,26 +629,14 @@ type TranslationKey =
     | NoMessagesInFilter
     | ClearFilters
     | InboxCategorySituation
-    | SituationWageSubject
-    | SituationWageBody
-    | SituationLeaveSubject
-    | SituationLeaveBody
-    | SituationTipSubject
-    | SituationTipBody
-    | SituationBoardSubject
-    | SituationBoardBody
-    | SituationYouthSubject
-    | SituationYouthBody
-    | SituationPlayingTimeSubject
-    | SituationPlayingTimeBody
-    | ChoicePromisePlayingTime
-    | ChoiceExplainSquadRole
-    | ChoiceOfferLoanOrSale
+    | SituationExpires
     | MoraleHistoryTitle
     | MoraleHistoryEmpty
     | ActivePromiseTitle
-    | ActivePromiseWage
-    | ActivePromiseMinutes
+    | ActivePromiseBy
+    | PromisesTitle
+    | PromiseDaysLeft
+    | PromiseDueToday
     | MoraleCauseMatchWin
     | MoraleCauseMatchDraw
     | MoraleCauseMatchLoss
@@ -671,30 +659,28 @@ type TranslationKey =
     | MoraleCauseLoanMove
     | MoraleCauseNewSeason
     | MoraleCauseTransferBlocked
+    | MoraleCauseContractRenewed
+    | MoraleCauseContractPromised
+    | MoraleCauseMovePromised
+    | MoraleCauseOfferDeclined
+    | MoraleCauseTookHisSide
+    | MoraleCauseTookAnotherSide
+    | MoraleCauseSettledIn
+    | MoraleCauseStillHomesick
+    | MoraleCauseFarewellSeason
+    | MoraleCauseFarewellDenied
+    | MoraleCauseDressingRoomTalk
+    | MoraleCauseDerbyTalk
     | ClubPulseTitle
     | ClubPulseOpenDecisions
-    | ClubPulseActivePromises
     | ClubPulseIncomingBids
     | ClubPulseUnhappyPlayers
     | ClubPulseMarketMoves
     | ClubPulseOpenDecisionsOne
-    | ClubPulseActivePromisesOne
     | ClubPulseIncomingBidsOne
     | ClubPulseUnhappyPlayersOne
     | ClubPulseMarketMovesOne
     | ClubPulseQuiet
-    | ChoiceRaiseSalary
-    | ChoicePromiseNextSummer
-    | ChoiceRefuseDemand
-    | ChoiceGrantLeave
-    | ChoiceRefuseLeave
-    | ChoiceAcceptTip
-    | ChoiceDeclineTip
-    | ChoiceAcceptBoardTerms
-    | ChoiceKeepObjective
-    | ChoicePromoteNow
-    | ChoiceKeepInAcademy
-    | ChoiceLetGo
     | ReviewArea
     | AdvanceAttention
     | DraftNotSaved
@@ -2126,46 +2112,16 @@ module Localization =
           TranslationKey.NoMessagesInFilter, "No hay mensajes en este filtro.", "No messages match this filter."
           TranslationKey.ClearFilters, "Mostrar todos", "Show all"
           TranslationKey.InboxCategorySituation, "DECISIÓN", "DECISION"
-          TranslationKey.SituationWageSubject,
-          "{player} pide un salario acorde a su nivel",
-          "{player} wants a wage that matches his level"
-          TranslationKey.SituationWageBody,
-          "Ha crecido mucho desde que firmó y siente que su contrato ya no refleja su valor. Tu respuesta marca cómo lo vive el vestuario.",
-          "He has grown a lot since he signed and feels his contract no longer reflects his value. Your answer sets how the dressing room takes it."
-          TranslationKey.SituationLeaveSubject,
-          "{player} pide unos días por motivos familiares",
-          "{player} asks for time off for family reasons"
-          TranslationKey.SituationLeaveBody,
-          "Anda bajo de ánimo y quiere una semana con su familia. Concederla lo deja fuera del próximo partido.",
-          "His morale has dropped and he wants a week with his family. Granting it keeps him out of the next match."
-          TranslationKey.SituationTipSubject,
-          "Un periodista ofrece información sobre {club}",
-          "A journalist offers a tip on {club}"
-          TranslationKey.SituationTipBody,
-          "El técnico nuevo de {club} ya tiene un plan. Aceptar la información tiene un costo si se filtra.",
-          "{club}'s new coach already has a plan. Taking the tip carries a cost if it leaks."
-          TranslationKey.SituationBoardSubject,
-          "La directiva ofrece dinero por un objetivo mayor",
-          "The board offers money for a higher target"
-          TranslationKey.SituationBoardBody,
-          "Confían en ti. Aceptar sube el objetivo un escalón y suma presupuesto de fichajes.",
-          "They trust you. Accepting raises the target one step and adds to the transfer budget."
-          TranslationKey.SituationYouthSubject, "{player} cumple 18 años", "{player} turns eighteen"
-          TranslationKey.SituationYouthBody,
-          "La cantera tiene que decidir su futuro: ascenderlo, mantenerlo un año más o dejarlo ir.",
-          "The academy has to decide his future: promote him, keep him one more year, or let him go."
-          TranslationKey.SituationPlayingTimeSubject, "{player} pide minutos", "{player} wants playing time"
-          TranslationKey.SituationPlayingTimeBody,
-          "{player} lleva semanas fuera del once y quiere saber si cuenta para el primer equipo.",
-          "{player} has spent weeks out of the starting eleven and wants to know if he has a place in your plans."
-          TranslationKey.ChoicePromisePlayingTime, "Prometer titularidad (30 días)", "Promise starts (30 days)"
-          TranslationKey.ChoiceExplainSquadRole, "Explicar su rol", "Explain squad role"
-          TranslationKey.ChoiceOfferLoanOrSale, "Ponerlo transferible", "List for move"
+          TranslationKey.SituationExpires,
+          "Si no respondés antes del {date}, cuenta como: {choice}.",
+          "If you have not answered by {date}, it counts as: {choice}."
           TranslationKey.MoraleHistoryTitle, "MORAL Y CAUSAS RECIENTES", "MORALE & RECENT CAUSES"
           TranslationKey.MoraleHistoryEmpty, "Sin cambios recientes de moral.", "No recent morale shifts."
           TranslationKey.ActivePromiseTitle, "PROMESA ACTIVA", "ACTIVE PROMISE"
-          TranslationKey.ActivePromiseWage, "Renovar contrato antes del {date}", "Renew contract by {date}"
-          TranslationKey.ActivePromiseMinutes, "Darle titularidad antes del {date}", "Give first-team starts by {date}"
+          TranslationKey.ActivePromiseBy, "{what}, antes del {date}", "{what}, by {date}"
+          TranslationKey.PromisesTitle, "LO QUE PROMETISTE", "WHAT YOU PROMISED"
+          TranslationKey.PromiseDaysLeft, "{date} · quedan {days} días", "{date} · {days} days left"
+          TranslationKey.PromiseDueToday, "Vence hoy", "Due today"
           TranslationKey.MoraleCauseMatchWin, "Victoria en partido", "Match victory"
           TranslationKey.MoraleCauseMatchDraw, "Empate en partido", "Match draw"
           TranslationKey.MoraleCauseMatchLoss, "Derrota en partido", "Match defeat"
@@ -2188,34 +2144,30 @@ module Localization =
           TranslationKey.MoraleCauseLoanMove, "Préstamo en busca de minutos", "Loan move for minutes"
           TranslationKey.MoraleCauseNewSeason, "Inicio de nueva temporada", "Start of new season"
           TranslationKey.MoraleCauseTransferBlocked, "Salida bloqueada", "Transfer blocked"
+          TranslationKey.MoraleCauseContractRenewed, "Contrato renovado", "Contract renewed"
+          TranslationKey.MoraleCauseContractPromised, "Contrato prometido", "New contract promised"
+          TranslationKey.MoraleCauseMovePromised, "Salida prometida", "Move promised"
+          TranslationKey.MoraleCauseOfferDeclined, "Oferta rechazada", "Offer turned down"
+          TranslationKey.MoraleCauseTookHisSide, "Lo bancaste", "You backed him"
+          TranslationKey.MoraleCauseTookAnotherSide, "Te pusiste en contra", "You sided against him"
+          TranslationKey.MoraleCauseSettledIn, "Se adaptó", "Settled in"
+          TranslationKey.MoraleCauseStillHomesick, "No se adapta", "Still homesick"
+          TranslationKey.MoraleCauseFarewellSeason, "Despedida", "Farewell"
+          TranslationKey.MoraleCauseFarewellDenied, "Despedida negada", "Farewell denied"
+          TranslationKey.MoraleCauseDressingRoomTalk, "Clima del vestuario", "Mood of the dressing room"
+          TranslationKey.MoraleCauseDerbyTalk, "Cruce con el rival en la prensa", "Words with a rival in the press"
           TranslationKey.ClubPulseTitle, "PULSO DEL VESTUARIO Y MERCADO", "DRESSING ROOM & MARKET PULSE"
           TranslationKey.ClubPulseOpenDecisions, "{count} decisiones abiertas", "{count} open decisions"
-          TranslationKey.ClubPulseActivePromises, "{count} promesas activas", "{count} active promises"
           TranslationKey.ClubPulseIncomingBids, "{count} ofertas recibidas", "{count} incoming bids"
           TranslationKey.ClubPulseUnhappyPlayers, "{count} jugadores inquietos", "{count} unsettled players"
           TranslationKey.ClubPulseMarketMoves, "{count} movimientos en el mercado", "{count} recent market moves"
           TranslationKey.ClubPulseOpenDecisionsOne, "1 decisión abierta", "1 open decision"
-          TranslationKey.ClubPulseActivePromisesOne, "1 promesa activa", "1 active promise"
           TranslationKey.ClubPulseIncomingBidsOne, "1 oferta recibida", "1 incoming bid"
           TranslationKey.ClubPulseUnhappyPlayersOne, "1 jugador inquieto", "1 unsettled player"
           TranslationKey.ClubPulseMarketMovesOne, "1 movimiento en el mercado", "1 recent market move"
           TranslationKey.ClubPulseQuiet,
           "Vestuario tranquilo y sin ofertas pendientes.",
           "Calm dressing room and no pending bids."
-          TranslationKey.ChoiceRaiseSalary, "Subirle el salario", "Raise his wage"
-          TranslationKey.ChoicePromiseNextSummer, "Prometer revisarlo en verano", "Promise to review it next summer"
-          TranslationKey.ChoiceRefuseDemand, "Negarse", "Refuse"
-          TranslationKey.ChoiceGrantLeave, "Concederle la semana", "Grant the week"
-          TranslationKey.ChoiceRefuseLeave, "Negarle el permiso", "Refuse the leave"
-          TranslationKey.ChoiceAcceptTip, "Aceptar la información", "Take the tip"
-          TranslationKey.ChoiceDeclineTip, "Rechazarla", "Decline it"
-          TranslationKey.ChoiceAcceptBoardTerms,
-          "Aceptar más presupuesto y objetivo",
-          "Accept the budget and higher target"
-          TranslationKey.ChoiceKeepObjective, "Mantener el objetivo", "Keep the target"
-          TranslationKey.ChoicePromoteNow, "Ascenderlo ya", "Promote him now"
-          TranslationKey.ChoiceKeepInAcademy, "Mantenerlo un año más", "Keep him one more year"
-          TranslationKey.ChoiceLetGo, "Dejarlo ir", "Let him go"
           TranslationKey.ReviewArea, "Abrir {area}", "Open {area}"
           TranslationKey.AdvanceAttention,
           "Avance detenido: hay novedades que revisar en tu equipo o en la bandeja.",

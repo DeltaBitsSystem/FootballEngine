@@ -103,10 +103,14 @@ module TransferNegotiation =
 
     /// A move as the player weighs it: the club that wants him and its squad, and the club he is at and its squad.
     type PlayerMove =
-        { Buyer: Club
-          BuyerSquad: Player list
-          Current: Club option
-          CurrentSquad: Player list }
+        {
+            Buyer: Club
+            BuyerSquad: Player list
+            Current: Club option
+            CurrentSquad: Player list
+            /// What the buyer's manager is worth to him (ManagerTrust.rapport): zero when they have no past.
+            Rapport: float
+        }
 
     /// The wage he will not go below: his demand, less the homecoming discount when the buyer is a former home.
     let wageFloor (config: MarketConfig) (people: PeopleConfig) (homecoming: bool) (p: Player) : Money =
@@ -116,7 +120,7 @@ module TransferNegotiation =
             demandOf config p
 
     /// What a move is worth to him, 0 being indifferent: the log of the wage over his floor, the minutes he expects at
-    /// the buyer over those he has now, and the reputation he gains or loses. Going home he minds no reputation; a
+    /// the buyer over those he has now, the reputation he gains or loses and what the buyer's manager is worth to him. Going home he minds no reputation; a
     /// player who asked to leave or is unhappy minds only reputation he would gain.
     let moveAppeal
         (config: MarketConfig)
@@ -161,7 +165,7 @@ module TransferNegotiation =
                     gap
             | _ -> 0.0
 
-        salaryTerm + minutesTerm + reputationTerm
+        salaryTerm + minutesTerm + reputationTerm + move.Rapport
 
     /// He signs when the wage reaches his floor and the move is worth it to him (appeal at or above 0).
     let playerResponse
@@ -597,7 +601,8 @@ module Transfer =
                                 { releasedPlayer with
                                     Mood =
                                         { releasedPlayer.Mood with
-                                            TransferListed = false } }
+                                            TransferListed = false
+                                            ClubListed = false } }
                                 |> PlayerSpells.moveTo gs.CurrentDate None false)) }
             | FreeAgent
             | Retired -> gs

@@ -606,6 +606,139 @@ module NewsText =
                "Settling scores: {player} celebrates against {former}",
                "The goal has no mercy for the people who watched him grow up.") ],
             [ "player", player p; "former", club former; "scoredFor", club scoredFor ]
+        | NewsKind.RemembersManager(p, occasion, memory) ->
+            let struct (actEs, actEn) = MemoryText.told memory.Kind
+            let good = memory.Weight > 0
+
+            let variants =
+                match occasion, good with
+                | MemoryOccasion.Faces _, false ->
+                    [ ("{player} espera a {manager}: «No me olvido»",
+                       "Juega en {opponent}, el próximo rival. {manager} {act} en {then}, en {club}, y él lo tiene presente.",
+                       "{player} is waiting for {manager}: \"I have not forgotten\"",
+                       "He plays for {opponent}, the next opponent. {manager} {act} at {club} in {then}, and it is still on his mind.")
+                      ("Una cuenta pendiente entre {player} y {manager}",
+                       "Se cruzan en el partido contra {opponent}. Todo viene de {then}: {manager} {act}.",
+                       "Unfinished business between {player} and {manager}",
+                       "They meet when {opponent} come up next. It goes back to {then}: {manager} {act}.") ]
+                | MemoryOccasion.Faces _, true ->
+                    [ ("{player} habla bien de {manager} antes de enfrentarlo",
+                       "Hoy juega en {opponent}, pero se acuerda de {then} en {club}: {manager} {act}.",
+                       "{player} speaks well of {manager} before facing him",
+                       "He plays for {opponent} now, but he remembers {then} at {club}: {manager} {act}.")
+                      ("{manager} se cruza con un viejo conocido: {player}",
+                       "{player} va a estar enfrente con {opponent}. Los une lo de {then}: {manager} {act}.",
+                       "{manager} meets an old friend in {player}",
+                       "{player} will be on the other side with {opponent}. They go back to {then}: {manager} {act}.") ]
+                | MemoryOccasion.Bids, false ->
+                    [ ("{club} va por {player}, que no se olvida de {manager}",
+                       "{manager} {act} en {then}. Convencerlo no va a ser fácil.",
+                       "{club} go for {player}, who has not forgotten {manager}",
+                       "{manager} {act} in {then}. He will take some convincing.")
+                      ("{player} y {manager}, otra vez frente a frente",
+                       "{club} hizo la oferta. {player} recuerda bien {then}: {manager} {act}.",
+                       "{player} and {manager}, face to face again",
+                       "{club} have made the offer. {player} remembers {then} well: {manager} {act}.") ]
+                | MemoryOccasion.Bids, true ->
+                    [ ("{player} escucha a {manager}",
+                       "{manager} {act} en {then}, y eso pesa más que otras ofertas.",
+                       "{player} is listening to {manager}",
+                       "{manager} {act} in {then}, and that counts for more than other offers.")
+                      ("{manager} vuelve a buscar a {player}",
+                       "{club} ya ofertó. Los dos se entienden desde {then}: {manager} {act}.",
+                       "{manager} goes back for {player}",
+                       "{club} have bid. The two have been on good terms since {then}: {manager} {act}.") ]
+                | MemoryOccasion.Signs, false ->
+                    [ ("{player} vuelve a trabajar con {manager}, con historia de por medio",
+                       "{manager} {act} en {then}. Firmó igual, pero no empieza de cero.",
+                       "{player} works with {manager} again, and there is history",
+                       "{manager} {act} in {then}. He has signed all the same, but it is not a clean start.")
+                      ("{player} firma con el técnico que no olvidó",
+                       "En {then}, {manager} {act}. Ahora comparten vestuario.",
+                       "{player} signs for the coach he has not forgotten",
+                       "In {then}, {manager} {act}. Now they share a dressing room.") ]
+                | MemoryOccasion.Signs, true ->
+                    [ ("{player} elige a {manager}",
+                       "Firmó sin muchas vueltas. {manager} {act} en {then}.",
+                       "{player} chooses {manager}",
+                       "He signed without much talk. {manager} {act} in {then}.")
+                      ("{player} y {manager}, juntos otra vez",
+                       "Todo empezó en {then}: {manager} {act}. Por eso eligió venir.",
+                       "{player} and {manager}, together again",
+                       "It goes back to {then}: {manager} {act}. That is why he came.") ]
+
+            variants,
+            [ "player", player p
+              "manager", GameState.userManagerName gs
+              "opponent",
+              (match occasion with
+               | MemoryOccasion.Faces opponent -> club opponent
+               | MemoryOccasion.Bids
+               | MemoryOccasion.Signs -> missing)
+              "club",
+              (match occasion with
+               | MemoryOccasion.Bids -> club gs.UserClubId
+               | MemoryOccasion.Faces _
+               | MemoryOccasion.Signs -> club memory.Club)
+              "act", es' actEs actEn
+              "then", MemoryText.monthOf memory.Date ]
+        | NewsKind.SettlesScore(p, playsFor, scored, eliminated, memory) ->
+            let struct (actEs, actEn) = MemoryText.told memory.Kind
+
+            let variants =
+                match memory.Weight > 0, eliminated, scored with
+                | false, true, true ->
+                    [ ("{player} le hizo un gol a {manager} y lo eliminó",
+                       "{manager} {act} en {then}. Hoy {player} hizo un gol para {club} y lo dejó afuera.",
+                       "{player} scores against {manager} and knocks him out",
+                       "{manager} {act} in {then}. Today {player} scored for {club} and put him out.")
+                      ("La revancha de {player}: gol y eliminación para {manager}",
+                       "Esperaba este partido desde {then}, cuando {manager} {act}. {club} sigue en carrera gracias a él.",
+                       "{player} has his revenge: a goal, and {manager} is out",
+                       "He had waited for this since {then}, when {manager} {act}. {club} go through thanks to him.") ]
+                | false, true, false ->
+                    [ ("{player} festeja la eliminación de {manager}",
+                       "Fue parte de {club} hoy. No se olvida de {then}, cuando {manager} {act}.",
+                       "{player} celebrates as {manager} goes out",
+                       "He was part of the {club} side today. He has not forgotten {then}, when {manager} {act}.")
+                      ("{manager} queda eliminado y {player} no lo lamenta",
+                       "Jugó para {club} con {then} en la cabeza: {manager} {act}.",
+                       "{manager} is out, and {player} is not sorry",
+                       "He played for {club} with {then} on his mind: {manager} {act}.") ]
+                | false, false, _ ->
+                    [ ("{player} se cobró una vieja cuenta con {manager}",
+                       "Le hizo un gol con {club}. En {then}, {manager} {act}.",
+                       "{player} settles an old score with {manager}",
+                       "He scored against him for {club}. In {then}, {manager} {act}.")
+                      ("El gol de {player} tenía dueño",
+                       "Lo gritó mirando a {manager}, que en {then} {act}.",
+                       "{player} knew who that goal was for",
+                       "He celebrated it looking at {manager}, who in {then} {act}.") ]
+                | true, true, _ ->
+                    [ ("{player} elimina a {manager}, el técnico que más lo ayudó",
+                       "No lo festejó. {manager} {act} en {then}, y hoy {club} lo dejó afuera.",
+                       "{player} knocks out {manager}, a coach he owes a lot",
+                       "He did not celebrate. {manager} {act} in {then}, and today {club} put him out.")
+                      ("{player} deja afuera a {manager} y le pide disculpas",
+                       "Fueron a saludarse al final. {manager} {act} en {then}, pero hoy jugaba para {club}.",
+                       "{player} puts {manager} out, and says sorry",
+                       "They embraced at the end. {manager} {act} in {then}, but today he played for {club}.") ]
+                | true, false, _ ->
+                    [ ("{player} hizo un gol y le pidió perdón a {manager}",
+                       "Marcó para {club} y no lo gritó. {manager} {act} en {then}.",
+                       "{player} scores and says sorry to {manager}",
+                       "He scored for {club} and did not celebrate. {manager} {act} in {then}.")
+                      ("{player} le marca a {manager} y baja la cabeza",
+                       "Hizo el gol de {club} sin festejar. Se acuerda de {then}: {manager} {act}.",
+                       "{player} scores against {manager} and bows his head",
+                       "He scored for {club} without a celebration. He remembers {then}: {manager} {act}.") ]
+
+            variants,
+            [ "player", player p
+              "manager", GameState.userManagerName gs
+              "club", club playsFor
+              "act", es' actEs actEn
+              "then", MemoryText.monthOf memory.Date ]
         | NewsKind.CoachPoached(fromClub, toClub, coach) ->
             [ ("{coach} deja {fromClub} y se va a {toClub}",
                "Un club más grande fue a buscar a su técnico tras una destitución.",

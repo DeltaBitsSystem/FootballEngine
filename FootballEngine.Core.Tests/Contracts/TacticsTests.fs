@@ -143,6 +143,7 @@ module TacticsTests =
               BenchWeeks = 0
               UnrestWeeks = 0
               TransferListed = false
+              ClubListed = false
               RecentEvents = [] }
           Status = Available
           CurrentSkill = 120

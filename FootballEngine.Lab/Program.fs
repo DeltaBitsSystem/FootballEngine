@@ -792,6 +792,9 @@ module Program =
             "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
 
         printfn
+            "  people [seasons=10] [seeds=3]         a manager who answers every decision: what he is asked, how often, what is remembered, save size"
+
+        printfn
             "  world-validate [seasons=5] [seed=0x5EED] [--countries ARG,BRA]  run headless seasons and judge the world's ecology"
 
         printfn
@@ -1175,6 +1178,11 @@ module Program =
                     (List.contains "--cups" rest)
                     seed
                     (countries.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
+            | "people" :: rest ->
+                let number index fallback =
+                    rest |> List.tryItem index |> Option.map int |> Option.defaultValue fallback
+
+                PeopleSoak.run (number 0 10) (number 1 3)
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
 

@@ -167,9 +167,10 @@ module PlayerStories =
                         Unrest = cause
                         UnrestWeeks = weeks
                         TransferListed =
-                            match cause with
-                            | None -> false
-                            | Some _ -> p.Mood.TransferListed || request } }
+                            p.Mood.ClubListed
+                            || match cause with
+                               | None -> false
+                               | Some _ -> p.Mood.TransferListed || request } }
 
         // Announced when the contract grievance begins, not every week it lasts.
         let contractMonths =
@@ -243,7 +244,8 @@ module PlayerStories =
                 && (p.Mood.Unrest.IsSome
                     || p.Mood.UnrestWeeks > 0
                     || p.Mood.BenchWeeks > 0
-                    || p.Mood.TransferListed))
+                    || p.Mood.TransferListed
+                    || p.Mood.ClubListed))
 
         { gs with
             Players =
@@ -257,7 +259,8 @@ module PlayerStories =
                                     Unrest = None
                                     UnrestWeeks = 0
                                     BenchWeeks = 0
-                                    TransferListed = false } }
+                                    TransferListed = false
+                                    ClubListed = false } }
                         players) }
 
     // ---- breakout ----------------------------------------------------------------------------------------------
@@ -484,7 +487,8 @@ module PlayerStories =
                                             Unrest = None
                                             UnrestWeeks = 0
                                             BenchWeeks = 0
-                                            TransferListed = false } })) })
+                                            TransferListed = false
+                                            ClubListed = false } })) })
 
         let affectedClubs =
             retirees

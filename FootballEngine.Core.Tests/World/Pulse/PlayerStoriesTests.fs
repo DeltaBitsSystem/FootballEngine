@@ -312,6 +312,7 @@ module PlayerStoriesTests =
                           Mood =
                               { listed.Mood with
                                   TransferListed = false
+                                  ClubListed = false
                                   Unrest = None } }
 
                   Expect.equal

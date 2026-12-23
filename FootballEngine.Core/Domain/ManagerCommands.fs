@@ -19,6 +19,7 @@ type ManagerCommand =
     | AssignScouting of player: PlayerId * scout: StaffId * days: int
     | SetLineup of Lineup option
     | BuildStadium of StadiumWork
+    | RenewContract of PlayerId
     | MarkMessageRead of MessageId
     | MarkMessageActionTaken of MessageId
 
@@ -32,6 +33,7 @@ type ManagerError =
     | ScoutingRefused of TransferReason
     | NoHeadCoach
     | StadiumRefused of StadiumRefusal
+    | RenewalRefused of RenewalRefusal
     | UnknownMessage
     | ManagerNotFound
 
@@ -44,6 +46,7 @@ type ManagerEvent =
     | ScoutingCommissioned of ScoutingAssignment
     | LineupSet of Lineup option
     | StadiumCommissioned of StadiumWork
+    | ContractRenewed of PlayerId * RenewalTerms
     | MessageRead of MessageId
     | MessageActionTaken of MessageId
 
@@ -170,6 +173,10 @@ module ManagerCommands =
                 StadiumWorks.commission config.Stadium gs.CurrentDate work club
                 |> Result.map (fun _ -> [ StadiumCommissioned work ])
                 |> Result.mapError StadiumRefused
+        | RenewContract player ->
+            Renewals.terms config gs player
+            |> Result.map (fun terms -> [ ContractRenewed(player, terms) ])
+            |> Result.mapError RenewalRefused
         | MarkMessageRead id ->
             if gs.Inbox |> List.exists (fun m -> m.Id = id) then
                 Ok [ MessageRead id ]
@@ -229,6 +236,7 @@ module ManagerCommands =
                         (Option.map (fun club ->
                             StadiumWorks.commission config.Stadium gs.CurrentDate work club
                             |> Result.defaultValue club)) }
+        | ContractRenewed(player, terms) -> Renewals.sign config player terms gs
         | MessageRead id -> GameState.markMessageAsRead id gs
         | MessageActionTaken id -> GameState.markMessageActionTaken id gs
 

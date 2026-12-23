@@ -63,6 +63,14 @@ type MatchOutcomeTag =
     | Drawn
     | Lost
 
+/// What brings a player who remembers the user's manager back into his path.
+[<RequireQualifiedAccess>]
+type MemoryOccasion =
+    /// He plays for the next opponent.
+    | Faces of opponent: ClubId
+    | Bids
+    | Signs
+
 /// Structured facts only; the client owns every word shown to the player.
 [<RequireQualifiedAccess>]
 type NewsKind =
@@ -142,6 +150,10 @@ type NewsKind =
     | Homecoming of player: PlayerId * club: ClubId
     /// A player scores against a club he once called home; `scoredFor` is the club he scored for.
     | ReturnsToHaunt of player: PlayerId * scoredFor: ClubId * formerClub: ClubId
+    /// A player with a strong memory of the user's manager crosses his path again; `memory` is the act he remembers.
+    | RemembersManager of player: PlayerId * occasion: MemoryOccasion * memory: ManagerMemory
+    /// He scores against the manager he remembers, or plays in the side that knocks him out.
+    | SettlesScore of player: PlayerId * playsFor: ClubId * scored: bool * eliminated: bool * memory: ManagerMemory
     /// A head coach leaves one club for a bigger one after the sacking of the bigger club's coach.
     | CoachPoached of fromClub: ClubId * toClub: ClubId * coach: StaffId
     /// Two clubs' heat has crossed the rivalry threshold: they are now a rivalry, and their meetings are clasicos.

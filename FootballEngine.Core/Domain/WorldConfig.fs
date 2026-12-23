@@ -1346,16 +1346,184 @@ module BoardConfig =
           if config.AdministrationWageCeiling < 1.0 then
               yield "WorldEngine.Board.AdministrationWageCeiling must be >= 1" ]
 
+/// What the manager's own acts leave in the people who lived them, and what that is worth to them later. Weights are
+/// points of trust on a -100..100 scale at the moment of the act; they fade with the half lives below.
+type ManagerMemoryConfig =
+    {
+        PromiseKept: int
+        PromiseBroken: int
+        GaveDebut: int
+        RenewedInDoubt: int
+        SoldAgainstWill: int
+        LetGoForFree: int
+        ReleasedYoung: int
+        RefusedLeave: int
+        GrantedLeave: int
+        TrophyTogether: int
+        PromotionTogether: int
+        LeftOut: int
+        BlockedMove: int
+        AllowedMove: int
+        GoodFarewell: int
+        DeniedFarewell: int
+        StoodByHim: int
+        TurnedOnHim: int
+        HelpedSettle: int
+        SecondChance: int
+        /// Years until a good memory is worth half.
+        GoodHalfLifeYears: float
+        /// Years until a bad memory is worth half; longer than the good one, since an offence outlives a favour.
+        BadHalfLifeYears: float
+        /// Memories kept per person; the faintest goes first.
+        MaxPerPerson: int
+        /// A memory worth less than this many points is forgotten at the season roll.
+        FadedBelow: float
+        /// Trust this far from zero, either way, is a strong feeling: it makes the news and is spoken of.
+        StrongTrust: int
+        /// What full trust adds to a player's wish to join, in the units of the move's appeal; full distrust takes as much.
+        AppealAtFullTrust: float
+        /// A new promise is worth nothing to a player whose trust is this far below zero, and gains in the same measure above.
+        PromiseTrustSpan: int
+        /// The most a promise can be worth to someone who trusts the manager, as a multiple of its plain value.
+        PromiseWorthMax: float
+        /// Share by which full trust enlarges the lifts the manager gives and shrinks the blows, and distrust the reverse.
+        MoraleSwing: float
+        /// Share of the wage full trust takes off a renewal, and full distrust adds to it.
+        RenewWageSwing: float
+        /// Under this trust he will not renew at any wage.
+        RefuseRenewBelow: int
+        /// Matches a player needs in his spell to remember a trophy or a promotion as his own.
+        TogetherAppearances: int
+        /// Matches a player needs in his spell for the way he left to matter to him.
+        PartingAppearances: int
+        /// Consecutive weeks out of the side, as a regular, that he will remember.
+        LeftOutWeeks: int
+        /// Days before a match on which the press asks the other side about the manager.
+        FacesPreviewDays: int
+    }
+
+module ManagerMemoryConfig =
+
+    let defaults =
+        { // Keeping your word is expected, so it earns half of what breaking it costs.
+          PromiseKept = 15
+          PromiseBroken = -30
+          // The first match is remembered for a whole career.
+          GaveDebut = 20
+          RenewedInDoubt = 15
+          SoldAgainstWill = -30
+          // Close to a sale against his will: nobody even wanted a fee for him.
+          LetGoForFree = -28
+          // The worst of all: he was a boy and this was home.
+          ReleasedYoung = -35
+          RefusedLeave = -18
+          GrantedLeave = 12
+          TrophyTogether = 18
+          PromotionTogether = 14
+          LeftOut = -15
+          BlockedMove = -22
+          AllowedMove = 15
+          GoodFarewell = 28
+          DeniedFarewell = -28
+          StoodByHim = 16
+          TurnedOnHim = -24
+          HelpedSettle = 16
+          // He was out of football and the manager opened the door.
+          SecondChance = 28
+          // Two seasons on, a favour is worth half; five seasons on, an offence is.
+          GoodHalfLifeYears = 2.5
+          BadHalfLifeYears = 5.0
+          // Eight entries cover a decade together and bound the save.
+          MaxPerPerson = 8
+          FadedBelow = 4.0
+          // One betrayal, or a debut and a trophy together, is a strong feeling.
+          StrongTrust = 25
+          // A full point equals 1500 of club reputation, about the step from mid table to a top club.
+          AppealAtFullTrust = 1.0
+          // Two broken promises and the next one is just words.
+          PromiseTrustSpan = 50
+          PromiseWorthMax = 1.5
+          MoraleSwing = 0.5
+          // Thirty per cent: noticeable in a negotiation, never the whole of it.
+          RenewWageSwing = 0.3
+          RefuseRenewBelow = -50
+          // About a quarter of a season is enough to feel part of it.
+          TogetherAppearances = 10
+          // Most of a season: less than that and he was passing through.
+          PartingAppearances = 25
+          // Two months out of the side as a regular is a judgement, not rotation.
+          LeftOutWeeks = 8
+          // Early enough to plan for him, and clear of the day before, which belongs to the matchday preview.
+          FacesPreviewDays = 2 }
+
+    let validate (config: ManagerMemoryConfig) : string list =
+        let good =
+            [ "PromiseKept", config.PromiseKept
+              "GaveDebut", config.GaveDebut
+              "RenewedInDoubt", config.RenewedInDoubt
+              "GrantedLeave", config.GrantedLeave
+              "TrophyTogether", config.TrophyTogether
+              "PromotionTogether", config.PromotionTogether
+              "AllowedMove", config.AllowedMove
+              "GoodFarewell", config.GoodFarewell
+              "StoodByHim", config.StoodByHim
+              "HelpedSettle", config.HelpedSettle
+              "SecondChance", config.SecondChance ]
+
+        let bad =
+            [ "PromiseBroken", config.PromiseBroken
+              "SoldAgainstWill", config.SoldAgainstWill
+              "LetGoForFree", config.LetGoForFree
+              "ReleasedYoung", config.ReleasedYoung
+              "RefusedLeave", config.RefusedLeave
+              "LeftOut", config.LeftOut
+              "BlockedMove", config.BlockedMove
+              "DeniedFarewell", config.DeniedFarewell
+              "TurnedOnHim", config.TurnedOnHim ]
+
+        [ for name, weight in good do
+              if weight <= 0 || weight > 100 then
+                  yield $"WorldEngine.Memory.{name} must be in [1, 100]"
+          for name, weight in bad do
+              if weight >= 0 || weight < -100 then
+                  yield $"WorldEngine.Memory.{name} must be in [-100, -1]"
+          if config.GoodHalfLifeYears <= 0.0 then
+              yield "WorldEngine.Memory.GoodHalfLifeYears must be > 0"
+          if config.BadHalfLifeYears < config.GoodHalfLifeYears then
+              yield "WorldEngine.Memory.BadHalfLifeYears must be >= GoodHalfLifeYears"
+          if config.MaxPerPerson < 1 then
+              yield "WorldEngine.Memory.MaxPerPerson must be >= 1"
+          if config.FadedBelow <= 0.0 then
+              yield "WorldEngine.Memory.FadedBelow must be > 0"
+          if config.StrongTrust < 1 || config.StrongTrust > 100 then
+              yield "WorldEngine.Memory.StrongTrust must be in [1, 100]"
+          if config.AppealAtFullTrust < 0.0 then
+              yield "WorldEngine.Memory.AppealAtFullTrust must be >= 0"
+          if config.PromiseTrustSpan < 1 then
+              yield "WorldEngine.Memory.PromiseTrustSpan must be >= 1"
+          if config.PromiseWorthMax < 1.0 then
+              yield "WorldEngine.Memory.PromiseWorthMax must be >= 1"
+          if config.MoraleSwing < 0.0 || config.MoraleSwing > 1.0 then
+              yield "WorldEngine.Memory.MoraleSwing must be in [0, 1]"
+          if config.RenewWageSwing < 0.0 || config.RenewWageSwing >= 1.0 then
+              yield "WorldEngine.Memory.RenewWageSwing must be in [0, 1)"
+          if config.RefuseRenewBelow >= 0 || config.RefuseRenewBelow < -100 then
+              yield "WorldEngine.Memory.RefuseRenewBelow must be in [-100, -1]"
+          if config.TogetherAppearances < 1 then
+              yield "WorldEngine.Memory.TogetherAppearances must be >= 1"
+          if config.PartingAppearances < 1 then
+              yield "WorldEngine.Memory.PartingAppearances must be >= 1"
+          if config.LeftOutWeeks < 1 then
+              yield "WorldEngine.Memory.LeftOutWeeks must be >= 1"
+          if config.FacesPreviewDays < 1 then
+              yield "WorldEngine.Memory.FacesPreviewDays must be >= 1" ]
+
 /// Tuning for the decisions the world puts to the user: when they arise, what each one asks, and what an answer costs.
 /// Morale losses are shielded by the manager's people management, so one number here is never the whole story.
 type WorldSituationConfig =
     {
-        /// At most this many new situations in a week, so the inbox never becomes a queue of decisions.
-        SituationsPerWeek: int
         /// Days an unanswered situation stays open before its default applies.
         ExpiryDays: int
-        /// Days after a player raised a situation before the same kind can be raised for him again.
-        RepeatDays: int
         /// Days a resolved situation stays in the save; older ones are dropped with their messages' context.
         KeptDays: int
         /// Skill gained since the player joined the club before he asks for more money.
@@ -1385,8 +1553,9 @@ type WorldSituationConfig =
         BoardConfidenceMin: int
         /// Share of the club's expected annual revenue the board adds to the transfer budget.
         BoardBudgetShare: float
-        /// A prospect is in the window when he turns this age within the week.
+        /// Age at which a prospect's future has to be decided.
         YouthPleaAge: int
+        /// Days before that birthday from which the question can come up.
         YouthPleaWindowDays: int
         /// Morale a player gains from being promoted, when the user gives him the chance.
         PromoteMorale: int
@@ -1398,18 +1567,182 @@ type WorldSituationConfig =
         AbilityCap: int
         /// Highest reputation a manager can reach through results.
         ManagerReputationMax: int
+        /// How much more than an ordinary matter an urgent one weighs when several could be raised: a chance that passes
+        /// within days, or a trouble that will not wait.
+        UrgentWeight: float
+        /// The same for a matter tied to this part of the season.
+        TimelyWeight: float
+        /// Days between one situation and the next, so the inbox never becomes a queue of decisions.
+        DaysBetween: int
+        /// Days before the same kind of situation can be raised again.
+        KindRestDays: int
+        /// Days after which a kind weighs in full again; until then it weighs less than kinds not seen lately.
+        KindFullDays: int
+        /// Days after which a person weighs in full again.
+        PersonFullDays: int
+        /// Weeks out of the side after which a regular asks for minutes.
+        BenchWeeksAsk: int
+        /// Days the manager has to keep a promise of minutes.
+        PlayingTimeDays: int
+        /// Matches that keep a promise of minutes.
+        PlayingTimeMatches: int
+        /// Places from the top of the squad a bigger club looks at.
+        StarRank: int
+        /// A star at or over this morale does not listen to other clubs.
+        StarSettledMorale: int
+        /// Fans' mood when a star is let go.
+        StarMoveFans: int
+        /// Morale lift of being promised a move next summer.
+        MovePromiseMorale: int
+        /// Morale lost by a star who is refused a move.
+        MoveBlockedMorale: int
+        /// Days until a blocked star has either got over it or asked to leave.
+        MoveReviewDays: int
+        /// Morale from which a blocked star has got over it.
+        MoveOverMorale: int
+        /// Days into the summer window at which a promised move is called in.
+        MoveCalledDays: int
+        /// The hothead of a quarrel is a regular under this morale.
+        FeudMoraleBelow: int
+        /// Aggression from which a player starts a quarrel.
+        FeudAggression: int
+        /// Morale lift of the one the manager backs.
+        FeudBackedMorale: int
+        /// Morale lost by the one the manager turned against.
+        FeudLoserMorale: int
+        /// Morale each side gains when the peace holds.
+        PeaceMorale: int
+        /// Morale each side loses when the peace breaks.
+        PeaceBrokenMorale: int
+        /// Chance that a peace holds with an ordinary manager and nobody to lead the group.
+        PeaceChance: float
+        /// What each point of the manager's people management or of the best leader over 10 adds to that chance.
+        PeacePerPoint: float
+        /// Days until a peace is known to have held.
+        FeudReviewDays: int
+        /// Age from which a veteran asks how it ends.
+        IdolAge: int
+        /// Matches at the club that make a veteran an idol.
+        IdolAppearances: int
+        /// Matches a farewell season owes him.
+        FarewellMatches: int
+        /// Morale of a veteran who is told how it ends, and of keeping that word.
+        FarewellMorale: int
+        /// Fans' mood when an idol gets his farewell.
+        FarewellFans: int
+        /// Fans' mood when an idol is turned down.
+        DenyFarewellFans: int
+        /// A foreigner in his first year under this morale does not settle.
+        HomesickMorale: int
+        /// Days after signing during which a foreigner may struggle to settle.
+        SettleDays: int
+        /// Weeks of his wage that a house, a school and lessons cost.
+        SettleCostWeeks: int
+        /// Chance that a player whose family was brought over settles.
+        SettlePaidChance: float
+        /// Chance that a player given time at home settles.
+        SettleTimeChance: float
+        /// Days until it is known whether he has settled.
+        SettleReviewDays: int
+        /// Matches a player given time at home misses.
+        TimeAtHomeMatches: int
+        /// Morale of a foreigner who settles.
+        SettledMorale: int
+        /// Morale of a foreigner who does not.
+        UnsettledMorale: int
+        /// Age from which a player can be a mentor.
+        MentorAge: int
+        /// Leadership a mentor needs.
+        MentorLeadership: int
+        /// Oldest age at which a prospect takes a mentor.
+        MentorProspectAge: int
+        /// Days a mentorship runs before it shows.
+        MentorDays: int
+        /// Points of composure and concentration a mentor adds to a prospect.
+        MentorGain: int
+        /// Points a paid specialist adds instead.
+        CoachGain: int
+        /// Weeks of the veteran's wage a specialist costs.
+        CoachCostWeeks: int
+        /// Morale of a veteran whose offer is declined.
+        SnubbedVeteranMorale: int
+        /// Matches without a win after which the supporters speak.
+        SupportersRun: int
+        /// Fans' mood when they are heard, or proved wrong.
+        SupportersHeardFans: int
+        /// Fans' mood when they are ignored, or proved right.
+        SupportersIgnoredFans: int
+        /// Days until the supporters judge the answer.
+        SupportersDays: int
+        /// Morale of a regular dropped because the stand asked.
+        DroppedMorale: int
+        /// Morale of a player the manager defends in public.
+        StoodByMorale: int
+        /// Morale of a player the supporters asked for and the manager did not play.
+        OverlookedMorale: int
+        /// Months of wages in cash under which the board asks for a sale.
+        BoardSaleMonths: float
+        /// Days the board gives to balance the books.
+        BoardSaleDays: int
+        /// Confidence spent on asking the board for time.
+        BoardTimeConfidence: int
+        /// Confidence lost by refusing the board.
+        BoardRefusedConfidence: int
+        /// Confidence gained when the books balance on time.
+        BoardSoldConfidence: int
+        /// Confidence lost when they do not.
+        BoardFailedConfidence: int
+        /// Days before a derby in which the rival coach talks.
+        RivalTalkDays: int
+        /// Rivalry heat from which a rival's coach bothers to talk: some history between the clubs, short of a derby.
+        RivalTalkHeat: float
+        /// Fans' mood after answering back and winning.
+        TalkWinFans: int
+        /// Fans' mood after answering back and losing.
+        TalkLossFans: int
+        /// Morale the squad gains when the manager answers, and again when he is right.
+        TalkMorale: int
+        /// Morale the squad loses when he was wrong.
+        TalkLossMorale: int
+        /// Fans' mood when the rival goes unanswered.
+        QuietFans: int
+        /// Fans' mood when the rival is praised.
+        PraiseFans: int
+        /// Fans' mood recovered after a defeat nobody had promised to avoid.
+        PraiseLossFans: int
+        /// Share of the squad's median skill a former player needs to be worth a trial.
+        TrialSkillShare: float
+        /// Share of his market wage a player on trial takes.
+        TrialSalaryShare: float
+        /// Days a player on trial has.
+        TrialDays: int
+        /// Matches that make a trial a real chance.
+        TrialMatches: int
+        /// Morale moved by a trial that was one, or was not.
+        TrialMorale: int
+        /// Matches at the club behind a retired player who asks for a job.
+        StaffAppearances: int
+        /// Fans' mood when a retired favourite is turned away.
+        DeclineStaffFans: int
+        /// Trust at or under which a key player is against the manager.
+        SplitTrust: int
+        /// Key players against the manager that split a dressing room.
+        SplitVoices: int
+        /// Places from the top of the squad that count as key players.
+        SplitRank: int
+        /// Morale of the group when it comes back together.
+        SplitHealedMorale: int
+        /// Morale of the group when it does not.
+        SplitBrokenMorale: int
+        /// Days until it is known.
+        SplitReviewDays: int
     }
 
 module WorldSituationConfig =
 
     let defaults =
-        { // One a week is enough to keep the user deciding without flooding the inbox.
-          SituationsPerWeek = 1
-          // Two weeks to answer is the usual length of a lull; the decision stops mattering after that.
+        { // Two weeks to answer is the usual length of a lull; the decision stops mattering after that.
           ExpiryDays = 14
-          // A player who asked for minutes and was answered, or ignored, waits two months before asking again;
-          // without it the same name filled the inbox every fortnight.
-          RepeatDays = 60
           // A season of history keeps the save small and still shows what the user decided last year.
           KeptDays = 365
           // Eight points of growth means a player has outgrown the deal he signed, not just had a good month.
@@ -1442,7 +1775,7 @@ module WorldSituationConfig =
           BoardBudgetShare = 0.2
           // Eighteen is the age a prospect can sign his first professional contract.
           YouthPleaAge = 18
-          // A week is the window in which the academy has to decide.
+          // A week is enough notice; from his birthday on the question stays open until it is answered.
           YouthPleaWindowDays = 7
           PromoteMorale = 5
           // Five points of loss saved per point of people management above 10 keeps the skill meaningful without making it a shield.
@@ -1452,14 +1785,176 @@ module WorldSituationConfig =
           // Twenty is the top of the attribute scale, so growth cannot push an attribute past the game's own range.
           AbilityCap = 20
           // Ten thousand is the top of the club reputation scale, shared by managers.
-          ManagerReputationMax = 10000 }
+          ManagerReputationMax = 10000
+          UrgentWeight = 3.0
+          TimelyWeight = 2.0
+          // One a week at most. The rest each kind takes is what paces them: about eighteen a season.
+          DaysBetween = 7
+          // Four months apart, the same kind comes back at most twice more in a season.
+          KindRestDays = 120
+          // Most of a year, so what happened last season gives way to what did not.
+          KindFullDays = 330
+          // Eight months: the same name does not carry two stories in one season when another has one to tell.
+          PersonFullDays = 240
+          // Two matches in a row are no longer rotation.
+          BenchWeeksAsk = 2
+          // A month holds four or five matches.
+          PlayingTimeDays = 30
+          // Two in a month is a real place in the squad, not a gesture.
+          PlayingTimeMatches = 2
+          // The three best are the ones a bigger club would start.
+          StarRank = 3
+          // Only a star in a very good mood says no to a bigger club; a side that does well sits in the high seventies.
+          StarSettledMorale = 80
+          // As much as a bad defeat.
+          StarMoveFans = -6
+          // He has a date; worth nearly a raise.
+          MovePromiseMorale = 5
+          // The hardest no a player hears.
+          MoveBlockedMorale = -10
+          // Six weeks of results decide whether he forgets.
+          MoveReviewDays = 45
+          // The middle of the scale.
+          MoveOverMorale = 50
+          // Two weeks in, the bigger clubs know whom they want.
+          MoveCalledDays = 14
+          // A settled player shrugs a bad tackle off.
+          FeudMoraleBelow = 55
+          // The top third of the 1..20 scale.
+          FeudAggression = 13
+          // He was told he was right in front of the group.
+          FeudBackedMorale = 6
+          // Losing face costs more than winning the argument gives.
+          FeudLoserMorale = -9
+          // Smaller than being backed: nobody won.
+          PeaceMorale = 4
+          // Both lose, and the manager with them.
+          PeaceBrokenMorale = -7
+          // Slightly worse than even: sitting them down is the gamble, not the safe answer.
+          PeaceChance = 0.45
+          // Two men at 16 take it to about eight in ten.
+          PeacePerPoint = 0.03
+          // Five weeks of training together.
+          FeudReviewDays = 35
+          // The age at which clubs stop renewing by habit.
+          IdolAge = 33
+          // About three seasons as a regular.
+          IdolAppearances = 100
+          // One a month until the end.
+          FarewellMatches = 4
+          // The best news he can still get.
+          FarewellMorale = 10
+          // A full ground on the last day.
+          FarewellFans = 5
+          // They do not forgive this for one season's wage.
+          DenyFarewellFans = -7
+          // Just under a normal mood.
+          HomesickMorale = 62
+          // The first year is the hard one.
+          SettleDays = 365
+          // Real money, within what a club can pay.
+          SettleCostWeeks = 10
+          // Most do once the family is there.
+          SettlePaidChance = 0.8
+          // He comes back rested, to the same empty flat.
+          SettleTimeChance = 0.5
+          // Two months.
+          SettleReviewDays = 60
+          // A fortnight away.
+          TimeAtHomeMatches = 2
+          // He finally has a life outside training.
+          SettledMorale = 12
+          // The second disappointment weighs more.
+          UnsettledMorale = -8
+          // He has seen most of it.
+          MentorAge = 30
+          // One player in five: the dressing room already listens to him.
+          MentorLeadership = 10
+          // After that he is one more in the squad.
+          MentorProspectAge = 20
+          // Four months of daily work.
+          MentorDays = 120
+          // As much as a good season of growth.
+          MentorGain = 2
+          // Half of it: he is not in the dressing room.
+          CoachGain = 1
+          // Cheaper than the extra year the veteran wants.
+          CoachCostWeeks = 12
+          // He offered; it was not taken.
+          SnubbedVeteranMorale = -4
+          // A month without winning.
+          SupportersRun = 4
+          // They like being right, and a win better.
+          SupportersHeardFans = 5
+          // The mirror of being heard.
+          SupportersIgnoredFans = -5
+          // A month of matches.
+          SupportersDays = 30
+          // He was judged by the stand, not by the coach.
+          DroppedMorale = -8
+          // The mirror of being dropped, a little smaller.
+          StoodByMorale = 6
+          // He heard them too.
+          OverlookedMorale = -3
+          // Under five months the season is not covered.
+          BoardSaleMonths = 5.0
+          // Long enough to reach or use a window.
+          BoardSaleDays = 60
+          // It is patience, and patience runs out.
+          BoardTimeConfidence = -3
+          // Two bad defeats.
+          BoardRefusedConfidence = -10
+          // A manager who can also run a club.
+          BoardSoldConfidence = 6
+          // The board warned and nothing changed.
+          BoardFailedConfidence = -8
+          // The week of the match.
+          RivalTalkDays = 7
+          // One meeting that mattered in the last two seasons; a derby takes years, and most clubs never have one.
+          RivalTalkHeat = 1.0
+          // The answer and the result, both.
+          TalkWinFans = 6
+          // He talked and lost.
+          TalkLossFans = -7
+          // They like that he stands up for them.
+          TalkMorale = 2
+          // The talk came back at them.
+          TalkLossMorale = -4
+          // They wanted a word.
+          QuietFans = -2
+          // Praise for that shirt hurts.
+          PraiseFans = -4
+          // The defeat was already half accepted.
+          PraiseLossFans = 5
+          // Good enough to train, not to start.
+          TrialSkillShare = 0.85
+          // He needs the door more than the money.
+          TrialSalaryShare = 0.6
+          // Two months.
+          TrialDays = 60
+          // Two matches show him to the world.
+          TrialMatches = 2
+          // It is his career.
+          TrialMorale = 10
+          // Enough for the stand to know him.
+          StaffAppearances = 60
+          // They would have liked him around.
+          DeclineStaffFans = -4
+          // Half a broken promise, still fresh.
+          SplitTrust = -15
+          // Two are a complaint, three are a group.
+          SplitVoices = 3
+          // The eleven and the first changes.
+          SplitRank = 16
+          // A weight off everyone.
+          SplitHealedMorale = 7
+          // Less than a quarrel each, but it is all of them.
+          SplitBrokenMorale = -6
+          // Six weeks.
+          SplitReviewDays = 45 }
 
     let validate (config: WorldSituationConfig) : string list =
-        [ if config.SituationsPerWeek < 1 then
-              yield "WorldEngine.Situations.SituationsPerWeek must be >= 1"
-          if config.RepeatDays < 0 then
-              yield "WorldEngine.Situations.RepeatDays must be >= 0"
-          if config.ExpiryDays < 1 then
+        [ if config.ExpiryDays < 1 then
               yield "WorldEngine.Situations.ExpiryDays must be >= 1"
           if config.KeptDays < config.ExpiryDays then
               yield "WorldEngine.Situations.KeptDays must be >= ExpiryDays"
@@ -1476,7 +1971,106 @@ module WorldSituationConfig =
           if config.AbilityCap < 10 then
               yield "WorldEngine.Situations.AbilityCap must be >= 10"
           if config.ManagerReputationMax < 1 then
-              yield "WorldEngine.Situations.ManagerReputationMax must be >= 1" ]
+              yield "WorldEngine.Situations.ManagerReputationMax must be >= 1"
+          for name, value in
+              [ "DaysBetween", config.DaysBetween
+                "KindRestDays", config.KindRestDays
+                "KindFullDays", config.KindFullDays
+                "PersonFullDays", config.PersonFullDays
+                "BenchWeeksAsk", config.BenchWeeksAsk
+                "PlayingTimeDays", config.PlayingTimeDays
+                "PlayingTimeMatches", config.PlayingTimeMatches
+                "StarRank", config.StarRank
+                "StarSettledMorale", config.StarSettledMorale
+                "MovePromiseMorale", config.MovePromiseMorale
+                "MoveReviewDays", config.MoveReviewDays
+                "MoveOverMorale", config.MoveOverMorale
+                "MoveCalledDays", config.MoveCalledDays
+                "FeudMoraleBelow", config.FeudMoraleBelow
+                "FeudAggression", config.FeudAggression
+                "FeudBackedMorale", config.FeudBackedMorale
+                "PeaceMorale", config.PeaceMorale
+                "FeudReviewDays", config.FeudReviewDays
+                "IdolAge", config.IdolAge
+                "IdolAppearances", config.IdolAppearances
+                "FarewellMatches", config.FarewellMatches
+                "FarewellMorale", config.FarewellMorale
+                "FarewellFans", config.FarewellFans
+                "HomesickMorale", config.HomesickMorale
+                "SettleDays", config.SettleDays
+                "SettleCostWeeks", config.SettleCostWeeks
+                "SettleReviewDays", config.SettleReviewDays
+                "TimeAtHomeMatches", config.TimeAtHomeMatches
+                "SettledMorale", config.SettledMorale
+                "MentorAge", config.MentorAge
+                "MentorLeadership", config.MentorLeadership
+                "MentorProspectAge", config.MentorProspectAge
+                "MentorDays", config.MentorDays
+                "MentorGain", config.MentorGain
+                "CoachGain", config.CoachGain
+                "CoachCostWeeks", config.CoachCostWeeks
+                "SupportersRun", config.SupportersRun
+                "SupportersHeardFans", config.SupportersHeardFans
+                "SupportersDays", config.SupportersDays
+                "StoodByMorale", config.StoodByMorale
+                "BoardSaleDays", config.BoardSaleDays
+                "BoardSoldConfidence", config.BoardSoldConfidence
+                "RivalTalkDays", config.RivalTalkDays
+                "TalkWinFans", config.TalkWinFans
+                "TalkMorale", config.TalkMorale
+                "PraiseLossFans", config.PraiseLossFans
+                "TrialDays", config.TrialDays
+                "TrialMatches", config.TrialMatches
+                "TrialMorale", config.TrialMorale
+                "StaffAppearances", config.StaffAppearances
+                "SplitVoices", config.SplitVoices
+                "SplitRank", config.SplitRank
+                "SplitHealedMorale", config.SplitHealedMorale
+                "SplitReviewDays", config.SplitReviewDays ] do
+              if value < 1 then
+                  yield $"WorldEngine.Situations.{name} must be >= 1"
+          for name, value in
+              [ "StarMoveFans", config.StarMoveFans
+                "MoveBlockedMorale", config.MoveBlockedMorale
+                "FeudLoserMorale", config.FeudLoserMorale
+                "PeaceBrokenMorale", config.PeaceBrokenMorale
+                "DenyFarewellFans", config.DenyFarewellFans
+                "UnsettledMorale", config.UnsettledMorale
+                "SnubbedVeteranMorale", config.SnubbedVeteranMorale
+                "SupportersIgnoredFans", config.SupportersIgnoredFans
+                "DroppedMorale", config.DroppedMorale
+                "OverlookedMorale", config.OverlookedMorale
+                "BoardTimeConfidence", config.BoardTimeConfidence
+                "BoardRefusedConfidence", config.BoardRefusedConfidence
+                "BoardFailedConfidence", config.BoardFailedConfidence
+                "TalkLossFans", config.TalkLossFans
+                "TalkLossMorale", config.TalkLossMorale
+                "QuietFans", config.QuietFans
+                "PraiseFans", config.PraiseFans
+                "DeclineStaffFans", config.DeclineStaffFans
+                "SplitTrust", config.SplitTrust
+                "SplitBrokenMorale", config.SplitBrokenMorale ] do
+              if value > 0 then
+                  yield $"WorldEngine.Situations.{name} must be <= 0"
+          for name, value in
+              [ "PeaceChance", config.PeaceChance
+                "PeacePerPoint", config.PeacePerPoint
+                "SettlePaidChance", config.SettlePaidChance
+                "SettleTimeChance", config.SettleTimeChance
+                "TrialSkillShare", config.TrialSkillShare
+                "TrialSalaryShare", config.TrialSalaryShare ] do
+              if value < 0.0 || value > 1.0 then
+                  yield $"WorldEngine.Situations.{name} must be in [0, 1]"
+          if config.TimelyWeight < 1.0 || config.UrgentWeight < config.TimelyWeight then
+              yield "WorldEngine.Situations weights must satisfy 1 <= TimelyWeight <= UrgentWeight"
+          if config.BoardSaleMonths < 0.0 then
+              yield "WorldEngine.Situations.BoardSaleMonths must be >= 0"
+          if config.RivalTalkHeat <= 0.0 then
+              yield "WorldEngine.Situations.RivalTalkHeat must be > 0"
+          if config.KindFullDays < config.KindRestDays then
+              yield "WorldEngine.Situations.KindFullDays must be >= KindRestDays"
+          if config.KeptDays < config.KindFullDays then
+              yield "WorldEngine.Situations.KeptDays must be >= KindFullDays" ]
 
 /// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
 /// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
@@ -2335,6 +2929,7 @@ type WorldEngineConfig =
       Board: BoardConfig
       People: PeopleConfig
       Rivalry: RivalryConfig
+      Memory: ManagerMemoryConfig
       Situations: WorldSituationConfig
       Scouting: ScoutingConfig
       Identity: IdentityConfig
@@ -2404,6 +2999,7 @@ module WorldEngineConfig =
           Board = BoardConfig.defaults
           People = PeopleConfig.defaults
           Rivalry = RivalryConfig.defaults
+          Memory = ManagerMemoryConfig.defaults
           Situations = WorldSituationConfig.defaults
           Scouting = ScoutingConfig.defaults
           Identity = IdentityConfig.defaults
@@ -2451,6 +3047,7 @@ module WorldEngineConfig =
           yield! BoardConfig.validate config.Board
           yield! PeopleConfig.validate config.People
           yield! RivalryConfig.validate config.Rivalry
+          yield! ManagerMemoryConfig.validate config.Memory
           yield! WorldSituationConfig.validate config.Situations
           yield! ScoutingConfig.validate config.Scouting
           yield! IdentityConfig.validate config.Identity

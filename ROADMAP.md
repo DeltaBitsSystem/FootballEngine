@@ -21,12 +21,12 @@ A player who tries the demo should come away able to say these things:
 * Match pacing around key moments: the match stops for chances and for the signals a manager reacts to.
 * A mod editor for countries, leagues, clubs, kits and squads, with checks, publishing and a local library.
 * A post-match report with the causes of the result.
+* Players who remember how you treated them, promises that are kept or broken, and decisions whose consequences come back later.
 
 ## Next
 
 * Rival managers who change their plan during the match, not only before it.
-* A world with more in it: people with a history, places with character, situations that ask you for a decision, a manager who grows.
-* Morale and promises as real state, so people react to what you did and you can trace why.
+* A world with more in it: places with character, staff and presidents with a history of their own, a manager who grows.
 * Original 3D players, animation, stadium and crowd to replace the current work in progress.
 * A pass over every page: clear wording, one way to do each thing, English and Spanish everywhere.
 

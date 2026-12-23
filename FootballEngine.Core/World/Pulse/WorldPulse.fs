@@ -35,6 +35,9 @@ module WorldPulse =
 
         // Situations read the day's debuts before PlayerStories drains the appearance queue.
         let gs, situationNews = Situations.apply engine config today fresh date gs
+        // So do the memories the day leaves, and they read what a sold player wanted before the market settles his mood.
+        let gs = PeopleMemories.daily engine today date gs
+        let memoryNews = MemoryStories.detect engine.Memory fresh date gs
 
         // The user's project reads the day's matches before the desk publishes, so a moment and its news agree.
         let gs = ProjectStories.daily engine config fresh gs
@@ -53,7 +56,8 @@ module WorldPulse =
         let agendaNews = AgendaStories.detect engine today date gs
 
         let candidates =
-            pressureNews
+            memoryNews
+            @ pressureNews
             @ rivalryNews
             @ crisisNews
             // Detectors only read the day's state and draw from seeds of their own, so they run in parallel; the

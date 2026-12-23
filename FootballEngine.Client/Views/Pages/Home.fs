@@ -164,10 +164,9 @@ module Home =
               onClick action ]
             [ Ui.label (Palette.bodyBold 11.5f Palette.textMain) labelText [] ]
 
-    /// Open decisions, ticking promises, incoming bids, unsettled players and market moves, each one click away.
+    /// Open decisions, incoming bids, unsettled players and market moves, each one click away.
     let private clubPulsePanel (gs: GameState) (dispatch: Msg -> unit) : Element =
         let openDecisions = gs.Situations |> List.filter SituationRules.isOpen
-        let activePromises = FootballEngine.World.Pulse.Situations.activePromises gs
 
         let incomingBids =
             gs.PendingNegotiations.Values
@@ -199,18 +198,6 @@ module Home =
                               openDecisions.Length)
                           Palette.warning
                           (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId))))))
-                  |> Option.toList
-              yield!
-                  activePromises
-                  |> List.tryHead
-                  |> Option.map (fun (_, firstPlayer, _) ->
-                      pulseChip
-                          (counted
-                              TranslationKey.ClubPulseActivePromisesOne
-                              TranslationKey.ClubPulseActivePromises
-                              activePromises.Length)
-                          Palette.accent
-                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail firstPlayer)))))
                   |> Option.toList
               if not incomingBids.IsEmpty then
                   pulseChip
@@ -954,7 +941,8 @@ module Home =
                       [ [ inboxPreview gs dispatch
                           upcomingPanel gs (upcomingFixtures gs 5)
                           recentResultsPanel (recentResults gs 5) ]
-                        [ clubPulsePanel gs dispatch
+                        [ yield! PeopleCards.promises gs dispatch |> Option.toList
+                          clubPulsePanel gs dispatch
                           worldPanel gs dispatch
                           if not state.Notifications.IsEmpty then
                               notificationsPanel state dispatch ] ]

@@ -536,7 +536,8 @@ module MatchStories =
 
     /// A player scores against a club he once called home: a youth spell or a long stay there. It is a story when the
     /// club is the user's or the match is a knockout; it is a headline when the user's club is knocked out by him.
-    let returnsToHaunt (people: PeopleConfig) : PulseDetector =
+    /// Somebody with an account to settle with the user's manager is MemoryStories' to tell: one goal is one story.
+    let returnsToHaunt (engine: WorldEngineConfig) : PulseDetector =
         fun gs date ->
             let top = MatchFacts.topThree gs
 
@@ -555,8 +556,12 @@ module MatchStories =
 
                     match gs.Players.TryFind player with
                     | Some p when
-                        PlayerSpells.isFormerHome people against p
+                        PlayerSpells.isFormerHome engine.People against p
                         && (against = gs.UserClubId || knockout)
+                        && not (
+                            against = gs.UserClubId
+                            && (ManagerTrust.strongFeeling engine.Memory gs player).IsSome
+                        )
                         ->
                         let mine, theirs = MatchFacts.goalsOf m against
 
@@ -586,4 +591,4 @@ module MatchStories =
           hatTricks config
           scoringRuns config
           clasicoPreviews engine.Rivalry config
-          returnsToHaunt engine.People ]
+          returnsToHaunt engine ]

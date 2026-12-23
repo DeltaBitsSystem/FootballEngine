@@ -838,7 +838,8 @@ module MatchPhase =
         else
             simulateFixtureQuickWithBalance balance fixtureId fixture gs
 
-    let runFixtureExecutionsWithBalance
+    let private runFixtureExecutionsThrough
+        (simulate: MatchId -> MatchFixture -> GameState -> (FixtureOutcome * MatchInput) option)
         (balance: BalanceConfig)
         (fixtures: (MatchId * MatchFixture) list)
         (state: GameState)
@@ -854,7 +855,7 @@ module MatchPhase =
         let executions =
             fixtures
             |> Array.ofList
-            |> parallelMapLimited (fun (id, fixture) -> simulateFixtureForWorldWithBalance balance id fixture gsReady)
+            |> parallelMapLimited (fun (id, fixture) -> simulate id fixture gsReady)
             |> Array.choose id
 
         // A background result carries no passes or patterns: pressing coordination and scouting learn nothing from it.
@@ -1014,8 +1015,17 @@ module MatchPhase =
 
         nextState, acceptedInputs
 
+    let runFixtureExecutionsWithBalance balance fixtures state =
+        runFixtureExecutionsThrough (simulateFixtureForWorldWithBalance balance) balance fixtures state
+
     let runFixturesWithBalance balance fixtures state =
         runFixtureExecutionsWithBalance balance fixtures state |> fst
+
+    /// Every fixture on the background model, the user's included: a measurement of many managed seasons cannot wait
+    /// for the engine to play each of his matches.
+    let runFixturesInBackground balance fixtures state =
+        runFixtureExecutionsThrough (simulateFixtureQuickWithBalance balance) balance fixtures state
+        |> fst
 
     let runFixtures (fixtures: (MatchId * MatchFixture) list) (state: GameState) =
         let balance = CareerBalance.forSave None

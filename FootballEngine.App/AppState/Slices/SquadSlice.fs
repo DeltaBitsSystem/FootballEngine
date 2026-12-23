@@ -15,6 +15,7 @@ module SquadSlice =
         | SquadMsg.ClearSelection -> { state with SelectedPlayer = None }
         | SquadMsg.StartDrag id -> { state with DraggedPlayer = Some id }
         | SquadMsg.EndDrag -> { state with DraggedPlayer = None }
+        | SquadMsg.RenewContract _ -> state
 
     type TeamStatsVM =
         { TotalValue: string

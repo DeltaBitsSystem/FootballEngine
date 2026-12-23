@@ -64,7 +64,37 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.Award(AwardKind.TopScorer, Some player, None, competition)
       InboxContent.BoardConcern
       InboxContent.BoardUltimatum
-      InboxContent.Dismissed ]
+      InboxContent.Dismissed
+      InboxContent.SituationOutcome(
+          SituationKind.WageDemand player,
+          SituationChoice.PromiseNextSummer,
+          DateTime(2026, 9, 1),
+          SituationResult.WentBadly
+      ) ]
+
+/// One situation of every kind, about people and clubs that exist in the fixture.
+let private everySituation (a: PlayerId) (b: PlayerId) (club: ClubId) : SituationKind list =
+    let day = DateTime(2026, 9, 12)
+
+    [ SituationKind.WageDemand a
+      SituationKind.FamilyLeave a
+      SituationKind.JournalistTip(club, day)
+      SituationKind.BoardOffer club
+      SituationKind.YouthPlea a
+      SituationKind.PlayingTimeDemand a
+      SituationKind.StarWantsMove(a, club)
+      SituationKind.MovePromiseCalled(a, club)
+      SituationKind.TeammatesFallOut(a, b)
+      SituationKind.IdolFarewell a
+      SituationKind.HomesickForeigner a
+      SituationKind.VeteranMentor(a, b)
+      SituationKind.SupportersWant a
+      SituationKind.SupportersAgainst a
+      SituationKind.BoardNeedsSale(club, a)
+      SituationKind.RivalTalks(club, day)
+      SituationKind.TrialRequest a
+      SituationKind.StaffRequest a
+      SituationKind.DressingRoomSplit [ a; b ] ]
 
 /// The locale is process state, so these run one at a time.
 let tests =
@@ -101,6 +131,55 @@ let tests =
               inLocale Locale.En (fun () ->
                   let struct (sender, _, _) = InboxText.text gs message
                   Expect.equal sender "Board" "the sender in English")
+          }
+          test "every decision, answer, known cost and ending is phrased in both languages, without a tuteo" {
+              let gs = NewsPageTests.emptyState
+              let kinds = everySituation (PlayerId 1) (PlayerId 2) (ClubId 1)
+
+              Expect.equal
+                  kinds.Length
+                  (FSharpType.GetUnionCases typeof<SituationKind>).Length
+                  "the list names every kind of decision"
+
+              let tuteo =
+                  System.Text.RegularExpressions.Regex(@"\b(tienes|puedes|quieres|eres|ti|prometiste tú|tú)\b")
+
+              let bothWays (what: string) (read: unit -> string) =
+                  let es = inLocale Locale.Es read
+                  let en = inLocale Locale.En read
+                  Expect.isNotEmpty (es.Trim()) $"{what} says something"
+                  Expect.notEqual es en $"{what} is phrased twice"
+                  Expect.isFalse (tuteo.IsMatch es) $"{what} speaks to the manager as vos: {es}"
+
+              for kind in kinds do
+                  bothWays $"{kind}" (fun () ->
+                      let struct (subject, body) = SituationText.question gs kind
+                      subject + body)
+
+                  for option in SituationRules.optionsFor kind do
+                      bothWays $"{option}" (fun () ->
+                          let label = SituationText.choice option
+                          // The answer buttons are 240 px wide; a longer label is cut on the smallest window.
+                          Expect.isLessThanOrEqual label.Length 27 $"\"{label}\" fits its button"
+                          label)
+
+                      bothWays $"what is known of {option}" (fun () ->
+                          SituationText.consequence WorldEngineConfig.defaults WorldPulseConfig.defaults gs kind option)
+
+                      for result in [ SituationResult.WentWell; SituationResult.WentBadly ] do
+                          bothWays $"{kind} after {option}" (fun () ->
+                              let struct (subject, body) =
+                                  SituationText.outcome gs kind option (DateTime(2026, 9, 1)) result
+
+                              subject + body)
+          }
+          test "every act a player remembers is said to the manager and told of him, in both languages" {
+              for case in FSharpType.GetUnionCases typeof<ManagerMemoryKind> do
+                  let kind = FSharpValue.MakeUnion(case, [||]) :?> ManagerMemoryKind
+                  let struct (toldEs, toldEn) = MemoryText.told kind
+                  let saidEs = inLocale Locale.Es (fun () -> MemoryText.said kind)
+                  Expect.notEqual toldEs toldEn $"{kind} in two languages"
+                  Expect.isFalse (saidEs.ToLowerInvariant().Contains toldEs) $"{kind} is not said as it is told"
           }
           test "every message the world can post is phrased in both languages" {
               let gs = NewsPageTests.emptyState

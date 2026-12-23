@@ -18,6 +18,7 @@
     <Compile Include="Report.fs"/>
     <Compile Include="QuickFit.fs"/>
     <Compile Include="WorldSoak.fs"/>
+    <Compile Include="PeopleSoak.fs"/>
     <Compile Include="WorldBench.fs"/>
     <Compile Include="WorldValidate.fs"/>
     <Compile Include="SetPieceReport.fs"/>
@@ -37,6 +38,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FootballEngine.Core/FootballEngine.Core.fsproj"/>
+    <ProjectReference Include="../FootballEngine.App/FootballEngine.App.fsproj"/>
     <ProjectReference Include="../FootballEngine.Core.Tests/FootballEngine.Core.Tests.fsproj"/>
   </ItemGroup>
   <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">

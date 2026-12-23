@@ -129,6 +129,7 @@ type MoraleCause =
     | WageRefused
     | LeaveGranted
     | LeaveRefused
+    | ContractRenewed
     | PromotedToFirstTeam
     | PlayingTimePromised
     | SquadRoleExplained
@@ -136,6 +137,17 @@ type MoraleCause =
     | LoanMove
     | NewSeason
     | TransferBlocked
+    | ContractPromised
+    | MovePromised
+    | OfferDeclined
+    | TookHisSide
+    | TookAnotherSide
+    | SettledIn
+    | StillHomesick
+    | FarewellSeason
+    | FarewellDenied
+    | DressingRoomTalk
+    | DerbyTalk
 
 type MoraleEvent =
     { Date: DateTime
@@ -153,6 +165,9 @@ type PlayerMood =
         UnrestWeeks: int
         /// The player asked to leave: AI clubs treat him as available to anyone.
         TransferListed: bool
+        /// The manager put him on the market. The weekly review clears a request once its grievance ends, but only a
+        /// move, a renewal or his departure ends this one.
+        ClubListed: bool
         /// Most recent dated morale shifts (newest first, capped at 6) so every change is traceable.
         RecentEvents: MoraleEvent list
     }
@@ -167,6 +182,7 @@ module PlayerMood =
           BenchWeeks = 0
           UnrestWeeks = 0
           TransferListed = false
+          ClubListed = false
           RecentEvents = [] }
 
     let shift (date: DateTime) (cause: MoraleCause) (delta: int) (mood: PlayerMood) : PlayerMood =

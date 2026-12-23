@@ -13,12 +13,6 @@ type InboxMessageCategory =
     /// A decision the user is asked to make; the situation it carries holds the options.
     | Situation
 
-[<Struct>]
-type MessageId = MessageId of int
-
-module MessageId =
-    let value (MessageId v) = v
-
 /// What a message says, as facts with ids. The world never writes words: the client phrases each case in the career's
 /// language, so a message reads the same way whichever language the save is opened in.
 [<RequireQualifiedAccess>]
@@ -56,6 +50,8 @@ type InboxContent =
     | StadiumOpened of club: ClubId * work: StadiumWork * seats: int
     /// A decision; the situation that carries the message holds what it is about.
     | Decision
+    /// What came of an answer the user gave: the decision, what he chose and when, and how it went.
+    | SituationOutcome of kind: SituationKind * choice: SituationChoice * answered: DateTime * result: SituationResult
     /// A message a save stored as text before messages were typed; it is shown as it was written.
     | Recorded of from: string * subject: string * body: string
 

@@ -161,6 +161,8 @@
     <Compile Include="World\Pulse\SeasonCeremonyTests.fs"/>
      <Compile Include="World\PeopleTests.fs"/>
     <Compile Include="World\SituationTests.fs"/>
+    <Compile Include="World\ManagerMemoryTests.fs"/>
+    <Compile Include="World\SituationKindTests.fs"/>
     <Compile Include="World\ClubFacilitiesTests.fs"/>
     <Compile Include="World\YouthPriorityTests.fs"/>
     <Compile Include="World\ScoutingTests.fs"/>

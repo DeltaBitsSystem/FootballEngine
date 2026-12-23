@@ -48,26 +48,54 @@ module InboxView =
 
         Localization.resolve key []
 
-    let private choiceLabel (choice: SituationChoice) : string =
-        let key =
-            match choice with
-            | SituationChoice.RaiseSalary -> TranslationKey.ChoiceRaiseSalary
-            | SituationChoice.PromiseNextSummer -> TranslationKey.ChoicePromiseNextSummer
-            | SituationChoice.RefuseDemand -> TranslationKey.ChoiceRefuseDemand
-            | SituationChoice.GrantLeave -> TranslationKey.ChoiceGrantLeave
-            | SituationChoice.RefuseLeave -> TranslationKey.ChoiceRefuseLeave
-            | SituationChoice.AcceptTip -> TranslationKey.ChoiceAcceptTip
-            | SituationChoice.DeclineTip -> TranslationKey.ChoiceDeclineTip
-            | SituationChoice.AcceptBoardTerms -> TranslationKey.ChoiceAcceptBoardTerms
-            | SituationChoice.KeepObjective -> TranslationKey.ChoiceKeepObjective
-            | SituationChoice.PromoteNow -> TranslationKey.ChoicePromoteNow
-            | SituationChoice.KeepInAcademy -> TranslationKey.ChoiceKeepInAcademy
-            | SituationChoice.LetGo -> TranslationKey.ChoiceLetGo
-            | SituationChoice.PromisePlayingTime -> TranslationKey.ChoicePromisePlayingTime
-            | SituationChoice.ExplainSquadRole -> TranslationKey.ChoiceExplainSquadRole
-            | SituationChoice.OfferLoanOrSale -> TranslationKey.ChoiceOfferLoanOrSale
+    /// One answer: its button, and beside it what is known about it before it is given.
+    let private optionRow
+        (game: GameState)
+        (situation: Situation)
+        (choice: SituationChoice)
+        (dispatch: Msg -> unit)
+        : Element =
+        let refusal =
+            FootballEngine.World.Pulse.Situations.refusalOf
+                WorldEngineConfig.defaults
+                WorldPulseConfig.defaults
+                game
+                situation
+                choice
+            |> Option.map SituationText.refusal
 
-        Localization.resolve key []
+        hstack
+            [ widthFill
+              gap 14f
+              padding 12f
+              align Align.Center
+              cornerRadius 8f
+              background (fill Palette.bgElevated)
+              border (stroke Palette.border) ]
+            [ vstack
+                  [ width 240f; shrink 0f ]
+                  [ Button.secondary
+                        (SituationText.choice choice)
+                        [ widthFill
+                          (match refusal with
+                           | Some reason -> disabledBecause reason
+                           | None ->
+                               onClick (fun () -> dispatch (InboxMsg(InboxMsg.AnswerSituation(situation.Id, choice))))) ] ]
+              vstack
+                  [ flex 1f; minWidth 0f; gap 3f ]
+                  [ Ui.body
+                        13f
+                        Palette.textSub
+                        (SituationText.consequence
+                            WorldEngineConfig.defaults
+                            WorldPulseConfig.defaults
+                            game
+                            situation.Kind
+                            choice)
+                        [ textWrap true ]
+                    match refusal with
+                    | Some reason -> Ui.body 12f Palette.warning reason [ textWrap true ]
+                    | None -> () ] ]
 
     let private areaOf (category: InboxMessageCategory) : TranslationKey * Route =
         match category with
@@ -178,44 +206,61 @@ module InboxView =
         let areaKey, areaRoute = areaOf message.Category
 
         Card.create
-            [ flex 1.7f; heightFill; padding 26f; gap 14f ]
-            [ hstack
-                  [ widthFill; gap 12f; align Align.Start ]
+            [ flex 1.7f; heightFill; padding 10f; overflow Overflow.Hidden ]
+            [ ScrollContainer.create
+                  [ widthFill; flex 1f ]
                   [ vstack
-                        [ gap 10f; flex 1f ]
-                        [ Badge.color color ((categoryLabel message.Category).ToUpperInvariant()) []
-                          label (Palette.display 22f Palette.textMain) subject [ textWrap true ]
-                          hstack
-                              [ gap 8f; align Align.Center ]
-                              [ UiIcons.draw (categoryIcon message.Category) 14f color
-                                Ui.bold 11f Palette.textSub sender []
-                                Ui.body 11f Palette.textMuted "·" []
-                                Ui.body 11f Palette.textMuted (Formatters.relativeDate message.Date game.CurrentDate) [] ] ]
-                    if hasAction && situation.IsNone then
-                        hstack
-                            [ tooltip (Localization.resolve TranslationKey.MarkReviewedHint []) ]
-                            [ Button.primary
-                                  (Localization.resolve TranslationKey.MarkReviewed [])
-                                  [ onClick (fun () -> dispatch (InboxMsg(InboxMsg.MarkActionTaken message.Id))) ] ] ]
-              Divider.horizontal []
-              Ui.body 14f Palette.textSub body [ textWrap true; widthFill ]
-              match situation with
-              | Some open' ->
-                  Divider.horizontal []
+                        [ widthFill; padding 16f; gap 14f ]
+                        [ hstack
+                              [ widthFill; gap 12f; align Align.Start ]
+                              [ vstack
+                                    [ gap 10f; flex 1f ]
+                                    [ Badge.color color ((categoryLabel message.Category).ToUpperInvariant()) []
+                                      label (Palette.display 22f Palette.textMain) subject [ textWrap true ]
+                                      hstack
+                                          [ gap 8f; align Align.Center ]
+                                          [ UiIcons.draw (categoryIcon message.Category) 14f color
+                                            Ui.bold 11f Palette.textSub sender []
+                                            Ui.body 11f Palette.textMuted "·" []
+                                            Ui.body
+                                                11f
+                                                Palette.textMuted
+                                                (Formatters.relativeDate message.Date game.CurrentDate)
+                                                [] ] ]
+                                if hasAction && situation.IsNone then
+                                    hstack
+                                        [ tooltip (Localization.resolve TranslationKey.MarkReviewedHint []) ]
+                                        [ Button.primary
+                                              (Localization.resolve TranslationKey.MarkReviewed [])
+                                              [ onClick (fun () ->
+                                                    dispatch (InboxMsg(InboxMsg.MarkActionTaken message.Id))) ] ] ]
+                          Divider.horizontal []
+                          Ui.body 14f Palette.textSub body [ textWrap true; widthFill ]
+                          match situation with
+                          | Some open' ->
+                              Divider.horizontal []
 
-                  hstack
-                      [ gap 10f; wrap Wrap ]
-                      [ for choice in open'.Options ->
-                            Button.secondary
-                                (choiceLabel choice)
-                                [ onClick (fun () -> dispatch (InboxMsg(InboxMsg.AnswerSituation(open'.Id, choice)))) ] ]
-              | None -> ()
-              Divider.horizontal []
-              hstack
-                  [ gap 10f; wrap Wrap ]
-                  [ Button.secondary
-                        (Localization.resolve TranslationKey.ReviewArea [ "area", Localization.resolve areaKey [] ])
-                        [ onClick (fun () -> dispatch (Navigate areaRoute)) ] ] ]
+                              vstack
+                                  [ widthFill; gap 8f ]
+                                  [ for choice in open'.Options -> optionRow game open' choice dispatch ]
+
+                              Ui.body
+                                  12f
+                                  Palette.textMuted
+                                  (Localization.resolve
+                                      TranslationKey.SituationExpires
+                                      [ "date", Formatters.fullDate open'.Expires
+                                        "choice", SituationText.choice open'.Default ])
+                                  [ textWrap true ]
+                          | None -> ()
+                          Divider.horizontal []
+                          hstack
+                              [ gap 10f; wrap Wrap ]
+                              [ Button.secondary
+                                    (Localization.resolve
+                                        TranslationKey.ReviewArea
+                                        [ "area", Localization.resolve areaKey [] ])
+                                    [ onClick (fun () -> dispatch (Navigate areaRoute)) ] ] ] ] ]
 
     let private noSelection: Element =
         Card.create

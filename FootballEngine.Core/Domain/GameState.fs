@@ -127,6 +127,8 @@ type GameState =
         ManagerMilestones: Map<ManagerAbility, int>
         /// The user's project at his club and the ones before it.
         Chronicle: Chronicle
+        /// What people remember of the user's manager, newest first. Faded memories leave at the season roll.
+        ManagerMemories: Map<PlayerId, ManagerMemory list>
     }
 
 module GameState =

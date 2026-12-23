@@ -642,6 +642,7 @@ module WorldGen =
                               Situations = []
                               ManagerMilestones = Map.empty
                               Chronicle = Chronicle.empty
+                              ManagerMemories = Map.empty
                               Clubs =
                                 Academy.hide WorldEngineConfig.defaults.Population seed world.Clubs
                                 // Identity is read after the academies are hidden, since a strong academy shapes it.

@@ -59,6 +59,8 @@ module NewsView =
         | NewsKind.Milestone _
         | NewsKind.Breakout _
         | NewsKind.ReturnsToHaunt _
+        | NewsKind.RemembersManager _
+        | NewsKind.SettlesScore _
         | NewsKind.Retirement _ -> TranslationKey.NewsChipPlayer, Palette.accent
         | NewsKind.ClubRising _
         | NewsKind.FallingGiant _

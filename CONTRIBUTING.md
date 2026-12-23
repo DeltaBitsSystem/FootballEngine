@@ -160,6 +160,8 @@ A pure refactor must not change the hash. A behaviour change will, and should be
 
 **A match event.** Add the case to `EventData` and its `EventKind` in `Match/Contracts/MatchEvent.fs` and let the compiler list every match to handle. Reduce it in `Stepper/EventApply.fs` if it changes state. Add its kind to the triggers of every system that must react.
 
+**A situation the user decides.** Add the kind, its options, its default and its follow-up to `Domain/Situation.fs` and let the compiler list what is missing. When it arises goes in `World/Pulse/SituationDetectors.fs`, what each answer does in `SituationAnswers.fs`, what comes of it later in `SituationFollowUps.fs`, and its text in both languages in `FootballEngine.App/Presentation/SituationText.fs`. If a player should remember the answer, write it with `ManagerTrust.remember`. Then run `FootballEngine.Lab people` to see how often it appears.
+
 **A match system.** Create the module in the right `Systems/` folder with `let step: SystemStep`. Register it in `SystemsTable.fs` at the position its inputs require, with its triggers. Keep the state it owns in `World`; nobody else writes it. Add the file to the `.fsproj` in compile order.
 
 **A balance value.** Add the field and a default with its reason in `Contracts/BalanceConfig.fs`, then validate it in `Config/ConfigValidation.fs`.

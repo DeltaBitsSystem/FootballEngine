@@ -132,6 +132,170 @@ let tests =
               Expect.equal loaded.ManagerMilestones withFollowUp.ManagerMilestones "the milestones round-trip"
               Expect.equal loaded.Inbox withFollowUp.Inbox "the situation's message round-trips"
 
+          testCase "what players remember, every kind of follow-up and a manager's listing survive a save and load"
+          <| fun _ ->
+              let _, game, situation = withOpenSituation ()
+              let a, b, club = PlayerId 1, PlayerId 2, game.UserClubId
+              let due = DateTime(2027, 3, 1)
+              let pid = (GameState.getUserSquad game |> List.head).Id
+
+              let followUps =
+                  [ PromiseDue(a, 2027, due)
+                    TipLeaks due
+                    LeaveEnds(a, due)
+                    PlayingTimePromiseDue(a, 12, due)
+                    MovePromised(a, club, due)
+                    BlockedMoveDue(a, due)
+                    FeudDue(a, b, due)
+                    FarewellDue(a, 140, due)
+                    SettlingDue(a, due)
+                    MentoringDue(a, b, due)
+                    SupportersDue(a, 3, due)
+                    BoardSaleDue(club, a, due)
+                    DerbyDue(club, due, due)
+                    TrialDue(a, due)
+                    SplitDue([ a; b ], due) ]
+
+              Expect.equal
+                  followUps.Length
+                  (FSharp.Reflection.FSharpType.GetUnionCases typeof<SituationFollowUp>).Length
+                  "the list names every follow-up"
+
+              let kinds =
+                  FSharp.Reflection.FSharpType.GetUnionCases typeof<ManagerMemoryKind>
+                  |> Array.map (fun case -> FSharp.Reflection.FSharpValue.MakeUnion(case, [||]) :?> ManagerMemoryKind)
+                  |> List.ofArray
+
+              let full =
+                  { game with
+                      Situations =
+                          followUps
+                          |> List.map (fun f ->
+                              { situation with
+                                  Kind = SituationKind.DressingRoomSplit [ a; b ]
+                                  Resolved = Some SituationChoice.HoldMeeting
+                                  ResolvedOn = Some due
+                                  FollowUp = Some f })
+                      ManagerMemories =
+                          Map.ofList
+                              [ pid,
+                                kinds
+                                |> List.map (fun kind ->
+                                    { Date = due
+                                      Club = club
+                                      Kind = kind
+                                      Weight = -7 }) ] }
+                  |> FootballEngine.World.Pulse.SituationTerms.list pid
+                  |> GameState.addInboxMessage (
+                      Inbox.create
+                          due
+                          (InboxContent.SituationOutcome(
+                              SituationKind.TeammatesFallOut(a, b),
+                              SituationChoice.SitThemDown,
+                              due,
+                              SituationResult.WentWell
+                          ))
+                          InboxMessageCategory.Situation
+                          false
+                  )
+
+              let loaded =
+                  full
+                  |> FootballEngine.Database.JsonCodec.serialize
+                  |> FootballEngine.Database.JsonCodec.deserialize<GameState>
+
+              Expect.equal loaded.Situations full.Situations "every follow-up"
+              Expect.equal loaded.ManagerMemories full.ManagerMemories "every kind of memory"
+              Expect.equal loaded.Inbox full.Inbox "the message that tells how it went"
+              Expect.isTrue loaded.Players[pid].Mood.ClubListed "the listing"
+
+          testCase "renewing from the squad page signs the terms the page shows"
+          <| fun _ ->
+              let state, game, _ = withOpenSituation ()
+
+              // A contract in its last season, at a club with room for it.
+              let pid = (GameState.getUserSquad game |> List.item 1).Id
+
+              let expiring =
+                  { game with
+                      Players =
+                          game.Players
+                          |> Map.change
+                              pid
+                              (Option.map (fun p ->
+                                  match p.Affiliation with
+                                  | Contracted(club, contract) ->
+                                      { p with
+                                          Affiliation =
+                                              Contracted(
+                                                  club,
+                                                  { contract with
+                                                      ExpiryYear = game.Season }
+                                              ) }
+                                  | _ -> p))
+                      Clubs =
+                          game.Clubs
+                          |> Map.change
+                              game.UserClubId
+                              (Option.map (fun c ->
+                                  { c with
+                                      Finance =
+                                          { c.Finance with
+                                              WageBudget = Money.ofDecimal 900_000_000m } })) }
+
+              let terms =
+                  match Renewals.terms WorldEngineConfig.defaults expiring pid with
+                  | Ok terms -> terms
+                  | Error reason -> failtestf "he refused: %A" reason
+
+              let next, _ =
+                  AppState.update
+                      (SquadMsg(SquadMsg.RenewContract pid))
+                      { state with
+                          Mode = InGame(expiring, managerEmployment expiring) }
+
+              match next.Mode with
+              | InGame(after, _) ->
+                  let contract = (Player.contractOf after.Players[pid]).Value
+                  Expect.equal (contract.Salary, contract.ExpiryYear) (terms.Salary, terms.ExpiryYear) "the same terms"
+              | other -> failtestf "expected the career to stay in game, got %A" other
+
+          testCase "an answer the club cannot pay for is explained and stays open"
+          <| fun _ ->
+              let state, game, situation = withOpenSituation ()
+              let pid = (GameState.getUserSquad game |> List.head).Id
+              let kind = SituationKind.HomesickForeigner pid
+
+              let broke =
+                  { game with
+                      Situations =
+                          [ { situation with
+                                Kind = kind
+                                Options = SituationRules.optionsFor kind } ]
+                      Clubs =
+                          game.Clubs
+                          |> Map.change
+                              game.UserClubId
+                              (Option.map (fun c ->
+                                  { c with
+                                      Finance = { c.Finance with Cash = Money.zero } })) }
+
+              let next, _ =
+                  AppState.update
+                      (InboxMsg(AnswerSituation(situation.Id, SituationChoice.PayForSettling)))
+                      { state with
+                          Mode = InGame(broke, managerEmployment broke) }
+
+              match next.Mode with
+              | InGame(after, _) ->
+                  Expect.isTrue (SituationRules.isOpen after.Situations.Head) "another answer can still be given"
+
+                  Expect.equal
+                      next.Notifications.Head.Body
+                      (SituationText.refusal SituationRefusal.NotEnoughMoney)
+                      "and the reason is the money"
+              | other -> failtestf "expected the career to stay in game, got %A" other
+
           testCase "an option the situation does not offer leaves the inbox as it was"
           <| fun _ ->
               let state, game, situation = withOpenSituation ()

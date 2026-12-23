@@ -975,6 +975,7 @@ module EntityProfiles =
                             (tr "Reputación" "Reputation")
                             (Ui.label (Palette.bodyBold 12f Palette.textMain) (string p.Reputation) [])
                             [] ]
+                  yield! PeopleCards.memories gs p |> Option.toList
                   Ui.cards 300f [ primaryCard; physicalCard; mentalCard ]
                   if not p.History.IsEmpty then
                       Card.create

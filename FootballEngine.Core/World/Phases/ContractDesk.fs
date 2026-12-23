@@ -195,7 +195,9 @@ module ContractDesk =
                                                   CurrentSquad =
                                                     current
                                                     |> Option.map (fun c -> contracted c.Id state)
-                                                    |> Option.defaultValue [] }
+                                                    |> Option.defaultValue []
+                                                  // Free moves are agreed by AI clubs only.
+                                                  Rapport = 0.0 }
 
                                             let affordable =
                                                 state.Clubs

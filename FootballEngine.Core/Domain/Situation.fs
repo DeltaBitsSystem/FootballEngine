@@ -4,6 +4,12 @@ open FootballEngine
 
 open System
 
+[<Struct>]
+type MessageId = MessageId of int
+
+module MessageId =
+    let value (MessageId v) = v
+
 /// The three things the user's own manager grows. Each one is a documented hook on an existing attribute, so the
 /// growth changes what the game already reads rather than a parallel number.
 [<RequireQualifiedAccess>]
@@ -30,6 +36,40 @@ type SituationChoice =
     | PromisePlayingTime
     | ExplainSquadRole
     | OfferLoanOrSale
+    | AcceptMove
+    | PromiseMoveNextSummer
+    | BlockMove
+    | HonourMovePromise
+    | GoBackOnMove
+    | BackFirst
+    | BackSecond
+    | SitThemDown
+    | GiveLastYear
+    | PrepareFarewell
+    | DenyFarewell
+    | PayForSettling
+    | GiveTimeAtHome
+    | SendHome
+    | PairWithVeteran
+    | PayACoach
+    | DeclineMentor
+    | GiveHimARun
+    | KeepTheEleven
+    | TakeHimOut
+    | StandByHim
+    | AgreeToSell
+    | AskForTime
+    | RefuseToSell
+    | AnswerBack
+    | StayQuiet
+    | PraiseRival
+    | GiveTrial
+    | TurnAway
+    | OfferStaffJob
+    | DeclineStaffJob
+    | HoldMeeting
+    | BackTheVoice
+    | ShowTheDoor
 
 /// A decision the world puts in front of the user, born from state the detectors read.
 [<RequireQualifiedAccess>]
@@ -42,10 +82,51 @@ type SituationKind =
     | JournalistTip of opponent: ClubId * fixture: DateTime
     /// The board, confident in the manager, offers money for a higher objective.
     | BoardOffer of club: ClubId
-    /// A prospect turns eighteen; the academy asks what to do with him.
+    /// A prospect is old enough to sign; the academy asks what to do with him.
     | YouthPlea of player: PlayerId
     /// A regular or high-skill squad player has been left out of the XI and demands clarity on his minutes.
     | PlayingTimeDemand of player: PlayerId
+    /// A bigger club wants one of the best players, and he is ready to go.
+    | StarWantsMove of player: PlayerId * suitor: ClubId
+    /// The summer the user promised has come: the player asks to be let go.
+    | MovePromiseCalled of player: PlayerId * suitor: ClubId
+    /// Two regulars have fallen out; `hothead` is the one who started it.
+    | TeammatesFallOut of hothead: PlayerId * other: PlayerId
+    /// A long serving veteran in the last months of his contract asks how it ends.
+    | IdolFarewell of player: PlayerId
+    /// A foreigner in his first year does not settle.
+    | HomesickForeigner of player: PlayerId
+    /// A veteran offers to take a prospect under his wing.
+    | VeteranMentor of veteran: PlayerId * prospect: PlayerId
+    /// After a poor run the supporters ask for a player who is not playing.
+    | SupportersWant of player: PlayerId
+    /// After a poor run the supporters want a regular out of the side.
+    | SupportersAgainst of player: PlayerId
+    /// The books do not balance and the board asks for a sale.
+    | BoardNeedsSale of club: ClubId * player: PlayerId
+    /// The coach of a rival talks in the week of the derby.
+    | RivalTalks of opponent: ClubId * fixture: DateTime
+    /// A former player without a club asks for a trial.
+    | TrialRequest of player: PlayerId
+    /// A former player who has just retired asks for a job at the academy.
+    | StaffRequest of player: PlayerId
+    /// Several key players no longer trust the manager; the first speaks for them.
+    | DressingRoomSplit of voices: PlayerId list
+
+/// How an answer turned out once its follow-up came due.
+[<RequireQualifiedAccess>]
+type SituationResult =
+    | WentWell
+    | WentBadly
+
+/// Why an answer could not be carried out. It changes nothing.
+[<RequireQualifiedAccess>]
+type SituationRefusal =
+    /// It was answered already, or the option is not one of its own.
+    | NotOpen
+    | NotEnoughMoney
+    /// Whoever it was about has moved on.
+    | NoLongerPossible
 
 /// Something that happens after the answer, on a date the answer fixed.
 type SituationFollowUp =
@@ -57,6 +138,28 @@ type SituationFollowUp =
     | LeaveEnds of player: PlayerId * due: DateTime
     /// A promise of first-team starts is kept if the player adds appearances before `due`.
     | PlayingTimePromiseDue of player: PlayerId * appearancesAtPromise: int * due: DateTime
+    /// The summer a player was promised he could leave.
+    | MovePromised of player: PlayerId * suitor: ClubId * due: DateTime
+    /// Whether a player who was refused a move has got over it.
+    | BlockedMoveDue of player: PlayerId * due: DateTime
+    /// Whether the peace made between two teammates held.
+    | FeudDue of hothead: PlayerId * other: PlayerId * due: DateTime
+    /// A farewell season was promised: he has to play in it.
+    | FarewellDue of player: PlayerId * appearancesAtPromise: int * due: DateTime
+    /// Whether a homesick player has settled.
+    | SettlingDue of player: PlayerId * due: DateTime
+    /// What the prospect learnt.
+    | MentoringDue of veteran: PlayerId * prospect: PlayerId * due: DateTime
+    /// Whether the supporters were heard, or proved wrong.
+    | SupportersDue of player: PlayerId * appearancesThen: int * due: DateTime
+    /// Whether the books balance by the date the board was given.
+    | BoardSaleDue of club: ClubId * player: PlayerId * due: DateTime
+    /// The derby that was talked about has been played.
+    | DerbyDue of opponent: ClubId * fixture: DateTime * due: DateTime
+    /// A player on trial gets his chance, or not.
+    | TrialDue of player: PlayerId * due: DateTime
+    /// Whether the dressing room came back together.
+    | SplitDue of voices: PlayerId list * due: DateTime
 
 [<Struct>]
 type SituationId = SituationId of int
@@ -101,9 +204,46 @@ module SituationRules =
             [ SituationChoice.PromisePlayingTime
               SituationChoice.ExplainSquadRole
               SituationChoice.OfferLoanOrSale ]
+        | SituationKind.StarWantsMove _ ->
+            [ SituationChoice.AcceptMove
+              SituationChoice.PromiseMoveNextSummer
+              SituationChoice.BlockMove ]
+        | SituationKind.MovePromiseCalled _ -> [ SituationChoice.HonourMovePromise; SituationChoice.GoBackOnMove ]
+        | SituationKind.TeammatesFallOut _ ->
+            [ SituationChoice.BackFirst
+              SituationChoice.BackSecond
+              SituationChoice.SitThemDown ]
+        | SituationKind.IdolFarewell _ ->
+            [ SituationChoice.GiveLastYear
+              SituationChoice.PrepareFarewell
+              SituationChoice.DenyFarewell ]
+        | SituationKind.HomesickForeigner _ ->
+            [ SituationChoice.PayForSettling
+              SituationChoice.GiveTimeAtHome
+              SituationChoice.SendHome ]
+        | SituationKind.VeteranMentor _ ->
+            [ SituationChoice.PairWithVeteran
+              SituationChoice.PayACoach
+              SituationChoice.DeclineMentor ]
+        | SituationKind.SupportersWant _ -> [ SituationChoice.GiveHimARun; SituationChoice.KeepTheEleven ]
+        | SituationKind.SupportersAgainst _ -> [ SituationChoice.TakeHimOut; SituationChoice.StandByHim ]
+        | SituationKind.BoardNeedsSale _ ->
+            [ SituationChoice.AgreeToSell
+              SituationChoice.AskForTime
+              SituationChoice.RefuseToSell ]
+        | SituationKind.RivalTalks _ ->
+            [ SituationChoice.AnswerBack
+              SituationChoice.StayQuiet
+              SituationChoice.PraiseRival ]
+        | SituationKind.TrialRequest _ -> [ SituationChoice.GiveTrial; SituationChoice.TurnAway ]
+        | SituationKind.StaffRequest _ -> [ SituationChoice.OfferStaffJob; SituationChoice.DeclineStaffJob ]
+        | SituationKind.DressingRoomSplit _ ->
+            [ SituationChoice.HoldMeeting
+              SituationChoice.BackTheVoice
+              SituationChoice.ShowTheDoor ]
 
     /// The answer a lapsed situation takes. It is the one that changes nothing the user did not choose, except a
-    /// family leave, where letting the request lapse counts as a refusal.
+    /// request made to the user in person: a player, a former one or a promise left without an answer has had his answer.
     let defaultFor (kind: SituationKind) : SituationChoice =
         match kind with
         | SituationKind.WageDemand _ -> SituationChoice.PromiseNextSummer
@@ -112,14 +252,69 @@ module SituationRules =
         | SituationKind.BoardOffer _ -> SituationChoice.KeepObjective
         | SituationKind.YouthPlea _ -> SituationChoice.KeepInAcademy
         | SituationKind.PlayingTimeDemand _ -> SituationChoice.ExplainSquadRole
+        | SituationKind.StarWantsMove _ -> SituationChoice.BlockMove
+        | SituationKind.MovePromiseCalled _ -> SituationChoice.GoBackOnMove
+        // Doing nothing about a quarrel sides with whoever shouts louder.
+        | SituationKind.TeammatesFallOut _ -> SituationChoice.BackFirst
+        | SituationKind.IdolFarewell _ -> SituationChoice.DenyFarewell
+        | SituationKind.HomesickForeigner _ -> SituationChoice.GiveTimeAtHome
+        | SituationKind.VeteranMentor _ -> SituationChoice.DeclineMentor
+        | SituationKind.SupportersWant _ -> SituationChoice.KeepTheEleven
+        | SituationKind.SupportersAgainst _ -> SituationChoice.StandByHim
+        | SituationKind.BoardNeedsSale _ -> SituationChoice.AskForTime
+        | SituationKind.RivalTalks _ -> SituationChoice.StayQuiet
+        | SituationKind.TrialRequest _ -> SituationChoice.TurnAway
+        | SituationKind.StaffRequest _ -> SituationChoice.DeclineStaffJob
+        | SituationKind.DressingRoomSplit _ -> SituationChoice.BackTheVoice
 
-    let kindPlayer (kind: SituationKind) : PlayerId option =
+    /// Everyone the situation is about, the one who speaks first.
+    let people (kind: SituationKind) : PlayerId list =
         match kind with
         | SituationKind.WageDemand p
         | SituationKind.FamilyLeave p
         | SituationKind.YouthPlea p
-        | SituationKind.PlayingTimeDemand p -> Some p
+        | SituationKind.PlayingTimeDemand p
+        | SituationKind.StarWantsMove(p, _)
+        | SituationKind.MovePromiseCalled(p, _)
+        | SituationKind.IdolFarewell p
+        | SituationKind.HomesickForeigner p
+        | SituationKind.SupportersWant p
+        | SituationKind.SupportersAgainst p
+        | SituationKind.BoardNeedsSale(_, p)
+        | SituationKind.TrialRequest p
+        | SituationKind.StaffRequest p -> [ p ]
+        | SituationKind.TeammatesFallOut(a, b)
+        | SituationKind.VeteranMentor(a, b) -> [ a; b ]
+        | SituationKind.DressingRoomSplit voices -> voices
         | SituationKind.JournalistTip _
-        | SituationKind.BoardOffer _ -> None
+        | SituationKind.BoardOffer _
+        | SituationKind.RivalTalks _ -> []
+
+    let kindPlayer (kind: SituationKind) : PlayerId option = people kind |> List.tryHead
+
+    // Read once: the tag reader is a compiled accessor, and the weekly choice compares every kind with a season of others.
+    let private tagReader =
+        FSharp.Reflection.FSharpValue.PreComputeUnionTagReader(typeof<SituationKind>)
+
+    /// Whether two situations are of the same kind, whoever they are about.
+    let sameKind (a: SituationKind) (b: SituationKind) : bool = tagReader (box a) = tagReader (box b)
 
     let isOpen (situation: Situation) : bool = situation.Resolved.IsNone
+
+    let dueOf (followUp: SituationFollowUp) : DateTime =
+        match followUp with
+        | PromiseDue(_, _, due)
+        | TipLeaks due
+        | LeaveEnds(_, due)
+        | PlayingTimePromiseDue(_, _, due)
+        | MovePromised(_, _, due)
+        | BlockedMoveDue(_, due)
+        | FeudDue(_, _, due)
+        | FarewellDue(_, _, due)
+        | SettlingDue(_, due)
+        | MentoringDue(_, _, due)
+        | SupportersDue(_, _, due)
+        | BoardSaleDue(_, _, due)
+        | DerbyDue(_, _, due)
+        | TrialDue(_, due)
+        | SplitDue(_, due) -> due

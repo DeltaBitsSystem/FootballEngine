@@ -114,7 +114,9 @@ News covers your club, your league and the rest of the world, written from what 
 
 ![Inbox](docs/media/ui/inbox.webp)
 
-Messages that need you are marked for review. Some ask for a decision: a regular wants a raise, a player on the bench wants minutes, a prospect turns eighteen. If you promise something, the player remembers whether you kept it.
+Messages that need you are marked for review. Some ask for a decision: a star wants a bigger club, two regulars have fallen out, an old servant asks how it ends. Each option says what it costs before you choose, and many come back weeks or months later with a result. What you still owe is listed on the home page.
+
+Players remember what you did to them, and take it with them when they change clubs. A good memory makes a player easier to sign and to renew; a bad one can make him refuse, or make the news when he scores against you. His profile shows what he remembers and since when.
 
 ### Calendar
 
@@ -150,7 +152,7 @@ You can start a career, play several seasons, watch your matches in 3D and repla
 | Your control | Pre-match plan, live formation changes, tactical dials, marking, quick playbooks and substitutions | Set piece routines, opposition instructions |
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
 | World | Calendar, cups, national teams, training, youth, a transfer market between clubs with loans and release clauses, economy, stadium works, board, news and jobs | Loans you arrange yourself, managing a national team |
-| People | Morale, stories, memory of results, requests that need an answer and promises | Press conferences, longer conversations |
+| People | Morale, stories, players who remember how you treated them, decisions whose consequences return, and promises | Press conferences, longer conversations, a captain, staff who remember |
 | Viewer | Five cameras, GPU pitch-control and play-reading overlay, stadiums that grow with the club, instanced crowds, LED boards, animated players and match sounds | Goal celebrations, slow motion, visible weather, night games, club badges, a validated Windows build |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
 
@@ -195,6 +197,7 @@ dotnet fsi scripts/dev.fsx perf                                         # check 
 dotnet fsi scripts/dev.fsx hash                                         # event hash over the tuning seeds for determinism
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- people 10 3            # what a manager is asked over ten seasons, and what is remembered
 ```
 
 Match calibration is tracked in [docs/CALIBRATION.md](docs/CALIBRATION.md) and the match performance budget lives in [perf/budget.txt](perf/budget.txt).

@@ -104,6 +104,7 @@ module MatchStoriesTests =
           Situations = []
           ManagerMilestones = Map.empty
           Chronicle = Chronicle.empty
+          ManagerMemories = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
           Clubs = clubIds |> List.map (fun id -> ClubId id, club id) |> Map.ofList

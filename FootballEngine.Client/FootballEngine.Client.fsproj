@@ -9,6 +9,7 @@
 
     <ItemGroup>
 
+        <Compile Include="Shots\PeopleDemo.fs"/>
         <Compile Include="Shots\Shots.fs"/>
         <Compile Include="Views\Ui\Palette.fs"/>
         <Compile Include="Views\Ui\Icons.fs"/>
@@ -16,6 +17,7 @@
         <Compile Include="Views\Navigation.fs"/>
         <Compile Include="Views\Pages\LineupStatus.fs"/>
         <Compile Include="Views\Pages\RivalCard.fs"/>
+        <Compile Include="Views\Pages\PeopleCards.fs"/>
         <Compile Include="Views\Pages\Home.fs"/>
         <Compile Include="Views\Pages\Squad.fs"/>
         <Compile Include="Views\Pages\Tactics.fs"/>

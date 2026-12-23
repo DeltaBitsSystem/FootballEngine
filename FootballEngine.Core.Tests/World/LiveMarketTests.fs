@@ -293,6 +293,7 @@ module LiveMarketTests =
                   let move buyerSquad : TransferNegotiation.PlayerMove =
                       { Buyer = smaller
                         BuyerSquad = buyerSquad
+                        Rapport = 0.0
                         Current = Some current
                         CurrentSquad = [ better (ClubId 1) 2; better (ClubId 1) 3 ] }
 

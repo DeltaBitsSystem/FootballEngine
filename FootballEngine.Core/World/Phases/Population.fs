@@ -106,63 +106,6 @@ module Population =
         GameState.affiliatedPlayers clubId gs
         |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
-    let private renewalYears (config: PopulationConfig) (age: int) : int =
-        config.RenewYearsByAge
-        |> List.tryFind (fun (maxAge, _) -> age <= maxAge)
-        |> Option.map snd
-        |> Option.defaultValue 1
-
-    /// The one place a club's contract with a player changes outside a transfer: the player's affiliation and any open
-    /// market contract change together. The wage room is the caller's to check, since only the caller knows what the
-    /// club has committed this season; the club's wage commitment is refreshed from the contracts after the renewals.
-    let private applyContract
-        (market: MarketConfig)
-        (clubId: ClubId)
-        (playerId: PlayerId)
-        (salary: Money)
-        (expiry: int)
-        (gs: GameState)
-        : GameState option =
-        if not (gs.Players.ContainsKey playerId) || not (gs.Clubs.ContainsKey clubId) then
-            None
-        else
-            // A contract record that the market holds is renewed through the market's own rules; a player without
-            // one (most of the world, which starts without records) only has his affiliation changed.
-            let record =
-                gs.Market.Contracts
-                |> Map.tryPick (fun cid c ->
-                    if c.Employer = clubId && c.Player = playerId then
-                        Some(cid, c)
-                    else
-                        None)
-
-            let marketed =
-                match record with
-                | Some(cid, c) ->
-                    match TransferMarket.renewInGame cid (DateTime(expiry, 6, 30)) salary c.MinutesPromised gs with
-                    | Ok renewed -> renewed
-                    | Error _ -> gs
-                | None -> gs
-
-            // A renewal reprices his release clause at what he is worth now; the sell-ons of his old sales still stand.
-            let clauses =
-                match gs.Players |> Map.tryFind playerId with
-                | Some player ->
-                    { (Player.contractOf player
-                       |> Option.map _.Clauses
-                       |> Option.defaultValue ContractClauses.none) with
-                        ReleaseClause = ContractRules.releaseClauseFor market player }
-                | None -> ContractClauses.none
-
-            Some(
-                Roster.renewContract
-                    playerId
-                    { Salary = salary
-                      ExpiryYear = expiry
-                      Clauses = clauses }
-                    marketed
-            )
-
     /// The verdict on every expiring player of an AI club, read from the state before the roll. Renewals and the
     /// season's report both take it from here, so the report counts the decisions the renewals made. `season` and
     /// `date` are the closing season's, since the roll has not yet moved the calendar on when the club decides.
@@ -304,12 +247,12 @@ module Population =
                                     state, room, places
                                 else
                                     match
-                                        applyContract
+                                        Renewals.applyContract
                                             market
                                             clubId
                                             p.Id
                                             salary
-                                            (season + renewalYears config age)
+                                            (season + Renewals.years config age)
                                             state
                                     with
                                     | Some signed ->
@@ -326,7 +269,8 @@ module Population =
                                                                     { q.Mood with
                                                                         Unrest = None
                                                                         UnrestWeeks = 0
-                                                                        TransferListed = false } })) }
+                                                                        TransferListed = false
+                                                                        ClubListed = false } })) }
 
                                         calm, room - wage, places - 1
                                     | None -> state, room, places)
@@ -479,7 +423,8 @@ module Population =
                                             Unrest = None
                                             UnrestWeeks = 0
                                             BenchWeeks = 0
-                                            TransferListed = false } })) })
+                                            TransferListed = false
+                                            ClubListed = false } })) })
 
         { retired with
             FormerPlayers = records

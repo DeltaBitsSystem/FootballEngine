@@ -79,7 +79,8 @@ module PopulationTests =
                         Mood =
                             { p.Mood with
                                 Unrest = None
-                                TransferListed = false }
+                                TransferListed = false
+                                ClubListed = false }
                         Affiliation =
                             Contracted(
                                 club,
@@ -1022,7 +1023,8 @@ module PopulationTests =
                                       Mood =
                                           { q.Mood with
                                               Unrest = None
-                                              TransferListed = false }
+                                              TransferListed = false
+                                              ClubListed = false }
                                       Affiliation =
                                           Contracted(
                                               club,

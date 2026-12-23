@@ -41,35 +41,18 @@ module InboxText =
         gs.Situations
         |> List.tryFind (fun situation -> situation.MessageId = message.Id)
 
-    let private situationSender (kind: SituationKind) =
-        match kind with
-        | SituationKind.WageDemand _
-        | SituationKind.FamilyLeave _
-        | SituationKind.PlayingTimeDemand _ -> es' "Gestión del plantel" "Squad management"
-        | SituationKind.JournalistTip _ -> es' "Prensa" "Press desk"
-        | SituationKind.BoardOffer _ -> es' "Directiva" "Board"
-        | SituationKind.YouthPlea _ -> es' "Cantera" "Academy"
-
     let private situationText (gs: GameState) (situation: Situation) : struct (string * string * string) =
-        let subject, body =
-            match situation.Kind with
-            | SituationKind.WageDemand _ -> TranslationKey.SituationWageSubject, TranslationKey.SituationWageBody
-            | SituationKind.FamilyLeave _ -> TranslationKey.SituationLeaveSubject, TranslationKey.SituationLeaveBody
-            | SituationKind.JournalistTip _ -> TranslationKey.SituationTipSubject, TranslationKey.SituationTipBody
-            | SituationKind.BoardOffer _ -> TranslationKey.SituationBoardSubject, TranslationKey.SituationBoardBody
-            | SituationKind.YouthPlea _ -> TranslationKey.SituationYouthSubject, TranslationKey.SituationYouthBody
-            | SituationKind.PlayingTimeDemand _ ->
-                TranslationKey.SituationPlayingTimeSubject, TranslationKey.SituationPlayingTimeBody
+        let struct (subject, body) = SituationText.question gs situation.Kind
 
-        let parameters =
-            match SituationRules.kindPlayer situation.Kind, situation.Kind with
-            | Some pid, _ -> [ "player", playerName gs pid ]
-            | None, SituationKind.JournalistTip(opponent, _) -> [ "club", clubName gs opponent ]
-            | None, _ -> []
+        let body =
+            match situation.Resolved with
+            | Some choice ->
+                body
+                + "\n\n"
+                + SituationText.answered choice (situation.ResolvedOn |> Option.defaultValue situation.Created)
+            | None -> body
 
-        struct (situationSender situation.Kind,
-                Localization.resolve subject parameters,
-                Localization.resolve body parameters)
+        struct (SituationText.sender situation.Kind, subject, body)
 
     let private contentText (gs: GameState) (content: InboxContent) : struct (string * string * string) =
         let player = playerName gs
@@ -268,6 +251,9 @@ module InboxText =
                     es'
                         "La directiva rescindió tu contrato. Los clubes que busquen entrenador se van a contactar con vos."
                         "The board has terminated your contract. Clubs looking for a manager will contact you.")
+        | InboxContent.SituationOutcome(kind, choice, answered, result) ->
+            let struct (subject, body) = SituationText.outcome gs kind choice answered result
+            struct (SituationText.sender kind, subject, body)
         | InboxContent.Decision -> struct (squad, missing, missing)
         | InboxContent.Recorded(from, subject, body) -> struct (from, subject, body)
 

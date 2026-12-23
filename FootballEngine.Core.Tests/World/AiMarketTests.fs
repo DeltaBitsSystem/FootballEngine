@@ -104,6 +104,7 @@ module AiMarketTests =
               BenchWeeks = 0
               UnrestWeeks = 0
               TransferListed = false
+              ClubListed = false
               RecentEvents = [] }
           Status = Available
           CurrentSkill = skill
@@ -169,6 +170,7 @@ module AiMarketTests =
           Situations = []
           ManagerMilestones = Map.empty
           Chronicle = Chronicle.empty
+          ManagerMemories = Map.empty
           Season = date.Year
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList
@@ -1039,7 +1041,8 @@ module AiMarketTests =
 
                   let baseState =
                       { mkState d0 [ userClub ] [ unhappy ] [ coachFor (ClubId 1) ] [] with
-                          UserClubId = ClubId 1 }
+                          UserClubId = ClubId 1
+                          UserStaffId = (coachFor (ClubId 1)).Id }
 
                   let pulseConfig = WorldPulseConfig.defaults
 
@@ -1063,13 +1066,15 @@ module AiMarketTests =
                   let promised =
                       FootballEngine.World.Pulse.Situations.answer
                           WorldEngineConfig.defaults
+                          pulseConfig
                           sitId
                           SituationChoice.PromisePlayingTime
                           raised
+                      |> Result.defaultValue raised
 
                   let active = FootballEngine.World.Pulse.Situations.activePromises promised
                   Expect.equal active.Length 1 "promise is tracked in activePromises"
-                  let _, _, due = active.Head
+                  let due = active.Head.Due
 
                   Expect.isTrue
                       (promised.Players[PlayerId 1].Mood.RecentEvents

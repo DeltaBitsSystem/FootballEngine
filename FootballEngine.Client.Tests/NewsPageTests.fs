@@ -16,6 +16,7 @@ let internal emptyState: GameState =
       Situations = []
       ManagerMilestones = Map.empty
       Chronicle = Chronicle.empty
+      ManagerMemories = Map.empty
       Season = 2026
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -50,6 +51,12 @@ let private sampleKinds: NewsKind list =
     let p = PlayerId
     let s = StaffId
     let k = CompetitionId
+
+    let remembered kind weight : ManagerMemory =
+        { Date = DateTime(2031, 6, 30)
+          Club = c 1
+          Kind = kind
+          Weight = weight }
 
     [ NewsKind.BigWin(c 1, c 2, 5, 0)
       NewsKind.Upset(c 1, c 2, 2, 1)
@@ -98,6 +105,15 @@ let private sampleKinds: NewsKind list =
       NewsKind.OpponentFocus(c 1, c 2, 5, 10, 5)
       NewsKind.Homecoming(p 1, c 2)
       NewsKind.ReturnsToHaunt(p 1, c 2, c 3)
+      for memory in
+          [ remembered ManagerMemoryKind.LetGoForFree -28
+            remembered ManagerMemoryKind.GaveDebut 20 ] do
+          NewsKind.RemembersManager(p 1, MemoryOccasion.Faces(c 2), memory)
+          NewsKind.RemembersManager(p 1, MemoryOccasion.Bids, memory)
+          NewsKind.RemembersManager(p 1, MemoryOccasion.Signs, memory)
+          NewsKind.SettlesScore(p 1, c 2, true, true, memory)
+          NewsKind.SettlesScore(p 1, c 2, false, true, memory)
+          NewsKind.SettlesScore(p 1, c 2, true, false, memory)
       NewsKind.CoachPoached(c 1, c 2, s 3)
       NewsKind.RivalryBorn(c 1, c 2)
       NewsKind.CallUp(p 1, c 2)
