@@ -1,5 +1,8 @@
 # Player motion: runtime rig and action integration
 
+**Status: replaced.** The procedural poses described here are gone. [MATCH_VIEWER_LIFE.md](../MATCH_VIEWER_LIFE.md)
+describes how players move today.
+
 ## Scope and authority
 
 Improve the current original 60-joint player in the real match viewer. Keep the

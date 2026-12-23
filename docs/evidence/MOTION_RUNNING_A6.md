@@ -1,5 +1,8 @@
 # A6, first step: authored jogging, running and sprinting
 
+**Status: record.** The corpus meter used here was replaced by the motion audit in
+[MATCH_VIEWER_LIFE.md](../MATCH_VIEWER_LIFE.md).
+
 Core sprints at 8.5 m/s. The fastest running in the CMU capture is trial 143_01, at 6.4 m/s for under a second, and
 the matcher may only play a clip up to 25 % faster. A player at full speed was therefore drawn at most at 8 m/s of
 stride on a short capture, and his planted foot slid about half a metre per step (57 cm in the test below). A jog

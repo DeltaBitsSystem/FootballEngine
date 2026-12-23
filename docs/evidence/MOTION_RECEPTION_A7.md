@@ -1,5 +1,8 @@
 # A7: receptions in stride and a sliding tackle that stays down
 
+**Status: record.** The corpus meter used here was replaced by the motion audit in
+[MATCH_VIEWER_LIFE.md](../MATCH_VIEWER_LIFE.md).
+
 A6 left two contacts unverified: a pass received in stride had no motion of its own, and the sliding tackle had never
 been watched on video. This step authors receptions, wires them into the matcher, and fixes the slide that the video
 showed.

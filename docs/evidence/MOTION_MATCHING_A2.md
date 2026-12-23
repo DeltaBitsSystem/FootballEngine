@@ -1,5 +1,8 @@
 # A2: motion matching on real play
 
+**Status: record.** The corpus meter used here was replaced by the motion audit in
+[MATCH_VIEWER_LIFE.md](../MATCH_VIEWER_LIFE.md).
+
 Phase A2 of the animation and ball plan. Locomotion poses now come from the CMU capture (A1) through
 motion matching with inertialization. Foot-lock and IK are layered on top. Acceptance is measured with the same
 corpus meter as A0, on real match motion.

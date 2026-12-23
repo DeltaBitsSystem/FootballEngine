@@ -46,7 +46,7 @@ motion computed in the kit vertex shader.
 
 `motion-db.bin` holds motion capture from the **CMU Graphics Lab Motion Capture Database**
 (http://mocap.cs.cmu.edu), retargeted onto the player rig by `Tools/MatchViewer3D/Mocap/build_motion_db.py`. It is
-third-party derivative motion, not original FootballEngine content, except the authored runs listed below; the project chose it deliberately, and the format does not depend on its origin, so an original capture can
+third-party derivative motion, not original FootballEngine content, except the authored clips listed below; the project chose it deliberately, and the format does not depend on its origin, so an original capture can
 replace it through the same pipeline.
 
 - Terms, quoted from the CMU FAQ on 2026-11-09: "The motion capture data may be copied, modified, or redistributed
@@ -69,3 +69,11 @@ replace it through the same pipeline.
   `Tools/MatchViewer3D/Mocap/author_receive.py` keys a reception with the inside of the right foot into one stride of
   the authored runs, in the same Blender pipeline, and writes `Tools/MatchViewer3D/Mocap/authored/receive_*.json`. The
   matcher mirrors them at load time for the left foot, as it does the kicks.
+- Authored footwork: the walks, sideways, diagonal and backward steps, turns, starts, stops, guards and keeper footwork
+  in `Tools/MatchViewer3D/Mocap/authored/` are original FootballEngine motion, not capture.
+  `Tools/MatchViewer3D/Mocap/author_steps.py` keys them in the same Blender pipeline.
+
+## Match sounds
+
+Every sound of a match is made when it opens by `FootballEngine.App/Audio/SoundBank.fs`, from noise and vibrating
+modes. The game ships no recordings.

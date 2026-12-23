@@ -1,5 +1,8 @@
 # A3: stride clock
 
+**Status: record.** The corpus meter used here was replaced by the motion audit in
+[MATCH_VIEWER_LIFE.md](../MATCH_VIEWER_LIFE.md).
+
 Phase A3 of the animation and ball plan. Core gets a stride clock, ball carry touches are timed on it, and
 the matcher uses it as a feature and to lock its playback rate. The goal is for the ball and the feet to share a
 cadence: Core touches the ball with the foot that is swinging under the hips while the other one supports.
