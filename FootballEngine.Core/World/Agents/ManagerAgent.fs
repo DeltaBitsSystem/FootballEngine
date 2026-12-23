@@ -17,21 +17,27 @@ module ManagerAgent =
 
     /// The players offered at one position, best first: by skill, ties in the order of state.Players, which is the
     /// order TargetSelection ranks them in. `Floors` is a min tree over the lowest buyer reputation each player leaves
-    /// his club for, Int32.MaxValue when the standard salary offer cannot satisfy him, so the first player who would
-    /// accept a buyer is found in logarithmic time instead of by asking every player in turn.
+    /// his club for and `Prices` one over what his club wants for him in whole euros, so the first player a buyer can
+    /// both tempt and pay is found in logarithmic steps instead of by asking every player in turn.
     type private Shelf =
-        { Offers: (Player * Club)[]
-          Floors: int[] }
+        { Offers: (Player * Club * Money)[]
+          Floors: int[]
+          Prices: int[] }
 
-    /// Available contracted players whose seller's asking price sits within the overpay tolerance of market value.
-    /// None of it depends on the buyer except `Homes`: the shelf indices, ascending, of the players to whom a club is a
-    /// former home, since those answer by the homecoming rule instead of the floor.
+    /// Available contracted players whose club can spare them, with the price it wants before it knows the buyer. None of
+    /// it depends on the buyer except `Homes`: the shelf indices, ascending, of the players to whom a club is a former
+    /// home, since those answer by the homecoming rule instead of the floor.
     type private Listing =
-        { Market: MarketConfig
-          People: PeopleConfig
-          Balance: BalanceConfig
-          Shelves: Map<Position, Shelf>
-          Homes: System.Collections.Generic.Dictionary<ClubId * Position, int list> }
+        {
+            Market: MarketConfig
+            People: PeopleConfig
+            Balance: BalanceConfig
+            /// What players cost this season against their value.
+            Heat: float
+            Squads: Map<ClubId, Player list>
+            Shelves: Map<Position, Shelf>
+            Homes: System.Collections.Generic.Dictionary<ClubId * Position, int list>
+        }
 
     // The listing reads only the players and the clubs, so it is kept per pair of those immutable maps: the agents of
     // a day and the negotiation steps that move neither share one build, where once each buyer rebuilt every club's
@@ -77,6 +83,11 @@ module ManagerAgent =
 
         if from >= size then -1 else descend 1 0 (size - 1)
 
+    // Prices are compared, never paid, in whole euros: the trees hold integers, and a rounded-down price only lets a
+    // player through to the exact check.
+    let private wholeEuros (amount: Money) : int =
+        int (min (decimal Int32.MaxValue) (Math.Floor(Money.toDecimal amount)))
+
     let private buildListing
         (market: MarketConfig)
         (people: PeopleConfig)
@@ -88,6 +99,11 @@ module ManagerAgent =
         let squads = state.Clubs |> Map.map (fun clubId _ -> contractedSquadOf clubId state)
 
         let ranks = squads |> Map.map (fun _ squad -> TransferNegotiation.skillRanks squad)
+        let heat = ClubPolicy.heat market state.Clubs
+
+        let bestScale =
+            state.Clubs
+            |> Map.fold (fun best _ club -> max best club.Finance.WageScale) balance.World.Engine.Economy.WageScaleMin
 
         let shelves =
             state.Players
@@ -96,43 +112,44 @@ module ManagerAgent =
                 match p.Status, p.Affiliation with
                 | Available, Contracted(sellerId, _) when not (state.Market.Loans.ContainsKey p.Id) ->
                     match state.Clubs |> Map.tryFind sellerId with
-                    | Some seller ->
+                    | Some seller when not (TransferNegotiation.sellWouldBreakSquad market squads[sellerId] p.Id) ->
                         let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
 
                         // Buyers read the seller's price the way the seller sets it, model and all.
-                        let ask = ClubPolicy.askingPrice market balance.World.Engine.Identity seller rank p
+                        let price =
+                            ClubPolicy.marketPrice market balance.World.Engine.Identity heat state seller rank p
 
-                        let ceiling =
-                            Player.playerValue p.CurrentSkill * (1m + balance.Transfer.OverpayTolerance)
-
-                        if ask <= ceiling then Some(p, seller) else None
-                    | None -> None
+                        Some(p, seller, price)
+                    | _ -> None
                 | _ -> None)
             |> List.ofSeq
-            |> List.groupBy (fun (p, _) -> p.Position)
+            |> List.groupBy (fun (p, _, _) -> p.Position)
             |> List.map (fun (position, offers) ->
                 let offers =
-                    offers |> List.sortByDescending (fun (p, _) -> p.CurrentSkill) |> Array.ofList
+                    offers
+                    |> List.sortByDescending (fun (p, _, _) -> p.CurrentSkill)
+                    |> Array.ofList
 
-                // The floor assumes a starting place at the buyer, the best a move can offer him; the player's own
-                // answer, with the buyer's real squad, comes when the talks reach him.
+                // The floor assumes a starting place and the best wages any club pays, the best a move can offer him; his
+                // own answer, with the buyer's real squad and wages, is asked of the players it lets through.
                 let floors =
                     offers
-                    |> Array.map (fun (p, seller) ->
-                        match TransferNegotiation.reputationFloor market people seller squads[seller.Id] p with
+                    |> Array.map (fun (p, seller, _) ->
+                        match TransferNegotiation.reputationFloor market bestScale seller squads[seller.Id] p with
                         | Some floor -> floor
                         | None -> Int32.MinValue)
 
                 position,
                 { Offers = offers
-                  Floors = minTree floors })
+                  Floors = minTree floors
+                  Prices = offers |> Array.map (fun (_, _, price) -> wholeEuros price) |> minTree })
             |> Map.ofList
 
         let homes = System.Collections.Generic.Dictionary<ClubId * Position, int list>()
 
         for KeyValue(position, shelf) in shelves do
             for index in shelf.Offers.Length - 1 .. -1 .. 0 do
-                let p = fst shelf.Offers[index]
+                let p, _, _ = shelf.Offers[index]
 
                 for club in
                     p.History
@@ -146,6 +163,8 @@ module ManagerAgent =
         { Market = market
           People = people
           Balance = balance
+          Heat = heat
+          Squads = squads
           Shelves = shelves
           Homes = homes }
 
@@ -175,19 +194,32 @@ module ManagerAgent =
         else
             buildListing market people balance state
 
-    /// A player is only a candidate a club could actually sign: its asking price sits within the overpay tolerance of
-    /// market value, and he would accept the club's standard salary. Without this, the best players of the world at
-    /// a position are picked every time, and their asks are out of reach, so no talk ever ends in a deal. Candidates
-    /// come best first and lazily, so a need that takes the first two asks no more players than it must.
+    /// The first index at or after `from` where both trees are within their limits, or -1.
+    let rec private firstWithin (floors: int[]) (reputation: int) (prices: int[]) (purse: int) (from: int) : int =
+        match firstAtMost floors from reputation with
+        | -1 -> -1
+        | tempted ->
+            match firstAtMost prices tempted purse with
+            | -1 -> -1
+            | payable when payable = tempted -> payable
+            | payable -> firstWithin floors reputation prices purse payable
+
+    /// A player is only a candidate a club could actually sign: what his club asks it is within `ceiling`, the most it
+    /// pays for a player it rates so, and within its purse and wage room, and he would say yes to it. Without this the
+    /// best players of the world at a position are picked every time, out of reach, so no talk ever ends in a deal.
+    /// Candidates come best first and lazily, so a need that takes the first two asks no more players than it must.
     let private candidatesFor
-        (market: MarketConfig)
-        (people: PeopleConfig)
-        (balance: BalanceConfig)
+        (listing: Listing)
+        (ceiling: Position -> Player -> Money)
         (buyer: Club)
         (state: GameState)
         : Position -> Player seq =
-        let infrastructure = balance.World.Engine.Infrastructure
-        let listing = listingFor market people balance state
+        let market = listing.Market
+        let people = listing.People
+        let infrastructure = listing.Balance.World.Engine.Infrastructure
+        let purse = TransferNegotiation.purseOf buyer
+        let limit = wholeEuros purse
+        let squad = listing.Squads[buyer.Id]
 
         fun position ->
             match listing.Shelves |> Map.tryFind position with
@@ -198,60 +230,129 @@ module ManagerAgent =
                     | true, indices -> indices
                     | _ -> []
 
-                // The floor decides every player except those to whom the buyer is a former home; they take the full
-                // answer, homecoming included. Walking both in shelf order keeps the best-first order.
+                // The buyer judges the player as its scouts read him, so a club with a weak network overrates some
+                // players, underrates others, and pays for what it believes.
+                let consider (index: int) : Player option =
+                    let p, seller, price = shelf.Offers[index]
+
+                    if
+                        seller.Id = buyer.Id
+                        || price > purse
+                        || not (ClubInfrastructure.watches infrastructure state.Countries buyer seller.Nationality)
+                    then
+                        None
+                    else
+                        let seen =
+                            { p with
+                                CurrentSkill = ClubInfrastructure.perceivedSkill infrastructure buyer state.Season p }
+
+                        let wage = TransferNegotiation.offerSalaryFor market people buyer p
+
+                        if
+                            ClubPolicy.priceFor market buyer price > ceiling position seen
+                            || not (TransferNegotiation.hasWageRoom buyer wage)
+                        then
+                            None
+                        else
+                            let move: TransferNegotiation.PlayerMove =
+                                { Buyer = buyer
+                                  BuyerSquad = squad
+                                  Current = Some seller
+                                  CurrentSquad = listing.Squads[seller.Id]
+                                  // Only clubs run by the AI shop here, and nobody remembers their coach.
+                                  Rapport = 0.0 }
+
+                            match TransferNegotiation.playerResponse market people move p wage with
+                            | ContractOffered _ -> Some seen
+                            | ContractRejectedByPlayer -> None
+
+                // The floor passes over the players no wage would tempt, except those to whom the buyer is a former home.
+                // Walking both in shelf order keeps the best-first order.
                 let rec walk (from: int) (homes: int list) =
                     seq {
-                        let byFloor = firstAtMost shelf.Floors from buyer.Reputation
+                        let byFloor = firstWithin shelf.Floors buyer.Reputation shelf.Prices limit from
 
-                        let next, viaHome, rest =
+                        let next, rest =
                             match homes with
-                            | home :: rest when byFloor = -1 || home <= byFloor -> home, true, rest
-                            | _ -> byFloor, false, homes
+                            | home :: rest when byFloor = -1 || home <= byFloor -> home, rest
+                            | _ -> byFloor, homes
 
                         if next >= 0 then
-                            let p, seller = shelf.Offers[next]
+                            match consider next with
+                            | Some candidate -> yield candidate
+                            | None -> ()
 
-                            let accepted =
-                                seller.Id <> buyer.Id
-                                && ClubInfrastructure.watches infrastructure state.Countries buyer seller.Nationality
-                                && (if viaHome then
-                                        let move: TransferNegotiation.PlayerMove =
-                                            { Buyer = buyer
-                                              BuyerSquad = contractedSquadOf buyer.Id state
-                                              Current = Some seller
-                                              CurrentSquad = contractedSquadOf seller.Id state
-                                              // Only clubs run by the AI shop here, and nobody remembers their coach.
-                                              Rapport = 0.0 }
-
-                                        match
-                                            TransferNegotiation.playerResponse
-                                                market
-                                                people
-                                                move
-                                                p
-                                                (TransferNegotiation.offerSalaryFor market people buyer.Id p)
-                                        with
-                                        | ContractOffered _ -> true
-                                        | ContractRejectedByPlayer -> false
-                                    else
-                                        true)
-
-                            // The buyer judges the player as its scouts read him, so a club with a weak network
-                            // overrates some players, underrates others, and pays for what it believes.
-                            if accepted then
-                                yield
-                                    { p with
-                                        CurrentSkill =
-                                            ClubInfrastructure.perceivedSkill infrastructure buyer state.Season p }
-
-                            yield! walk (next + 1) (if viaHome then rest else homes)
+                            // A player on both lists is considered once: the walk goes on past him either way.
+                            yield! walk (max from (next + 1)) rest
                     }
 
                 walk 0 homes
 
-    /// Contracted players of other clubs that the club's needs point at, ranked by SquadAnalysis and TargetSelection.
-    /// Free agents are not targets: a club signs them through SquadUpkeep, not through a negotiation.
+    /// Players the club has paid a fee for since the window opened. The market's record is newest first.
+    let private boughtThisWindow (market: MarketConfig) (clubId: ClubId) (state: GameState) : int =
+        match MarketConfig.windowStart market state.CurrentDate with
+        | None -> 0
+        | Some opened ->
+            state.Market.Completed
+            |> Seq.takeWhile (fun t -> t.Date >= opened)
+            |> Seq.filter (fun t -> t.To = clubId && t.Fee > Money.zero)
+            |> Seq.length
+
+    /// Contracted players of other clubs that `needs` point at, ranked by TargetSelection. Free agents are not targets: a
+    /// club signs them through SquadUpkeep, not through a negotiation.
+    let private targetsForNeeds
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (balance: BalanceConfig)
+        (clubId: ClubId)
+        (needs: SquadNeed list)
+        (state: GameState)
+        : TransferTarget list =
+        match state.Clubs |> Map.tryFind clubId, GameState.headCoach clubId state with
+        | Some club, Some _ ->
+            let squad = GameState.getSquad clubId state
+            let listing = listingFor market people balance state
+            let premium = ClubPolicy.upgradePremium balance.World.Engine.Identity club
+            let purse = TransferNegotiation.purseOf club
+
+            // The matching ladder: a positional gap outranks a depth gap, and a covered role only signs as a quality
+            // upgrade, at the premium the club's board allows.
+            let needAt (position: Position) =
+                needs
+                |> List.tryFind (function
+                    | NeedsPosition p
+                    | NeedsDepth p
+                    | NeedsQualityUpgrade p -> p = position)
+                |> Option.defaultValue (NeedsQualityUpgrade position)
+
+            // The most it pays: the going price for the player it believes it is buying, and never more than it has.
+            let ceiling (position: Position) (seen: Player) =
+                let going = Player.playerValue seen.CurrentSkill * decimal listing.Heat
+
+                min purse (SquadPlanner.cappedFee balance.Transfer premium (needAt position) going)
+
+            let candidates = candidatesFor listing ceiling club state
+
+            // The ceiling is set by the player the club believes in, so it is kept from the candidates it was asked for.
+            let seen = System.Collections.Generic.Dictionary<PlayerId, Player>()
+
+            let remembered (position: Position) =
+                candidates position
+                |> Seq.map (fun p ->
+                    seen[p.Id] <- p
+                    p)
+
+            // SquadPlanner closes the roles already saturated with bench warmers.
+            TargetSelection.selectTargets market squad needs remembered
+            |> SquadPlanner.refineTargets balance.Transfer state.CurrentDate squad state.PlayerExperiences state.Players
+            |> List.map (fun target ->
+                let player = seen[target.PlayerId]
+
+                { target with
+                    MaxFee = ceiling player.Position player })
+        | _ -> []
+
+    /// The players a club would go for today, whatever it has already bought.
     let targetsFor
         (market: MarketConfig)
         (people: PeopleConfig)
@@ -259,36 +360,13 @@ module ManagerAgent =
         (clubId: ClubId)
         (state: GameState)
         : TransferTarget list =
-        match state.Clubs |> Map.tryFind clubId, GameState.headCoach clubId state with
-        | Some club, Some _ ->
-            let squad = GameState.getSquad clubId state
-            let needs = SquadAnalysis.assessNeeds market squad
-            let candidates = candidatesFor market people balance club state
-
-            // SquadPlanner is the "always buy well" gate on every AI signing:
-            // refineTargets closes roles already saturated with bench warmers,
-            // and cappedFee only tolerates overpay when the gap is real.
-            TargetSelection.selectTargets market squad needs candidates
-            |> SquadPlanner.refineTargets balance.Transfer state.CurrentDate squad state.PlayerExperiences state.Players
-            |> List.map (fun target ->
-                // Matching ladder follows the invariant: a positional gap
-                // outranks a depth gap, and a covered role only signs as a
-                // quality upgrade (no overpay). refineTargets already proved
-                // the target lives in state.Players, so the lookup is total.
-                let need =
-                    match Map.tryFind target.PlayerId state.Players with
-                    | Some player ->
-                        needs
-                        |> List.tryFind (function
-                            | NeedsPosition p
-                            | NeedsDepth p
-                            | NeedsQualityUpgrade p -> p = player.Position)
-                        |> Option.defaultWith (fun () -> NeedsQualityUpgrade player.Position)
-                    | None -> NeedsQualityUpgrade GK
-
-                { target with
-                    MaxFee = SquadPlanner.cappedFee balance.Transfer need target.MaxFee })
-        | _ -> []
+        targetsForNeeds
+            market
+            people
+            balance
+            clubId
+            (SquadAnalysis.assessNeeds market (GameState.getSquad clubId state))
+            state
 
     // Every club asks for its own open talks as a buyer; grouping them once per negotiations map replaces a scan of
     // the world's negotiations per club. The lists keep the map's key order.
@@ -321,18 +399,36 @@ module ManagerAgent =
         | true, talks -> talks
         | _ -> []
 
+    /// One club's market Monday, step by step, so a report can say where its interest stopped.
+    type Approach =
+        {
+            /// Whether the club may open a talk at all: a window Monday, no crisis, no embargo, room for one more talk.
+            Eligible: bool
+            Needs: SquadNeed list
+            /// Players its needs point at whom it could sign: their club can spare them, the price is within what it pays
+            /// and has, and they would come. Best first.
+            Wanted: TransferTarget list
+            /// Those of them it approaches: up to the talks it has room for.
+            Approached: TransferTarget list
+        }
+
+    let private noApproach =
+        { Eligible = false
+          Needs = []
+          Wanted = []
+          Approached = [] }
+
     /// The weekly approach pass: only on a Monday inside a window, for a club that is AI-run, solvent, below its
-    /// squad ceiling and with a free slot for a new talk. Targets are kept only if the seller can spare the player
-    /// and the buyer can afford the ask.
-    let private project
+    /// squad ceiling and with a free slot for a new talk.
+    let approach
         (market: MarketConfig)
         (people: PeopleConfig)
         (balance: BalanceConfig)
         (clubId: ClubId)
         (state: GameState)
-        : AgentView =
+        : Approach =
         match state.Clubs |> Map.tryFind clubId with
-        | None -> ManagerView(clubId, [])
+        | None -> noApproach
         // Most days are not a window Monday; deciding that first spares every club its squad and negotiation reads.
         | Some _ when
             not (
@@ -340,7 +436,7 @@ module ManagerAgent =
                 && MarketConfig.windowOpen market state.CurrentDate
             )
             ->
-            ManagerView(clubId, [])
+            noApproach
         | Some club ->
             // The ceiling counts contracted players only: academy prospects sit in the club's list but are not in its
             // squad, and counting them shut every club out of the market once the academies had filled up.
@@ -353,21 +449,25 @@ module ManagerAgent =
             let atCeiling = squad.Length >= market.TargetSquadMax
 
             let eligible =
-                state.CurrentDate.DayOfWeek = DayOfWeek.Monday
-                && MarketConfig.windowOpen market state.CurrentDate
-                && GameState.managedClub state <> Some clubId
+                GameState.managedClub state <> Some clubId
                 && not (Finance.inCrisis club.Finance)
                 && not (FinanceControl.embargoed club.Finance)
                 && (not atCeiling || not (List.isEmpty (SquadAnalysis.makeweights market 1 squad)))
                 && openAsBuyer < market.MaxOpenNegotiationsPerClub
 
             if not eligible then
-                ManagerView(clubId, [])
+                noApproach
             else
                 let alreadyTalking (playerId: PlayerId) =
                     talks |> List.exists (fun n -> n.PlayerId = playerId)
 
-                let needs = SquadAnalysis.assessNeeds market squad
+                // A club that has bought its upgrades for the window looks only for players it is short of.
+                let needs =
+                    SquadAnalysis.assessNeeds market squad
+                    |> List.filter (function
+                        | NeedsQualityUpgrade _ -> boughtThisWindow market clubId state < market.UpgradesPerWindow
+                        | NeedsPosition _
+                        | NeedsDepth _ -> true)
 
                 // A depth need on the same position does not block a quality upgrade: a lone striker with a weak XI
                 // place still needs the upgrade. Only a position with no player at all is a gap, and a club at its
@@ -384,38 +484,27 @@ module ManagerAgent =
                             | _ -> false)
                     )
 
-                let targets =
-                    targetsFor market people balance clubId state
+                let wanted =
+                    targetsForNeeds market people balance clubId needs state
                     |> List.filter (fun target ->
                         not atCeiling
                         || (match state.Players |> Map.tryFind target.PlayerId with
                             | Some player -> isQualityTarget player
                             | None -> false))
-                    |> List.filter (fun target ->
-                        match state.Players |> Map.tryFind target.PlayerId with
-                        | Some player ->
-                            match Player.clubOf player with
-                            | Some sellerId when sellerId <> clubId ->
-                                match state.Clubs |> Map.tryFind sellerId with
-                                | Some _ ->
-                                    let sellerSquad = GameState.getSquad sellerId state
 
-                                    not (TransferNegotiation.sellWouldBreakSquad market sellerSquad player.Id)
-                                    && not (alreadyTalking player.Id)
-                                    && TransferNegotiation.canAfford
-                                        club
-                                        target.MaxFee
-                                        (TransferNegotiation.offerSalaryFor market people clubId player)
-                                | None -> false
-                            | _ -> false
-                        | None -> false)
+                let approached =
+                    wanted
+                    |> List.filter (fun target -> not (alreadyTalking target.PlayerId))
                     |> List.sortWith (fun a b ->
                         match compare b.Priority a.Priority with
                         | 0 -> compare a.PlayerId b.PlayerId
                         | c -> c)
                     |> List.truncate (market.MaxOpenNegotiationsPerClub - openAsBuyer)
 
-                ManagerView(clubId, targets)
+                { Eligible = true
+                  Needs = needs
+                  Wanted = wanted
+                  Approached = approached }
 
     let private decide (view: AgentView) : Intent<ManagerIntent> list =
         match view with
@@ -429,5 +518,7 @@ module ManagerAgent =
 
     let make (ctx: WorldContext) (clubId: ClubId) : Agent<ManagerIntent> =
         { Id = ManagerAgentId clubId
-          Project = project ctx.Engine.Market ctx.Engine.People ctx.Rules clubId
+          Project =
+            fun state ->
+                ManagerView(clubId, (approach ctx.Engine.Market ctx.Engine.People ctx.Rules clubId state).Approached)
           Decide = decide }

@@ -686,7 +686,7 @@ module WorldGen =
 
                         // The pool is drawn last so that every club, staff member, contracted player and competition
                         // is generated from the same random stream as before the pool existed.
-                        let gs = gs |> FreeAgentPoolGen.seed config.Population year
+                        let gs = gs |> FreeAgentPoolGen.seed config.Market config.Population year
 
                         // Facilities follow standing, and deals are signed before the budgets that count on them.
                         let gs =
@@ -701,6 +701,7 @@ module WorldGen =
 
                         // The first season's objectives come from the same expected finish as every later one.
                         gs
+                        |> FootballEngine.World.Economy.setReserves config.Economy config.Identity
                         |> FootballEngine.World.Economy.resetBudgets
                             config.Economy
                             config.Infrastructure

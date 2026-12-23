@@ -186,7 +186,7 @@ module PeopleSoak =
                 && TransferNegotiation.canAfford
                     club
                     (Player.playerValue p.CurrentSkill * feeOverValue)
-                    (TransferNegotiation.suggestedSalary p))
+                    (TransferNegotiation.offerSalaryFor engine.Market engine.People club p))
             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
             |> Seq.tryHead
             |> Option.map (fun p ->
@@ -205,8 +205,6 @@ module PeopleSoak =
         if squad.Length >= squadGoal then
             gs
         else
-            let finance = gs.Clubs[gs.UserClubId].Finance
-            let room = finance.WageBudget - finance.WageCommitment
             let bar = quality * float (Club.medianSkill squad)
 
             let at position =
@@ -217,17 +215,10 @@ module PeopleSoak =
                 at p.Position < deepEnough
                 && p.Status = Available
                 && float p.CurrentSkill >= bar
-                && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room)
+                && (FreeAgency.agree engine gs gs.UserClubId p).IsOk)
             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
             |> Seq.tryHead
-            |> Option.map (fun p ->
-                Transfer.signFreeAgent
-                    gs.UserClubId
-                    (Player.playerSalary p.CurrentSkill)
-                    contractYears
-                    (ContractRules.clausesFor engine.Market p None)
-                    p.Id
-                    gs)
+            |> Option.map (fun p -> command (ManagerCommand.Transfer(SignFreeAgent(gs.UserClubId, p.Id))) gs)
             |> Option.defaultValue gs
 
     /// Brings the best of the academy into the first team.
@@ -243,7 +234,7 @@ module PeopleSoak =
                 gs.CurrentDate
                 gs.UserClubId
                 p.Id
-                (Player.playerSalary p.CurrentSkill)
+                (Wages.at gs.Clubs[gs.UserClubId] p.CurrentSkill)
                 contractYears
                 ContractRole.Prospect
                 0
@@ -307,7 +298,12 @@ module PeopleSoak =
                     |> Seq.sortBy fst
                     |> List.ofSeq
 
-                Ok(MatchPhase.runFixturesInBackground balance fixtures (beforeMatch day.State), day.Clock)
+                let played =
+                    MatchPhase.runFixturesInBackground balance fixtures (beforeMatch day.State)
+                    |> FinancePhase.creditGates balance.World.Engine.Economy balance.World.Engine.Rivalry (fun _ ->
+                        true)
+
+                Ok(played, day.Clock)
 
     let private saveSize (name: string) (gs: GameState) (clock: WorldClock) : int64 =
         let directory =

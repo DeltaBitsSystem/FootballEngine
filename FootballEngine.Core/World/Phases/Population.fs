@@ -8,12 +8,6 @@ open FootballEngine.Generation
 open FootballEngine.World
 open FootballEngine.World.Pulse
 
-/// What happens to a free agent who is still unsigned at the roll.
-type FreeAgentFate =
-    | Stay
-    | Retire
-    | Leave
-
 /// What the club makes of one of its expiring players at the roll. Only a Wanted player is offered new terms; the
 /// others leave free, and the verdict is what the season's report counts.
 type RenewalVerdict =
@@ -167,8 +161,10 @@ module Population =
 
     /// A renewal is offered to each Wanted player of an AI club, best first, and fits only inside the club's room: the
     /// wage budget less the wages of the contracts that run on past this season. A contract ending now is not counted,
-    /// since a player not renewed leaves at processContracts and his wage is no longer owed. Each renewal takes its
-    /// annual wage out of the room, so the room is the real one at every step. The club the user runs is never renewed.
+    /// since a player not renewed leaves at processContracts and his wage is no longer owed. Before the roll those wages
+    /// are still being paid, so the raise must also fit beside today's bill; one that does not waits for the roll. Each
+    /// renewal takes its wage out of the room, so the room is the real one at every step. The club the user runs is
+    /// never renewed.
     let renewExpiring
         (market: MarketConfig)
         (identity: IdentityConfig)
@@ -204,11 +200,29 @@ module Population =
                             |> Option.map (fun c -> Finance.annualWage c.Salary)
                             |> Option.defaultValue Money.zero)
 
+                    // What the season still has room for on top of every wage paid today; at the roll the contracts that
+                    // end are about to leave the bill, so it sets no limit.
+                    let raiseRoom (budget: Money) =
+                        if season < gs.Season then
+                            budget
+                        else
+                            budget
+                            - (squad
+                               |> List.sumBy (fun p ->
+                                   Player.contractOf p
+                                   |> Option.map (fun c -> Finance.annualWage c.Salary)
+                                   |> Option.defaultValue Money.zero))
+
                     let budget =
                         acc.Clubs
                         |> Map.tryFind clubId
                         |> Option.map (fun c -> c.Finance.WageBudget)
                         |> Option.defaultValue Money.zero
+
+                    let going (current: Money) (p: Player) =
+                        match acc.Clubs |> Map.tryFind clubId with
+                        | Some club -> ContractRules.renewalSalary config.RenewRaise club current p
+                        | None -> current
 
                     // The club offers first to the players it rates highest, as its coach rates them for a place.
                     let rate =
@@ -228,23 +242,24 @@ module Population =
                     let places = market.TargetSquadMax - staying.Length
                     let keeperStays = staying |> List.exists (fun p -> p.Position = GK)
 
-                    let state, _, _ =
+                    let state, _, _, _ =
                         offered
                         |> List.fold
-                            (fun (state: GameState, room: Money, places: int) (p: Player) ->
+                            (fun (state: GameState, room: Money, raises: Money, places: int) (p: Player) ->
                                 let age = Player.age date p
 
                                 let current =
                                     Player.contractOf p |> Option.map _.Salary |> Option.defaultValue Money.zero
 
-                                let salary = ContractRules.renewalSalary config.RenewRaise current p
+                                let salary = going current p
 
                                 let wage = Finance.annualWage salary
 
+                                let extra = wage - Finance.annualWage current
                                 let needed = p.Position = GK && not keeperStays
 
-                                if wage > room || (places <= 0 && not needed) then
-                                    state, room, places
+                                if wage > room || extra > max Money.zero raises || (places <= 0 && not needed) then
+                                    state, room, raises, places
                                 else
                                     match
                                         Renewals.applyContract
@@ -272,9 +287,9 @@ module Population =
                                                                         TransferListed = false
                                                                         ClubListed = false } })) }
 
-                                        calm, room - wage, places - 1
-                                    | None -> state, room, places)
-                            (acc, budget - runningOn, places)
+                                        calm, room - wage, raises - extra, places - 1
+                                    | None -> state, room, raises, places)
+                            (acc, budget - runningOn, raiseRoom budget, places)
 
                     state)
                 gs
@@ -348,45 +363,13 @@ module Population =
             FormerPlayers = formerPlayers }
         |> withoutRows leaving
 
-    /// A free agent the roll found still unsigned (`stale` holds the players already free before the roll) either retires
-    /// or, if he is below the bottom league's median times LeaveWorldSkillShare, leaves football. Free agents who were
-    /// released this roll are not in `stale`, so they get a full season on the market first. A leaver goes to football
-    /// outside the simulated leagues, which is why no club here will ever sign him: he is archived straight away.
+    /// A free agent the roll found still unsigned (`stale` holds the players already free before the roll) retires at
+    /// FreeAgentRetireAge, or leaves football if younger. The clubs he would play for ask for him every day, so one who
+    /// went a whole season without a club is wanted by none: left on the list, he was the find of whoever had a place.
+    /// Free agents who were released this roll are not in `stale`, so they get a full season on the market first. A leaver
+    /// goes to football outside the simulated leagues and is archived straight away.
     let settleStaleFreeAgents (config: PopulationConfig) (stale: Set<PlayerId>) (gs: GameState) : GameState =
         let date = gs.CurrentDate
-
-        // A national squad belongs to no league, so it must not set the bottom level the threshold is read from.
-        let professionalClubs =
-            gs.Clubs
-            |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
-            |> Map.keys
-
-        let bottomLevel =
-            professionalClubs
-            |> Seq.fold (fun level club -> max level (leagueLevelOf gs club)) 0
-
-        let bottomSquad =
-            professionalClubs
-            |> Seq.filter (fun club -> leagueLevelOf gs club = bottomLevel)
-            |> Seq.collect (fun club -> contractedSquad club gs)
-            |> List.ofSeq
-
-        let threshold = float (Club.medianSkill bottomSquad) * config.LeaveWorldSkillShare
-
-        let fate (p: Player) =
-            if Player.age date p >= config.FreeAgentRetireAge then
-                FreeAgentFate.Retire
-            elif float p.CurrentSkill < threshold then
-                FreeAgentFate.Leave
-            // A senior player no simulated club signed through a whole window is not wanted here: he plays on outside the
-            // simulated leagues. Only a young player who can still grow past the bottom division is worth waiting for.
-            elif
-                Player.age date p > config.StaleProspectMaxAge
-                || float p.PotentialSkill < float (Club.medianSkill bottomSquad)
-            then
-                FreeAgentFate.Leave
-            else
-                FreeAgentFate.Stay
 
         let stalePlayers =
             stale
@@ -394,9 +377,9 @@ module Population =
             |> Seq.filter (fun p -> p.Affiliation = FreeAgent)
             |> List.ofSeq
 
-        let retirees = stalePlayers |> List.filter (fun p -> fate p = FreeAgentFate.Retire)
-
-        let leavers = stalePlayers |> List.filter (fun p -> fate p = FreeAgentFate.Leave)
+        let retirees, leavers =
+            stalePlayers
+            |> List.partition (fun p -> Player.age date p >= config.FreeAgentRetireAge)
 
         let retiredIds = retirees |> List.map _.Id |> Set.ofList
         let leavingIds = leavers |> List.map _.Id |> Set.ofList

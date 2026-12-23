@@ -249,6 +249,8 @@ type TranslationKey =
     | FinanceCashSub
     | FinanceTransfers
     | FinanceTransfersSub
+    | FinanceTransfersReason
+    | FinanceTransfersNoCash
     | FinanceWages
     | FinanceWagesSub
     | FinanceForecast
@@ -788,6 +790,7 @@ type TranslationKey =
     | TransferFilterDef
     | TransferFilterMid
     | TransferFilterAtt
+    | TransferFilterFree
     | TransferNoPlayersTitle
     | TransferNoPlayersSub
     | TransferNoSelectionTitle
@@ -805,6 +808,10 @@ type TranslationKey =
     | TransferOnWatchlist
     | TransferAddWatchlist
     | TransferMakeOffer
+    | FreeAgentSign
+    | FreeAgentTerms
+    | FreeAgentSignedTitle
+    | FreeAgentSignedBody
     | TransferNegotiationTitle
     | TransferOfferedFee
     | TransferMarketValue
@@ -1568,6 +1575,12 @@ module Localization =
           TranslationKey.FinanceCashSub, "Disponible hoy", "Available today"
           TranslationKey.FinanceTransfers, "Fichajes", "Transfers"
           TranslationKey.FinanceTransfersSub, "Capacidad libre", "Free capacity"
+          TranslationKey.FinanceTransfersReason,
+          "Fichajes: la directiva da el {share}% de la caja que pasa de {reserve}, lo revisa en enero y te devuelve el {sale}% de cada venta.",
+          "Transfers: the board gives {share}% of the cash above {reserve}, looks again in January and returns {sale}% of every sale."
+          TranslationKey.FinanceTransfersNoCash,
+          "Fichajes: la caja no llega a la reserva de {reserve}, así que la directiva no agrega plata. Te devuelve el {sale}% de cada venta.",
+          "Transfers: cash is short of the {reserve} reserve, so the board adds no money. It returns {sale}% of every sale."
           TranslationKey.FinanceWages, "Salarios", "Wages"
           TranslationKey.FinanceWagesSub, "Compromiso", "Commitment"
           TranslationKey.FinanceForecast, "Previsión", "Forecast"
@@ -1576,8 +1589,8 @@ module Localization =
           TranslationKey.FinanceDebt, "Deuda", "Debt"
           TranslationKey.FinanceDividendReserve, "Reserva antes de dividendo", "Reserve before dividend"
           TranslationKey.FinanceDividendHint,
-          "Al cierre de cada temporada, los dueños retiran la mitad de la caja que supere {reserve} (un año de ingresos esperados). Invertir en el plantel la mantiene en el club.",
-          "At each season's close, the owners take half of the cash above {reserve} (a year of expected income). Spending it on the squad keeps it in the club."
+          "Al cierre de cada temporada, los dueños retiran la mitad de la caja que supere {reserve}, unos {months} meses de ingresos. Invertir en el plantel la mantiene en el club.",
+          "At each season's close, the owners take half of the cash above {reserve}, about {months} months of income. Spending it on the squad keeps it in the club."
           TranslationKey.FinanceLedger, "Últimas operaciones", "Recent operations"
           TranslationKey.FinanceLedgerEmpty,
           "Todavía no hubo movimientos de caja esta temporada.",
@@ -2321,6 +2334,7 @@ module Localization =
           TranslationKey.TransferFilterDef, "DEF", "DEF"
           TranslationKey.TransferFilterMid, "MED", "MID"
           TranslationKey.TransferFilterAtt, "DEL", "ATT"
+          TranslationKey.TransferFilterFree, "LIBRES", "FREE"
           TranslationKey.TransferNoPlayersTitle, "No se encontraron jugadores", "No players found"
           TranslationKey.TransferNoPlayersSub,
           "Probá cambiar la búsqueda o los filtros",
@@ -2350,6 +2364,14 @@ module Localization =
           TranslationKey.TransferOnWatchlist, "Dejar de seguir", "Unfollow"
           TranslationKey.TransferAddWatchlist, "Seguir", "Follow"
           TranslationKey.TransferMakeOffer, "Hacer oferta", "Make Offer"
+          TranslationKey.FreeAgentSign, "Fichar libre", "Sign free agent"
+          TranslationKey.FreeAgentTerms,
+          "Firma ya hasta {until} por {wage}. Pide una prima de {fee}, que sale del presupuesto de fichajes.",
+          "He signs now until {until} on {wage}. He asks a signing fee of {fee}, out of the transfer budget."
+          TranslationKey.FreeAgentSignedTitle, "Llegó {player}", "{player} has joined"
+          TranslationKey.FreeAgentSignedBody,
+          "Firmó hasta {until} y cobra {wage}.",
+          "He signed until {until} on {wage}."
           TranslationKey.TransferNegotiationTitle, "Negociación de traspaso", "Transfer Negotiation"
           TranslationKey.TransferOfferedFee, "Traspaso ofrecido", "Offered Fee"
           TranslationKey.TransferMarketValue, "Valor de mercado", "Market Value"

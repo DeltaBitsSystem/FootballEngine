@@ -426,7 +426,11 @@ module SituationTests =
 
                   let once = answer sit.Id SituationChoice.RaiseSalary raised
                   let salaryAfter = (Player.contractOf once.Players[pid]).Value.Salary
-                  Expect.equal salaryAfter (Player.playerSalary 190) "the wage is raised to the market"
+
+                  Expect.equal
+                      salaryAfter
+                      (Wages.at gs.Clubs[gs.UserClubId] 190)
+                      "the wage is raised to what the club pays his level"
 
                   let twice =
                       Situations.answer engine pulse sit.Id SituationChoice.RefuseDemand once

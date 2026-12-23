@@ -18,7 +18,21 @@ module AiMarketTests =
 
     let private market = WorldEngineConfig.defaults.Market
 
-    let private balance = FootballEngine.Core.Match.CareerBalance.forSave None
+    // How a talk moves is tested at plain prices: the season's heat, the bargaining and the rich buyer have their own
+    // tests in MarketMoneyTests.
+    let private balance =
+        let shipped = FootballEngine.Core.Match.CareerBalance.forSave None
+
+        { shipped with
+            World =
+                { shipped.World with
+                    Engine =
+                        { shipped.World.Engine with
+                            Market =
+                                { market with
+                                    HeatElasticity = 0.0
+                                    HaggleSpread = 0.0
+                                    RichBuyerPremium = 0.0 } } } }
 
     let private advance (state: GameState) =
         TransferSupervisor.advance (WorldTestContext.ofBalance balance state) state
@@ -580,7 +594,8 @@ module AiMarketTests =
               testCase "a failed finance step leaves the state exactly as it was"
               <| fun _ ->
                   let fee = Player.playerValue 100
-                  let salary = TransferNegotiation.offerSalary market sellerPlayers[3]
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerPlayers |> List.map _.Id)
+                  let salary = TransferNegotiation.offerSalary market buyer sellerPlayers[3]
                   let reservation = $"transfer:{int targetId}:2:{fee}"
 
                   let blocked =
@@ -594,8 +609,6 @@ module AiMarketTests =
                         State = ObligationCommitted
                         AccruedAmount = fee
                         PaidAmount = 0m<eur> }
-
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerPlayers |> List.map _.Id)
 
                   let buyerWithBlock =
                       { buyer with
@@ -882,7 +895,7 @@ module AiMarketTests =
                       "a free agent freed inside the window keeps his full window on the market"
 
               testCase
-                  "a club between the floor and its fill size takes a free agent above its median, and a full squad none"
+                  "a club takes free depth up to its fill size, a free agent who would play up to its ceiling, and neither past it"
               <| fun _ ->
                   let monday = DateTime(2026, 7, 6)
 
@@ -902,14 +915,24 @@ module AiMarketTests =
                           Birthday = DateTime(2000, 1, 1)
                           Affiliation = FreeAgent }
 
-                  let run (count: int) =
+                  // As good as everyone there: depth, not one of the first eighteen.
+                  let level =
+                      { mkPlayer 9003 (ClubId 0) DC 70 1_000m<eur> with
+                          Birthday = DateTime(2000, 1, 1)
+                          Affiliation = FreeAgent }
+
+                  let runWith (free: Player list) (count: int) =
                       let squad = squadOf count (ClubId 2)
                       let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (squad |> List.map _.Id)
 
-                      let state =
-                          mkState monday [ buyer ] (squad @ [ above; below ]) [ coachFor (ClubId 2) ] []
+                      let state = mkState monday [ buyer ] (squad @ free) [ coachFor (ClubId 2) ] []
 
                       upkeep state
+
+                  let run = runWith [ above; below ]
+
+                  let depthSigns count =
+                      Player.clubOf (runWith [ level ] count).Players[level.Id] = Some(ClubId 2)
 
                   let twentySix = run 26
 
@@ -923,13 +946,17 @@ module AiMarketTests =
                       FreeAgent
                       "the free agent below the median stays free"
 
-                  // FreeAgentFillSize is 30: a squad of 30 is full, so the fill stops there.
-                  let atFillSize = run 30
+                  Expect.isTrue (depthSigns (market.FreeAgentFillSize - 1)) "below the fill size depth is worth a place"
+                  Expect.isFalse (depthSigns market.FreeAgentFillSize) "at the fill size it is not"
 
-                  Expect.equal
-                      atFillSize.Players[(PlayerId 9001)].Affiliation
-                      FreeAgent
-                      "a club at the fill size signs no free agent for the gain"
+                  let regularSigns count =
+                      Player.clubOf (run count).Players[above.Id] = Some(ClubId 2)
+
+                  Expect.isTrue
+                      (regularSigns (market.TargetSquadMax - 1))
+                      "a man who would play takes the last place, or he waits for whoever asks"
+
+                  Expect.isFalse (regularSigns market.TargetSquadMax) "a full squad signs nobody"
 
               testCase "a short club signs a free agent at 0.92 of its median and not one at 0.85"
               <| fun _ ->

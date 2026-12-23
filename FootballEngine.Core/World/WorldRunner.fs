@@ -584,7 +584,13 @@ module WorldRunner =
         let nextGs =
             match MatchPhase.getAiFixturesToday gs with
             | [] -> gs
-            | fixtures -> MatchPhase.runFixturesWithBalance balance fixtures gs
+            | fixtures ->
+                let ids = fixtures |> List.map fst |> Set.ofList
+
+                // The user's own gate was credited when his match was committed.
+                MatchPhase.runFixturesWithBalance balance fixtures gs
+                |> FinancePhase.creditGates balance.World.Engine.Economy balance.World.Engine.Rivalry (fun id ->
+                    ids.Contains id)
 
         let todayPlayed =
             nextGs.Competitions

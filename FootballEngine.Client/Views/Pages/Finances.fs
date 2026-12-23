@@ -175,9 +175,11 @@ module FinancesView =
             let finance = club.Finance
             let forecast = Finance.forecast finance
 
+            let engine =
+                (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine
+
             let dividendReserve =
-                let economy =
-                    (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine.Economy
+                let economy = engine.Economy
 
                 max
                     finance.BoardPolicy.MinimumCashReserve
@@ -239,6 +241,11 @@ module FinancesView =
                                 Detail = Some(tr TranslationKey.FinanceForecastSub)
                                 ValueSize = Some 26f }
                             [] ]
+                  Ui.body
+                      12.5f
+                      Palette.textSub
+                      (LedgerText.transferBudgetReason engine club)
+                      [ textWrap true; widthFill ]
                   hstack
                       [ widthFill; gap Ui.gutter; align Align.Start ]
                       [ vstack
@@ -311,7 +318,15 @@ module FinancesView =
                                         Palette.textMuted
                                         (Localization.resolve
                                             TranslationKey.FinanceDividendHint
-                                            [ "reserve", Formatters.money dividendReserve ])
+                                            [ "reserve", Formatters.money dividendReserve
+                                              "months",
+                                              string (
+                                                  int (
+                                                      System.Math.Round(
+                                                          12.0 * engine.Economy.DividendReserveRevenueShare
+                                                      )
+                                                  )
+                                              ) ])
                                         [ textWrap true; widthFill ] ]
                               Card.create
                                   [ widthFill; padding 20f; gap 4f ]

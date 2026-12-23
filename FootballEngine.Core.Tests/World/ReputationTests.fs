@@ -585,7 +585,7 @@ module ReputationTests =
 
                   let ceiling =
                       decimal config.Board.AdministrationWageCeiling
-                      * Player.playerSalary player.CurrentSkill
+                      * Wages.at gs0.Clubs[clubId] player.CurrentSkill
 
                   let overpaid =
                       { gs0 with

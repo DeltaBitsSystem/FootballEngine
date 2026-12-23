@@ -409,8 +409,7 @@ module ClubFacilitiesTests =
 
                   let result =
                       Transfers.decide
-                          MarketConfig.defaults
-                          PeopleConfig.defaults
+                          WorldEngineConfig.defaults
                           gs
                           (TransferCommand.MakeOffer(ClubId 1, player.Id, 1_000m<eur>))
 

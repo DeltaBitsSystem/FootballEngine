@@ -154,7 +154,7 @@ module PeopleTests =
                             spell former.Id (DateTime(2020, 7, 1)) (Some(DateTime(2024, 7, 1))) false ]
                           gs
 
-                  let demand = TransferNegotiation.demandOf market player
+                  let demand = TransferNegotiation.demandOf market seller player
                   let below = demand * 0.9m
                   let strongSeller = { seller with Reputation = 9000 }
                   let weakBuyer = { other with Reputation = 1000 }
@@ -195,7 +195,7 @@ module PeopleTests =
                             spell academy.Id (DateTime(2023, 7, 1)) (Some(DateTime(2024, 7, 1))) true ]
                           gs
 
-                  let demand = TransferNegotiation.demandOf market player
+                  let demand = TransferNegotiation.demandOf market seller player
 
                   Expect.isTrue
                       (accepted (

@@ -76,6 +76,7 @@
     <Compile Include="Domain\Selection.fs"/>
     <Compile Include="Domain\WorldNews.fs"/>
     <Compile Include="Domain\Transfer.fs"/>
+    <Compile Include="Domain\FreeAgency.fs"/>
     <Compile Include="Domain\Transfers.fs"/>
     <Compile Include="Domain\Renewals.fs"/>
     <Compile Include="Domain\ManagerCommands.fs"/>

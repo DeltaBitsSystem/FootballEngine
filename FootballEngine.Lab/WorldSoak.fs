@@ -529,7 +529,7 @@ module WorldSoak =
                 |> Map.count
 
             let fees =
-                match income.TryGetValue "Transfer fee" with
+                match income.TryGetValue(string LedgerItem.TransferFee) with
                 | true, value -> value
                 | _ -> Money.zero
 
@@ -874,33 +874,11 @@ module WorldSoak =
             |> List.filter (fun c -> (GameState.headCoach c state).IsSome)
             |> List.length
 
-        let passing (clubId: ClubId) =
-            let club = state.Clubs[clubId]
-
-            ManagerAgent.targetsFor market WorldEngineConfig.defaults.People balance clubId state
-            |> List.filter (fun target ->
-                match state.Players.TryFind target.PlayerId with
-                | Some player ->
-                    match Player.clubOf player with
-                    | Some seller when seller <> clubId ->
-                        let sellerSquad = GameState.getSquad seller state
-
-                        not (TransferNegotiation.sellWouldBreakSquad market sellerSquad player.Id)
-                        && TransferNegotiation.canAfford
-                            club
-                            target.MaxFee
-                            (TransferNegotiation.offerSalary market player)
-                    | _ -> false
-                | None -> false)
-            |> List.length
-
         let withTargets =
             aiClubs
             |> List.filter (fun c ->
                 not (ManagerAgent.targetsFor market WorldEngineConfig.defaults.People balance c state).IsEmpty)
             |> List.length
-
-        let withPassing = aiClubs |> List.filter (fun c -> passing c > 0) |> List.length
 
         let needsAt (gap: int) =
             aiClubs
@@ -945,7 +923,7 @@ module WorldSoak =
             withCandidate
             |> List.filter (fun c ->
                 candidatesFor c
-                |> List.exists (fun p -> Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room c))
+                |> List.exists (fun p -> (FreeAgency.agree WorldEngineConfig.defaults state c p).IsOk))
 
         let sizes =
             aiClubs
@@ -965,7 +943,7 @@ module WorldSoak =
             (aiClubs |> List.filter (fun c -> room c < Money.zero) |> List.length)
 
         printfn
-            "  arrivals-gate season=%d (%s): aiClubs=%d withCoach=%d inCrisis=%d belowCeilingAll=%d belowCeilingContracted=%d withTargets=%d withPassingTargets=%d"
+            "  arrivals-gate season=%d (%s): aiClubs=%d withCoach=%d inCrisis=%d belowCeilingAll=%d belowCeilingContracted=%d withTargets=%d"
             gs.Season
             (monday.ToString("yyyy-MM-dd"))
             aiClubs.Length
@@ -974,7 +952,6 @@ module WorldSoak =
             belowAll
             belowContracted
             withTargets
-            withPassing
 
     // One-off timing of the daily steps that run without fixtures. Each step runs on the same state three times, and
     // the median is kept; the weekly training step is divided by seven, since it runs once a week.
@@ -1668,7 +1645,7 @@ module WorldSoak =
         |> List.map snd
 
     /// Spearman rank correlation: the Pearson correlation of the two rankings.
-    let private spearman (pairs: (float * float) list) : float =
+    let spearman (pairs: (float * float) list) : float =
         let xs = pairs |> List.map fst |> averageRanks
         let ys = pairs |> List.map snd |> averageRanks
         let mx, my = average xs, average ys

@@ -25,9 +25,19 @@ type SellerVerdict =
     | CounterAt of asking: Money
     | RefuseFee of reason: string
 
+/// What a player's skill is worth in wages at one club.
+module Wages =
+
+    let at (club: Club) (skill: int) : Money =
+        Money.ofDecimal (Decimal.Round(Money.toDecimal (Player.playerSalary skill) * decimal club.Finance.WageScale, 2))
+
 module TransferNegotiation =
 
     let private clubBudgetSafetyFactor = 1.2m
+
+    /// The highest fee `club` can commit to: its free transfer budget less the margin that keeps a deal from emptying it.
+    let purseOf (club: Club) : Money =
+        max Money.zero (Finance.availableForTransfers club.Finance / clubBudgetSafetyFactor)
 
     /// Skill ranks inside a squad, best first; ties go to the lower id so the ranking is the same on every run.
     let skillRanks (squad: Player list) : Map<PlayerId, int> =
@@ -73,11 +83,12 @@ module TransferNegotiation =
 
         remaining.Length < config.TargetSquadMin || keepers < config.MinGoalkeepers
 
-    /// What he asks in wages: a contracted player wants a raise to change clubs, a free agent the market salary for his skill.
-    let demandOf (config: MarketConfig) (p: Player) : Money =
+    /// What he asks `buyer` for in wages: a contracted player wants a raise to change clubs, a free agent what the club
+    /// pays players like him.
+    let demandOf (config: MarketConfig) (buyer: Club) (p: Player) : Money =
         match p.Affiliation with
         | Contracted(_, contract) -> Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio))
-        | _ -> Player.playerSalary p.CurrentSkill
+        | _ -> Wages.at buyer p.CurrentSkill
 
     /// The share of minutes `p` can expect in `squad`: the best of his position starts, the second rotates, the rest
     /// wait on the bench. He is not counted against himself; between equals the lower id plays, so a row of equal
@@ -112,16 +123,28 @@ module TransferNegotiation =
             Rapport: float
         }
 
-    /// The wage he will not go below: his demand, less the homecoming discount when the buyer is a former home.
-    let wageFloor (config: MarketConfig) (people: PeopleConfig) (homecoming: bool) (p: Player) : Money =
-        if homecoming then
-            demandOf config p * decimal people.HomeSalaryDiscount
+    /// The wage at which money neither pulls nor holds him: his demand, less the homecoming discount when the buyer is a
+    /// former home.
+    let wageAsked (config: MarketConfig) (people: PeopleConfig) (buyer: Club) (p: Player) : Money =
+        if PlayerSpells.isFormerHome people buyer.Id p then
+            demandOf config buyer p * decimal people.HomeSalaryDiscount
         else
-            demandOf config p
+            demandOf config buyer p
 
-    /// What a move is worth to him, 0 being indifferent: the log of the wage over his floor, the minutes he expects at
-    /// the buyer over those he has now, the reputation he gains or loses and what the buyer's manager is worth to him. Going home he minds no reputation; a
-    /// player who asked to leave or is unhappy minds only reputation he would gain.
+    /// The wage he will not go below, however much he wants the move: a contracted player gives up AgencyWageCutMax of
+    /// what he asks for minutes or a bigger club; a free agent asks the club's own level and takes no less.
+    let wageFloor (config: MarketConfig) (people: PeopleConfig) (buyer: Club) (p: Player) : Money =
+        let asked = wageAsked config people buyer p
+
+        match p.Affiliation with
+        | Contracted _ when not (PlayerSpells.isFormerHome people buyer.Id p) ->
+            asked * decimal (1.0 - config.AgencyWageCutMax)
+        | _ -> asked
+
+    /// What a move is worth to him, 0 being indifferent: the log of the wage over the one he asks, the minutes he
+    /// expects at the buyer over those he has now, the reputation he gains or loses and what the buyer's manager is
+    /// worth to him. Going home he minds no reputation; a player who asked to leave or is unhappy minds only reputation
+    /// he would gain.
     let moveAppeal
         (config: MarketConfig)
         (people: PeopleConfig)
@@ -130,13 +153,13 @@ module TransferNegotiation =
         (salary: Money)
         : float =
         let homecoming = PlayerSpells.isFormerHome people move.Buyer.Id p
-        let floor = Money.toFloat (wageFloor config people homecoming p)
+        let asked = Money.toFloat (wageAsked config people move.Buyer p)
 
         let salaryTerm =
-            if floor <= 0.0 then
+            if asked <= 0.0 then
                 0.0
             else
-                config.AgencySalaryWeight * log (Money.toFloat salary / floor)
+                config.AgencySalaryWeight * log (Money.toFloat salary / asked)
 
         let current =
             match move.Current, p.Affiliation with
@@ -175,10 +198,8 @@ module TransferNegotiation =
         (p: Player)
         (salary: Money)
         : PlayerResponse =
-        let homecoming = PlayerSpells.isFormerHome people move.Buyer.Id p
-
         if
-            salary >= wageFloor config people homecoming p
+            salary >= wageFloor config people move.Buyer p
             && moveAppeal config people move p salary >= 0.0
         then
             ContractOffered(salary, config.TransferContractYears)
@@ -186,49 +207,42 @@ module TransferNegotiation =
             ContractRejectedByPlayer
 
     let suggestedFee (p: Player) = Player.playerValue p.CurrentSkill
-    let suggestedSalary (p: Player) = Player.playerSalary p.CurrentSkill
 
-    /// The wage a buyer offers: the market salary for the skill, raised to the demand of a contracted player, since
-    /// a player who is not offered his demand never answers yes.
-    let offerSalary (config: MarketConfig) (p: Player) : Money =
-        match Player.contractOf p with
-        | Some contract ->
-            max
-                (suggestedSalary p)
-                (Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio)))
-        | None -> suggestedSalary p
+    /// The wage a buyer offers: what it pays players of his skill, stretched by WageStretch at most to meet what a
+    /// contracted player asks.
+    let offerSalary (config: MarketConfig) (buyer: Club) (p: Player) : Money =
+        let own = Wages.at buyer p.CurrentSkill
+        max own (min (demandOf config buyer p) (own * decimal (1.0 + config.WageStretch)))
 
     /// The wage a buyer offers. A player returning to a former home is offered his demand less the homecoming discount;
     /// everyone else gets `offerSalary`.
-    let offerSalaryFor (config: MarketConfig) (people: PeopleConfig) (buyerId: ClubId) (p: Player) : Money =
-        if PlayerSpells.isFormerHome people buyerId p then
-            demandOf config p * decimal people.HomeSalaryDiscount
+    let offerSalaryFor (config: MarketConfig) (people: PeopleConfig) (buyer: Club) (p: Player) : Money =
+        if PlayerSpells.isFormerHome people buyer.Id p then
+            demandOf config buyer p * decimal people.HomeSalaryDiscount
         else
-            offerSalary config p
+            offerSalary config buyer p
 
-    /// The lowest buyer reputation a player at `current` could be tempted by, at the wage a buyer offers and with a
-    /// starting place: the optimistic bound the AI uses to skip clubs he would never join. None when no reputation
-    /// stops him (a free agent, an unsettled player, or one whose wage the offer does not reach).
+    /// The lowest buyer reputation a player at `current` could be tempted by, with a starting place and the wage of a
+    /// club that pays `bestScale` times the going rate: the optimistic bound the AI uses to skip clubs he would never
+    /// join. None when no reputation stops him (a free agent or an unsettled player).
     let reputationFloor
         (config: MarketConfig)
-        (people: PeopleConfig)
+        (bestScale: float)
         (current: Club)
         (currentSquad: Player list)
         (p: Player)
         : int option =
-        let offered = Money.toFloat (offerSalary config p)
-        let floor = Money.toFloat (wageFloor config people false p)
-
-        if offered < floor then
-            Some Int32.MaxValue
-        elif p.Mood.TransferListed || p.Mood.Unrest.IsSome then
+        if p.Mood.TransferListed || p.Mood.Unrest.IsSome then
             None
         else
+            let asked = Money.toFloat (demandOf config current p)
+
             let salaryTerm =
-                if floor <= 0.0 then
+                if asked <= 0.0 then
                     0.0
                 else
-                    config.AgencySalaryWeight * log (offered / floor)
+                    config.AgencySalaryWeight
+                    * max 0.0 (log (bestScale * Money.toFloat (Player.playerSalary p.CurrentSkill) / asked))
 
             let best =
                 salaryTerm
@@ -237,10 +251,13 @@ module TransferNegotiation =
 
             Some(current.Reputation - int (Math.Floor(best * float config.AgencyReputationScale)))
 
+    let hasWageRoom (club: Club) (salary: Money) =
+        club.Finance.WageBudget - club.Finance.WageCommitment
+        >= Finance.annualWage salary
+
     let canAfford (buyer: Club) (fee: Money) (salary: Money) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
-        && buyer.Finance.WageBudget - buyer.Finance.WageCommitment
-           >= Finance.annualWage salary
+        && hasWageRoom buyer salary
 
 /// The clauses a club writes into a new contract and the rule for a player who has outgrown his.
 module ContractRules =
@@ -262,11 +279,11 @@ module ContractRules =
     let releaseClauseOf (player: Player) : Money option =
         Player.contractOf player |> Option.bind _.Clauses.ReleaseClause
 
-    /// The wage a renewal pays: a `raise` over the old wage, but never below the wage the player's skill commands now
+    /// The wage a renewal pays: a `raise` over the old wage, but never below what `club` pays the player's skill now
     /// and never above `raise` over it. A raise on the old wage alone compounded every renewal, so a declining veteran
     /// kept the pay of his prime and lower-division wage bills outgrew their income within a few seasons.
-    let renewalSalary (raise: float) (current: Money) (p: Player) : Money =
-        let market = Player.playerSalary p.CurrentSkill
+    let renewalSalary (raise: float) (club: Club) (current: Money) (p: Player) : Money =
+        let market = Wages.at club p.CurrentSkill
 
         let raised (wage: Money) =
             Money.ofDecimal (Decimal.Round(decimal raise * Money.toDecimal wage, 2))
@@ -274,14 +291,13 @@ module ContractRules =
         max market (min (raised current) (raised market))
 
     /// A player has outgrown his contract when he has grown WageSkillRise points since he joined and earns less than
-    /// WageSalaryShare of the wage his skill now commands. The user's squad raises it as a situation; an AI club
+    /// WageSalaryShare of what `club`, his own, pays that skill. The user's squad raises it as a situation; an AI club
     /// answers it at its contract desk.
-    let outgrown (config: WorldSituationConfig) (p: Player) : bool =
+    let outgrown (config: WorldSituationConfig) (club: Club) (p: Player) : bool =
         match Player.contractOf p, PlayerSpells.current p with
         | Some contract, Some spell ->
             p.CurrentSkill - spell.SkillAtJoin >= config.WageSkillRise
-            && Money.toFloat contract.Salary < config.WageSalaryShare
-                                               * Money.toFloat (Player.playerSalary p.CurrentSkill)
+            && Money.toFloat contract.Salary < config.WageSalaryShare * Money.toFloat (Wages.at club p.CurrentSkill)
         | _ -> false
 
 module Transfer =

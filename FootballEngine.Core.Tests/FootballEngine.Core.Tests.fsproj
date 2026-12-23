@@ -132,6 +132,7 @@
      <Compile Include="World\AiMarketTests.fs"/>
     <Compile Include="World\ClubIdentityTests.fs"/>
     <Compile Include="World\LiveMarketTests.fs"/>
+    <Compile Include="World\MarketMoneyTests.fs"/>
      <Compile Include="World\CompetitionProgressTests.fs"/>
     <Compile Include="World\WorldInvariantsTests.fs"/>
     <Compile Include="World\RosterTests.fs"/>

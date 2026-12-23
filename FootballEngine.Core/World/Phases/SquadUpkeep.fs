@@ -15,14 +15,6 @@ module SquadUpkeep =
         GameState.getSquad clubId state
         |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
-    let private contractYears (market: MarketConfig) (age: int) =
-        if age <= market.YoungMaxAge then
-            market.YoungContractYears
-        elif age <= market.PrimeMaxAge then
-            market.PrimeContractYears
-        else
-            market.VeteranContractYears
-
     let private setListed (ids: PlayerId list) (state: GameState) : GameState =
         { state with
             Players =
@@ -37,10 +29,18 @@ module SquadUpkeep =
                                     Mood = { p.Mood with TransferListed = true } })))
                     state.Players }
 
-    /// The players a club gives up: lowest value first, oldest among equal value, and never the last keepers.
-    let private surplusOf (market: MarketConfig) (date: DateTime) (count: int) (squad: Player list) : PlayerId list =
+    /// The players of `squad` that are the club's own. A borrowed player is his owner's to sell or to release: a borrower
+    /// that let one go left him free with his loan still running, and the loan sent him back past the owner's ceiling.
+    let private owned (state: GameState) (squad: Player list) : Player list =
+        squad |> List.filter (fun p -> not (state.Market.Loans.ContainsKey p.Id))
+
+    /// The players a club gives up: lowest value first, oldest among equal value, and never the keepers it must hold.
+    /// Releasing one of those made the club sign another the next Monday, past its ceiling.
+    let private surplusOf (market: MarketConfig) (state: GameState) (count: int) (squad: Player list) : PlayerId list =
+        let date = state.CurrentDate
+
         let sorted =
-            squad
+            owned state squad
             |> List.sortBy (fun p -> Player.playerValue p.CurrentSkill, -(Player.age date p), p.Id)
 
         let keepers = squad |> List.filter (fun p -> p.Position = GK) |> List.length
@@ -51,7 +51,8 @@ module SquadUpkeep =
             else
                 match remaining with
                 | [] -> List.rev taken
-                | p :: rest when p.Position = GK && keepersLeft <= market.MinGoalkeepers -> pick rest keepersLeft taken
+                | p :: rest when p.Position = GK && keepersLeft <= FreeAgency.keeperFloor market ->
+                    pick rest keepersLeft taken
                 | p :: rest ->
                     let keepersAfter = if p.Position = GK then keepersLeft - 1 else keepersLeft
                     pick rest keepersAfter (p.Id :: taken)
@@ -60,8 +61,6 @@ module SquadUpkeep =
 
     /// Window opening: an AI club above the ceiling lists its surplus, the players it can most easily spare.
     let private listAtWindowOpen (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
-        let date = state.CurrentDate
-
         state.Clubs
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
@@ -75,7 +74,7 @@ module SquadUpkeep =
 
                     let surplus =
                         if squad.Length > market.TargetSquadMax then
-                            surplusOf market date (squad.Length - market.TargetSquadMax) squad
+                            surplusOf market current (squad.Length - market.TargetSquadMax) squad
                         else
                             []
 
@@ -97,7 +96,7 @@ module SquadUpkeep =
                 if managed = Some clubId || squad.Length <= market.TargetSquadMax then
                     current
                 else
-                    SquadAnalysis.makeweights market (squad.Length - market.TargetSquadMax) squad
+                    SquadAnalysis.makeweights market (squad.Length - market.TargetSquadMax) (owned current squad)
                     |> List.map _.Id
                     |> fun ids -> setListed ids current)
             state
@@ -117,7 +116,7 @@ module SquadUpkeep =
             (fun current clubId ->
                 match current.Clubs |> Map.tryFind clubId with
                 | Some club when managed <> Some clubId && Finance.inCrisis club.Finance ->
-                    let squad = contracted clubId current
+                    let squad = contracted clubId current |> owned current
 
                     let median =
                         match squad |> List.map salaryOf |> List.sort with
@@ -156,78 +155,117 @@ module SquadUpkeep =
         && (opens market.SummerOpenMonth market.SummerOpenDay
             || opens market.WinterOpenMonth market.WinterOpenDay)
 
+    /// A free agent the club may have today, with what it pays him.
+    type private Signing = Player * FreeAgentTerms
+
+    let private onTerms
+        (engine: WorldEngineConfig)
+        (gs: GameState)
+        (suitor: FreeAgentSuitor)
+        (p: Player)
+        : Signing option =
+        if p.Status = Available then
+            FreeAgency.answer engine gs suitor p
+            |> Result.toOption
+            |> Option.map (fun terms -> p, terms)
+        else
+            None
+
     /// A club cannot play without a keeper, so one below the keeper floor signs one before any other rule applies, even
     /// past the ceiling. The best keeper it can afford goes first; when none fits the wage room, the cheapest keeper
     /// signs anyway, since a lineup without a keeper is unplayable and that costs more than the wage overrun.
-    let private keeperSigning (clubId: ClubId) (pool: Player list) (gs: GameState) : Player option =
-        let room =
-            match gs.Clubs |> Map.tryFind clubId with
-            | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-            | None -> Money.zero
-
-        let keepers = pool |> List.filter (fun p -> p.Position = GK && p.Status = Available)
-
-        let affordable (p: Player) =
-            Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room
+    let private keeperSigning (club: Club) (terms: Player -> Signing option) (pool: Player list) : Signing option =
+        let keepers = pool |> List.filter (fun p -> p.Position = GK) |> List.choose terms
 
         keepers
-        |> List.filter affordable
-        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+        |> List.filter (fun (_, agreed) -> TransferNegotiation.hasWageRoom club agreed.Salary)
+        |> List.sortBy (fun (p, _) -> -p.CurrentSkill, p.Id)
         |> List.tryHead
         |> Option.orElseWith (fun () ->
             keepers
-            |> List.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
+            |> List.sortBy (fun (p, _) -> Player.playerSalary p.CurrentSkill, p.Id)
             |> List.tryHead)
 
     /// A club below the squad floor signs the cheapest free agent, wage room or not: a club cannot field a team below
     /// MinSquad, so the overrun is the price of a playable squad. Cheapest first keeps that overrun as small as the
     /// market allows.
-    let private squadFloorSigning (pool: Player list) : Player option =
+    let private squadFloorSigning (terms: Player -> Signing option) (pool: Player list) : Signing option =
         pool
-        |> Seq.filter (fun p -> p.Status = Available)
         |> Seq.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
-        |> Seq.tryHead
+        |> Seq.tryPick terms
 
     /// On the first Monday of a window a club below its ceiling takes the free youngster with the most potential, as long
-    /// as his potential reaches the club's median skill and his wage fits the room. A youngster below the median is left
+    /// as his potential reaches the club's median skill and it can pay him. A youngster below the median is left
     /// to the market: the club would have to carry him at a level he would not play at.
     let private developmentSigning
         (market: MarketConfig)
         (date: DateTime)
-        (clubId: ClubId)
         (squad: Player list)
+        (terms: Player -> Signing option)
         (pool: Player list)
-        (gs: GameState)
-        : Player option =
+        : Signing option =
         if market.DevelopmentSignsPerWindow < 1 || not (isWindowFirstMonday market date) then
             None
         else
             let median = Club.medianSkill squad
 
-            let room =
-                match gs.Clubs |> Map.tryFind clubId with
-                | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-                | None -> Money.zero
-
             pool
-            |> Seq.filter (fun p ->
-                p.Status = Available
-                && Player.age date p <= market.DevelopmentMaxAge
-                && p.PotentialSkill >= median
-                && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room)
+            |> Seq.filter (fun p -> Player.age date p <= market.DevelopmentMaxAge && p.PotentialSkill >= median)
             |> Seq.sortBy (fun p -> -p.PotentialSkill, p.Id)
-            |> Seq.tryHead
+            |> Seq.tryPick terms
+
+    /// Every day: the AI clubs go for the free agents who would play for them, one of the first eighteen and no worse than
+    /// second in his position. The biggest club asks first, since he would choose it over the others, and each club signs
+    /// by the week and the money every club has. Without this pass a good player waited for a Monday and a club with that
+    /// one position to fill, and the user had his pick of them.
+    let private courtFreeAgents (engine: WorldEngineConfig) (managed: ClubId option) (state: GameState) : GameState =
+        let market = engine.Market
+
+        let pool =
+            GameState.freeAgents state
+            |> List.ofSeq
+            |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+
+        if pool.IsEmpty then
+            state
+        else
+            state.Clubs.Values
+            |> Seq.filter (fun club -> club.Kind = ClubKind.Professional && managed <> Some club.Id)
+            |> Seq.sortBy (fun club -> -club.Reputation, club.Id)
+            |> Seq.fold
+                (fun (current: GameState, pool: Player list) club ->
+                    let suitor = FreeAgency.suitor current club
+
+                    if not (FreeAgency.mayRegister market suitor) then
+                        current, pool
+                    else
+                        let bar =
+                            suitor.Squad
+                            |> List.map _.CurrentSkill
+                            |> List.sortDescending
+                            |> List.tryItem (market.RegularSellRank - 1)
+                            |> Option.defaultValue 0
+
+                        pool
+                        |> Seq.takeWhile (fun p -> p.CurrentSkill > bar)
+                        |> Seq.filter (fun p ->
+                            TransferNegotiation.minutesShare market suitor.Squad p
+                            >= market.RotationMinutesShare)
+                        |> Seq.tryPick (onTerms engine current suitor)
+                        |> function
+                            | Some(p, terms) ->
+                                FreeAgency.sign market club.Id terms p current,
+                                pool |> List.filter (fun q -> q.Id <> p.Id)
+                            | None -> current, pool)
+                (state, pool)
+            |> fst
 
     /// Weekly on a Monday: an AI club below the squad floor signs free agents for its most urgent position, one a week
-    /// at most, only while the wage budget has room for the salary. A club between the floor and its ceiling signs a
-    /// free agent only as a quality upgrade, the same test a transfer target must pass.
-    let private signFreeAgents
-        (minSquad: int)
-        (market: MarketConfig)
-        (managed: ClubId option)
-        (state: GameState)
-        : GameState =
+    /// at most, only while it can pay them. A club above it fills up to FreeAgentFillSize with players near its level.
+    let private signFreeAgents (engine: WorldEngineConfig) (managed: ClubId option) (state: GameState) : GameState =
         let date = state.CurrentDate
+        let market = engine.Market
+        let minSquad = engine.MinSquad
 
         // Clubs with the fewest keepers choose first. The free keepers are shared, and a club with none cannot play; a
         // club with two would otherwise take the last free keeper in id order and leave a keeperless club to wait a week.
@@ -250,38 +288,20 @@ module SquadUpkeep =
         |> List.fold
             (fun (current, pool) clubId ->
                 let signOne (gs: GameState) (pool: Player list) =
-                    let squad = contracted clubId gs
+                    let club = gs.Clubs[clubId]
+                    let suitor = FreeAgency.suitor gs club
+                    let squad = suitor.Squad
+                    let terms = onTerms engine gs suitor
 
-                    let keepers = squad |> List.filter (fun p -> p.Position = GK) |> List.length
-
-                    let keeperFloor =
-                        FootballEngine.Generation.ClubGen.minimumSquad
-                        |> List.filter ((=) GK)
-                        |> List.length
-
-                    if keepers < keeperFloor then
-                        keeperSigning clubId pool gs
+                    if FreeAgency.shortOfKeepers market squad then
+                        keeperSigning club terms pool
                     elif squad.Length < minSquad then
-                        squadFloorSigning pool
+                        squadFloorSigning terms pool
                     // An embargoed club registers only what it needs to field a team: the floors above.
-                    elif
-                        squad.Length >= market.TargetSquadMax
-                        || gs.Clubs
-                           |> Map.tryFind clubId
-                           |> Option.exists (fun c -> FinanceControl.embargoed c.Finance)
-                    then
+                    elif not (FreeAgency.mayRegister market suitor) then
                         None
                     else
                         let needs = SquadAnalysis.assessNeeds market squad
-
-                        let room =
-                            match gs.Clubs |> Map.tryFind clubId with
-                            | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-                            | None -> Money.zero
-
-                        let affordable (p: Player) =
-                            p.Status = Available
-                            && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room
 
                         let belowFloor =
                             if squad.Length >= market.TargetSquadMin then
@@ -301,33 +321,13 @@ module SquadUpkeep =
 
                                 pool
                                 |> Seq.filter (fun p ->
-                                    affordable p
-                                    && (match wanted with
-                                        | Some pos -> p.Position = pos
-                                        | None -> true))
-                                |> Seq.tryHead
+                                    match wanted with
+                                    | Some pos -> p.Position = pos
+                                    | None -> true)
+                                |> Seq.tryPick terms
 
-                        let upgrade () =
-                            let qualityPositions =
-                                needs
-                                |> List.choose (function
-                                    | NeedsQualityUpgrade p -> Some p
-                                    | _ -> None)
-
-                            let bestHere (pos: Position) =
-                                squad
-                                |> List.filter (fun p -> p.Position = pos)
-                                |> List.fold (fun best p -> max best p.CurrentSkill) 0
-
-                            pool
-                            |> Seq.filter (fun p ->
-                                affordable p
-                                && List.contains p.Position qualityPositions
-                                && p.CurrentSkill >= bestHere p.Position + market.QualityUpgradeGap)
-                            |> Seq.tryHead
-
-                        // Between the floor and FreeAgentFillSize a club takes a free agent near its own median skill, at
-                        // no fee, so a thin squad grows without buying players. The median is the club's own, and the share
+                        // Between the floor and FreeAgentFillSize a club takes a free agent near its own median skill, so
+                        // a thin squad grows without buying players. The median is the club's own, and the share
                         // lets a short club sign a depth player just below its level rather than only one above it.
                         let fill () =
                             if squad.Length < market.TargetSquadMin || squad.Length >= market.FreeAgentFillSize then
@@ -337,15 +337,13 @@ module SquadUpkeep =
 
                                 pool
                                 |> Seq.filter (fun p ->
-                                    affordable p
-                                    && float p.CurrentSkill >= fillFloor
+                                    float p.CurrentSkill >= fillFloor
                                     && Player.age date p <= market.FreeAgentFillMaxAge)
-                                |> Seq.tryHead
+                                |> Seq.tryPick terms
 
                         belowFloor
-                        |> Option.orElseWith upgrade
                         |> Option.orElseWith fill
-                        |> Option.orElseWith (fun () -> developmentSigning market date clubId squad pool gs)
+                        |> Option.orElseWith (fun () -> developmentSigning market date squad terms pool)
 
                 if managed = Some clubId then
                     current, pool
@@ -358,14 +356,20 @@ module SquadUpkeep =
                     |> List.fold
                         (fun (gs, pool) _ ->
                             match signOne gs pool with
-                            | Some p ->
-                                Transfer.signFreeAgent
-                                    clubId
-                                    (Player.playerSalary p.CurrentSkill)
-                                    (contractYears market (Player.age date p))
-                                    (ContractRules.clausesFor market p None)
-                                    p.Id
-                                    gs,
+                            | Some(p, terms) ->
+                                let squad = contracted clubId gs
+
+                                // Only a missing keeper is signed at the ceiling; the club lets its weakest man go for him.
+                                let leaving =
+                                    if squad.Length < market.TargetSquadMax then
+                                        []
+                                    else
+                                        surplusOf market gs (squad.Length + 1 - market.TargetSquadMax) squad
+
+                                leaving
+                                |> List.fold
+                                    (fun state id -> Transfer.release id state)
+                                    (FreeAgency.sign market clubId terms p gs),
                                 pool |> List.filter (fun q -> q.Id <> p.Id)
                             | None -> gs, pool)
                         (current, pool))
@@ -398,8 +402,8 @@ module SquadUpkeep =
                                     acc.CurrentDate
                                     clubId
                                     prospect.Id
-                                    (Player.playerSalary prospect.CurrentSkill)
-                                    (contractYears market (Player.age acc.CurrentDate prospect))
+                                    (Wages.at acc.Clubs[clubId] prospect.CurrentSkill)
+                                    (FreeAgency.contractYears market (Player.age acc.CurrentDate prospect))
                                     Prospect
                                     0
                                     acc
@@ -433,7 +437,7 @@ module SquadUpkeep =
                     let ranks = TransferNegotiation.skillRanks squad
 
                     let released =
-                        surplusOf market date (squad.Length - market.TargetSquadMax) squad
+                        surplusOf market current (squad.Length - market.TargetSquadMax) squad
                         |> List.choose (fun id -> current.Players |> Map.tryFind id)
 
                     released
@@ -477,10 +481,12 @@ module SquadUpkeep =
             else
                 state
 
+        let state = courtFreeAgents ctx.Engine managed state
+
         let state =
             if date.DayOfWeek = DayOfWeek.Monday then
                 listCrisisEarners market managed state
-                |> signFreeAgents ctx.Engine.MinSquad market managed
+                |> signFreeAgents ctx.Engine managed
                 |> promoteToFloor ctx.Engine.MinSquad market managed
             else
                 state

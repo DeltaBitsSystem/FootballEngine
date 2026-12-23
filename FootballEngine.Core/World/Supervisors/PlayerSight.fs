@@ -3,6 +3,7 @@ namespace FootballEngine.World.Supervisors
 open System
 open FootballEngine
 open FootballEngine.Domain
+open FootballEngine.World
 open FootballEngine.World.Pulse
 
 /// Where what the manager knows about a player comes from.
@@ -25,6 +26,8 @@ type PlayerSight =
         Potential: (int * int) option
         AttributeHalfWidth: int
         Seed: uint64
+        /// What players cost this season against their value (ClubPolicy.heat): everybody in the business knows it.
+        Heat: float
     }
 
 module PlayerSight =
@@ -44,7 +47,13 @@ module PlayerSight =
         |> List.fold (fun best staff -> max best staff.Knowledge.JudgingPlayerPotential) 0
 
     /// `ownHalfWidth` is worked out once per squad by `reader`, since it only depends on the staff.
-    let private read (cfg: ScoutingConfig) (ownHalfWidth: Lazy<int>) (game: GameState) (player: Player) : PlayerSight =
+    let private read
+        (cfg: ScoutingConfig)
+        (heat: float)
+        (ownHalfWidth: Lazy<int>)
+        (game: GameState)
+        (player: Player)
+        : PlayerSight =
         let seed =
             PulseRandom.seedFor game.ExecutionSeed DateTime.UnixEpoch "sight" (int player.Id)
 
@@ -57,7 +66,8 @@ module PlayerSight =
               Skill = player.CurrentSkill, player.CurrentSkill
               Potential = Some(low, high)
               AttributeHalfWidth = 0
-              Seed = seed }
+              Seed = seed
+              Heat = heat }
         else
             match game.Market.Knowledge |> Map.tryFind player.Id with
             | Some knowledge ->
@@ -68,14 +78,16 @@ module PlayerSight =
                   Skill = knowledge.CurrentSkillRange
                   Potential = Some knowledge.PotentialRange
                   AttributeHalfWidth = int (Math.Round(float cfg.HearsayAttributeHalfWidth * doubt))
-                  Seed = seed }
+                  Seed = seed
+                  Heat = heat }
             | None ->
                 { Player = player
                   Source = SightSource.Hearsay
                   Skill = around seed player.CurrentSkill cfg.HearsayHalfWidth 0 Player.maxSkill
                   Potential = None
                   AttributeHalfWidth = cfg.HearsayAttributeHalfWidth
-                  Seed = seed }
+                  Seed = seed
+                  Heat = heat }
 
     /// A half width as an eye for players leaves it; a judgement never becomes a certainty.
     let private doubted (left: float) (half: int) : int =
@@ -95,6 +107,7 @@ module PlayerSight =
         read
             { cfg with
                 HearsayHalfWidth = doubted eye cfg.HearsayHalfWidth }
+            (ClubPolicy.heat engine.Market game.Clubs)
             ownHalfWidth
             game
 
@@ -105,10 +118,17 @@ module PlayerSight =
         else
             around (sight.Seed + uint64 (slot + 1)) value sight.AttributeHalfWidth 1 20
 
-    /// The market price of the player the manager believes he is looking at.
-    let worth (sight: PlayerSight) : Money = Player.playerValue (middle sight.Skill)
+    /// The going price of the player the manager believes he is looking at.
+    let worth (sight: PlayerSight) : Money =
+        Money.ofDecimal (
+            Decimal.Round(Money.toDecimal (Player.playerValue (middle sight.Skill)) * decimal sight.Heat, 2)
+        )
 
-    let wage (sight: PlayerSight) : Money =
-        match Player.contractOf sight.Player with
-        | Some contract -> contract.Salary
-        | None -> Player.playerSalary (middle sight.Skill)
+    /// The wage `club` would offer the player the manager believes he is looking at.
+    let wage (engine: WorldEngineConfig) (club: Club) (sight: PlayerSight) : Money =
+        TransferNegotiation.offerSalaryFor
+            engine.Market
+            engine.People
+            club
+            { sight.Player with
+                CurrentSkill = middle sight.Skill }

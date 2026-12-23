@@ -8,6 +8,7 @@ open FootballEngine.Domain.TransferNegotiation
 /// What the user, or any caller outside the daily advance, can ask of the transfer market.
 type TransferCommand =
     | MakeOffer of buyer: ClubId * player: PlayerId * fee: Money
+    | SignFreeAgent of buyer: ClubId * player: PlayerId
     | Withdraw of NegotiationId
     | Clear of NegotiationId
     | Revise of NegotiationId * fee: Money * salary: Money option
@@ -24,9 +25,11 @@ type TransferError =
     | NotYourNegotiation
     /// The buyer is under a registration embargo and may sign no one.
     | RegistrationEmbargo
+    | FreeAgentRefused of FreeAgentRefusal
 
 type TransferEvent =
     | OfferOpened of Negotiation
+    | FreeAgentSigned of buyer: ClubId * player: PlayerId * terms: FreeAgentTerms
     | NegotiationRevised of Negotiation
     | NegotiationWithdrawn of NegotiationId * DateTime
     | NegotiationCleared of NegotiationId
@@ -113,14 +116,14 @@ module Transfers =
         : GameState =
         match state.PendingNegotiations |> Map.tryFind negotiationId with
         | Some neg ->
-            match neg.Stage, state.Players |> Map.tryFind neg.PlayerId with
-            | OfferMade fee, Some player when GameState.managedClub state = Some neg.SellerClubId ->
+            match neg.Stage, state.Players |> Map.tryFind neg.PlayerId, state.Clubs |> Map.tryFind neg.BuyerClubId with
+            | OfferMade fee, Some player, Some buyer when GameState.managedClub state = Some neg.SellerClubId ->
                 let settled = settleOffer neg state
 
                 let updated =
                     if accept then
                         { neg with
-                            Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people neg.BuyerClubId player) }
+                            Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people buyer player) }
                     else
                         closeAs state.CurrentDate (RejectedByClub(fee, "rejected by the club")) neg
 
@@ -146,11 +149,12 @@ module Transfers =
         | _ -> OfferMade fee
 
     let decide
-        (market: MarketConfig)
-        (_people: PeopleConfig)
+        (engine: WorldEngineConfig)
         (gs: GameState)
         (command: TransferCommand)
         : Result<TransferEvent list, TransferError> =
+        let market = engine.Market
+
         let find id =
             match gs.PendingNegotiations |> Map.tryFind id with
             | Some neg -> Ok neg
@@ -169,7 +173,7 @@ module Transfers =
                         Error WindowClosed
                     elif buyer.Finance.Control = FinancialControl.Embargo then
                         Error RegistrationEmbargo
-                    elif not (canAfford buyer fee (suggestedSalary player)) then
+                    elif not (canAfford buyer fee (offerSalaryFor market engine.People buyer player)) then
                         Error CannotAfford
                     else
                         newNegotiation
@@ -182,6 +186,14 @@ module Transfers =
                         |> OfferOpened
                         |> List.singleton
                         |> Ok
+        | SignFreeAgent(buyerId, playerId) ->
+            match gs.Clubs.ContainsKey buyerId, gs.Players |> Map.tryFind playerId with
+            | false, _ -> Error UnknownClub
+            | _, None -> Error UnknownPlayer
+            | true, Some player ->
+                FreeAgency.agree engine gs buyerId player
+                |> Result.map (fun terms -> [ FreeAgentSigned(buyerId, playerId, terms) ])
+                |> Result.mapError FreeAgentRefused
         | Withdraw id -> find id |> Result.map (fun _ -> [ NegotiationWithdrawn(id, gs.CurrentDate) ])
         | Clear id ->
             find id
@@ -206,9 +218,13 @@ module Transfers =
                 else
                     Ok [ BidAnswered(id, accept) ])
 
-    let evolve (market: MarketConfig) (people: PeopleConfig) (gs: GameState) (event: TransferEvent) : GameState =
+    let evolve (engine: WorldEngineConfig) (gs: GameState) (event: TransferEvent) : GameState =
         match event with
         | OfferOpened neg -> register neg gs
+        | FreeAgentSigned(buyerId, playerId, terms) ->
+            match gs.Players |> Map.tryFind playerId with
+            | Some player -> FreeAgency.sign engine.Market buyerId terms player gs
+            | None -> gs
         | NegotiationRevised neg ->
             { gs with
                 PendingNegotiations = gs.PendingNegotiations |> Map.add neg.Id neg }
@@ -222,13 +238,11 @@ module Transfers =
         | NegotiationCleared id ->
             { gs with
                 PendingNegotiations = gs.PendingNegotiations |> Map.remove id }
-        | BidAnswered(id, accept) -> answerOffer market people accept id gs
+        | BidAnswered(id, accept) -> answerOffer engine.Market engine.People accept id gs
 
     let handle
-        (market: MarketConfig)
-        (people: PeopleConfig)
+        (engine: WorldEngineConfig)
         (gs: GameState)
         (command: TransferCommand)
         : Result<GameState, TransferError> =
-        decide market people gs command
-        |> Result.map (List.fold (evolve market people) gs)
+        decide engine gs command |> Result.map (List.fold (evolve engine) gs)

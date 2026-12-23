@@ -131,12 +131,22 @@ module FinancePhase =
             paidStaff
         |> Economy.refreshWageCommitments
 
-    // Gate receipts follow the fixture's day, not the Monday: a home match credits the home club on the day it is played.
-    let private creditMatchdays (config: EconomyConfig) (rivalry: RivalryConfig) (gs: GameState) : GameState =
+    /// The gates of today's matches that are over and that `counts` accepts. Receipts follow the fixture's day, not the
+    /// Monday. Whoever plays a match after the day's money was settled has to call this for it: on the days the user
+    /// plays, every other club played behind him and none was paid its gate, so his rivals ran out of money.
+    let creditGates
+        (config: EconomyConfig)
+        (rivalry: RivalryConfig)
+        (counts: MatchId -> bool)
+        (gs: GameState)
+        : GameState =
         gs.Competitions
         |> Map.values
         |> Seq.collect (fun comp -> comp.Fixtures |> Map.values)
-        |> Seq.filter (fun fixture -> fixture.Played && fixture.ScheduledDate.Date = gs.CurrentDate.Date)
+        |> Seq.filter (fun fixture ->
+            fixture.Played
+            && fixture.ScheduledDate.Date = gs.CurrentDate.Date
+            && counts fixture.Id)
         |> Seq.sortBy _.Id
         |> Seq.fold (fun state fixture -> Economy.creditMatchday config rivalry gs.CurrentDate fixture state) gs
 
@@ -182,7 +192,7 @@ module FinancePhase =
 
         // The day's gates are counted in the old ground: works open once its last match is over.
         let withReceipts =
-            creditMatchdays config.Economy config.Rivalry paid |> openStadiums
+            creditGates config.Economy config.Rivalry (fun _ -> true) paid |> openStadiums
 
         // Administration reads the month's closing cash, so it runs after the month's postings and before compaction.
         let settled = Administration.apply config ctx.Pulse withReceipts

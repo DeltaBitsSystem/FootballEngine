@@ -141,7 +141,7 @@ module ManagerCommands =
         : Result<ManagerEvent list, ManagerError> =
         match command with
         | Transfer transfer ->
-            Transfers.decide config.Market config.People gs transfer
+            Transfers.decide config gs transfer
             |> Result.mapError TransferRefused
             |> Result.map (fun events -> [ TransferHandled events ])
         | SetTrainingPlan(playerId, plan) ->
@@ -196,7 +196,7 @@ module ManagerCommands =
 
     let evolve (config: WorldEngineConfig) (gs: GameState) (event: ManagerEvent) : GameState =
         match event with
-        | TransferHandled events -> events |> List.fold (Transfers.evolve config.Market config.People) gs
+        | TransferHandled events -> events |> List.fold (Transfers.evolve config) gs
         | TrainingPlansSet plans ->
             { gs with
                 Players =

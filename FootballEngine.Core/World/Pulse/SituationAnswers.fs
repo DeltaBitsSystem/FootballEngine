@@ -35,14 +35,15 @@ module SituationAnswers =
         (pid: PlayerId)
         (gs: GameState)
         : Result<GameState, SituationRefusal> =
-        match gs.Players |> Map.tryFind pid with
-        | None -> Error SituationRefusal.NoLongerPossible
-        | Some prospect ->
+        match gs.Players |> Map.tryFind pid, gs.Clubs |> Map.tryFind gs.UserClubId with
+        | None, _
+        | _, None -> Error SituationRefusal.NoLongerPossible
+        | Some prospect, Some club ->
             TransferMarket.promoteYouth
                 gs.CurrentDate
                 gs.UserClubId
                 pid
-                (Player.playerSalary prospect.CurrentSkill)
+                (Wages.at club prospect.CurrentSkill)
                 3
                 ContractRole.Prospect
                 0
@@ -72,12 +73,12 @@ module SituationAnswers =
         (pid: PlayerId)
         (gs: GameState)
         : Result<GameState, SituationRefusal> =
-        match gs.Players |> Map.tryFind pid with
-        | Some p when p.Affiliation = FreeAgent ->
+        match gs.Players |> Map.tryFind pid, gs.Clubs |> Map.tryFind gs.UserClubId with
+        | Some p, Some club when p.Affiliation = FreeAgent ->
             Ok(
                 Transfer.signFreeAgent
                     gs.UserClubId
-                    (trialSalary engine.Situations p)
+                    (trialSalary engine.Situations club p)
                     // His contract ends with this season: a trial, not a bet.
                     0
                     ContractClauses.none
@@ -131,7 +132,7 @@ module SituationAnswers =
                             Contracted(
                                 clubId,
                                 { contract with
-                                    Salary = max contract.Salary (Player.playerSalary p.CurrentSkill) }
+                                    Salary = max contract.Salary (Wages.at gs.Clubs[clubId] p.CurrentSkill) }
                             ) }
                 | _ -> p)
             |> move MoraleCause.WageRaised config.WageRaiseMorale pid

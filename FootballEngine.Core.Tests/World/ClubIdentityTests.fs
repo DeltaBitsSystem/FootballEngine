@@ -204,6 +204,13 @@ module ClubIdentityTests =
 
                   let fee = Player.playerValue 120 * 2m
 
+                  // Plain prices, so the only thing between the two sellers is their model.
+                  let plain =
+                      { MarketConfig.defaults with
+                          HeatElasticity = 0.0
+                          HaggleSpread = 0.0
+                          RichBuyerPremium = 0.0 }
+
                   let stageFor (model: ClubModel) =
                       let seller =
                           withModel model (mkClub (ClubId 1) 6000 50_000_000m<eur> (squad |> List.map _.Id))
@@ -227,7 +234,7 @@ module ClubIdentityTests =
                                       { s with
                                           CurrentDate = date.AddDays(float day) }
 
-                                  TransferSupervisor.advance (WorldTestContext.at s) s)
+                                  TransferSupervisor.advance (WorldTestContext.withMarket plain s) s)
                               state
 
                       next.PendingNegotiations[NegotiationId 1].Stage

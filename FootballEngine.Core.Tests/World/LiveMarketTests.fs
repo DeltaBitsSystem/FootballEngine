@@ -288,7 +288,7 @@ module LiveMarketTests =
                   let current = mkClub (ClubId 1) 6000 0m<eur> []
                   let smaller = mkClub (ClubId 2) 5000 0m<eur> []
                   let player = starAt (ClubId 1)
-                  let salary = TransferNegotiation.demandOf market player
+                  let salary = TransferNegotiation.demandOf market smaller player
 
                   let move buyerSquad : TransferNegotiation.PlayerMove =
                       { Buyer = smaller
@@ -317,7 +317,7 @@ module LiveMarketTests =
                   let current = mkClub (ClubId 1) 6000 0m<eur> []
                   let smaller = mkClub (ClubId 2) 5000 0m<eur> []
                   let player = starAt (ClubId 1)
-                  let demand = TransferNegotiation.demandOf market player
+                  let demand = TransferNegotiation.demandOf market smaller player
 
                   let respond salary =
                       TransferNegotiation.playerResponse market people (move smaller current) player salary
@@ -329,7 +329,7 @@ module LiveMarketTests =
                   | ContractOffered _ -> ()
                   | other -> failtestf "the raise should win him over, got %A" other
 
-                  Expect.equal (respond (demand * 0.99m)) ContractRejectedByPlayer "below his demand he never signs"
+                  Expect.equal (respond (demand * 0.99m)) ContractRejectedByPlayer "nor for less than he asks"
 
               testCase "between equals the lower id is the starter, so a row of equals is not all starters"
               <| fun _ ->
@@ -356,7 +356,9 @@ module LiveMarketTests =
                           CurrentSkill = 100 + situations.WageSkillRise
                           PotentialSkill = 130 }
 
-                  Expect.isTrue (ContractRules.outgrown situations grown) "the fixture has outgrown his wage"
+                  Expect.isTrue
+                      (ContractRules.outgrown situations (mkClub (ClubId 1) 5000 10_000_000m<eur> []) grown)
+                      "the fixture has outgrown his wage"
 
                   let answer (wageBudget: Money) =
                       let club =
@@ -640,6 +642,36 @@ module LiveMarketTests =
 
                   let peer, _ = scenario 20 (7000 - market.LoanReputationGap + 1)
                   Expect.isEmpty (TransferPhase.arrangeAiLoans market peer).Market.Loans "no loan between near peers"
+
+              testCase
+                  "a prospect who rotates is lent when he is outside the best of the squad, and kept when he is inside"
+              <| fun _ ->
+                  // One better striker ahead of him: he rotates at home and would start at club 3.
+                  let lentBehind (others: int) =
+                      let prospect =
+                          { (mkPlayer 1 (ClubId 2) ST 100 20_000m<eur> |> bornIn 2006) with
+                              PotentialSkill = 120 }
+
+                      let lenderSquad =
+                          prospect
+                          :: mkPlayer 2 (ClubId 2) ST 120 50_000m<eur>
+                          :: [ for i in 5..30 -> mkPlayer i (ClubId 2) (if i < 8 then GK else MC) others 50_000m<eur> ]
+
+                      let borrowerSquad = depth (ClubId 3) 100 20
+
+                      let gs =
+                          mkState
+                              openMonday
+                              [ mkClub (ClubId 2) 7000 50_000_000m<eur> (lenderSquad |> List.map _.Id)
+                                mkClub (ClubId 3) 5000 5_000_000m<eur> (borrowerSquad |> List.map _.Id) ]
+                              (lenderSquad @ borrowerSquad)
+                              []
+                              []
+
+                      (TransferPhase.arrangeAiLoans market gs).Market.Loans.ContainsKey prospect.Id
+
+                  Expect.isTrue (lentBehind 110) "a squad player gets his season elsewhere"
+                  Expect.isFalse (lentBehind 60) "a man the side needs stays"
 
               testCase "a lender arranges no more loans in a window than its cap"
               <| fun _ ->

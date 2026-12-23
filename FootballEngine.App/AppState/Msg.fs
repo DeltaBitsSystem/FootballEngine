@@ -72,6 +72,8 @@ module AppMsgs =
         | PageChange of int
         | MakeOffer of playerId: PlayerId * fee: Money * salary: Money
         | SubmitOffer
+        /// Signs a player without a club on the terms the page shows.
+        | SignFreeAgent of PlayerId
         | WithdrawOffer of negotiationId: NegotiationId
         | AcceptIncomingOffer of negotiationId: NegotiationId
         | RejectIncomingOffer of negotiationId: NegotiationId

@@ -37,6 +37,14 @@ module PlayerEye =
                 "{low} to {high}"
                 [ "low", string low; "high", string high ]
 
+    /// The wage the user's club would offer him, read off what the manager believes of him.
+    let wage (club: Club) (sight: PlayerSight) : Money =
+        PlayerSight.wage (rules.Force()) club sight
+
+    /// The terms the user's club may sign a free agent on, or why it may not.
+    let freeAgent (gs: GameState) (player: Player) : Result<FreeAgentTerms, FreeAgentRefusal> =
+        FreeAgency.agree (rules.Force()) gs gs.UserClubId player
+
     let potential (sight: PlayerSight) : string =
         sight.Potential |> Option.map range |> Option.defaultValue "?"
 

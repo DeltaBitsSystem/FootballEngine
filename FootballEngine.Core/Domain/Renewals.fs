@@ -114,7 +114,7 @@ module Renewals =
 
                 let salary =
                     let asked =
-                        ContractRules.renewalSalary engine.Population.RenewRaise contract.Salary p
+                        ContractRules.renewalSalary engine.Population.RenewRaise club contract.Salary p
 
                     let share =
                         1.0 - engine.Memory.RenewWageSwing * float trust / 100.0

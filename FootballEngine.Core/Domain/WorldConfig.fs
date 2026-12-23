@@ -413,6 +413,9 @@ type EconomyConfig =
       TransferCashShare: float
       DebtLimitRevenueShare: float
       AmbitionWageSpan: float
+      WageScaleAim: float
+      WageScaleMin: float
+      WageScaleMax: float
       FacilitiesRevenueShare: float
       DividendReserveRevenueShare: float
       DividendShare: float
@@ -483,15 +486,22 @@ module EconomyConfig =
           // A board at ambition 100 budgets wages this share above its plan and one at 0 this share below. Without a
           // board that bets beyond its income no club ever reached its debt limit, so the economy had no crises.
           AmbitionWageSpan = 0.3
+          // The wage level a club pays is set so that its squad would cost this share of its wage budget. The rest is
+          // the room a season's signings need.
+          WageScaleAim = 0.8
+          // However poor the club, a professional does not play for less than this share of the going wage. At 0.6 half the
+          // third division sat on the bound after eight seasons and could not bring its bill down to its income.
+          WageScaleMin = 0.45
+          // However rich the club, players do not ask for more than this multiple of it.
+          WageScaleMax = 2.0
           // Ground, training centre and academy cost a twentieth of a club's expected income a year, on top of the
           // upkeep of each facility level, and the wage budget pays them before the players. With no such bill unspent
           // income piled up season after season, and at a tenth 13 to 28% of the clubs were in crisis each season,
           // above the plan's 5 to 15%.
           FacilitiesRevenueShare = 0.05
-          // Cash a club keeps at the season roll before its owners take a dividend: a year of expected income. Players
-          // are paid by skill, so a top-flight club cannot spend its whole budget and its median cash went from 53M to
-          // 349M in ten seasons (world soak, seed 7), money nothing in the game could use.
-          DividendReserveRevenueShare = 1.0
+          // Cash a club keeps at the season roll before its owners take a dividend: four months of expected income. At a
+          // year of it the median top club sat on almost two years of wages after ten seasons (`market 10`).
+          DividendReserveRevenueShare = 0.35
           // The owners take half of the cash above that reserve each roll, so a hoard drains over a few seasons
           // instead of vanishing at once, and a club that spends it on its squad keeps it.
           DividendShare = 0.5
@@ -566,6 +576,14 @@ module EconomyConfig =
               yield "WorldEngine.Economy.FacilitiesRevenueShare must be in [0, 0.5]"
           if config.AmbitionWageSpan < 0.0 || config.AmbitionWageSpan >= 1.0 then
               yield "WorldEngine.Economy.AmbitionWageSpan must be in [0, 1)"
+          if config.WageScaleAim <= 0.0 || config.WageScaleAim > 1.0 then
+              yield "WorldEngine.Economy.WageScaleAim must be in (0, 1]"
+          if
+              config.WageScaleMin <= 0.0
+              || config.WageScaleMin > 1.0
+              || config.WageScaleMax < 1.0
+          then
+              yield "WorldEngine.Economy wage scales must satisfy 0 < WageScaleMin <= 1 <= WageScaleMax"
           if config.CrisisConfidencePenalty < 0 || config.CrisisConfidencePenalty > 100 then
               yield "WorldEngine.Economy.CrisisConfidencePenalty must be in [0, 100]" ]
 
@@ -606,6 +624,24 @@ type MarketConfig =
         RotationMinutesShare: float
         /// Share behind two or more better players of his position.
         BenchMinutesShare: float
+        /// Largest cut of his present wage a player takes for a move he wants.
+        AgencyWageCutMax: float
+        /// Share over its own wage level a club goes to meet a player's demand.
+        WageStretch: float
+        /// Transfer money over wage money, all clubs together, at which players sell at their reference value.
+        HeatNormalShare: float
+        /// How strongly prices follow the money about: 0 not at all, 1 in proportion.
+        HeatElasticity: float
+        HeatMin: float
+        HeatMax: float
+        /// Most a seller adds for a buyer to whom the fee is small change.
+        RichBuyerPremium: float
+        /// Share of the buyer's transfer budget from which a fee is no longer small change.
+        RichBuyerFeeShare: float
+        /// Half width of the bargaining luck in a price, drawn once per player and season.
+        HaggleSpread: float
+        /// Price factor of a seller whose wage bill is over its budget.
+        StrainedPriceDiscount: float
         /// Days a seller holds the bids for one player before it answers, so rivals can match or raise.
         BidWindowDays: int
         /// Least raise over the leading bid, as a share of it, an AI buyer makes to take the lead.
@@ -634,6 +670,12 @@ type MarketConfig =
         RaiseDemandRatio: float
         TransferContractYears: int
         FreeAgentSigningsPerWeek: int
+        /// What a player without a club asks to sign, as a share of his value.
+        FreeAgentFeeShare: float
+        /// Share of the wage budget a club may fill with free agents; the rest waits for raises, renewals and transfers.
+        FreeAgentWageShare: float
+        /// Days without a club after which a free agent no longer holds out for one as big as his last.
+        FreeAgentPatienceDays: int
         YoungMaxAge: int
         PrimeMaxAge: int
         YoungContractYears: int
@@ -647,6 +689,8 @@ type MarketConfig =
         QualityGapBelowXi: int
         QualityUpgradeGap: int
         MaxQualityNeedsPerWindow: int
+        /// Players bought in a window after which a club stops looking for upgrades and only fills gaps.
+        UpgradesPerWindow: int
         OneInOneOutRank: int
         FreeAgentFillSize: int
         FreeAgentFillMaxAge: int
@@ -705,19 +749,42 @@ module MarketConfig =
           RotationMinutesShare = 0.5
           // Third in line plays a cup tie and the odd substitute appearance.
           BenchMinutesShare = 0.1
+          // A fifth off is what a man on the bench gives up to play. At a third the big clubs' reserves spread over the
+          // small ones and the order of standing dissolved in ten seasons.
+          AgencyWageCutMax = 0.2
+          // A quarter over its own level is what a club can hide in one contract before the rest of the squad asks for it.
+          WageStretch = 0.25
+          // What the boards release for fees over what they approve for wages once a career has settled: between 0.16 and
+          // 0.23 from the second season on (`market 10`), so a settled season sells at about the plain price.
+          HeatNormalShare = 0.18
+          // Twice the money makes players three fifths dearer, so part of a wave of money goes into prices and the rest
+          // buys more players.
+          HeatElasticity = 0.7
+          // A poor market still pays for players, and a flood of money does not double them.
+          HeatMin = 0.8
+          HeatMax = 1.6
+          // A seller who knows the buyer has plenty asks a quarter more, the edge a rich club complains about.
+          RichBuyerPremium = 0.25
+          // A fee of half the budget is a real decision, so nobody takes the buyer for a rich one.
+          RichBuyerFeeShare = 0.5
+          // A tenth either way: enough that two equal players do not cost the same, too little to turn a deal round.
+          HaggleSpread = 0.1
+          // A club over its wage budget needs the wage off its books and gives up a tenth of the price for it.
+          StrainedPriceDiscount = 0.9
           // Two days (48 hours) is the time rival clubs get to match a bid before the seller answers.
           BidWindowDays = 2
           // A raise of 5% is the least a club makes to take the lead; less is not a serious counter.
           BidRaiseStep = 0.05
-          // Clubs in the top third of the reputation scale have more young talent than places to play it.
-          LoanLenderMinReputation = 6500
+          // Clubs in the upper half of the reputation scale have more young players than places to play them.
+          LoanLenderMinReputation = 5000
           // A loan is a step down to a club where the young player will play.
           LoanReputationGap = 1000
           // Development loans are for players past the academy and before their prime.
           LoanMinAge = 18
           LoanMaxAge = 22
-          // Ten points of growth left is the talent a club wants to protect rather than sell.
-          LoanPotentialGap = 10
+          // Any growth left is worth a season of matches. At ten points nobody qualified after two seasons: a youngster who
+          // trains at a club is within a few points of his ceiling by 20, so the loan market died (`market 10`).
+          LoanPotentialGap = 1
           // The borrower pays half the wage; the lender pays the rest for the development.
           LoanDestinationWageShare = 0.5
           // Two loans per window per lender keeps a big club from emptying its reserve squad at once.
@@ -736,6 +803,15 @@ module MarketConfig =
           TransferContractYears = 3
           // Clubs below the squad floor sign at most one free agent a week, so the floor is restored over weeks, not days.
           FreeAgentSigningsPerWeek = 1
+          // With no club to pay, he and his agent keep part of the fee the buyer saves. Half leaves him cheaper than a
+          // transfer, and dear enough that signing him to sell him on is no business.
+          FreeAgentFeeShare = 0.5
+          // A small club's budget moves by up to a tenth from one season to the next, and raises come on top. Free men who
+          // filled it to the last euro left the club over it, with nobody to sell to.
+          FreeAgentWageShare = 0.85
+          // About half a season: a man from a giant does not drop three divisions in his first summer, but by the turn of
+          // the year he takes what there is.
+          FreeAgentPatienceDays = 150
           // Under 24 a free agent is on a long deal: the club is buying development time.
           YoungMaxAge = 24
           // Players up to 30 get a two-year deal; older players do not get a longer contract than a year.
@@ -755,14 +831,16 @@ module MarketConfig =
           // Only the three best of a club in the user's league, or of a rival top club, make a story when they are outbid.
           OutbidNewsRank = 3
           // A position whose best available player trails the mean of the club's best eleven by more than this is a
-          // weak link in the XI. At 8 (two-thirds of the old tier) a club's weakest slot counts as a need often enough
-          // that a club with a real hole in its XI goes to the market; at 12 almost no club had a need once the
-          // academies filled the squads.
-          QualityGapBelowXi = 8
+          // weak link in the XI. At 12 almost no club had a need once the academies filled the squads; at 8 so many had
+          // one that a top club bought more than four players a season (`market 10`).
+          QualityGapBelowXi = 10
           // A quality signing must beat the club's current best at the position by this much, or it changes nothing.
-          QualityUpgradeGap = 8
+          QualityUpgradeGap = 10
           // Two quality needs a window is what a club's scouting can chase; more would dilute every approach.
           MaxQualityNeedsPerWindow = 2
+          // One new star a window is what a dressing room takes in. Without a limit the clubs with money bought one every
+          // Monday the first summers, and the market went quiet once they had them all.
+          UpgradesPerWindow = 1
           // The eighteen best of a squad are its starters and rotation; a club at its ceiling may only add a quality
           // player if the player it gives up comes from outside them.
           OneInOneOutRank = 18
@@ -910,6 +988,20 @@ module MarketConfig =
               )
           then
               yield "WorldEngine.Market minutes shares must satisfy 0 <= bench <= rotation <= starter <= 1"
+          if config.AgencyWageCutMax < 0.0 || config.AgencyWageCutMax >= 1.0 then
+              yield "WorldEngine.Market.AgencyWageCutMax must be in [0, 1)"
+          if config.WageStretch < 0.0 then
+              yield "WorldEngine.Market.WageStretch must be >= 0"
+          if config.HeatNormalShare <= 0.0 || config.HeatElasticity < 0.0 then
+              yield "WorldEngine.Market heat needs HeatNormalShare > 0 and HeatElasticity >= 0"
+          if config.HeatMin <= 0.0 || config.HeatMin > 1.0 || config.HeatMax < 1.0 then
+              yield "WorldEngine.Market heat bounds must satisfy 0 < HeatMin <= 1 <= HeatMax"
+          if config.RichBuyerPremium < 0.0 || config.RichBuyerFeeShare <= 0.0 then
+              yield "WorldEngine.Market.RichBuyerPremium must be >= 0 and RichBuyerFeeShare > 0"
+          if config.HaggleSpread < 0.0 || config.HaggleSpread >= 1.0 then
+              yield "WorldEngine.Market.HaggleSpread must be in [0, 1)"
+          if config.StrainedPriceDiscount <= 0.0 || config.StrainedPriceDiscount > 1.0 then
+              yield "WorldEngine.Market.StrainedPriceDiscount must be in (0, 1]"
           if config.BidWindowDays < 0 then
               yield "WorldEngine.Market.BidWindowDays must be >= 0"
           if config.BidRaiseStep <= 0.0 then
@@ -936,6 +1028,12 @@ module MarketConfig =
               yield "WorldEngine.Market.TransferContractYears must be >= 1"
           if config.FreeAgentSigningsPerWeek < 0 then
               yield "WorldEngine.Market.FreeAgentSigningsPerWeek must be >= 0"
+          if config.FreeAgentFeeShare < 0.0 || config.FreeAgentFeeShare >= 1.0 then
+              yield "WorldEngine.Market.FreeAgentFeeShare must be in [0, 1)"
+          if config.FreeAgentWageShare <= 0.0 || config.FreeAgentWageShare > 1.0 then
+              yield "WorldEngine.Market.FreeAgentWageShare must be in (0, 1]"
+          if config.FreeAgentPatienceDays < 1 then
+              yield "WorldEngine.Market.FreeAgentPatienceDays must be >= 1"
           if config.YoungMaxAge >= config.PrimeMaxAge then
               yield "WorldEngine.Market age bands must satisfy YoungMaxAge < PrimeMaxAge"
           if
@@ -959,7 +1057,9 @@ module MarketConfig =
           if config.QualityUpgradeGap < 1 then
               yield "WorldEngine.Market.QualityUpgradeGap must be >= 1"
           if config.MaxQualityNeedsPerWindow < 0 then
-              yield "WorldEngine.Market.MaxQualityNeedsPerWindow must be >= 0" ]
+              yield "WorldEngine.Market.MaxQualityNeedsPerWindow must be >= 0"
+          if config.UpgradesPerWindow < 1 then
+              yield "WorldEngine.Market.UpgradesPerWindow must be >= 1" ]
 
 /// What the calendar announces: the strength ranking that names favourites, and the margin that keeps a title a race.
 type AgendaConfig =
@@ -2373,40 +2473,42 @@ module WorldSituationConfig =
 /// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
 /// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
 type PopulationConfig =
-    { RenewMaxAge: int
-      RenewSquadRank: int
-      CrisisRenewRank: int
-      RenewPotentialMaxAge: int
-      RenewYearsByAge: (int * int) list
-      RenewRaise: float
-      YouthIntakeBase: int
-      YouthIntakeReputationBonus: int
-      YouthPromotionAge: int
-      GeneratedMaturityStartAge: int
-      GeneratedMaturityStartShare: float
-      GeneratedPeakAge: int
-      GeneratedStatureSkillSpan: float
-      YouthReleaseAge: int
-      WonderkidChance: float
-      WonderkidPotentialBonus: int
-      WonderkidPotentialCap: int
-      YouthSkillMin: int
-      YouthSkillMax: int
-      YouthSkillShareOfMedian: float
-      YouthSkillSd: float
-      YouthPotentialShareOfMedian: float
-      YouthPotentialSd: float
-      YouthPromotePotentialShare: float
-      YouthPromotionsPerSeason: int
-      FreeAgentRetireAge: int
-      LeaveWorldSkillShare: float
-      StaleProspectMaxAge: int
-      RetiredKeepSeasons: int
-      StaffRetireAge: int
-      StaffPoolMinPerClub: float
-      AcademyQualityMin: float
-      AcademyQualityMax: float
-      InitialFreeAgentShare: float }
+    {
+        RenewMaxAge: int
+        RenewSquadRank: int
+        CrisisRenewRank: int
+        RenewPotentialMaxAge: int
+        RenewYearsByAge: (int * int) list
+        RenewRaise: float
+        YouthIntakeBase: int
+        YouthIntakeReputationBonus: int
+        YouthPromotionAge: int
+        GeneratedMaturityStartAge: int
+        GeneratedMaturityStartShare: float
+        GeneratedPeakAge: int
+        GeneratedStatureSkillSpan: float
+        YouthReleaseAge: int
+        WonderkidChance: float
+        WonderkidPotentialBonus: int
+        WonderkidPotentialCap: int
+        YouthSkillMin: int
+        YouthSkillMax: int
+        YouthSkillShareOfMedian: float
+        YouthSkillSd: float
+        YouthPotentialShareOfMedian: float
+        YouthPotentialSd: float
+        YouthPromotePotentialShare: float
+        YouthPromotionsPerSeason: int
+        FreeAgentRetireAge: int
+        RetiredKeepSeasons: int
+        StaffRetireAge: int
+        StaffPoolMinPerClub: float
+        AcademyQualityMin: float
+        AcademyQualityMax: float
+        InitialFreeAgentShare: float
+        /// Players drawn at most for each place of the first pool, until one is found his club would leave out.
+        ReleaseDraws: int
+    }
 
 module PopulationConfig =
 
@@ -2468,10 +2570,6 @@ module PopulationConfig =
           YouthPromotionsPerSeason = 3
           // A player a whole season without a club past 31 has no market left, so his career ends.
           FreeAgentRetireAge = 31
-          // A free agent a full season unsigned and below the bottom league's median would not be signed by a simulated club; he plays on outside it.
-          LeaveWorldSkillShare = 1.0
-          // Up to 21 an unsigned player may still grow into a squad, so he waits another window; older ones leave.
-          StaleProspectMaxAge = 21
           // A retiree's row stays for one season: the season's ceremony and news still read him from the player map, and
           // FormerPlayers keeps his name after that.
           RetiredKeepSeasons = 1
@@ -2485,7 +2583,10 @@ module PopulationConfig =
           AcademyQualityMax = 1.25
           // A summer window in the long-run soak opens with about 15% of contracted players free, the contracts that ended
           // the day before. A world born on 1 July holds that same pool, or its first windows have nobody to sign.
-          InitialFreeAgentShare = 0.15 }
+          InitialFreeAgentShare = 0.15
+          // Two in five of a squad are outside its first eighteen, so twenty draws miss about once in twenty thousand; the
+          // weakest of them stands in then.
+          ReleaseDraws = 20 }
 
     let validate (config: PopulationConfig) : string list =
         let yearsAscending =
@@ -2542,10 +2643,6 @@ module PopulationConfig =
               yield "WorldEngine.Population.YouthPromotionsPerSeason must be >= 0"
           if config.FreeAgentRetireAge < 16 then
               yield "WorldEngine.Population.FreeAgentRetireAge must be >= 16"
-          if config.LeaveWorldSkillShare <= 0.0 || config.LeaveWorldSkillShare > 1.0 then
-              yield "WorldEngine.Population.LeaveWorldSkillShare must be in (0, 1]"
-          if config.StaleProspectMaxAge < 16 then
-              yield "WorldEngine.Population.StaleProspectMaxAge must be >= 16"
           if config.RetiredKeepSeasons < 0 then
               yield "WorldEngine.Population.RetiredKeepSeasons must be >= 0"
           if config.StaffRetireAge < 40 then
@@ -2560,7 +2657,9 @@ module PopulationConfig =
           then
               yield "WorldEngine.Population.AcademyQualityMax must be >= 1 and >= AcademyQualityMin"
           if config.InitialFreeAgentShare < 0.0 || config.InitialFreeAgentShare > 1.0 then
-              yield "WorldEngine.Population.InitialFreeAgentShare must be in [0, 1]" ]
+              yield "WorldEngine.Population.InitialFreeAgentShare must be in [0, 1]"
+          if config.ReleaseDraws < 1 then
+              yield "WorldEngine.Population.ReleaseDraws must be >= 1" ]
 
 /// A stretch of the calendar in which national squads are called up and play. Dates are month and day pairs read against
 /// the season, like the league window.
@@ -2744,6 +2843,12 @@ type ClubModelProfile =
         TransferShare: float
         /// Multiplier on the wage budget the season budget plans.
         WageShare: float
+        /// Share of a year's expected revenue the board keeps in the bank before it releases anything.
+        CashReserveShare: float
+        /// Most a club with a mildly ambitious board pays over the going price for a player who improves its team.
+        UpgradePremium: float
+        /// Share of a sale's fee the board gives back to the transfer budget.
+        SaleReinvestShare: float
         /// Share of the season's expected revenue set aside for academy, training ground and scouting network.
         InfrastructureShare: float
         /// Multiplier on the market's asking price for any player of the club.
@@ -2772,6 +2877,12 @@ module ClubModelProfile =
               yield $"{field}.TransferShare must be >= 0"
           if profile.WageShare <= 0.0 then
               yield $"{field}.WageShare must be > 0"
+          if profile.CashReserveShare < 0.0 || profile.CashReserveShare > 1.0 then
+              yield $"{field}.CashReserveShare must be in [0, 1]"
+          if profile.UpgradePremium < 0.0 then
+              yield $"{field}.UpgradePremium must be >= 0"
+          if profile.SaleReinvestShare < 0.0 || profile.SaleReinvestShare > 1.0 then
+              yield $"{field}.SaleReinvestShare must be in [0, 1]"
           if profile.InfrastructureShare < 0.0 || profile.InfrastructureShare > 1.0 then
               yield $"{field}.InfrastructureShare must be in [0, 1]"
           if profile.SellMargin <= 0.0 then
@@ -2880,6 +2991,10 @@ module IdentityConfig =
             { // The academy, not the market, is where its squad comes from.
               TransferShare = 0.7
               WageShare = 0.9
+              CashReserveShare = 0.25
+              UpgradePremium = 0.2
+              // Half of a sale goes back into the team; the other half is what keeps the academy open.
+              SaleReinvestShare = 0.5
               // The academy is the model, so it gets twice the Balanced share.
               InfrastructureShare = 0.06
               SellMargin = 1.0
@@ -2896,6 +3011,11 @@ module IdentityConfig =
             { // Trophies are bought: transfers and wages run above the plan.
               TransferShare = 1.3
               WageShare = 1.15
+              // It lives close to the edge: money in the bank wins nothing.
+              CashReserveShare = 0.08
+              UpgradePremium = 0.7
+              // A star sold is a star to replace.
+              SaleReinvestShare = 1.0
               InfrastructureShare = 0.02
               SellMargin = 1.1
               // Four times value is the fee no title chaser can turn down; below it starters stay.
@@ -2910,6 +3030,11 @@ module IdentityConfig =
             { TransferShare = 1.0
               // It keeps its bill lean so it can afford to buy the next one cheap.
               WageShare = 0.9
+              CashReserveShare = 0.15
+              // It buys at the going price or not at all.
+              UpgradePremium = 0.1
+              // Buying the next one with the last one is the whole model.
+              SaleReinvestShare = 0.8
               InfrastructureShare = 0.03
               // A willing seller: everyone is for sale near his value.
               SellMargin = 0.95
@@ -2923,6 +3048,10 @@ module IdentityConfig =
             { // Little money goes abroad; the squad is grown and kept.
               TransferShare = 0.6
               WageShare = 0.95
+              // It saves for its ground and for a bad year, since nobody will bail it out.
+              CashReserveShare = 0.3
+              UpgradePremium = 0.2
+              SaleReinvestShare = 0.6
               InfrastructureShare = 0.05
               SellMargin = 1.0
               StarterReleaseMultiple = 2.0
@@ -2936,6 +3065,10 @@ module IdentityConfig =
           Balanced =
             { TransferShare = 1.0
               WageShare = 1.0
+              // Six weeks of income: enough to pay the wages through a bad patch.
+              CashReserveShare = 0.12
+              UpgradePremium = 0.35
+              SaleReinvestShare = 0.75
               // The reference club: three percent of revenue keeps its facilities where they are.
               InfrastructureShare = 0.03
               SellMargin = 1.0

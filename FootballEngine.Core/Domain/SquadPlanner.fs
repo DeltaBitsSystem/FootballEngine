@@ -8,10 +8,10 @@ open System
 /// invariant before any signing, and only overpays when the gap is real.
 module SquadPlanner =
 
-    /// The roles the AI tracks for the warmers invariant — the same spine
-    /// SquadAnalysis.assessNeeds uses, so needs and signings speak the same
-    /// language.
-    let private roles: Position list = [ GK; DC; MC; ST; AML; AMR ]
+    /// Every role a need can name. A role missing here is one the club never signs for: its need uses up one of the
+    /// window's quality places and the target is then dropped, which is how a club with a weak full back bought nobody.
+    let private roles: Position list =
+        [ GK; DC; DL; DR; WBL; WBR; DM; MC; ML; MR; AMC; AML; AMR; ST ]
 
     /// A player who rots: old enough to be a squad player and plays too
     /// little. A missing experience record counts as zero matches — a player
@@ -71,10 +71,10 @@ module SquadPlanner =
             | Some p -> openPos.Contains p.Position
             | None -> false)
 
-    /// A genuine gap may be filled above market value; a pure upgrade must
-    /// not be overpaid for — the role is already covered.
-    let cappedFee (cfg: TransferConfig) (need: SquadNeed) (baseFee: Money) : Money =
+    /// The most a club pays for a target. A genuine gap may be filled above market value whoever the club is; for a
+    /// pure upgrade it pays the premium its board and its model allow, which is nothing at a club that has none.
+    let cappedFee (cfg: TransferConfig) (upgradePremium: float) (need: SquadNeed) (baseFee: Money) : Money =
         match need with
         | NeedsPosition _
-        | NeedsDepth _ -> baseFee * (1.0m + cfg.OverpayTolerance)
-        | NeedsQualityUpgrade _ -> baseFee
+        | NeedsDepth _ -> baseFee * (1.0m + max cfg.OverpayTolerance (decimal upgradePremium))
+        | NeedsQualityUpgrade _ -> baseFee * (1.0m + decimal upgradePremium)

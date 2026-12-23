@@ -56,7 +56,13 @@ module SituationTerms =
     let saleFee (engine: WorldEngineConfig) (gs: GameState) (player: PlayerId) : Money option =
         match gs.Clubs |> Map.tryFind gs.UserClubId, gs.Players |> Map.tryFind player with
         | Some club, Some p ->
-            Some(ClubPolicy.askingPrice engine.Market engine.Identity club (rankIn (userSquad gs) p) p)
+            let heat = ClubPolicy.heat engine.Market gs.Clubs
+
+            Some(
+                ClubPolicy.marketPrice engine.Market engine.Identity heat gs club (rankIn (userSquad gs) p) p
+                |> Money.toDecimal
+                |> fun price -> Money.ofDecimal (Decimal.Round(price, 2))
+            )
         | _ -> None
 
     // Twelve clubs just above are enough to find one that can pay; reading every squad of a large world every week is not.
@@ -86,7 +92,7 @@ module SituationTerms =
                 && TransferNegotiation.canAfford
                     club
                     fee
-                    (TransferNegotiation.offerSalaryFor engine.Market engine.People club.Id p))
+                    (TransferNegotiation.offerSalaryFor engine.Market engine.People club p))
             |> Seq.sortBy (fun club -> club.Reputation, club.Id)
             |> Seq.truncate suitorsConsidered
             |> Seq.tryFind (fun club ->
@@ -103,7 +109,7 @@ module SituationTerms =
                         engine.People
                         move
                         willing
-                        (TransferNegotiation.offerSalaryFor engine.Market engine.People club.Id p)
+                        (TransferNegotiation.offerSalaryFor engine.Market engine.People club p)
                 with
                 | ContractOffered _ -> true
                 | ContractRejectedByPlayer -> false)
@@ -117,13 +123,9 @@ module SituationTerms =
         |> Option.defaultValue Money.zero
 
     /// The wage a former player on trial takes until the season ends.
-    let trialSalary (config: WorldSituationConfig) (p: Player) : Money =
+    let trialSalary (config: WorldSituationConfig) (club: Club) (p: Player) : Money =
         Money.ofDecimal (
-            Decimal.Round(
-                Money.toDecimal (Player.playerSalary p.CurrentSkill)
-                * decimal config.TrialSalaryShare,
-                2
-            )
+            Decimal.Round(Money.toDecimal (Wages.at club p.CurrentSkill) * decimal config.TrialSalaryShare, 2)
         )
 
     /// The coach a retired player becomes: his name and age, a youth coach whose way with youngsters is the leadership
@@ -187,8 +189,10 @@ module SituationTerms =
         | SituationKind.WageDemand p, SituationChoice.RaiseSalary ->
             gs.Players
             |> Map.tryFind p
-            |> Option.map (fun player ->
-                Finance.annualWage (max Money.zero (Player.playerSalary player.CurrentSkill - weeklyWage gs p)))
+            |> Option.map2
+                (fun club player ->
+                    Finance.annualWage (max Money.zero (Wages.at club player.CurrentSkill - weeklyWage gs p)))
+                (gs.Clubs |> Map.tryFind gs.UserClubId)
         | SituationKind.IdolFarewell p, SituationChoice.GiveLastYear -> Some(Finance.annualWage (weeklyWage gs p))
         | SituationKind.HomesickForeigner p, SituationChoice.PayForSettling ->
             Some(weeks config.SettleCostWeeks (weeklyWage gs p))
@@ -199,7 +203,9 @@ module SituationTerms =
         | SituationKind.TrialRequest p, SituationChoice.GiveTrial ->
             gs.Players
             |> Map.tryFind p
-            |> Option.map (trialSalary config >> Finance.annualWage)
+            |> Option.map2
+                (fun club player -> trialSalary config club player |> Finance.annualWage)
+                (gs.Clubs |> Map.tryFind gs.UserClubId)
         | SituationKind.StaffRequest p, SituationChoice.OfferStaffJob ->
             staffHire pulse gs p
             |> Option.bind _.Contract
@@ -382,9 +388,9 @@ module SituationTerms =
         (suitor: ClubId)
         (gs: GameState)
         : Result<GameState, SituationRefusal> =
-        match gs.Players |> Map.tryFind pid, saleFee engine gs pid with
-        | Some p, Some fee when gs.Clubs.ContainsKey suitor ->
-            let salary = TransferNegotiation.offerSalaryFor engine.Market engine.People suitor p
+        match gs.Players |> Map.tryFind pid, saleFee engine gs pid, gs.Clubs |> Map.tryFind suitor with
+        | Some p, Some fee, Some buyer ->
+            let salary = TransferNegotiation.offerSalaryFor engine.Market engine.People buyer p
 
             let negotiation =
                 Transfers.newNegotiation

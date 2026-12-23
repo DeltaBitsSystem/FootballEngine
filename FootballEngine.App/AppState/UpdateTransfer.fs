@@ -42,9 +42,6 @@ module UpdateTransfer =
         |> pushNotification NotificationIcons.error (tr "Encargo no creado" "Assignment not created") message,
         Cmd.none
 
-    let private market = WorldEngineConfig.defaults.Market
-    let private people = WorldEngineConfig.defaults.People
-
     let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
         ManagerCommands.handle WorldEngineConfig.defaults gs command
 
@@ -103,13 +100,14 @@ module UpdateTransfer =
             |> Option.bind (fun clubId -> gs.Clubs |> Map.tryFind clubId |> Option.map (fun c -> p.Id, c.Name)))
         |> Map.ofSeq
 
-    let private isPositionInFilter (filter: TransferFilter) (pos: Position) =
-        match filter, pos with
+    let private isInFilter (filter: TransferFilter) (p: Player) =
+        match filter, p.Position with
         | AllPositions, _ -> true
         | Goalkeepers, GK -> true
         | Defenders, (DC | DL | DR | WBR | WBL) -> true
         | Midfielders, (DM | MC | ML | MR | AMC | AMR | AML) -> true
         | Attackers, ST -> true
+        | FreeAgents, _ -> p.Affiliation = FreeAgent
         | _ -> false
 
     // Sorted by what the manager believes, never by the hidden rating: the order of the list would give it away.
@@ -131,7 +129,7 @@ module UpdateTransfer =
 
         t.CachedPlayers
         |> List.filter (fun sight ->
-            isPositionInFilter t.PositionFilter sight.Player.Position
+            isInFilter t.PositionFilter sight.Player
             && (query = "" || sight.Player.Name.ToLowerInvariant().Contains(query)))
         |> applySort t.SortBy t.SortAsc
 
@@ -154,7 +152,7 @@ module UpdateTransfer =
 
     /// Applies a market command; the rules live in `Transfers`, so a screen only decides what to tell the user.
     let private run (command: TransferCommand) (gs: GameState) : Result<GameState, TransferError> =
-        Transfers.handle market people gs command
+        Transfers.handle WorldEngineConfig.defaults gs command
 
     let private commit (newGs: GameState) (state: State) : State =
         { state with
@@ -312,6 +310,44 @@ module UpdateTransfer =
                         Cmd.none
                     | Error _ -> state, Cmd.none)
 
+        | SignFreeAgent playerId ->
+            withGame (fun gs ->
+                let name = GameState.playerName gs playerId |> Option.defaultValue ""
+
+                match run (TransferCommand.SignFreeAgent(gs.UserClubId, playerId)) gs with
+                | Ok newGs ->
+                    let signed = newGs.Players |> Map.tryFind playerId |> Option.bind Player.contractOf
+
+                    // The market lists the players of the other clubs and those without one, and he is neither now.
+                    let market =
+                        { t with
+                            CachedPlayers = t.CachedPlayers |> List.filter (fun s -> s.Player.Id <> playerId)
+                            FilteredPlayers = t.FilteredPlayers |> List.filter (fun s -> s.Player.Id <> playerId)
+                            SelectedPlayerId = None }
+
+                    { commit newGs state with
+                        Transfer = market }
+                    |> pushRoute (routeForTab t.ActiveTab)
+                    |> pushNotification
+                        NotificationIcons.win
+                        (Localization.resolve TranslationKey.FreeAgentSignedTitle [ "player", name ])
+                        (match signed with
+                         | Some contract ->
+                             Localization.resolve
+                                 TranslationKey.FreeAgentSignedBody
+                                 [ "until", string contract.ExpiryYear
+                                   "wage", Formatters.salary contract.Salary ]
+                         | None -> ""),
+                    save newGs state
+                | Error(FreeAgentRefused reason) ->
+                    state
+                    |> pushNotification
+                        NotificationIcons.error
+                        name
+                        (SituationText.freeAgentRefusal WorldEngineConfig.defaults reason),
+                    Cmd.none
+                | Error _ -> state, Cmd.none)
+
         | WithdrawOffer negId ->
             withGame (fun gs ->
                 match run (Withdraw negId) gs with
@@ -409,5 +445,5 @@ module UpdateTransfer =
                                     Some
                                         { PlayerId = playerId
                                           Fee = PlayerSight.worth (PlayerEye.reader gs p)
-                                          Salary = PlayerSight.wage (PlayerEye.reader gs p) } } },
+                                          Salary = PlayerEye.wage gs.Clubs[gs.UserClubId] (PlayerEye.reader gs p) } } },
                     Cmd.none)

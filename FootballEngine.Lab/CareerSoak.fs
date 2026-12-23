@@ -116,7 +116,7 @@ module CareerSoak =
                 && TransferNegotiation.canAfford
                     club
                     (Player.playerValue p.CurrentSkill * 1.5m)
-                    (TransferNegotiation.suggestedSalary p))
+                    (TransferNegotiation.offerSalaryFor engine.Market engine.People club p))
             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
             |> Seq.tryHead
             |> Option.map (fun p ->
@@ -150,7 +150,7 @@ module CareerSoak =
                 && TransferNegotiation.canAfford
                     club
                     (Player.playerValue p.CurrentSkill)
-                    (TransferNegotiation.suggestedSalary p))
+                    (TransferNegotiation.offerSalaryFor engine.Market engine.People club p))
             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
             |> Seq.tryHead
             |> Option.map (fun p ->
@@ -393,8 +393,28 @@ module CareerSoak =
             |> Seq.map (fun s -> float (p.CurrentSkill - s.SkillAtJoin)))
         |> quantiles "growth since signing, a year or more"
 
+    // The band the market is held to in `market`, over the settled seasons. A managed career needs its own reading: the
+    // days the user plays run in another order, and rivals once lost their gates on them without any other run noticing.
+    let private rivalsPaidBand = 1.0, 4.0
+    let private settledFrom = 3
+
+    /// Moves for a fee this season into each top-division club the user does not manage.
+    let private rivalsPaid (gs: GameState) : float =
+        let opened = WorldInvariants.seasonStart engine gs.Season
+
+        let top =
+            Economy.leagueIndex gs
+            |> Map.filter (fun id (level, _) -> level = 0 && id <> gs.UserClubId)
+
+        let paid =
+            gs.Market.Completed
+            |> List.filter (fun t -> t.Date >= opened && t.Fee > 0m<eur> && top.ContainsKey t.To)
+
+        float paid.Length / float (max 1 top.Count)
+
     type private Outcome =
         { Manner: string
+          RivalsPaid: float list
           Known: Set<ManagerTrait>
           Kinds: Map<string, int>
           Reasons: Map<ManagerTrait, int>
@@ -442,6 +462,7 @@ module CareerSoak =
             let mutable failure = None
             let mutable season = 1
             let timeline = ResizeArray<string>()
+            let rivals = ResizeArray<float>()
             let real = Dictionary<int, JobOffer>()
             // Every summer, since one summer depends on which boards happen to be in trouble.
             let offers = ResizeArray<string * JobOffer>()
@@ -491,6 +512,7 @@ module CareerSoak =
 
                     days <- days + 1
 
+                rivals.Add(rivalsPaid gs)
                 let club = gs.Clubs[gs.UserClubId]
 
                 let bought =
@@ -511,6 +533,12 @@ module CareerSoak =
                 season <- season + 1
 
             describe out gs
+
+            fprintfn
+                out
+                "    paid deals per rival top club, by season: %s"
+                (rivals |> Seq.map (fun paid -> $"{paid:F2}") |> String.concat " ")
+
             spendingScale out gs
             marketScale out gs
             fprintfn out "    traits over time: %s" (String.concat " " timeline)
@@ -561,6 +589,7 @@ module CareerSoak =
               Kinds = kinds
               Reasons = reasons
               Failure = failure
+              RivalsPaid = List.ofSeq rivals
               Report = out.ToString() }
 
     /// Fails when a run breaks, when two managers end up known for the same things, or when a trait is held by all.
@@ -582,6 +611,13 @@ module CareerSoak =
                           match o.Failure with
                           | Some message -> yield $"{o.Manner}: {message}"
                           | None -> ()
+
+                          let low, high = rivalsPaidBand
+
+                          for index, paid in List.indexed o.RivalsPaid do
+                              if index + 1 >= settledFrom && (paid < low || paid > high) then
+                                  yield
+                                      $"seed 0x%X{seed}: {o.Manner}, season {index + 1}: {paid:F2} paid deals per rival top club, outside {low}..{high}"
 
                       let sets = outcomes |> List.map _.Known
 

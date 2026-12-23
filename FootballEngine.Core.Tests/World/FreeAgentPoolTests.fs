@@ -47,6 +47,7 @@ module FreeAgentPoolTests =
     let private seedValue = 0xC02UL
 
     let private config = PopulationConfig.defaults
+    let private market = MarketConfig.defaults
 
     let private generated: GameState =
         match WorldGen.generateNewGame resolved seedValue startDate "TST" "Test Manager" [] with
@@ -86,12 +87,19 @@ module FreeAgentPoolTests =
                 |> Option.exists (fun spell -> List.contains spell.Club comp.ClubIds)))
         |> List.ofSeq
 
+    /// The skills of a club's players under contract.
+    let private squadOf (club: ClubId) : int list =
+        GameState.getSquad club generated
+        |> List.filter (fun p -> (Player.contractOf p).IsSome)
+        |> List.map _.CurrentSkill
+
     let private meanSkill (players: Player list) : float =
         players |> List.averageBy (fun p -> float p.CurrentSkill)
 
     let private seedWith (share: float) (gs: GameState) : GameState =
         RNG.withSeed seedValue (fun () ->
             FreeAgentPoolGen.seed
+                market
                 { config with
                     InitialFreeAgentShare = share }
                 gs.Season
@@ -172,19 +180,43 @@ module FreeAgentPoolTests =
 
                   Expect.isEmpty collisions "new player ids must not reuse a club, staff, competition or fixture id"
 
-              testCase "each league's pool averages within 10% of its contracted skill"
+              testCase "a pool without a draw is refused by name"
+              <| fun _ ->
+                  Expect.exists
+                      (PopulationConfig.validate { config with ReleaseDraws = 0 })
+                      (fun e -> e.Contains "ReleaseDraws")
+                      "ReleaseDraws is checked"
+
+              testCase "nobody in the first pool would be a regular of the club that let him go"
               <| fun _ ->
                   for comp in leagues generated do
                       let pool = poolOf generated comp
-                      let contracted = contractedOf generated comp
+                      Expect.isNonEmpty pool $"league {comp.Name} must have a pool to check"
 
-                      Expect.isNonEmpty pool $"league {comp.Name} must have a pool to compare"
+                      let regular (club: ClubId) =
+                          (squadOf club |> List.sortDescending)[market.RegularSellRank - 1]
 
-                      let poolMean = meanSkill pool
-                      let contractedMean = meanSkill contracted
-                      let gap = abs (poolMean - contractedMean) / contractedMean
+                      for p in pool do
+                          let left = p.History.Head.Club
+
+                          Expect.isLessThan
+                              p.CurrentSkill
+                              (regular left)
+                              $"player {p.Id} would play for club {left}, so it would not have released him"
+
+              testCase "the pool is as good as the men a squad leaves out, no worse"
+              <| fun _ ->
+                  for comp in leagues generated do
+                      let leftOut =
+                          comp.ClubIds
+                          |> List.collect (fun club ->
+                              squadOf club |> List.sortDescending |> List.skip market.RegularSellRank)
+                          |> List.averageBy float
+
+                      let poolMean = meanSkill (poolOf generated comp)
+                      let gap = abs (poolMean - leftOut) / leftOut
 
                       Expect.isLessThanOrEqual
                           gap
                           0.10
-                          $"league {comp.Name}: pool mean {poolMean:F1} vs contracted mean {contractedMean:F1} (gap {gap:P1})" ]
+                          $"league {comp.Name}: pool mean {poolMean:F1} vs left out {leftOut:F1} (gap {gap:P1})" ]

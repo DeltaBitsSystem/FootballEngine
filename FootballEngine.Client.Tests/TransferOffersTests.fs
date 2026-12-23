@@ -75,10 +75,133 @@ let private stageOf (state: State) (negId: NegotiationId) =
     | InGame(gs, _) -> gs.PendingNegotiations |> Map.tryFind negId |> Option.map _.Stage
     | _ -> None
 
+/// The user's club has room for one more, and one of its rival's players has just been released.
+let private withFreeAgent () =
+    let gs = career ()
+    let rival = gs.Clubs.Values |> Seq.find (fun c -> c.Id <> gs.UserClubId)
+    let player = GameState.getSquad rival.Id gs |> List.head
+
+    let gs =
+        { gs with
+            Players =
+                gs.Players
+                |> Map.add
+                    player.Id
+                    { player with
+                        Affiliation = FreeAgent
+                        Status = Available }
+            Clubs =
+                gs.Clubs
+                |> Map.change
+                    gs.UserClubId
+                    (Option.map (fun c ->
+                        { c with
+                            Finance =
+                                { c.Finance with
+                                    WageBudget = Money.ofDecimal 900_000_000m } })) }
+
+    let players, names = UpdateTransfer.marketOf gs
+    let state = AppTypes.initialState ()
+
+    { state with
+        Mode = InGame(gs, managerEmployment gs)
+        Transfer =
+            { state.Transfer with
+                CachedPlayers = players
+                FilteredPlayers = players
+                ClubNameCache = names
+                SelectedPlayerId = Some player.Id } },
+    gs,
+    player.Id
+
+let private inLocale locale action =
+    let before = Localization.active ()
+
+    try
+        Localization.setActive locale
+        action ()
+    finally
+        Localization.setActive before
+
+let private gameOf (state: State) =
+    match state.Mode with
+    | InGame(gs, _) -> gs
+    | other -> failtestf "expected the career to stay in game, got %A" other
+
 let tests =
     testList
         "Transfer offers"
-        [ testCase "accepting a bid for one of the user's players hands it to the player"
+        [ testCase "the free filter lists only players without a club"
+          <| fun _ ->
+              let state, _, pid = withFreeAgent ()
+              let next, _ = AppState.update (TransferMsg(FilterChange FreeAgents)) state
+              let listed = next.Transfer.FilteredPlayers |> List.map _.Player
+
+              Expect.contains (listed |> List.map _.Id) pid "the released player is there"
+
+              Expect.isTrue (listed |> List.forall (fun p -> p.Affiliation = FreeAgent)) "and nobody who has a club"
+
+          testCase
+              "signing a free agent puts him in the squad on the terms the page showed and takes him off the market"
+          <| fun _ ->
+              let state, game, pid = withFreeAgent ()
+
+              let shown =
+                  match PlayerEye.freeAgent game game.Players[pid] with
+                  | Ok terms -> terms
+                  | Error reason -> failtestf "he should be willing, got %A" reason
+
+              let next, _ = AppState.update (TransferMsg(TransferMsg.SignFreeAgent pid)) state
+              let after = gameOf next
+              let contract = (Player.contractOf after.Players[pid]).Value
+
+              Expect.equal (Player.clubOf after.Players[pid]) (Some game.UserClubId) "he is ours"
+              Expect.equal contract.Salary shown.Salary "for the wage shown"
+              Expect.isGreaterThan shown.SigningFee Money.zero "he asks a fee"
+
+              Expect.equal
+                  (after.Clubs[game.UserClubId].Finance.TransferBudget)
+                  (game.Clubs[game.UserClubId].Finance.TransferBudget - shown.SigningFee)
+                  "and the fee shown leaves the transfer budget"
+
+              Expect.equal (contract.ExpiryYear - game.CurrentDate.Year) shown.Years "and the years shown"
+
+              Expect.isFalse
+                  (next.Transfer.CachedPlayers |> List.exists (fun s -> s.Player.Id = pid))
+                  "he is off the market"
+
+              Expect.isNonEmpty next.Notifications "the signing is announced"
+
+          testCase "a free agent the club may not sign stays where he is, and the reason is told"
+          <| fun _ ->
+              let state, game, pid = withFreeAgent ()
+
+              let broke =
+                  { game with
+                      Clubs =
+                          game.Clubs
+                          |> Map.change
+                              game.UserClubId
+                              (Option.map (fun c ->
+                                  { c with
+                                      Finance =
+                                          { c.Finance with
+                                              WageBudget = Money.zero } })) }
+
+              let next, _ =
+                  AppState.update
+                      (TransferMsg(TransferMsg.SignFreeAgent pid))
+                      { state with
+                          Mode = InGame(broke, managerEmployment broke) }
+
+              Expect.equal (gameOf next).Players[pid].Affiliation FreeAgent "nothing moved"
+
+              Expect.equal
+                  next.Notifications.Head.Body
+                  (SituationText.freeAgentRefusal WorldEngineConfig.defaults FreeAgentRefusal.NoWageRoom)
+                  "the wage budget is the reason"
+
+          testCase "accepting a bid for one of the user's players hands it to the player"
           <| fun _ ->
               let state, _, negotiation = withIncomingBid ()
 
@@ -125,4 +248,34 @@ let tests =
 
               match stageOf next negotiation.Id with
               | Some(NegotiationStage.Collapsed "withdrawn") -> ()
-              | other -> failtestf "a closed bid stays closed, got %A" other ]
+              | other -> failtestf "a closed bid stays closed, got %A" other
+
+          test "the transfer budget is explained with the club's own numbers, and says when the cash is short" {
+              let engine = WorldEngineConfig.defaults
+              let gs = career ()
+              let club = gs.Clubs[gs.UserClubId]
+
+              let withCash (cash: decimal) =
+                  { club with
+                      Finance =
+                          { club.Finance with
+                              Cash = Money.ofDecimal cash
+                              BoardPolicy =
+                                  { club.Finance.BoardPolicy with
+                                      MinimumCashReserve = Money.ofDecimal 10_000_000m } } }
+
+              let share =
+                  let profile = FootballEngine.World.ClubPolicy.profileOf engine.Identity club
+                  int (Math.Round(engine.Economy.TransferCashShare * profile.TransferShare * 100.0))
+
+              for locale in [ Locale.Es; Locale.En ] do
+                  let rich =
+                      inLocale locale (fun () -> LedgerText.transferBudgetReason engine (withCash 50_000_000m))
+
+                  let poor =
+                      inLocale locale (fun () -> LedgerText.transferBudgetReason engine (withCash 9_000_000m))
+
+                  Expect.stringContains rich $"{share}%%" "the share this board gives"
+                  Expect.notEqual rich poor "a club short of cash gets another reason"
+                  Expect.isFalse (rich.Contains '{' || poor.Contains '{') "no hole is left unfilled"
+          } ]

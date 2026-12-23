@@ -1,6 +1,7 @@
 namespace FootballEngine
 
 open FootballEngine.Domain
+open FootballEngine.World
 
 /// The words of the club's books. Core records what money moved for as types; the client names it in the career's
 /// language.
@@ -22,6 +23,7 @@ module LedgerText =
         | LedgerItem.Facilities -> es' "Mantenimiento de instalaciones" "Facilities upkeep"
         | LedgerItem.Scouting -> es' "Encargo de scouting" "Scouting assignment"
         | LedgerItem.TransferFee -> es' "Traspaso" "Transfer fee"
+        | LedgerItem.SigningFee -> es' "Prima de fichaje" "Signing fee"
         | LedgerItem.SellOn -> es' "Porcentaje de reventa" "Sell-on clause"
         | LedgerItem.Matchday -> es' "Recaudación" "Gate receipts"
         | LedgerItem.Broadcast -> es' "Derechos de TV" "Broadcast"
@@ -49,3 +51,24 @@ module LedgerText =
         | LedgerParty.ScoutingDepartment -> es' "Departamento de scouting" "Scouting department"
         | LedgerParty.Contractors -> es' "Contratistas" "Contractors"
         | LedgerParty.Owners -> es' "Dueños" "Owners"
+
+    /// Why the transfer budget is what it is: the rule every board follows (`Economy.transferRelease`), with this club's
+    /// numbers in it.
+    let transferBudgetReason (engine: WorldEngineConfig) (club: Club) : string =
+        let profile = ClubPolicy.profileOf engine.Identity club
+        let reserve = club.Finance.BoardPolicy.MinimumCashReserve
+
+        let percent (share: float) =
+            string (int (System.Math.Round(share * 100.0)))
+
+        let sale = "sale", percent profile.SaleReinvestShare
+        let reserved = "reserve", Formatters.money reserve
+
+        if club.Finance.Cash <= reserve then
+            Localization.resolve TranslationKey.FinanceTransfersNoCash [ reserved; sale ]
+        else
+            Localization.resolve
+                TranslationKey.FinanceTransfersReason
+                [ "share", percent (engine.Economy.TransferCashShare * profile.TransferShare)
+                  reserved
+                  sale ]

@@ -509,6 +509,98 @@ module Economy =
     let playerWagePlan (config: EconomyConfig) (expected: Money) (annualFixed: Money) : Money =
         max Money.zero (expected * decimal config.WageRevenueRatio - annualFixed)
 
+    /// Every board sets the money it keeps in the bank: its model's share of a year's expected income. Run before the
+    /// dividend and the budgets, which both start above it.
+    let setReserves (config: EconomyConfig) (identity: IdentityConfig) (gs: GameState) : GameState =
+        let leagues = leagueIndex gs
+
+        { gs with
+            Clubs =
+                gs.Clubs
+                |> Map.map (fun _ club ->
+                    match club.Kind with
+                    | ClubKind.NationalTeam _ -> club
+                    | ClubKind.Professional ->
+                        let share = (ClubPolicy.profileOf identity club).CashReserveShare
+
+                        { club with
+                            Finance =
+                                { club.Finance with
+                                    BoardPolicy =
+                                        { club.Finance.BoardPolicy with
+                                            MinimumCashReserve =
+                                                Money.ofDecimal (
+                                                    Decimal.Round(
+                                                        Money.toDecimal (expectedFor config leagues club)
+                                                        * decimal share,
+                                                        2
+                                                    )
+                                                ) } } }) }
+
+    /// The transfer money a board releases: TransferCashShare of the cash above its reserve, as its model shares it out.
+    /// The one rule every club's transfer budget follows, the user's included, at the roll and at the winter window.
+    let transferRelease (config: EconomyConfig) (identity: IdentityConfig) (club: Club) : Money =
+        let spare =
+            max Money.zero (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
+
+        (ClubPolicy.shapeBudget
+            identity
+            club
+            (crisisLevel club = Crisis)
+            Money.zero
+            { Transfers = spare * decimal config.TransferCashShare
+              Wages = Money.zero
+              Infrastructure = Money.zero })
+            .Transfers
+
+    /// At the winter window every board reads its cash again and tops the transfer budget up to what the same rule would
+    /// release now. It never takes money back: a coach who saved his budget keeps it.
+    let reviewTransferBudgets (config: EconomyConfig) (identity: IdentityConfig) (gs: GameState) : GameState =
+        { gs with
+            Clubs =
+                gs.Clubs
+                |> Map.map (fun _ club ->
+                    let released = transferRelease config identity club
+
+                    if club.Kind <> ClubKind.Professional || released <= club.Finance.TransferBudget then
+                        club
+                    else
+                        let budget =
+                            { Transfers = released
+                              Wages = club.Finance.WageBudget
+                              Infrastructure = club.Finance.InfrastructureBudget }
+
+                        { club with
+                            Finance =
+                                club.Finance
+                                |> Finance.approveBudget $"winter-review:{int club.Id}:{gs.Season}" budget
+                                |> Result.defaultValue club.Finance }) }
+
+    /// The wage level at which a squad that costs `goingBill` at the going wage would cost WageScaleAim of `carried`, the
+    /// bill the club's income can carry, within the bounds players accept. It is what makes wages follow income both
+    /// ways: a club that grows pays more for the same player. Money in the bank does not set it, since a contract
+    /// outlives the money.
+    let private wageScale (config: EconomyConfig) (goingBill: Money) (carried: Money) : float =
+        if goingBill <= Money.zero then
+            1.0
+        else
+            Math.Clamp(
+                config.WageScaleAim * Money.toFloat carried / Money.toFloat goingBill,
+                config.WageScaleMin,
+                config.WageScaleMax
+            )
+
+    /// What each club's contracted squad would cost a year at the going wage for its skill.
+    let private goingBills (gs: GameState) : Map<ClubId, Money> =
+        gs.Players.Values
+        |> Seq.choose (fun p ->
+            match p.Affiliation with
+            | Contracted(clubId, _) -> Some(clubId, Finance.annualWage (Player.playerSalary p.CurrentSkill))
+            | _ -> None)
+        |> Seq.groupBy fst
+        |> Seq.map (fun (clubId, wages) -> clubId, wages |> Seq.sumBy snd)
+        |> Map.ofSeq
+
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
     /// Renewals read the wage budget set here, so the season roll runs it before any contract is offered.
     let resetBudgets
@@ -520,17 +612,12 @@ module Economy =
         let leagues = leagueIndex gs
         let bills = weeklyPlayerBills gs
         let fixedCosts = annualFixedCosts config infrastructure gs
+        let going = goingBills gs
 
         let budgeted =
             gs.Clubs
             |> Map.map (fun clubId club ->
                 let expected = expectedFor config leagues club
-
-                let transferCash =
-                    max
-                        Money.zero
-                        ((club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
-                         * decimal config.TransferCashShare)
 
                 let level = crisisLevel club
 
@@ -555,21 +642,27 @@ module Economy =
                     | Healthy
                     | Strained -> risk
 
-                let wageBudget =
-                    (playerWagePlan config expected (fixedCosts clubId) + surplus)
+                let carried =
+                    playerWagePlan config expected (fixedCosts clubId)
                     * decimal policy
                     * (if level = Crisis then decimal config.CrisisWageCut else 1m)
 
+                let wageBudget = carried + surplus * decimal policy
+
                 // The plan is the same for every club; its model decides how the board splits it.
-                let budget =
+                let split (wages: Money) =
                     ClubPolicy.shapeBudget
                         identity
                         club
                         (level = Crisis)
                         expected
-                        { Transfers = transferCash
-                          Wages = wageBudget
+                        { Transfers = Money.zero
+                          Wages = wages
                           Infrastructure = Money.zero }
+
+                let budget =
+                    { split wageBudget with
+                        Transfers = transferRelease config identity club }
 
                 let finance =
                     club.Finance
@@ -581,6 +674,11 @@ module Economy =
                         { finance with
                             WageCommitment =
                                 Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero)
+                            WageScale =
+                                wageScale
+                                    config
+                                    (going |> Map.tryFind clubId |> Option.defaultValue Money.zero)
+                                    (split carried).Wages
                             BoardPolicy =
                                 { finance.BoardPolicy with
                                     MaximumDebt = expected * decimal config.DebtLimitRevenueShare } } })

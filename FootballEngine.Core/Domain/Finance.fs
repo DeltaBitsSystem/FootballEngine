@@ -21,6 +21,8 @@ type LedgerItem =
     | Facilities
     | Scouting
     | TransferFee
+    /// What a player without a club is paid to sign.
+    | SigningFee
     | SellOn
     | Matchday
     | Broadcast
@@ -158,6 +160,9 @@ type ClubFinance =
         /// What the season's budget set aside for infrastructure and has not spent yet.
         InfrastructureBudget: Money
         WageCommitment: Money
+        /// What the club pays over the going wage for a player's skill, set with the season's budget: a rich club is
+        /// asked for more and a poor one pays less.
+        WageScale: float
         Debt: Money
         Reservations: Reservation list
         Obligations: FinancialObligation list
@@ -187,6 +192,7 @@ module Finance =
           WageBudget = wage
           InfrastructureBudget = Money.zero
           WageCommitment = Money.zero
+          WageScale = 1.0
           Debt = Money.zero
           Reservations = []
           Obligations = []

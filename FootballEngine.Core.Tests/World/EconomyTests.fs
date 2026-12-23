@@ -706,6 +706,15 @@ module EconomyTests =
                   Expect.exists errors (fun e -> e.Contains "DebtLimitRevenueShare") "the rule names the field" ]
 
     let dividendTests =
+        let dividendReserve (gs: GameState) (clubId: ClubId) =
+            Money.ofDecimal (
+                Math.Round(
+                    Money.toDecimal (Economy.expectedAnnualRevenue config gs clubId)
+                    * decimal config.DividendReserveRevenueShare,
+                    2
+                )
+            )
+
         let withCash (cash: Money) (clubId: ClubId) (gs: GameState) =
             { gs with
                 Clubs =
@@ -722,17 +731,17 @@ module EconomyTests =
 
         testList
             "dividends"
-            [ testCase "the owners take half of the cash above a year of expected income"
+            [ testCase "the owners take half of the cash above the reserve they leave the club"
               <| fun _ ->
                   let start = generated ()
                   let clubId = (firstClub start).Id
-                  let expected = Economy.expectedAnnualRevenue config start clubId
-                  let gs = start |> withCash (expected + 40_000_000m<eur>) clubId
+                  let reserve = dividendReserve start clubId
+                  let gs = start |> withCash (reserve + 40_000_000m<eur>) clubId
                   let paid = Economy.payDividends config gs
 
                   Expect.equal
                       paid.Clubs[clubId].Finance.Cash
-                      (expected + 20_000_000m<eur>)
+                      (reserve + 20_000_000m<eur>)
                       "half of the 40M above the reserve leaves the club"
 
                   Expect.isTrue
@@ -742,15 +751,15 @@ module EconomyTests =
                            |> List.exists (fun p -> p.Account = ExpenseAccount LedgerItem.Dividend)))
                       "the dividend is a line on the club's accounts"
 
-              testCase "a club with no more than a year of income keeps all of it"
+              testCase "a club with no more than the reserve keeps all of it"
               <| fun _ ->
                   let start = generated ()
                   let clubId = (firstClub start).Id
-                  let expected = Economy.expectedAnnualRevenue config start clubId
-                  let gs = start |> withCash expected clubId
+                  let reserve = dividendReserve start clubId
+                  let gs = start |> withCash reserve clubId
                   let paid = Economy.payDividends config gs
 
-                  Expect.equal paid.Clubs[clubId].Finance.Cash expected "no dividend at the reserve" ]
+                  Expect.equal paid.Clubs[clubId].Finance.Cash reserve "no dividend at the reserve" ]
 
     let relegationTests =
         testList
@@ -824,6 +833,11 @@ module EconomyTests =
                   Expect.equal (salaries stays cut) (salaries stays before) "a club that stays keeps its wages" ]
 
     let renewalTests =
+        // It pays the going wage, so the figures are read without a club's own level.
+        let employer =
+            { firstClub (generated ()) with
+                Finance = Finance.initial 10_000_000m<eur> }
+
         let player skill salary =
             let p = (generated ()).Players |> Map.toSeq |> Seq.map snd |> Seq.head
             { p with CurrentSkill = skill }, salary
@@ -835,7 +849,7 @@ module EconomyTests =
                   let p, current = player 120 1_000m<eur>
 
                   Expect.equal
-                      (ContractRules.renewalSalary 1.1 current p)
+                      (ContractRules.renewalSalary 1.1 employer current p)
                       (Player.playerSalary 120)
                       "the market wage, since a raise on the old wage falls short of it"
 
@@ -844,7 +858,10 @@ module EconomyTests =
                   let market = Player.playerSalary 120
                   let p, current = player 120 market
 
-                  Expect.equal (ContractRules.renewalSalary 1.1 current p) (1.1m * market) "a tenth over his wage"
+                  Expect.equal
+                      (ContractRules.renewalSalary 1.1 employer current p)
+                      (1.1m * market)
+                      "a tenth over his wage"
 
               testCase "a declining veteran renews at most a raise over the wage his skill commands now"
               <| fun _ ->
@@ -852,7 +869,7 @@ module EconomyTests =
                   let p, current = player 90 (3m * market)
 
                   Expect.equal
-                      (ContractRules.renewalSalary 1.1 current p)
+                      (ContractRules.renewalSalary 1.1 employer current p)
                       (1.1m * market)
                       "the pay of his prime does not carry into the new deal" ]
 

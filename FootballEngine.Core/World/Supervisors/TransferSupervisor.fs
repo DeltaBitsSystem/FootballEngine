@@ -47,7 +47,7 @@ module TransferSupervisor =
         (identity: IdentityConfig)
         (people: PeopleConfig)
         (state: GameState)
-        (buyerId: ClubId)
+        (buyer: Club)
         (seller: Club)
         (player: Player)
         (fee: Money)
@@ -60,22 +60,25 @@ module TransferSupervisor =
             let rank =
                 skillRanks squad |> Map.tryFind player.Id |> Option.defaultValue Int32.MaxValue
 
-            // The seller's model sets the price: a title chaser keeps its starters, a developer sells at a profit.
-            let plain = ClubPolicy.askingPrice market identity seller rank player
+            // The seller's model sets the price: a title chaser keeps its starters, a developer sells at a profit. The
+            // season's market, the bargaining and the buyer's purse move it from there.
+            let plain =
+                ClubPolicy.marketPrice market identity (ClubPolicy.heat market state.Clubs) state seller rank player
+                |> ClubPolicy.priceFor market buyer
 
             // The user is asked what his name and his way of bargaining get him; every other buyer the plain price.
             let asking =
-                if isUser (GameState.managedClub state) buyerId then
+                if isUser (GameState.managedClub state) buyer.Id then
                     Money.toFloat plain
                     |> ManagerTraits.scaled character TraitChannel.SellerPrice state
                     |> (*) (ManagerAbilities.bargain character state)
                     |> decimal
-                    |> Money.ofDecimal
+                    |> fun price -> Money.ofDecimal (Decimal.Round(price, 2))
                 else
                     plain
 
             match sellerVerdict market asking fee with
-            | AcceptFee -> AwaitingPlayerResponse(fee, offerSalaryFor market people buyerId player)
+            | AcceptFee -> AwaitingPlayerResponse(fee, offerSalaryFor market people buyer player)
             | CounterAt ask -> CounterReceived(fee, ask)
             | RefuseFee reason -> NegotiationStage.RejectedByClub(fee, reason)
 
@@ -124,7 +127,7 @@ module TransferSupervisor =
             let clauses = ContractRules.clausesFor market player (Some sellOn)
 
             match Transfer.complete buyer seller player fee salary years clauses state with
-            | Ok next -> (next, None)
+            | Ok next -> (ClubPolicy.reinvestSale identity seller.Id fee next, None)
             | Error _ -> (state, Some(Transfers.closeAs date (Collapsed "funds") neg))
 
     /// Whether `fee` meets the player's release clause: then his club cannot refuse, only the player can.
@@ -132,12 +135,14 @@ module TransferSupervisor =
         ContractRules.releaseClauseOf player
         |> Option.exists (fun clause -> fee >= clause)
 
-    /// The bid an AI buyer opens with: the market value, or the release clause when the clause is within its ceiling
-    /// and cheaper than what the seller would ask, since the clause cannot be refused.
+    /// The bid an AI buyer opens with: the player's value in this season's market, or the least his club would answer
+    /// when that is more, and never past its ceiling; or the release clause when the clause is within that ceiling and
+    /// cheaper than what the seller would ask, since the clause cannot be refused.
     let private openingBid
         (market: MarketConfig)
         (identity: IdentityConfig)
         (state: GameState)
+        (buyer: Club)
         (seller: Club)
         (player: Player)
         (maxFee: Money option)
@@ -147,11 +152,25 @@ module TransferSupervisor =
             |> Map.tryFind player.Id
             |> Option.defaultValue Int32.MaxValue
 
-        let asking = ClubPolicy.askingPrice market identity seller rank player
+        let heat = ClubPolicy.heat market state.Clubs
+
+        let asking =
+            ClubPolicy.marketPrice market identity heat state seller rank player
+            |> ClubPolicy.priceFor market buyer
+
+        let opening =
+            let going =
+                Money.ofDecimal (Decimal.Round(Money.toDecimal (suggestedFee player) * decimal heat, 2))
+
+            let serious =
+                Money.ofDecimal (Decimal.Round(decimal market.CounterFloor * Money.toDecimal asking, 2))
+
+            let going = max going serious
+            maxFee |> Option.map (min going) |> Option.defaultValue going
 
         match ContractRules.releaseClauseOf player, maxFee with
         | Some clause, Some ceiling when clause <= ceiling && clause < asking -> clause
-        | _ -> suggestedFee player
+        | _ -> opening
 
     /// One daily stage for one negotiation. The stage is the only thing that changes for the negotiation itself;
     /// clubs and players change only when a deal completes. A bid still inside its window is held; a bid the window
@@ -190,9 +209,9 @@ module TransferSupervisor =
                         if isUser managed buyer.Id then
                             (state, Some neg)
                         else
-                            let fee = openingBid market identity state seller player neg.MaxFee
+                            let fee = openingBid market identity state buyer seller player neg.MaxFee
 
-                            if canAfford buyer fee (offerSalaryFor market people buyer.Id player) then
+                            if canAfford buyer fee (offerSalaryFor market people buyer player) then
                                 let next =
                                     if isUser managed seller.Id && not (meetsClause player fee) then
                                         offerMessage state buyer player fee
@@ -220,21 +239,12 @@ module TransferSupervisor =
                             (state,
                              Some
                                  { neg with
-                                     Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people buyer.Id player) })
+                                     Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people buyer player) })
                         elif isUser managed seller.Id then
                             (state, Some neg)
                         else
                             let stage =
-                                evaluateBid
-                                    engine.Character
-                                    market
-                                    identity
-                                    people
-                                    state
-                                    neg.BuyerClubId
-                                    seller
-                                    player
-                                    fee
+                                evaluateBid engine.Character market identity people state buyer seller player fee
 
                             (state,
                              Some
@@ -249,7 +259,7 @@ module TransferSupervisor =
                         if isUser managed buyer.Id then
                             (state, Some neg)
                         else
-                            let salary = offerSalaryFor market people buyer.Id player
+                            let salary = offerSalaryFor market people buyer player
 
                             // The ceiling the buyer set when it opened the talks is the most it pays.
                             match neg.MaxFee with

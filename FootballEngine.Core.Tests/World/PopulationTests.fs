@@ -154,8 +154,8 @@ module PopulationTests =
 
                       Expect.equal
                           c.Salary
-                          (Player.playerSalary 200)
-                          "an underpaid player renews at the wage his skill commands"
+                          (Wages.at gs.Clubs[club] 200)
+                          "an underpaid player renews at the wage his club pays his skill"
                   | None -> failtest "the renewed player still has a contract"
 
               testCase "an unhappy expiring player leaves free at the roll; a happy one stays"
@@ -730,7 +730,7 @@ module PopulationTests =
                   Expect.isFalse (isContracted ids[5]) "a prospect at 0.85 of the median (102 of 120) is not promoted"
 
               testCase
-                  "a free agent unsigned before the roll retires at 32 or leaves football when far below the bottom league; the others stay"
+                  "a free agent unsigned for a whole season retires at 32 or leaves football, and one freed at the roll stays"
               <| fun _ ->
                   let gs0 = world.Value
                   let template = gs0.Players.Values |> Seq.head
@@ -748,7 +748,6 @@ module PopulationTests =
                           Name = name
                           Birthday = DateTime(date.Year - age, 1, 1)
                           CurrentSkill = skill
-                          // Potential is set with skill: a young player leaves only when his potential is below the bottom median.
                           PotentialSkill = skill
                           Affiliation = FreeAgent }
 
@@ -765,18 +764,13 @@ module PopulationTests =
 
                   Expect.equal after.Players[a].Affiliation Retired "a stale free agent of 32 retires"
 
-                  Expect.isFalse
-                      (after.Players.ContainsKey b)
-                      "a stale free agent far below the bottom league leaves the world"
+                  Expect.isFalse (after.Players.ContainsKey b) "a stale free agent leaves the world"
 
                   Expect.isTrue after.FormerPlayers[b].LeftFootball "his record says he left football"
                   Expect.equal (GameState.playerName after b) (Some "Weak Stale") "his name still resolves"
                   Expect.equal after.Players[c].Affiliation FreeAgent "a free agent freed this roll is not judged yet"
 
-                  Expect.equal
-                      after.Players[d].Affiliation
-                      FreeAgent
-                      "a stale free agent above the threshold stays on the market"
+                  Expect.isFalse (after.Players.ContainsKey d) "however good he is: nobody asked for him in a season"
 
               testCase "a regular whose only unrest is a stalled contract accepts the renewal and is calm afterwards"
               <| fun _ ->

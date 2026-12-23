@@ -163,6 +163,8 @@ module SeasonPhase =
         |> Economy.applyRelegationClauses config.Economy state
         // Deals that ran out are signed again at the club's new standing before the budgets count on them.
         |> fun s -> Economy.signSponsors config.Economy config.Sponsor false s.Season s
+        // Each board sets the money it keeps before the owners and the coach take theirs.
+        |> Economy.setReserves config.Economy config.Identity
         // The owners take their share of a hoard before the budgets count the cash that is left.
         |> Economy.payDividends config.Economy
         |> Economy.resetBudgets config.Economy config.Infrastructure config.Identity

@@ -697,3 +697,31 @@ module SituationText =
                 "His contract already runs long. There is nothing to renew."
         | RenewalRefusal.NoWageRoom ->
             es' "No entra en el presupuesto de sueldos." "The wage budget has no room for it."
+
+    /// Why the club may not sign a player without a club today.
+    let freeAgentRefusal (engine: WorldEngineConfig) (reason: FreeAgentRefusal) : string =
+        match reason with
+        | FreeAgentRefusal.NotFree -> es' "Ya no está libre." "He is no longer free."
+        | FreeAgentRefusal.SquadFull ->
+            es'
+                $"El plantel ya tiene {engine.Market.TargetSquadMax} jugadores. Hacé lugar primero."
+                $"The squad already has {engine.Market.TargetSquadMax} players. Make room first."
+        | FreeAgentRefusal.NoWageRoom ->
+            es' "Su sueldo no entra en el presupuesto." "The wage budget has no room for him."
+        | FreeAgentRefusal.NoFeeRoom ->
+            es'
+                "La prima que pide no entra en el presupuesto de fichajes."
+                "The transfer budget cannot pay the signing fee he asks."
+        | FreeAgentRefusal.HoldsOut ->
+            es'
+                "Viene de un club más grande y espera otro parecido. Probá más adelante."
+                "He comes from a bigger club and is waiting for another like it. Try again later."
+        | FreeAgentRefusal.WaitAWeek ->
+            es'
+                "El club ya fichó un libre esta semana. Probá la próxima."
+                "The club has already signed a free agent this week. Try next week."
+        | FreeAgentRefusal.Embargoed ->
+            es'
+                "Por las deudas, el club solo puede inscribir a quien le falte para armar el equipo."
+                "Because of its debts, the club may only register players it needs to field a team."
+        | FreeAgentRefusal.SaysNo -> es' "No quiere firmar con vos." "He does not want to sign for you."

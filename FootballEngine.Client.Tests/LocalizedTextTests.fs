@@ -338,4 +338,15 @@ let tests =
                   (inLocale Locale.Es (fun () -> LedgerText.cause built))
                   "Obra: cantera, nivel 2"
                   "a construction line"
+          }
+
+          test "every reason a free agent cannot sign is told in both languages" {
+              for case in FSharpType.GetUnionCases typeof<FreeAgentRefusal> do
+                  let reason = FSharpValue.MakeUnion(case, [||]) :?> FreeAgentRefusal
+                  let told = SituationText.freeAgentRefusal WorldEngineConfig.defaults
+
+                  Expect.notEqual
+                      (inLocale Locale.Es (fun () -> told reason))
+                      (inLocale Locale.En (fun () -> told reason))
+                      $"{reason} is translated"
           } ]

@@ -204,10 +204,7 @@ module ManagerCommandsTests =
                   let command = TransferCommand.Withdraw(NegotiationId -1)
                   expectRefused gs (ManagerCommand.Transfer command) (TransferRefused UnknownNegotiation)
 
-                  Expect.equal
-                      (Transfers.decide config.Market config.People gs command)
-                      (Error UnknownNegotiation)
-                      "same rule"
+                  Expect.equal (Transfers.decide config gs command) (Error UnknownNegotiation) "same rule"
 
               testCase "startCareer puts the user and the manager's contract at the club"
               <| fun _ ->

@@ -126,14 +126,14 @@ module Administration =
 
     /// Brings every contract above the player's wage ceiling down to it. A cut player's grievance is the existing reason
     /// closest to a pay dispute; the weekly review may clear it once the contract is no longer in its stalled window.
-    let private capContracts (ceiling: float) (clubId: ClubId) (gs: GameState) : GameState =
+    let private capContracts (ceiling: float) (club: Club) (gs: GameState) : GameState =
         { gs with
             Players =
                 gs.Players
                 |> Map.map (fun _ p ->
                     match p.Affiliation with
-                    | Contracted(owner, contract) when owner = clubId ->
-                        let limit = decimal ceiling * Player.playerSalary p.CurrentSkill
+                    | Contracted(owner, contract) when owner = club.Id ->
+                        let limit = decimal ceiling * Wages.at club p.CurrentSkill
 
                         if contract.Salary > limit then
                             { p with
@@ -185,7 +185,11 @@ module Administration =
                 (Economy.annualFixedCosts config.Economy config.Infrastructure gs clubId)
 
         let gs = deductPoints board.AdministrationPointDeduction clubId gs
-        let gs = capContracts board.AdministrationWageCeiling clubId gs
+
+        let gs =
+            match gs.Clubs |> Map.tryFind clubId with
+            | Some club -> capContracts board.AdministrationWageCeiling club gs
+            | None -> gs
 
         let gs =
             { gs with

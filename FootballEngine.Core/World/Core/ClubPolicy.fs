@@ -12,6 +12,9 @@ module ClubPolicy =
     // Identity patience and board ambition are both on the 0..100 scale.
     let private percentScale = 100.0
 
+    // The middle of the ambition scale: a board neither bold nor cautious.
+    let private neutralAmbition = 50.0
+
     let profile (config: IdentityConfig) (model: ClubModel) : ClubModelProfile =
         match model with
         | YouthDeveloper -> config.YouthDeveloper
@@ -28,13 +31,11 @@ module ClubPolicy =
           Philosophy = philosophy
           Patience = config.Balanced.Patience }
 
-    /// A stateless uniform draw in [0, 1) for one club and one salt (SplitMix64). Identity reads no generation stream,
-    /// so adding it leaves every other generated value of a seeded world unchanged.
-    let private clubShare (clubId: ClubId) (salt: uint64) : float =
+    /// A stateless uniform draw in [0, 1) for one key and one salt (SplitMix64). It reads no generation stream, so adding
+    /// a draw leaves every other generated value of a seeded world unchanged.
+    let private uniform (key: uint64) (salt: uint64) : float =
         let mutable z =
-            uint64 (int clubId) * 0x9E3779B97F4A7C15UL
-            + salt * 0xBF58476D1CE4E5B9UL
-            + 0x94D049BB133111EBUL
+            key * 0x9E3779B97F4A7C15UL + salt * 0xBF58476D1CE4E5B9UL + 0x94D049BB133111EBUL
 
         z <- (z ^^^ (z >>> 30)) * 0xBF58476D1CE4E5B9UL
         z <- (z ^^^ (z >>> 27)) * 0x94D049BB133111EBUL
@@ -58,7 +59,7 @@ module ClubPolicy =
         elif
             cultureTechnique >= config.YouthCultureTechnique
             && club.Reputation < config.WinNowReputation
-            && clubShare club.Id youthCultureSalt < config.YouthCultureShare
+            && uniform (uint64 (int club.Id)) youthCultureSalt < config.YouthCultureShare
         then
             YouthDeveloper
         elif club.Reputation < config.LocalCoreReputation then
@@ -197,6 +198,100 @@ module ClubPolicy =
                 max homegrown (Player.playerValue player.CurrentSkill * decimal p.StarterReleaseMultiple)
             else
                 homegrown
+
+    // Salt of the haggling draw, so it repeats no other draw made for the same player.
+    let private haggleSalt = 0x4A661EUL
+
+    /// Bargaining luck in the price of one player in one season: the same for everybody who asks, so a refused bid does
+    /// not become a better price by asking again.
+    let private haggle (market: MarketConfig) (executionSeed: uint64) (season: int) (player: PlayerId) : float =
+        let draw =
+            uniform (executionSeed ^^^ (uint64 (int player) <<< 20) ^^^ uint64 season) haggleSalt
+
+        1.0 + market.HaggleSpread * (2.0 * draw - 1.0)
+
+    /// How dear players are this season: the transfer money the boards approved against the wage money they approved. A
+    /// season in which every club has money to spend is one in which every seller knows it.
+    let heat (market: MarketConfig) (clubs: Map<ClubId, Club>) : float =
+        let transfers, wages =
+            clubs
+            |> Map.fold
+                (fun (transfers, wages) _ club ->
+                    match club.Kind with
+                    | ClubKind.Professional ->
+                        transfers + Money.toFloat club.Finance.BoardPolicy.TransferApprovalLimit,
+                        wages + Money.toFloat club.Finance.BoardPolicy.WageApprovalLimit
+                    | ClubKind.NationalTeam _ -> transfers, wages)
+                (0.0, 0.0)
+
+        if wages <= 0.0 then
+            1.0
+        else
+            Math.Clamp(
+                (transfers / wages / market.HeatNormalShare) ** market.HeatElasticity,
+                market.HeatMin,
+                market.HeatMax
+            )
+
+    /// What `seller` wants for `player` before it knows who is asking: its own asking price, in the season's market, with
+    /// the bargaining luck of the player. A seller that cannot meet its wages gives some of it up.
+    let marketPrice
+        (market: MarketConfig)
+        (config: IdentityConfig)
+        (heat: float)
+        (gs: GameState)
+        (seller: Club)
+        (rank: int)
+        (player: Player)
+        : Money =
+        let strained =
+            if seller.Finance.WageCommitment > seller.Finance.WageBudget then
+                market.StrainedPriceDiscount
+            else
+                1.0
+
+        askingPrice market config seller rank player
+        * decimal (heat * strained * haggle market gs.ExecutionSeed gs.Season player.Id)
+
+    /// What the same seller asks `buyer`: a club to whom the fee is small change pays up to RichBuyerPremium more. The
+    /// price is a whole number of cents, since the ledger posts it.
+    let priceFor (market: MarketConfig) (buyer: Club) (price: Money) : Money =
+        let known =
+            Money.toFloat (TransferNegotiation.purseOf buyer) * market.RichBuyerFeeShare
+
+        let ease =
+            if known <= 0.0 then
+                0.0
+            else
+                Math.Clamp(1.0 - Money.toFloat price / known, 0.0, 1.0)
+
+        Money.ofDecimal (Decimal.Round(Money.toDecimal price * decimal (1.0 + market.RichBuyerPremium * ease), 2))
+
+    /// The most `club` pays over the going price for a player who improves its team: its model's UpgradePremium, more
+    /// with an ambitious board and less with a cautious one.
+    let upgradePremium (config: IdentityConfig) (club: Club) : float =
+        (profileOf config club).UpgradePremium * float club.Board.Ambition
+        / neutralAmbition
+
+    /// The seller's board gives the coach back its model's share of a fee, unless the money is needed to clear a debt.
+    let reinvestSale (config: IdentityConfig) (sellerId: ClubId) (fee: Money) (gs: GameState) : GameState =
+        { gs with
+            Clubs =
+                gs.Clubs
+                |> Map.change
+                    sellerId
+                    (Option.map (fun seller ->
+                        let share = fee * decimal (profileOf config seller).SaleReinvestShare
+
+                        let released =
+                            Money.ofDecimal (
+                                Decimal.Round(Money.toDecimal (min share (max Money.zero seller.Finance.Cash)), 2)
+                            )
+
+                        { seller with
+                            Finance =
+                                { seller.Finance with
+                                    TransferBudget = seller.Finance.TransferBudget + released } })) }
 
     /// The share of his next sale a player sold by `seller` at `age` leaves to it; 0 when its model writes none or he
     /// is past the age at which a sell-on is a bet on growth.

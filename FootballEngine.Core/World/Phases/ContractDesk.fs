@@ -43,7 +43,7 @@ module ContractDesk =
 
                     squad
                     |> List.filter (fun p ->
-                        ContractRules.outgrown situations p
+                        ContractRules.outgrown situations gs.Clubs[clubId] p
                         && p.Mood.Unrest <> Some UnrestReason.ContractStalled)
                     |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
                     |> List.fold
@@ -55,7 +55,7 @@ module ContractDesk =
                                     |> Map.tryFind p.Id
                                     |> Option.exists (fun rank -> rank < population.RenewSquadRank)
 
-                                let salary = Player.playerSalary p.CurrentSkill
+                                let salary = Wages.at club p.CurrentSkill
                                 let extra = Finance.annualWage (salary - contract.Salary)
 
                                 if wanted && wageRoom club >= extra then
@@ -186,7 +186,7 @@ module ContractDesk =
                                             && Player.clubOf p <> Some buyer.Id
                                             ->
                                             let current = Player.clubOf p |> Option.bind state.Clubs.TryFind
-                                            let salary = TransferNegotiation.offerSalaryFor market people buyer.Id p
+                                            let salary = TransferNegotiation.offerSalaryFor market people buyer p
 
                                             let move: TransferNegotiation.PlayerMove =
                                                 { Buyer = buyer

@@ -53,7 +53,7 @@ module SituationDetectors =
         facts.Squad
         |> List.filter (fun p ->
             // The rule an AI club answers at its contract desk; in the user's squad it is a situation to decide.
-            ContractRules.outgrown facts.Engine.Situations p
+            ContractRules.outgrown facts.Engine.Situations facts.Club p
             && isRegular facts p
             && not (openFor p.Id facts.State))
         |> List.map (fun p -> SituationKind.WageDemand p.Id)
@@ -325,7 +325,7 @@ module SituationDetectors =
             GameState.freeAgents facts.State
             |> Seq.filter (fun p ->
                 float p.CurrentSkill >= bar
-                && Finance.annualWage (trialSalary config p) <= room
+                && Finance.annualWage (trialSalary config facts.Club p) <= room
                 && p.History
                    |> List.exists (fun spell ->
                        spell.Club = facts.Club.Id

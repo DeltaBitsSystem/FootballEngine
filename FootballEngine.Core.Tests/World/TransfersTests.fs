@@ -9,7 +9,7 @@ open FootballEngine.Domain
 module TransfersTests =
 
     let private market = WorldEngineConfig.defaults.Market
-    let private people = WorldEngineConfig.defaults.People
+    let private engine = WorldEngineConfig.defaults
 
     let private world = lazy (WorldGenerationTests.generate 0xC02UL [])
 
@@ -52,11 +52,9 @@ module TransfersTests =
         |> Seq.sortBy _.Id
         |> List.ofSeq
 
-    let private decide gs command =
-        Transfers.decide market people gs command
+    let private decide gs command = Transfers.decide engine gs command
 
-    let private handle gs command =
-        Transfers.handle market people gs command
+    let private handle gs command = Transfers.handle engine gs command
 
     let private expectOk (result: Result<'a, TransferError>) : 'a =
         match result with

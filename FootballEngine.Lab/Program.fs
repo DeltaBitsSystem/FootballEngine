@@ -798,6 +798,12 @@ module Program =
             "  careers [seasons=10] [seeds=1] [first seed]  three managers of different manner in the same world: abilities, traits, goals and who offers them a job"
 
         printfn
+            "  free-agents [seasons=3] [seeds=1] [first seed]  how good the free players are, how long the good ones wait, and what a manager earns who signs them only to sell them"
+
+        printfn
+            "  market [seasons=10] [seeds=1] [first seed] [--countries ARG,BRA]  where the clubs' interest in a player stops, what money comes in and stays, and whether the market lives"
+
+        printfn
             "  world-validate [seasons=5] [seed=0x5EED] [--countries ARG,BRA]  run headless seasons and judge the world's ecology"
 
         printfn
@@ -1192,6 +1198,25 @@ module Program =
 
                 // A third number starts the seeds elsewhere, to judge on careers the tuning never saw.
                 CareerSoak.run (number 0 10) (number 1 1) (uint64 (number 2 0x5EED))
+            | "free-agents" :: rest ->
+                let number index fallback =
+                    rest |> List.tryItem index |> Option.map uint64 |> Option.defaultValue fallback
+
+                FreeAgentSoak.run (int (number 0 3UL)) (int (number 1 1UL)) (number 2 0x5EEDUL)
+            | "market" :: rest ->
+                let countries, numbers =
+                    match rest |> List.tryFindIndex ((=) "--countries") with
+                    | Some index when index + 1 < rest.Length ->
+                        rest[index + 1].Split ',' |> List.ofArray, List.removeManyAt index 2 rest
+                    | _ -> [ "ARG" ], rest
+
+                let number index fallback =
+                    numbers
+                    |> List.tryItem index
+                    |> Option.map uint64
+                    |> Option.defaultValue fallback
+
+                MarketSoak.run (int (number 0 10UL)) (int (number 1 1UL)) (number 2 0x5EEDUL) countries
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
 

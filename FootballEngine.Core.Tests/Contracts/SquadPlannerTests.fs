@@ -196,16 +196,23 @@ module SquadPlannerTests =
                   Expect.equal kept[0].PlayerId (PlayerId 11) "the MC target stays"
               }
 
-              test "urgent positional gaps allow a capped overpay" {
-                  let fee = SquadPlanner.cappedFee defaultTransfer (NeedsPosition ST) 10_000_000m<eur>
+              test "a gap may be overpaid by any club, an upgrade only as far as the club's own premium goes" {
+                  let value = 10_000_000m<eur>
+                  let capped = SquadPlanner.cappedFee defaultTransfer
 
                   Expect.equal
-                      fee
-                      (10_000_000m<eur> * (1.0m + defaultTransfer.OverpayTolerance))
+                      (capped 0.0 (NeedsPosition ST) value)
+                      (value * (1.0m + defaultTransfer.OverpayTolerance))
                       "gap signing may overpay"
 
-                  let upgrade =
-                      SquadPlanner.cappedFee defaultTransfer (NeedsQualityUpgrade ST) 10_000_000m<eur>
+                  Expect.equal (capped 0.0 (NeedsQualityUpgrade ST) value) value "no premium, no overpay"
+                  Expect.equal (capped 0.5 (NeedsQualityUpgrade ST) value) (value * 1.5m) "the premium and no more"
+                  Expect.equal (capped 0.5 (NeedsDepth ST) value) (value * 1.5m) "a bold club is as bold for a gap"
+              }
 
-                  Expect.equal upgrade 10_000_000m<eur> "upgrade must respect market value"
+              test "a role outside the spine is open, so a weak full back can be replaced" {
+                  let openPos =
+                      SquadPlanner.openPositions defaultTransfer now [ makePlayer (PlayerId 1) DL 22 70 ] Map.empty
+
+                  Expect.isTrue (openPos.Contains DL) "DL is a role like any other"
               } ]

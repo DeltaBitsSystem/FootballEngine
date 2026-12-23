@@ -20,6 +20,8 @@
     <Compile Include="WorldSoak.fs"/>
     <Compile Include="PeopleSoak.fs"/>
     <Compile Include="CareerSoak.fs"/>
+    <Compile Include="MarketSoak.fs"/>
+    <Compile Include="FreeAgentSoak.fs"/>
     <Compile Include="WorldBench.fs"/>
     <Compile Include="WorldValidate.fs"/>
     <Compile Include="SetPieceReport.fs"/>

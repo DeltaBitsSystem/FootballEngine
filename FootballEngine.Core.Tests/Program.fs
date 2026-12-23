@@ -217,6 +217,7 @@ let main argv =
           FootballEngine.Core.Tests.World.AiMarketTests.tests
           FootballEngine.Core.Tests.World.ClubIdentityTests.tests
           FootballEngine.Core.Tests.World.LiveMarketTests.tests
+          FootballEngine.Core.Tests.World.MarketMoneyTests.tests
           competitionTests
           FootballEngine.Core.Tests.World.CompetitionProgressTests.tests
           c07Tests

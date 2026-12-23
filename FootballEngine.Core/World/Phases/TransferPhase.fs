@@ -14,9 +14,9 @@ module TransferPhase =
 
     /// The development loan market, weekly on window Mondays. A lender is an AI club of LoanLenderMinReputation or
     /// more; it lends a contracted player aged LoanMinAge..LoanMaxAge with LoanPotentialGap or more of growth left who
-    /// gets bench minutes at best behind the players of his position. A borrower is an AI club of the same country at
+    /// gets bench minutes at best, or rotates from outside its RegularSellRank best. A borrower is an AI club of the same country at
     /// least LoanReputationGap below the lender, not in crisis and below its squad ceiling, where he would start or
-    /// rotate, and with wage room for its LoanDestinationWageShare of his wage. The best-known borrower that can play
+    /// rotate and play more than at home, and with wage room for its LoanDestinationWageShare of his wage. The best-known borrower that can play
     /// him takes him; each borrower takes one loan a week and each lender LoansPerLenderPerWindow a window. Lenders go
     /// in reputation order and players best first, so the order is fixed.
     let arrangeAiLoans (market: MarketConfig) (state: GameState) : GameState =
@@ -49,6 +49,7 @@ module TransferPhase =
 
             let prospects (lender: Club) =
                 let squad = contracted lender.Id state
+                let ranks = TransferNegotiation.skillRanks squad
 
                 squad
                 |> List.filter (fun p ->
@@ -60,7 +61,10 @@ module TransferPhase =
                     && p.PotentialSkill - p.CurrentSkill >= market.LoanPotentialGap
                     && not (state.Market.Loans.ContainsKey p.Id)
                     && not (negotiating.Contains p.Id)
-                    && TransferNegotiation.minutesShare market squad p <= market.BenchMinutesShare
+                    && (let minutes = TransferNegotiation.minutesShare market squad p
+
+                        minutes <= market.BenchMinutesShare
+                        || (ranks[p.Id] >= market.RegularSellRank && minutes <= market.RotationMinutesShare))
                     && not (TransferNegotiation.sellWouldBreakSquad market squad p.Id))
                 |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
 
@@ -78,6 +82,9 @@ module TransferPhase =
                                 | Some c -> Finance.annualWage c.Salary * decimal market.LoanDestinationWageShare
                                 | None -> Money.zero
 
+                            let minutesNow =
+                                TransferNegotiation.minutesShare market (contracted lender.Id state) player
+
                             let borrower =
                                 aiClubs
                                 |> List.tryFind (fun b ->
@@ -91,8 +98,8 @@ module TransferPhase =
                                     && (let squad = contracted b.Id gs
 
                                         squad.Length < market.TargetSquadMax
-                                        && TransferNegotiation.minutesShare market squad player
-                                           >= market.RotationMinutesShare))
+                                        && (let there = TransferNegotiation.minutesShare market squad player
+                                            there >= market.RotationMinutesShare && there > minutesNow)))
 
                             match borrower with
                             | None -> gs, used, room

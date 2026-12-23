@@ -48,6 +48,9 @@ module Shots =
             SecondaryCountries: string list
             /// Pixels every scrolling page is moved down before capture, to review what lies below the fold.
             ScrollY: int
+            /// Transfers lists the players without a club; `signed` signs the best of them first, so the page has a
+            /// refusal to show.
+            FreeAgents: string option
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
             Unemployed: bool
             /// Give the career promises, players with a past and an open decision of this kind (see PeopleDemo).
@@ -308,6 +311,7 @@ module Shots =
                     |> Option.map (fun codes -> codes.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
                     |> Option.defaultValue []
                   ScrollY = nonNegativeValue "--shots-scroll" 0
+                  FreeAgents = getValue "--shots-free-agents"
                   Unemployed = args |> Array.contains "--shots-unemployed"
                   InspectMatch = args |> Array.contains "--match-evidence"
                   SetupCountries = args |> Array.contains "--shots-setup-countries"
@@ -548,6 +552,18 @@ module Shots =
                      | None -> globalSettings)
                 SaveSettings = SaveSettings.defaults
                 ResolvedData = Some resolved }
+
+        let inGame =
+            let send msg state = UpdateTransfer.handle msg state |> fst
+
+            match opts.FreeAgents with
+            | None -> inGame
+            | Some stage ->
+                let listed = inGame |> send (AppMsgs.FilterChange FreeAgents)
+
+                match listed.Transfer.FilteredPlayers with
+                | best :: _ when stage = "signed" -> listed |> send (AppMsgs.SignFreeAgent best.Player.Id)
+                | _ -> listed
 
         match opts.Pages with
         | [ Route.Match(_, MatchPhase.Postmatch) ] ->

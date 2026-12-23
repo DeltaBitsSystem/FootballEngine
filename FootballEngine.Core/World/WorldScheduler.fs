@@ -135,6 +135,12 @@ module WorldScheduler =
         // The team is picked once the day's signings, promotions and renewals have settled who is under contract.
         |> step TeamSelection.run
         |> step settleWindowClose
+        // Every board tops its transfer budget up by the season's rule before it decides how its model spends the winter.
+        |> fun settled ->
+            if WorldAgenda.contains (WindowOpens WindowKind.Winter) ctx.DayEvents then
+                Economy.reviewTransferBudgets ctx.Engine.Economy ctx.Engine.Identity settled
+            else
+                settled
         |> finance.Run clock
 
     let executeDayWithBalance

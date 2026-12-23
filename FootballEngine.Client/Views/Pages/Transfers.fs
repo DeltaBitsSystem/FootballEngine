@@ -32,6 +32,7 @@ module TransfersView =
         | Defenders -> TranslationKey.TransferFilterDef
         | Midfielders -> TranslationKey.TransferFilterMid
         | Attackers -> TranslationKey.TransferFilterAtt
+        | FreeAgents -> TranslationKey.TransferFilterFree
 
     let private tabKey (tab: TransferTab) : TranslationKey =
         match tab with
@@ -225,7 +226,7 @@ module TransfersView =
         let stepContent: Element list =
             match neg.Stage with
             | NegotiationStage.OfferMade fee ->
-                let canAffordIt = canAfford buyer fee (PlayerSight.wage sight)
+                let canAffordIt = canAfford buyer fee (PlayerEye.wage buyer sight)
 
                 [ infoRow (tr TranslationKey.TransferOfferedFee) (Formatters.money fee) Palette.accent
                   infoRow (tr TranslationKey.TransferMarketValue) (PlayerEye.worth sight) Palette.textSub
@@ -353,16 +354,23 @@ module TransfersView =
         (sight: PlayerSight)
         (clubName: string)
         (isWatched: bool)
-        (buyer: Club)
+        (gs: GameState)
         (activeNeg: Negotiation option)
         (pendingOffer: PendingOffer option)
         (dispatch: Msg -> unit)
         : Element =
         let p = sight.Player
+        let buyer = gs.Clubs[gs.UserClubId]
         let posColor = positionColor p.Position
 
-        let contractSalary =
-            Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>
+        // A player without a club has no wage to show, but the one he would sign for is known.
+        let salary =
+            match Player.contractOf p with
+            | Some contract -> Formatters.salary contract.Salary
+            | None ->
+                match PlayerEye.freeAgent gs p with
+                | Ok terms -> Formatters.salary terms.Salary
+                | Error _ -> "—"
 
         let header =
             vstack
@@ -392,7 +400,7 @@ module TransfersView =
                             [ tr TranslationKey.PlayerLevel, PlayerEye.range sight.Skill, Tone.Accent
                               tr TranslationKey.ColumnPotential, PlayerEye.potential sight, Tone.Neutral
                               tr TranslationKey.ColValue, PlayerEye.worth sight, Tone.Neutral
-                              tr TranslationKey.ColWage, Formatters.salary contractSalary, Tone.Neutral ] ->
+                              tr TranslationKey.ColWage, salary, Tone.Neutral ] ->
                             Stat.view
                                 { Stat.spec title value with
                                     Tone = tone
@@ -424,8 +432,32 @@ module TransfersView =
                 (tr TranslationKey.TransferMakeOffer)
                 [ onClick (fun () ->
                       dispatch (
-                          TransferMsg(TransferMsg.MakeOffer(p.Id, PlayerSight.worth sight, PlayerSight.wage sight))
+                          TransferMsg(TransferMsg.MakeOffer(p.Id, PlayerSight.worth sight, PlayerEye.wage buyer sight))
                       )) ]
+
+        let freeAgentOffer =
+            match PlayerEye.freeAgent gs p with
+            | Ok terms ->
+                [ Ui.body
+                      11.5f
+                      Palette.textSub
+                      (trWith
+                          TranslationKey.FreeAgentTerms
+                          [ "until", string (gs.CurrentDate.Year + terms.Years)
+                            "wage", Formatters.salary terms.Salary
+                            "fee", Formatters.money terms.SigningFee ])
+                      [ textWrap true; widthFill ]
+                  Button.create
+                      ButtonVariant.Primary
+                      (Ui.buttonIcon (Some IconKind.CircleCheckFilled))
+                      (tr TranslationKey.FreeAgentSign)
+                      [ onClick (fun () -> dispatch (TransferMsg(TransferMsg.SignFreeAgent p.Id))) ] ]
+            | Error reason ->
+                [ Ui.body
+                      12.5f
+                      Palette.warning
+                      (SituationText.freeAgentRefusal WorldEngineConfig.defaults reason)
+                      [ textWrap true; widthFill ] ]
 
         let actions =
             match activeNeg, pendingOffer with
@@ -435,7 +467,10 @@ module TransfersView =
                 vstack
                     [ widthFill; gap 8f; paddingTop 8f ]
                     [ autoGrid 120f [ widthFill; gap 8f ] [ watchButton; scoutButton ]
-                      offerButton ]
+                      if p.Affiliation = FreeAgent then
+                          yield! freeAgentOffer
+                      else
+                          offerButton ]
 
         let primaryStats =
             if p.Position = GK then
@@ -722,10 +757,16 @@ module TransfersView =
                                   else
                                       hstack [ width 16f ] [] ] ] ]
 
-    let private cachedClubName (ts: TransferState) (pid: PlayerId) : string =
+    let private cachedClubName (ts: TransferState) (p: Player) : string =
         ts.ClubNameCache
-        |> Map.tryFind pid
-        |> Option.defaultValue (tr TranslationKey.TransferUnknown)
+        |> Map.tryFind p.Id
+        |> Option.defaultWith (fun () ->
+            tr (
+                if p.Affiliation = FreeAgent then
+                    TranslationKey.ScoutingFreeAgent
+                else
+                    TranslationKey.TransferUnknown
+            ))
 
     let private watchlistView (ts: TransferState) (gs: GameState) (dispatch: Msg -> unit) : Element =
         match ScoutingSlice.shortlist gs with
@@ -738,8 +779,6 @@ module TransfersView =
         | ids ->
             let watched =
                 ts.CachedPlayers |> List.filter (fun p -> List.contains p.Player.Id ids)
-
-            let buyer = gs.Clubs[gs.UserClubId]
 
             let userNeg =
                 ts.ActiveNegotiationId
@@ -761,7 +800,7 @@ module TransfersView =
                         (tr TranslationKey.TransferNoSelectionTitle)
                         (tr TranslationKey.TransferNoSelectionSub)
                         []
-                | Some p -> playerDetail p (cachedClubName ts p.Player.Id) true buyer userNeg ts.PendingOffer dispatch
+                | Some p -> playerDetail p (cachedClubName ts p.Player) true gs userNeg ts.PendingOffer dispatch
 
             hstack
                 [ widthFill; flex 1f ]
@@ -776,7 +815,7 @@ module TransfersView =
                                         playerRow
                                             p
                                             gs.CurrentDate
-                                            (cachedClubName ts p.Player.Id)
+                                            (cachedClubName ts p.Player)
                                             (selected = Some p.Player.Id)
                                             true
                                             (fun () -> dispatch (TransferMsg(PlayerSelect p.Player.Id)))
@@ -798,8 +837,6 @@ module TransfersView =
             ts.SelectedPlayerId
             |> Option.orElseWith (fun () -> pagedPlayers |> List.tryHead |> Option.map _.Player.Id)
 
-        let buyer = gs.Clubs[gs.UserClubId]
-
         let list =
             if ts.IsLoading then
                 EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.Loading) []
@@ -818,7 +855,7 @@ module TransfersView =
                                 playerRow
                                     p
                                     gs.CurrentDate
-                                    (cachedClubName ts p.Player.Id)
+                                    (cachedClubName ts p.Player)
                                     (effectiveSelectedId = Some p.Player.Id)
                                     (List.contains p.Player.Id shortlist)
                                     (fun () -> dispatch (TransferMsg(PlayerSelect p.Player.Id)))
@@ -847,11 +884,9 @@ module TransfersView =
 
                     playerDetail
                         p
-                        (ts.ClubNameCache
-                         |> Map.tryFind pid
-                         |> Option.defaultValue (tr TranslationKey.TransferUnknown))
+                        (cachedClubName ts p.Player)
                         (List.contains pid shortlist)
-                        buyer
+                        gs
                         userNeg
                         ts.PendingOffer
                         dispatch
@@ -879,7 +914,7 @@ module TransfersView =
                   (fun text -> dispatch (TransferMsg(Search text)))
               hstack
                   [ gap 6f; align Align.Center ]
-                  [ for filter in [ AllPositions; Goalkeepers; Defenders; Midfielders; Attackers ] do
+                  [ for filter in [ AllPositions; Goalkeepers; Defenders; Midfielders; Attackers; FreeAgents ] do
                         let label' = tr (positionFilterKey filter)
 
                         if ts.PositionFilter = filter then

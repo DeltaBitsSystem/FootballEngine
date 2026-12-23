@@ -92,13 +92,13 @@ You never see a player's true ability. Level, potential and attributes appear as
 
 ![Transfers](docs/media/ui/transfers.webp)
 
-Search players, follow targets, make offers and track deals both ways. Other clubs buy, sell and loan players among themselves, outbid each other and bid for yours, which you can accept or refuse. An offer that meets a release clause cannot be refused by the club, only by the player.
+Search players, follow targets, make offers and track deals both ways. Other clubs buy, sell and loan players among themselves, outbid each other and bid for yours, which you can accept or refuse. An offer that meets a release clause cannot be refused by the club, only by the player. Prices follow the season: they rise when clubs have money, a rich buyer is asked for more and a club short of wage room sells for less. A player without a club can be signed at any time, by the rules every club follows: a place in the squad, wage room, one a week and a signing fee, half of his value, out of the transfer budget. Good ones do not wait for you: other clubs go for them every day, and one who has just left a bigger club holds out for another like it.
 
 ### Finances
 
 ![Finances](docs/media/ui/finances.webp)
 
-Clubs earn from television, sponsors, gate receipts and end of season prize money. The board sets your wage and transfer budgets from what the club expects to earn. Every payment goes through the ledger, and money is reserved before a deal closes so it cannot be spent twice. A relegated club's wages fall, and owners take part of the cash above a year's income as a dividend. Run up too much debt and the club falls into a crisis, and the press hears about it.
+Clubs earn from television, sponsors, gate receipts and end of season prize money. The board sets your wage budget from what the club expects to earn, and your transfer budget from the cash above a reserve, as every other club does. It looks again in January and gives back part of each sale, and the Finances page says how much. What a club pays a player follows its income too, so a poor club pays less for the same player. Every payment goes through the ledger, and money is reserved before a deal closes so it cannot be spent twice. A relegated club's wages fall, and owners take part of the cash above about four months of income as a dividend. Run up too much debt and the club falls into a crisis, and the press hears about it.
 
 ### Board, news and inbox
 
@@ -198,6 +198,8 @@ dotnet fsi scripts/dev.fsx hash                                         # event 
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- people 10 3            # what a manager is asked over ten seasons, and what is remembered
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- market 10 3            # who buys whom over ten seasons, where deals die and what clubs do with their cash
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- free-agents 3 3        # how good the free players are, how long they wait, and what signing them only to sell them earns
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- careers 10 1           # three managers in the same world: what each is known for and who wants him
 ```
 

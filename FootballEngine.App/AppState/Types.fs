@@ -43,6 +43,7 @@ module AppTypes =
         | Defenders
         | Midfielders
         | Attackers
+        | FreeAgents
 
     type SortField =
         | ByName

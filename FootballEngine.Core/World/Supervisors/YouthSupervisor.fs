@@ -76,7 +76,7 @@ module YouthSupervisor =
                         acc.CurrentDate
                         clubId
                         prospect.Id
-                        (Player.playerSalary prospect.CurrentSkill)
+                        (Wages.at state.Clubs[clubId] prospect.CurrentSkill)
                         3
                         Prospect
                         0

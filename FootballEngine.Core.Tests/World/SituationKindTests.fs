@@ -276,6 +276,8 @@ module SituationKindTests =
                                     Cash = 900_000_000m<eur>
                                     TransferBudget = 900_000_000m<eur>
                                     WageBudget = 900_000_000m<eur>
+                                    // A club with that money pays what a big one pays.
+                                    WageScale = engine.Economy.WageScaleMax
                                     Control = FinancialControl.Clear } }
                     else
                         { c with Reputation = 5000 }) }

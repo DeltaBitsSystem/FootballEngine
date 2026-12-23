@@ -179,7 +179,7 @@ module ManagerMemoryTests =
                             TransferBudget = 500_000_000m<eur>
                             WageBudget = 900_000_000m<eur> } }
 
-            let salary = TransferNegotiation.demandOf engine.Market target
+            let salary = TransferNegotiation.demandOf engine.Market buyer target
 
             let bid =
                 Transfers.newNegotiation
