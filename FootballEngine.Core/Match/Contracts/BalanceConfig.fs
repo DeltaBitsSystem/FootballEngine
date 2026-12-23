@@ -1046,7 +1046,10 @@ type DefensiveTransitionConfig =
         DepthSafety: float<meter>
         ScreenFraction: float
         SettledTolerance: float<meter>
+        /// Men who step onto the lanes to the nearest receivers when a side of neutral intensity presses.
         MaximumScreens: int
+        /// Men more who do so at full intensity, each one out of the block behind.
+        PressExtraScreens: int
         CoverEffort: float
         /// Share of sprint pace a marker or a lane screen runs at: a man tracked at a jog is a man left free.
         MarkEffort: float
@@ -1386,6 +1389,8 @@ type PositioningConfig =
         MixedManRange: float<meter>
         /// Deepest outfielders a man-marking side keeps free of a man to sweep behind the markers.
         ManToManSpareMen: int
+        /// Distance from his own goal up to which a man-marker follows his man; beyond it he waits in his zone.
+        ManToManRange: float<meter>
         /// Forwards, wingers and attacking midfielders who attack the box while the ball is in a crossing position:
         /// the near post, the far post and the cross zone's far edge, in that order of priority.
         BoxRunners: int
@@ -1494,44 +1499,49 @@ type TrainingConfig =
 /// Every value here is surfaced in the Tactic UI; no hidden behaviour numbers.
 type TacticalTradeoffConfig =
     { // Defensive line
-      DefensiveLineHighXgBehind: float
-      DefensiveLineHighSprintCost: float
-      DefensiveLineDeepXgCentral: float
-      DefensiveLineDeepCompactness: float
-      // Pressing
-      PressHighPpdaDelta: float
-      PressHighSprintDistance: float
-      PressHighConditionCost: float
-      PressHighInjuryRisk: float
-      PressLowPossessionLoss: float
-      // Width
-      WidthWideCentralOverloadLoss: float
-      WidthWideWingExposure: float
-      WidthNarrowWingOverload: float
-      WidthNarrowCentralCompactness: float
-      // Tempo
-      TempoFastPossessionLoss: float
-      TempoFastTransitionXg: float
-      TempoFastPassCompletionLoss: float
-      TempoSlowPossessionGain: float
-      TempoSlowPassCompletionGain: float
-      // Directness
-      DirectnessDirectPassCompletionLoss: float
-      DirectnessDirectSecondBallXg: float
-      DirectnessShortPassCompletionGain: float
-      // Mentality
-      MentalityAttackingXgDelta: float
-      MentalityAttackingXgConcededDelta: float
-      MentalityDefensiveXgConcededDelta: float
-      // Grade thresholds
-      GradeAThreshold: float
-      GradeBThreshold: float
-      GradeCThreshold: float
-      GradeDThreshold: float
-      // Live hooks: these scale live decisions, not just analysis text
-      TempoCounterUrgencyShift: float
-      DirectnessLongBallUtility: float
-      MentalityRiskThresholdShift: float }
+        DefensiveLineHighXgBehind: float
+        DefensiveLineHighSprintCost: float
+        DefensiveLineDeepXgCentral: float
+        DefensiveLineDeepCompactness: float
+        // Pressing
+        PressHighPpdaDelta: float
+        PressHighSprintDistance: float
+        PressHighConditionCost: float
+        PressHighInjuryRisk: float
+        PressLowPossessionLoss: float
+        // Width
+        WidthWideCentralOverloadLoss: float
+        WidthWideWingExposure: float
+        WidthNarrowWingOverload: float
+        WidthNarrowCentralCompactness: float
+        // Tempo
+        TempoFastPossessionLoss: float
+        TempoFastTransitionXg: float
+        TempoFastPassCompletionLoss: float
+        TempoSlowPossessionGain: float
+        TempoSlowPassCompletionGain: float
+        // Directness
+        DirectnessDirectPassCompletionLoss: float
+        DirectnessDirectSecondBallXg: float
+        DirectnessShortPassCompletionGain: float
+        // Mentality
+        MentalityAttackingXgDelta: float
+        MentalityAttackingXgConcededDelta: float
+        MentalityDefensiveXgConcededDelta: float
+        // Grade thresholds
+        GradeAThreshold: float
+        GradeBThreshold: float
+        GradeCThreshold: float
+        GradeDThreshold: float
+        // Live hooks: these scale live decisions, not just analysis text
+        TempoCounterUrgencyShift: float
+        /// Share by which a side at full tempo strikes its passes faster than a neutral one, and at the lowest slower.
+        TempoPassSpeed: float
+        /// Effort added at full tempo to a man taking his place while his side has the ball, and taken off at the lowest.
+        TempoSupportEffort: float
+        DirectnessLongBallUtility: float
+        MentalityRiskThresholdShift: float
+    }
 
 /// The single tuning surface: every behavior-affecting number in the engine
 /// lives here, nowhere else.
@@ -1546,6 +1556,24 @@ type QuickRoleWeights =
       Wide: float
       Forward: float }
 
+/// One style's edge over each other one: log change of its scoring rate when the two meet.
+type QuickStyleRow =
+    { Possession: float
+      Pressing: float
+      Counter: float
+      Direct: float
+      Fortress: float
+      Fluid: float }
+
+/// Who gives whom trouble, a row per style.
+type QuickStyleEdges =
+    { Possession: QuickStyleRow
+      Pressing: QuickStyleRow
+      Counter: QuickStyleRow
+      Direct: QuickStyleRow
+      Fortress: QuickStyleRow
+      Fluid: QuickStyleRow }
+
 /// The background match: a Poisson model of the engine's results, for fixtures outside the competitions the
 /// user's club plays in. Every rate is fitted against full-engine matches (Training quick-fit), so a league
 /// played this way has the engine's distributions without its ticks.
@@ -1555,6 +1583,9 @@ type QuickMatchConfig =
         HomeAdvantage: float
         /// Log change of a team's scoring rate per point of mean starter attribute (0..100) over its opponent.
         StrengthSensitivity: float
+        /// Log change of a team's scoring rate per unit of mean starter condition (0..1) over its opponent.
+        ConditionSensitivity: float
+        StyleEdges: QuickStyleEdges
         AssistedShare: float
         ScorerByRole: QuickRoleWeights
         AssistByRole: QuickRoleWeights
@@ -1612,6 +1643,8 @@ type IntelligenceConfig =
         DuelAdaptBonus: float
         /// Bounded cognitive archetype preference weight on the goal-probability scale.
         ArchetypeBiasStrength: float
+        /// Defensive line from which shots against a side read as space given away behind it.
+        ExposedLineMin: float<meter>
         /// Rolling window (subticks) used by TeamEmergent to diagnose concrete tactical causes.
         CausalDiagnosisWindow: int<subtick>
         /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
@@ -1861,6 +1894,8 @@ module BalanceConfig =
           ScreenFraction = 0.45
           SettledTolerance = 3.0<meter>
           MaximumScreens = 2
+          // With the presser and his cover this sends six at the ball: a full press leaves only the deep men behind.
+          PressExtraScreens = 2
           CoverEffort = 0.85
           MarkEffort = 0.85
           RecoveryEffort = 1.0 }
@@ -2956,9 +2991,12 @@ module BalanceConfig =
           ManMarkSlackPerMeter = 0.02
           // The 16.5 m box plus the edge where shots come from: inside it a mixed side stops handing men over.
           MixedManRange = 25.0<meter>
-          // One libero, as man-marking sides play it: with every man taken, one beaten duel was a free run at goal,
-          // and a side marking man to man conceded twice what it scored against an identical zonal side.
-          ManToManSpareMen = 1
+          // The two deepest men guard depth, as man-marking sides leave a pair behind the duels. With every man taken one
+          // beaten duel was a free run at goal; with a single spare man the side still lost to every deep block.
+          ManToManSpareMen = 2
+          // Followed all the way to the other box, eight men lost their shape at every pass back and the side conceded half
+          // as many again as it scored; from about the halfway line on it is level with a zonal one.
+          ManToManRange = 60.0<meter>
           // Holding their shape left 1.6 attackers against 7.7 outfield defenders as a cross came in, and one cross in
           // nine found a team-mate. A near-post runner on top of the man the cross is aimed at met more of them; three
           // runners doubled header shots to near ten a match and gave headers 37 % of goals, against about one in five.
@@ -2966,8 +3004,10 @@ module BalanceConfig =
           // A centre forward lives on the last defender's shoulder, where a ball in behind can find him; formation
           // places alone left the most advanced attacker over 10 m short of the line for four passes in five, and a
           // ball in behind was almost never on. A side that plays through the lines drops him off it to link play.
-          StrikerLineShare = 0.4
-          StrikerLineDirectness = 0.6
+          // The most direct side stops at 0.85 of the way: with its strikers always on the shoulder it beat every other
+          // idea, because nothing on the pitch charged it for the men it no longer had between the lines.
+          StrikerLineShare = 0.55
+          StrikerLineDirectness = 0.3
           // A third of the way: midfielders and forwards crowd the ball's zone without abandoning the far side entirely.
           FreeBallPull = 0.33
           // Ten metres is a short pass; any closer and the supporter brings his marker onto the carrier.
@@ -3326,12 +3366,31 @@ module BalanceConfig =
           RedCardMentalityDrop = 0.25
           AttackLineShift = 6.0
           DefendLineShift = 6.0
+          DiagnosisReadingMin = 0.45
+          // Half a dial level: a correction, not a new plan.
+          CorrectionShift = 0.12
+          // Four fifths of a dial level, so one step on the touchline is seen and rounding is not.
+          OpponentChangeMin = 0.2
+          // A sharp coach needs a few attacks to be sure of what changed; a blunt one most of a quarter of an hour.
+          AnswerMinutesSharp = 3.0
+          AnswerMinutesBlunt = 13.0
+          // As large as one dial level: the worst reader answers something that did not change about one time in three.
+          AnswerNoise = 0.25
+          // One dial level, the same size as the smallest change the user can make.
+          AnswerShift = 0.25
           // The best coach against the worst (0.75 of reading apart) gains 3 attribute points: a ~5% scoring edge.
           CoachStrengthPoints = 4.0
           CoachPeakEndAge = 58
           CoachGrowthRate = 0.25
           CoachDeclinePerYear = 2
           CoachSkillFloor = 50
+          // A pair of styles meets some tens of times a year, and one meeting swings by more than a goal.
+          StyleEvidencePrior = 20.0
+          // About the size of a real edge between two styles, so poor readers of the game follow fashion badly.
+          StyleJudgementNoise = 0.25
+          // With a clear gain of a third of a goal about one ordinary coach in thirty changes his idea in a summer. At
+          // three times this the strongest style was played by most of a league within eight seasons.
+          StyleSwitchRate = 0.35
           RivalMemoryYears = 5 }
 
     let defaultTransfer: TransferConfig =
@@ -3370,7 +3429,14 @@ module BalanceConfig =
           GradeCThreshold = 0.25
           GradeDThreshold = 0.0
           TempoCounterUrgencyShift = 0.3
-          DirectnessLongBallUtility = 0.12
+          // A crisp pass arrives a sixth faster than a patient one, about the spread between quick and slow sides. Harder
+          // to cut out and harder to control: the reception physics charges for it.
+          TempoPassSpeed = 0.16
+          // The whole range moves the support run from a jog to a run; the legs pay for it.
+          TempoSupportEffort = 0.2
+          // Enough to choose the long ball when it is about as good as the short one. At 0.12 the most direct side hit it
+          // whatever the pass was worth and beat every other idea.
+          DirectnessLongBallUtility = 0.05
           MentalityRiskThresholdShift = 0.08 }
 
     let defaultTraining: TrainingConfig =
@@ -3439,6 +3505,52 @@ module BalanceConfig =
           HomeAdvantage = 0.25
           // Fitted: a starting eleven 16 attribute points better scores ~1.3 times as often.
           StrengthSensitivity = 0.016
+          // Fitted by `quick-styles 36 --seed-base 830000`: 432 matches of a fresh side against one starting at 0.65,
+          // and 72 per pair of styles, whose edges are held back to the size other seeds confirmed.
+          ConditionSensitivity = 0.87
+          StyleEdges =
+            { Possession =
+                { Possession = 0.000
+                  Pressing = 0.044
+                  Counter = -0.002
+                  Direct = -0.130
+                  Fortress = -0.063
+                  Fluid = 0.060 }
+              Pressing =
+                { Possession = 0.053
+                  Pressing = 0.000
+                  Counter = 0.002
+                  Direct = -0.142
+                  Fortress = -0.068
+                  Fluid = -0.063 }
+              Counter =
+                { Possession = -0.025
+                  Pressing = -0.016
+                  Counter = 0.000
+                  Direct = -0.098
+                  Fortress = -0.016
+                  Fluid = -0.088 }
+              Direct =
+                { Possession = 0.076
+                  Pressing = 0.116
+                  Counter = 0.048
+                  Direct = 0.000
+                  Fortress = 0.091
+                  Fluid = -0.011 }
+              Fortress =
+                { Possession = 0.007
+                  Pressing = 0.048
+                  Counter = -0.147
+                  Direct = -0.195
+                  Fortress = 0.000
+                  Fluid = -0.093 }
+              Fluid =
+                { Possession = 0.208
+                  Pressing = 0.060
+                  Counter = 0.002
+                  Direct = 0.076
+                  Fortress = 0.057
+                  Fluid = 0.000 } }
           AssistedShare = 0.7
           ScorerByRole =
             { Keeper = 0.0
@@ -3536,6 +3648,9 @@ module BalanceConfig =
           // Bounded cognitive archetype bias so playmakers, dribblers and metronomes read differently on the pitch.
           ArchetypeBiasStrength = 0.06
           // ~5 match minutes rolling window for causal tactical diagnostics.
+          // Between the middle and the high line of the instructions (40 and 50 m): only a side that defends far up can be
+          // hurt behind it.
+          ExposedLineMin = 43.0<meter>
           CausalDiagnosisWindow = 12000<subtick>
           // Ideal-observer degradation: 99-DecisionMaking players evaluate exact EV; 40-stat players suffer bounded misjudgment
           // on the goal-probability scale (~0.03-0.06) without turning 30 m prayers into tap-ins.

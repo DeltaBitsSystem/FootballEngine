@@ -245,7 +245,7 @@ module PlayerDecision =
                 let launchSpeed =
                     (BallAero.pass
                         ctx.Config.Ball
-                        ctx.Config.Actions.PassArrivalSpeed
+                        (MatchWorld.passArrivalSpeed ctx.Config world side)
                         ctx.Config.Actions.PassArrivalSpeedGain
                         plan.Length)
                         .LaunchSpeed

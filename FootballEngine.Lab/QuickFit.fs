@@ -1,10 +1,11 @@
 namespace FootballEngine.Lab
 
 open FootballEngine
-
+open FootballEngine.Domain
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World.Phases
+open FootballEngine.Core.Tests.World
 
 /// Fits the background model to the full engine and checks the fit on matches it did not see. Strength varies
 /// by shifting every attribute of one lineup, so the fit covers mismatches as well as equal sides.
@@ -345,6 +346,134 @@ module QuickFit =
             QuickMatch.simulate ctx (seed + uint64 k) |> ignore
 
         printfn "quick model: %.1f us per match" (stopwatch.Elapsed.TotalMilliseconds * 1000.0 / 10000.0)
+
+    /// Goals a pairing is taken to have shown before the engine played it. With 30, edges fitted on 72 matches a pair
+    /// came out about 1.8 times what the engine showed on other seeds; this many brings the two to the same size.
+    [<Literal>]
+    let private PriorGoals = 130.0
+
+    /// Each style's log edge over each other one, from the engine's table, keeping goals per match as they were.
+    let private edgesOf (matrix: Map<Philosophy * Philosophy, StyleCorpus.Cell>) =
+        let goalsPerMatch =
+            let cells = matrix |> Map.toList |> List.map snd
+            float (cells |> List.sumBy _.GoalsFor) / float (cells |> List.sumBy _.Matches)
+
+        let raw =
+            matrix
+            |> Map.map (fun _ cell ->
+                (float cell.GoalsFor + PriorGoals)
+                / (goalsPerMatch * float cell.Matches + PriorGoals))
+
+        // A side against its own style has no edge, and counts in the mean a season's goals depend on.
+        let mean =
+            (Map.fold (fun sum _ value -> sum + value) (float Philosophy.all.Length) raw)
+            / float (raw.Count + Philosophy.all.Length)
+
+        fun own rival ->
+            match raw |> Map.tryFind (own, rival) with
+            | Some value -> log (value / mean)
+            | None -> -log mean
+
+    /// How much more a fresh side scores than a tired one: both legs of each fixture, one side starting at 0.65.
+    let private conditionSensitivity (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+        let tired = 0.65f
+
+        let tire (boundary: MatchLineupBoundary) =
+            { boundary with
+                Starters = boundary.Starters |> Array.map (fun p -> { p with InitialCondition = tired }) }
+
+        let fresh (boundary: MatchLineupBoundary) =
+            { boundary with
+                Starters = boundary.Starters |> Array.map (fun p -> { p with InitialCondition = 1.0f }) }
+
+        let jobs =
+            [| for seed in MatchCorpus.seeds seedBase n do
+                   yield seed, true
+                   yield seed, false |]
+
+        let goals =
+            jobs
+            |> Array.Parallel.map (fun (seed, homeTired) ->
+                let ctx = MatchCorpus.context cfg seed
+
+                let ctx =
+                    { ctx with
+                        HomeParticipants = (if homeTired then tire else fresh) ctx.HomeParticipants
+                        AwayParticipants = (if homeTired then fresh else tire) ctx.AwayParticipants }
+
+                let outcome = SimulatorRunner.runContext ctx seed
+                let home, away = outcome.Final.State.HomeScore, outcome.Final.State.AwayScore
+                if homeTired then away, home else home, away)
+
+        let freshGoals = goals |> Array.sumBy fst
+        let tiredGoals = goals |> Array.sumBy snd
+        printfn "fresh against tired (%d matches): %d-%d goals" goals.Length freshGoals tiredGoals
+
+        max
+            0.0
+            (log ((float freshGoals + 1.0) / (float tiredGoals + 1.0))
+             / (2.0 * float (1.0f - tired)))
+
+    /// Fits what style and tiredness are worth in a background match, ready to paste into `defaultQuickMatch`.
+    let fitStyles (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+        let edge = edgesOf (StyleCorpus.measure false cfg n seedBase)
+        let sensitivity = conditionSensitivity cfg (n * 6) (seedBase + 500000UL)
+        printfn "          ConditionSensitivity = %.2f" sensitivity
+        printfn "          StyleEdges ="
+
+        for i, own in List.indexed Philosophy.all do
+            printfn "            %s %s =" (if i = 0 then "{" else " ") (Philosophy.code own)
+
+            for j, rival in List.indexed Philosophy.all do
+                printfn
+                    "                %s %s = %.3f%s"
+                    (if j = 0 then "{" else " ")
+                    (Philosophy.code rival)
+                    (edge own rival)
+                    (if j < Philosophy.all.Length - 1 then ""
+                     elif i < Philosophy.all.Length - 1 then " }"
+                     else " } }")
+
+    /// Whether the background model agrees with the engine on who troubles whom, on seeds the fit did not see.
+    let validateStyles (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+        let matrix = StyleCorpus.measure false cfg n seedBase
+
+        let expected own rival =
+            MatchCorpus.seeds seedBase n
+            |> Array.averageBy (fun seed ->
+                let rates home away =
+                    let ctx =
+                        MatchCorpus.contextEdited
+                            cfg
+                            seed
+                            (StyleCorpus.fielding
+                                (StyleCorpus.ofPhilosophy false home)
+                                (StyleCorpus.ofPhilosophy false away))
+
+                    QuickMatch.rates cfg.QuickMatch ctx
+
+                let h1, a1 = rates own rival
+                let h2, a2 = rates rival own
+                (h1 - a1 + a2 - h2) / 2.0)
+
+        let pairs =
+            [| for own in Philosophy.all do
+                   for rival in Philosophy.all do
+                       if own < rival then
+                           let cell = matrix[own, rival]
+
+                           let engine = float (cell.GoalsFor - cell.GoalsAgainst) / float cell.Matches
+
+                           let quick = expected own rival
+                           printfn "  %-10A against %-10A engine %+.2f  background %+.2f" own rival engine quick
+                           engine, quick |]
+
+        let mean f = pairs |> Array.averageBy f
+        let me, mq = mean fst, mean snd
+        let cov = pairs |> Array.sumBy (fun (e, q) -> (e - me) * (q - mq))
+        let ve = pairs |> Array.sumBy (fun (e, _) -> (e - me) ** 2.0)
+        let vq = pairs |> Array.sumBy (fun (_, q) -> (q - mq) ** 2.0)
+        printfn "correlation of the goal difference per pairing: %.2f" (cov / sqrt (max 1e-12 (ve * vq)))
 
     /// Every goal of a few real fixtures with who scored it, from which side and where the ball was.
     let traceGoals (cfg: BalanceConfig) (matches: int) =

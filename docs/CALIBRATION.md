@@ -32,7 +32,8 @@ Keeping beliefs separate is what makes a change local. Before this split, the th
    ```
 
 4. Copy the fitted values into `defaultExpectedValue` in `BalanceConfig.fs`.
-5. Check the beliefs and the statistics on seeds the fit never played:
+5. If the change moves who beats whom or what tiredness costs, refit the background matches (`quick-styles 36`), copy the printed `ConditionSensitivity` and `StyleEdges` into `defaultQuickMatch`, and check them on other seeds (`quick-styles-check 24 --seed-base 840000`).
+6. Check the beliefs and the statistics on seeds the fit never played:
 
    ```bash
    dotnet fsi scripts/test.fsx --project Core --filter "FootballEngine.Core.BeliefCalibration"
@@ -102,8 +103,15 @@ How far and how hard players run is set in `Movement`, and `dotnet run --project
 
 ## Marking
 
-* Zonal sides hold a zone each, mixed sides hold on to their men within `Positioning.MixedManRange` of goal, man-marking sides follow their men anywhere.
+* Zonal sides hold a zone each, mixed sides hold on to their men within `Positioning.MixedManRange` of goal, man-marking sides follow their men up to `ManToManRange` from their own goal, a little past halfway. Followed into the other half, eight men lost their shape at every pass back: over 80 matches a neutral side marking that way was outscored 165 to 113, and with the limit 114 to 107.
 * A man-marking side keeps its deepest `ManToManSpareMen` outfielders free of a man to sweep behind the duels. With every man taken, one beaten duel was a free run at goal, and a neutral side marking man to man conceded twice what it scored against the same side marking mixed.
+
+## Tempo, pressing and the coach on the bench
+
+* Tempo sets how fast a side's ground passes arrive (`TacticalTradeoffs.TempoPassSpeed`, read through `MatchWorld.passArrivalSpeed` by the planner, the strike and the receivers alike) and how hard its men run to offer themselves (`TempoSupportEffort`). The neutral dial leaves both as they were.
+* Pressing intensity sets how many men step onto the lanes round the ball (`DefensiveTransition.MaximumScreens`, plus or minus `PressExtraScreens`) and from how far a man may be sent (`PressArrivalExtension`). Before this, a match played at tempo 1 and at tempo 3 was the same match event for event, and so was one at pressing 3 and 4.
+* A coach who reads the game (`RivalManager.DiagnosisReadingMin`) corrects what hurts his side, once per trouble and measured from his starting plan. His dials run from 0 to 1 but his line is in metres: an earlier version cut the line to between 0 and 1 metre, so any side with a good coach that conceded three shots defended on its own goal line.
+* The same coach notices a change in the other side's plan of `OpponentChangeMin` or more and answers it after `AnswerMinutesSharp` to `AnswerMinutesBlunt` minutes. The worse he reads the game, the more often he answers something that did not change (`AnswerNoise`). Every such move is a `ManagerShift` event, so the viewer can say what he saw.
 
 ## Crosses and the air
 
@@ -153,7 +161,7 @@ A belief fitted on fewer than 30 samples keeps its value. A rare option fitted o
 * After players began to tire and morale reached the pitch, the possession value was refitted alone (`fit-beliefs 96 1`, only the four `Threat` values kept). On 160 matches from seed 9000 the ball 11 to 20 m out had been believed worth about half as much again as it scored, before and after those changes; the 60 matches of the suite were too few to show it. Seven of the eight judged bands now agree and the 11 to 16.5 m one is still high (0.070 believed, 0.047 scored). Taking the whole fit raised shots and goals further, so it was not applied. The philosophy matrix did not change shape: Direct and Fluid lead with about 1.8 points a match and Pressing trails with 0.9.
 * Outfielders cover about 16 km a match (`fatigue`). While the ball is in play they move at about 3.1 m/s, close to real football, but the ball is in play about 84 % of the playing time against about 57 % in top flights. Each restart is taken within the award-to-kick medians of the set-piece plan; what is missing is the time between the ball leaving play and the award (fetching the ball, a fouled man getting up), and about 25 throw-ins and 5 corners a match against about 40 and 10.
 
-* The six philosophies are closer but not balanced. On 16 corpus seeds, each club in its own formation (`styles 16 --own-formation`), after the planner fix Possession takes 1.61 points a match, Fluid 1.57, Direct 1.50, Pressing 1.44, Counter 1.02 and Fortress 1.02. No philosophy is above 1.75 and each is beaten head to head by another (Fluid by Direct, Possession by Fluid). Before the fix Fluid took 1.76 and nothing beat it; Pressing rose from 1.21. Counter and Fortress still lose most of their matches: the sides that defend deep concede territory that costs more than it does in real football. A balance test belongs in the full tier once the deep sides are fixed too.
+* The six philosophies are within reach of each other, and who beats whom is faint. On 30 corpus seeds from 820000, 60 matches a pair (`styles 30 --seed-base 820000`), Fluid takes 1.56 points a match, Direct 1.53, Possession 1.39, Counter 1.33, Pressing 1.23 and Fortress 1.20; before the fixes above the range was 0.86 to 1.79. One standard error of a pair is about 14 goals, and only Direct over Fortress and Fluid over Pressing, Counter and Fortress clear it. Fortress beats nobody clearly: about half the goals come from 16.5 to 25 m, scored at 6 to 10 %, well above real football, and a deep block invites exactly those shots. A tuning run needs at least 60 matches a pair or knob; at 16 the table reorders itself between seeds. `knobs 40 --only TEXT` measures one dial, and `style A` one philosophy against the rest.
 * Fair falls are rare. With `FallInjuryChance` at 1, six seeds produced about one fair fall a match after the planner fix and about 2.8 before it, when carriers ran into defenders; real players go down from fair challenges far more often. The injury and dropped ball tests search a whole match of their seeds for one.
 
 * Style terms (`Style*`) and `Temperature` are preferences, not beliefs: they shape how a player chooses between options of similar value, and nothing fits them.

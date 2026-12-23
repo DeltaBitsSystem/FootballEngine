@@ -44,7 +44,7 @@ module Pass =
         let actions = cfg.Actions
 
         let groundPass =
-            BallAero.pass cfg.Ball actions.PassArrivalSpeed actions.PassArrivalSpeedGain direction
+            BallAero.pass cfg.Ball (MatchWorld.passArrivalSpeed cfg world side) actions.PassArrivalSpeedGain direction
 
         let struct (velocity, spin, flightSeconds) =
             if lofted then

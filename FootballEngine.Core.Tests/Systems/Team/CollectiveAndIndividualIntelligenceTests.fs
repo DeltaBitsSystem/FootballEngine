@@ -254,7 +254,7 @@ module CollectiveAndIndividualIntelligenceTests =
 
                   world.Home.Tactics <-
                       { world.Home.Tactics with
-                          DefensiveLine = 0.72f }
+                          DefensiveLine = 48.0f }
 
                   let tick = 500<subtick>
                   world.State <- { world.State with Tick = tick }
@@ -268,6 +268,17 @@ module CollectiveAndIndividualIntelligenceTests =
                       world.Home.Emergent.Diagnosis
                       ExposedBehindLine
                       "high line conceding 3 recent shots diagnoses ExposedBehindLine"
+
+                  world.Home.Tactics <-
+                      { world.Home.Tactics with
+                          DefensiveLine = 25.0f }
+
+                  TeamEmergent.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+
+                  Expect.notEqual
+                      world.Home.Emergent.Diagnosis
+                      ExposedBehindLine
+                      "a deep block that concedes shots gave no space away behind it"
 
               testCase
                   "Ideal-observer judgment degradation is near zero for elite decision-makers and rises with lower stats, pressure and fatigue"

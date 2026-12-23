@@ -332,26 +332,13 @@ module ManagerSystem =
                 brain.BasePlan <- ValueSome team.Tactics
                 team.Tactics
 
-        let mentality, line =
-            match move.Shift with
-            | ManagerShift.ChaseGame -> cfg.ChaseMentalityShift, cfg.AttackLineShift
-            | ManagerShift.AllOut -> cfg.AllOutMentalityShift, cfg.AttackLineShift
-            | ManagerShift.TakeInitiative -> cfg.InitiativeMentalityShift, cfg.AttackLineShift
-            | ManagerShift.ProtectLead -> -cfg.ProtectMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.WeatherStorm -> -cfg.StormMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.RedCardReshape -> -cfg.RedCardMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.BackToPlan -> 0.0, 0.0
-
-        let tactics =
-            match move.Shift with
-            | ManagerShift.BackToPlan -> plan
-            | _ ->
-                { plan with
-                    Mentality = clampF32 0.0f 1.0f (plan.Mentality + float32 (mentality * move.Intensity))
-                    DefensiveLine = clampF32 15.0f 70.0f (plan.DefensiveLine + float32 (line * move.Intensity)) }
+        let tactics = ManagerBrain.shifted cfg move.Shift move.Intensity plan
 
         team.Tactics <- tactics
-        team.Directive.Kind <- move.Directive
+        // Correcting one thing leaves the side attacking or defending as it was.
+        if not (ManagerBrain.isAdjustment move.Shift) then
+            team.Directive.Kind <- move.Directive
+
         team.Directive.SinceTick <- world.State.Tick
         team.Directive.Params.LineHeight <- tactics.DefensiveLine
         team.Directive.Params.PressIntensity <- tactics.PressIntensity
@@ -460,7 +447,32 @@ module ManagerSystem =
                 requested <- true
             | ValueNone -> brain.QueuedChanges <- 0
 
-        if pendingDue || intervalDue then
+        match brain.SeenOpponent with
+        | ValueNone -> brain.SeenOpponent <- ValueSome opponent.Tactics
+        | ValueSome seen when isMinuteTick && brain.AnswerMinute < 0 ->
+            if ManagerBrain.opponentChanged cfg seen opponent.Tactics then
+                brain.AnswerMinute <- minute + int (ceil (ManagerBrain.answerDelayMinutes cfg profile))
+        | ValueSome _ -> ()
+
+        let answerDue =
+            isMinuteTick && brain.AnswerMinute >= 0 && minute >= brain.AnswerMinute
+
+        if pendingDue || intervalDue || answerDue then
+            let opponentChange =
+                match brain.SeenOpponent with
+                | ValueSome seen when answerDue ->
+                    let struct (n1, r1) = Rng.normal 0.0 1.0 rng
+                    let struct (n2, r2) = Rng.normal 0.0 1.0 r1
+                    let struct (n3, r3) = Rng.normal 0.0 1.0 r2
+                    let struct (n4, r4) = Rng.normal 0.0 1.0 r3
+                    rng <- r4
+                    brain.SeenOpponent <- ValueSome opponent.Tactics
+                    brain.AnswerMinute <- -1
+                    // He has been thinking about this one, so it does not wait for the pause between moves.
+                    brain.EventSinceMove <- true
+                    ManagerBrain.readOpponent cfg profile seen opponent.Tactics struct (n1, n2, n3, n4)
+                | _ -> ValueNone
+
             let struct (noise, next) = Rng.normal 0.0 1.0 rng
             rng <- next
             let diff = world.State.HomeScore - world.State.AwayScore
@@ -480,7 +492,9 @@ module ManagerSystem =
                   MinutesSinceMove = minute - brain.LastMoveMinute
                   EventSinceMove = brain.EventSinceMove
                   OwnRedSinceReview = brain.OwnRedSinceReview
-                  Current = brain.Shift }
+                  Current = brain.Shift
+                  Diagnosis = team.Emergent.Diagnosis
+                  Opponent = opponentChange }
 
             brain.LastReviewMinute <- minute
             brain.PendingReviewMinute <- -1
@@ -501,34 +515,7 @@ module ManagerSystem =
                         requestChange world buffer ctx side change
                         requested <- true
                     | ValueNone -> ()
-            | ValueNone ->
-                // Causal tactical adjustment: a coach with sufficient reading responds to concrete emergent causes
-                // (exposed behind high line, choked in buildup, overrun on a flank, or starved of box chances).
-                if float profile.Reading >= 0.45 && team.Emergent.Diagnosis <> NoDiagnosis then
-                    let clamp01 v = float32 (max 0.0 (min 1.0 (float v)))
-
-                    match team.Emergent.Diagnosis with
-                    | ExposedBehindLine ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                DefensiveLine = clamp01 (team.Tactics.DefensiveLine - 0.12f) }
-                    | ChokedInBuildup ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Directness = clamp01 (team.Tactics.Directness + 0.14f)
-                                Tempo = clamp01 (team.Tactics.Tempo + 0.08f) }
-                    | OverrunOnLeftFlank
-                    | OverrunOnRightFlank ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Width = clamp01 (team.Tactics.Width - 0.08f)
-                                PressIntensity = clamp01 (team.Tactics.PressIntensity + 0.08f) }
-                    | StarvedInBox ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Mentality = clamp01 (team.Tactics.Mentality + 0.10f)
-                                Width = clamp01 (team.Tactics.Width + 0.08f) }
-                    | NoDiagnosis -> ()
+            | ValueNone -> ()
 
             // A hothead who is losing at the break cannot wait: he asks for a second change as well.
             if

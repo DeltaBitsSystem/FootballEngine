@@ -159,7 +159,10 @@ module TeamEmergent =
             EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.CrossAttempt
 
         let diagnosis =
-            if oppShots >= 3 && float team.Tactics.DefensiveLine >= 0.58 then
+            if
+                oppShots >= 3
+                && float team.Tactics.DefensiveLine >= float ctx.Config.Intelligence.ExposedLineMin
+            then
                 ExposedBehindLine
             elif ownIntercepted >= 4 && float opp.Emergent.PressingIntensity >= 0.58 then
                 ChokedInBuildup

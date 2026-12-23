@@ -111,6 +111,19 @@ type RivalManagerConfig =
         /// Line height change (meters) for attacking and defending moves.
         AttackLineShift: float
         DefendLineShift: float
+        /// Reading from which a coach sees what is hurting his side during the match and corrects it.
+        DiagnosisReadingMin: float
+        /// Dial change (engine scale 0..1) of such a correction.
+        CorrectionShift: float
+        /// Change in one of the other side's dials (engine scale 0..1) a coach can tell from the bench.
+        OpponentChangeMin: float
+        /// Minutes a coach with reading 1 and reading 0 needs to work out an answer to the other side's change.
+        AnswerMinutesSharp: float
+        AnswerMinutesBlunt: float
+        /// Gaussian noise on each dial change as a coach with reading 0 sees it: he may answer the wrong thing.
+        AnswerNoise: float
+        /// Dial change (engine scale 0..1) of an answer.
+        AnswerShift: float
         // Background model and seasons.
         /// Mean-attribute points a full unit of reading difference is worth between two coaches in a background match.
         /// At 4 the best coach against the worst (0.75 apart) gains 3 attribute points, a ~5% scoring edge.
@@ -123,6 +136,12 @@ type RivalManagerConfig =
         CoachDeclinePerYear: int
         /// Lowest CA any coach can fall to.
         CoachSkillFloor: int
+        /// Level meetings assumed between two styles before a season's results count.
+        StyleEvidencePrior: float
+        /// Goals a coach with reading 0 misjudges the worth of a style by (one standard deviation).
+        StyleJudgementNoise: float
+        /// Chance of changing style per goal of expected gain, for a coach as adaptable and quick to learn as can be.
+        StyleSwitchRate: float
         /// Years a rivalry record is kept without a new meeting.
         RivalMemoryYears: int
     }

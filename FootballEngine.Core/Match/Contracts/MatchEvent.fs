@@ -89,6 +89,18 @@ type ManagerShift =
     | TakeInitiative
     | BackToPlan
     | RedCardReshape
+    /// He saw what was hurting his side and corrected it: shots behind a high line, passes cut out in build-up,
+    /// crosses from one flank, no chances of his own.
+    | DropOff
+    | GoLong
+    | GuardFlanks
+    | StretchPlay
+    /// He saw the other side change its plan and answered it: a higher line, a harder press, a deeper block, longer
+    /// balls.
+    | AttackBehind
+    | PlayOverPress
+    | OpenBlock
+    | GuardDepth
 
 /// How a side moves while the ball is dead: standing for a review, ambling to waste time, walking, or jogging
 /// because it is behind and short of time.
@@ -558,6 +570,14 @@ module MatchEvent =
                 | ManagerShift.TakeInitiative -> 4UL
                 | ManagerShift.BackToPlan -> 5UL
                 | ManagerShift.RedCardReshape -> 6UL
+                | ManagerShift.DropOff -> 7UL
+                | ManagerShift.GoLong -> 8UL
+                | ManagerShift.GuardFlanks -> 9UL
+                | ManagerShift.StretchPlay -> 10UL
+                | ManagerShift.AttackBehind -> 11UL
+                | ManagerShift.PlayOverPress -> 12UL
+                | ManagerShift.OpenBlock -> 13UL
+                | ManagerShift.GuardDepth -> 14UL
 
             fnv (hashSide (fnv h 52UL) side) tag
         | EventData.DefensiveTransition(side, episode, change) ->

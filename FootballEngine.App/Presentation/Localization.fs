@@ -621,6 +621,14 @@ type TranslationKey =
     | ShiftTakeInitiative
     | ShiftBackToPlan
     | ShiftRedCardReshape
+    | ShiftDropOff
+    | ShiftGoLong
+    | ShiftGuardFlanks
+    | ShiftStretchPlay
+    | ShiftAttackBehind
+    | ShiftPlayOverPress
+    | ShiftOpenBlock
+    | ShiftGuardDepth
     | MarkReviewed
     | MarkReviewedHint
     | InboxAll
@@ -721,6 +729,14 @@ type TranslationKey =
     | MatchShiftTakeInitiative
     | MatchShiftBackToPlan
     | MatchShiftRedCardReshape
+    | MatchShiftDropOff
+    | MatchShiftGoLong
+    | MatchShiftGuardFlanks
+    | MatchShiftStretchPlay
+    | MatchShiftAttackBehind
+    | MatchShiftPlayOverPress
+    | MatchShiftOpenBlock
+    | MatchShiftGuardDepth
     | MatchCommentary
     | MatchCommentaryEmpty
     | MatchCorners
@@ -2111,6 +2127,16 @@ module Localization =
           TranslationKey.ShiftTakeInitiative, "tomar la iniciativa", "take the initiative"
           TranslationKey.ShiftBackToPlan, "volver al plan", "go back to the plan"
           TranslationKey.ShiftRedCardReshape, "reordenarse tras la roja", "reshape after the red card"
+          TranslationKey.ShiftDropOff,
+          "retrasar la línea para tapar la espalda",
+          "drop the line to cover the space behind"
+          TranslationKey.ShiftGoLong, "saltear la salida con pelota larga", "skip the build-up with long balls"
+          TranslationKey.ShiftGuardFlanks, "cerrar las bandas", "close the flanks"
+          TranslationKey.ShiftStretchPlay, "abrir la cancha y sumar gente arriba", "spread out and commit men forward"
+          TranslationKey.ShiftAttackBehind, "buscar la espalda de la línea adelantada", "go behind the raised line"
+          TranslationKey.ShiftPlayOverPress, "pasar por arriba de la presión", "play over the press"
+          TranslationKey.ShiftOpenBlock, "abrir el bloque bajo", "open up the deep block"
+          TranslationKey.ShiftGuardDepth, "cuidarse de la pelota larga", "guard against the long ball"
           TranslationKey.MarkReviewed, "Marcar como revisado", "Mark reviewed"
           TranslationKey.MarkReviewedHint,
           "Solo marca el mensaje como revisado. No acepta ofertas ni ejecuta decisiones por ti.",
@@ -2239,6 +2265,30 @@ module Localization =
           TranslationKey.MatchShiftRedCardReshape,
           "El rival se reacomoda con uno menos",
           "The rival is reshaping with ten men"
+          TranslationKey.MatchShiftDropOff,
+          "Le estaban ganando la espalda: el rival retrasa la línea",
+          "They were being caught behind: the rival drops the line"
+          TranslationKey.MatchShiftGoLong,
+          "No podía salir jugando: el rival pasa a la pelota larga",
+          "They could not play out: the rival goes long"
+          TranslationKey.MatchShiftGuardFlanks,
+          "Lo lastimaban por la banda: el rival cierra los costados",
+          "They were hurt out wide: the rival closes the flanks"
+          TranslationKey.MatchShiftStretchPlay,
+          "No llegaba al área: el rival abre la cancha y suma gente",
+          "They could not reach the box: the rival spreads out and commits men"
+          TranslationKey.MatchShiftAttackBehind,
+          "Vio que adelantaste la línea: el rival busca la espalda",
+          "They saw you raise the line: the rival goes in behind"
+          TranslationKey.MatchShiftPlayOverPress,
+          "Vio que subiste la presión: el rival la saltea por arriba",
+          "They saw you press harder: the rival plays over it"
+          TranslationKey.MatchShiftOpenBlock,
+          "Vio que te metiste atrás: el rival se abre y va con más gente",
+          "They saw you sit back: the rival spreads out and pushes on"
+          TranslationKey.MatchShiftGuardDepth,
+          "Vio que vas más directo: el rival retrasa la línea",
+          "They saw you go long: the rival drops the line"
           TranslationKey.MatchCommentary, "Relato", "Commentary"
           TranslationKey.MatchCommentaryEmpty,
           "Esperando la primera acción importante.",

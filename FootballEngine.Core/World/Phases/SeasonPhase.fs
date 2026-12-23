@@ -173,6 +173,8 @@ module SeasonPhase =
         |> Population.renewExpiring config.Market config.Identity config.Population closingSeason closingDate
         |> processContracts closingSeason
         |> refreshAiLineups
+        // The year's meetings are read before old rivalries fade, with the men who were on the benches.
+        |> FootballEngine.World.Agents.CoachLearning.closeSeason balance.RivalManager
         |> developCoaches balance
         |> fun s ->
             { s with

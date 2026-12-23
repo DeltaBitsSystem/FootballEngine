@@ -67,7 +67,20 @@ module StyleCorpus =
 
         match MatchSession.finish session with
         | Ok outcome -> outcome.Final.State.HomeScore, outcome.Final.State.AwayScore
-        | Error error -> failtestf "match did not finish: %A" error
+        | Error error ->
+            let state = session.World.State
+
+            failtestf
+                "match did not finish: %A (seed %d, home %A, away %A, flow %A, clock %A, added %A, score %d-%d)"
+                error
+                seed
+                home
+                away
+                state.Flow
+                state.Clock
+                state.Stoppage
+                state.HomeScore
+                state.AwayScore
 
     let record (cell: Cell) (scored: int) (conceded: int) =
         { Matches = cell.Matches + 1
@@ -79,8 +92,10 @@ module StyleCorpus =
           GoalsFor = cell.GoalsFor + scored
           GoalsAgainst = cell.GoalsAgainst + conceded }
 
-    /// The full matrix over `n` corpus seeds: cell [a, b] is philosophy a's record against b, both legs counted.
-    let measure
+    /// The matrix over `n` corpus seeds of the pairs `wanted` picks: cell [a, b] is philosophy a's record against b, both
+    /// legs counted.
+    let measurePairs
+        (wanted: Philosophy -> Philosophy -> bool)
         (ownFormation: bool)
         (cfg: BalanceConfig)
         (n: int)
@@ -92,7 +107,7 @@ module StyleCorpus =
             [| for seed in MatchCorpus.seeds seedBase n do
                    for a in styles do
                        for b in styles do
-                           if a <> b then
+                           if a <> b && wanted a b then
                                yield seed, a, b |]
 
         jobs
@@ -110,6 +125,11 @@ module StyleCorpus =
                 |> Map.add (home, away) (record (get (home, away)) h a)
                 |> Map.add (away, home) (record (get (away, home)) a h))
             Map.empty
+
+    let recordOf (matrix: Map<Philosophy * Philosophy, Cell>) key =
+        matrix |> Map.tryFind key |> Option.defaultValue empty
+
+    let measure = measurePairs (fun _ _ -> true)
 
     /// A philosophy's points per match over all its matches against the others.
     let overall (matrix: Map<Philosophy * Philosophy, Cell>) (a: Philosophy) =

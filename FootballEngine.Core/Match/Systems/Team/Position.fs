@@ -1061,6 +1061,12 @@ module TeamPosition =
             && slot <> cover
 
         if mode = Counterpress then
+            let screensWanted =
+                cfg.MaximumScreens
+                + int (System.Math.Round(TransitionGeometry.pressShift team * float cfg.PressExtraScreens))
+
+            let window = TransitionGeometry.pressWindow cfg team
+
             if primary >= 0 then
                 assign primary DefensiveRole.FirstDefender (TransitionGeometry.pressPoint ctx world side) ValueNone
                 frame.RoleBias[primary] <- float32 (1.0 + ctx.Config.Team.RoleBiasStrength)
@@ -1120,7 +1126,7 @@ module TeamPosition =
                     | _ -> false
 
                 if
-                    screens < cfg.MaximumScreens
+                    screens < screensWanted
                     && TransitionGeometry.outfielder opponent.Frame outlet
                     && not isCarrier
                     && distance <= float ctx.Config.Actions.MaxPassExecutionDistance
@@ -1160,7 +1166,7 @@ module TeamPosition =
                             previous
                             cfg.HandoffAdvantage
 
-                    if chosen >= 0 && time <= cfg.LocalArrivalWindow then
+                    if chosen >= 0 && time <= window then
                         assign chosen DefensiveRole.Screen target (ValueSome outletId)
                         screens <- screens + 1
 
@@ -1331,7 +1337,7 @@ module TeamPosition =
                     previousPrimary
                     cfg.HandoffAdvantage
 
-            if primary < 0 || arrival > cfg.LocalArrivalWindow then
+            if primary < 0 || arrival > TransitionGeometry.pressWindow cfg team then
                 reason <- OrganizedUnavailable
             else
                 let struct (cover, coverArrival) =

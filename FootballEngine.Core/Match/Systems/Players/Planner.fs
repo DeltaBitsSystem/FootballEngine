@@ -1061,7 +1061,7 @@ module Planner =
             config.ExpectedValue
             pparams
             config.Ball
-            config.Actions.PassArrivalSpeed
+            plan.Root.PassArrivalSpeed
             config.Actions.PassArrivalSpeedGain
             config.Actions.MaxPassExecutionDistance
             plan.Root
@@ -1135,7 +1135,7 @@ module Planner =
             |> Array.filter (fun slot -> frame.SlotRoles[slot] = SlotRole.Goalkeeper)
             |> SlotMask.ofSeq
           PassBall = ctx.Config.Ball
-          PassArrivalSpeed = ctx.Config.Actions.PassArrivalSpeed
+          PassArrivalSpeed = MatchWorld.passArrivalSpeed ctx.Config world side
           PassArrivalSpeedGain = ctx.Config.Actions.PassArrivalSpeedGain
           MaxPassDistance = ctx.Config.Actions.MaxPassExecutionDistance }
 
@@ -1156,6 +1156,7 @@ module Planner =
         root.OffsideLine <- float (MatchWorld.offsideLine world side)
         root.Dir <- MatchMath.goalDirection side
         root.Horizon <- float ctx.Config.CollectiveAttack.AnticipationHorizon
+        root.PassArrivalSpeed <- MatchWorld.passArrivalSpeed ctx.Config world side
         root.HasOppMotion <- opponents.Length > 0
 
         // A body moves no faster than its sprint, less when tired: the cap `project` applies.

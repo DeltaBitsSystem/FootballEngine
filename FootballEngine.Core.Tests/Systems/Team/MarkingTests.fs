@@ -87,10 +87,15 @@ module MarkingTests =
 
               test "a man-marker takes a man far from any zone and behind the ball" {
                   let s = scene ()
-                  // 30 m upfield of both zones and 20 m behind the ball at the centre spot's side of the half.
-                  let deep = FPoint.ofXY 10.0 -5.0
+                  // Upfield of both zones, 58 m from the goal he defends.
+                  let deep = FPoint.ofXY 5.0 -5.0
                   Expect.equal (markerOf Marking.Zonal s deep (noMarks s)) -1 "no zone reaches him"
                   Expect.equal (markerOf Marking.ManToMan s deep (noMarks s)) left "the nearest man goes with him"
+
+                  Expect.equal
+                      (markerOf Marking.ManToMan s (FPoint.ofXY 20.0 -5.0) (markedBy s left))
+                      -1
+                      "but nobody follows him to the other half and leaves the shape"
               }
 
               test "a mixed side holds its man in the box and hands him over outside it" {

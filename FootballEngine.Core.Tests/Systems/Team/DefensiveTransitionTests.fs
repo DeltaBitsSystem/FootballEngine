@@ -875,6 +875,32 @@ module DefensiveTransitionTests =
                   |> ignore
 
                   Expect.notEqual frame.PosX before "targets produce real motion")
+              testCase "each step of pressing intensity sends more men onto the lanes" (fun _ ->
+                  let screens intensity =
+                      let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
+
+                      world.Home.Tactics <-
+                          { world.Home.Tactics with
+                              PressIntensity = intensity }
+
+                      [ 4, 15.0f, -4.0f; 5, 15.0f, 4.0f; 6, 6.0f, -8.0f; 7, 6.0f, 8.0f ]
+                      |> List.iter (fun (slot, x, y) ->
+                          world.Away.Frame.PosX[slot] <- x
+                          world.Away.Frame.PosY[slot] <- y)
+
+                      response ctx world
+                      invariants world ClubSide.Home
+                      Expect.equal (episode world).Mode Counterpress "the same loss is pressed"
+
+                      world.Home.Frame.DefensiveRoles
+                      |> Array.filter ((=) DefensiveRole.Screen)
+                      |> Array.length
+
+                  let neutral, high, full = screens 0.5f, screens 0.75f, screens 1.0f
+                  Expect.equal neutral 2 "a neutral side screens two receivers"
+                  Expect.isGreaterThan high neutral "one step up sends another man"
+                  Expect.isGreaterThan full high "and the last one yet another")
+
               testCase "retreat protects the centre and has an attacking opportunity cost" (fun _ ->
                   let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home true 1.0f
                   response ctx world

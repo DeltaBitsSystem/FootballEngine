@@ -249,7 +249,15 @@ let unitTests =
                     ManagerShift.ProtectLead
                     ManagerShift.WeatherStorm
                     ManagerShift.TakeInitiative
-                    ManagerShift.RedCardReshape ] do
+                    ManagerShift.RedCardReshape
+                    ManagerShift.DropOff
+                    ManagerShift.GoLong
+                    ManagerShift.GuardFlanks
+                    ManagerShift.StretchPlay
+                    ManagerShift.AttackBehind
+                    ManagerShift.PlayOverPress
+                    ManagerShift.OpenBlock
+                    ManagerShift.GuardDepth ] do
                   let _, stop =
                       stepKeyMoments
                           (baseInput tick |> withEvent tick (EventData.ManagerShift(ClubSide.Away, shift)))

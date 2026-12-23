@@ -399,7 +399,7 @@ module TacticsTests =
               test "default tradeoffs carry the three live-decision knobs" {
                   let t = BalanceConfig.defaultTacticalTradeoffs
                   Expect.floatClose Accuracy.medium t.TempoCounterUrgencyShift 0.3 "counter urgency shift"
-                  Expect.floatClose Accuracy.medium t.DirectnessLongBallUtility 0.12 "long-ball utility"
+                  Expect.floatClose Accuracy.medium t.DirectnessLongBallUtility 0.05 "long-ball utility"
                   Expect.floatClose Accuracy.medium t.MentalityRiskThresholdShift 0.08 "risk threshold shift"
               }
 

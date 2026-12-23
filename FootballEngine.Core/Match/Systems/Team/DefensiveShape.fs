@@ -156,14 +156,15 @@ module DefensiveShape =
     /// Whether a marker stays with this man instead of handing him over, and marks him at man-marking distance.
     let holdsMan (cfg: PositioningConfig) (marking: Marking) (opponent: PositionPoint) =
         match marking with
-        | Marking.ManToMan -> true
+        | Marking.ManToMan -> goalDistanceOf opponent <= float cfg.ManToManRange
         | Marking.Mixed -> goalDistanceOf opponent <= float cfg.MixedManRange
         | Marking.Zonal -> false
 
     /// The opponent slot each defender marks, or -1, indexed by slot. `anchors`, `positions` and `opponents` are
     /// indexed by slot; `previous` is last update's marks. The carrier and the opponents' keeper are never marked: the
     /// first defender owns the carrier. Under zonal marking nor is a man well behind the ball: a pass back to him
-    /// threatens nothing, and his marker is needed nearer goal; a man-marker follows his man there too. The array is a
+    /// threatens nothing, and his marker is needed nearer goal; a man-marker follows his man there too, up to
+    /// `ManToManRange` from his own goal. The array is a
     /// per-thread buffer, valid until the next call.
     let assign
         (cfg: PositioningConfig)
@@ -216,6 +217,7 @@ module DefensiveShape =
         let behind = float cfg.MarkBehindBall
         let maxGoalDist = ballGoal + behind
         let maxGoalDistSq = maxGoalDist * maxGoalDist
+        let manRangeSq = float cfg.ManToManRange * float cfg.ManToManRange
         let ownGoalX = -float Pitch.HalfLength
 
         let mutable attackerMask = 0UL
@@ -272,7 +274,7 @@ module DefensiveShape =
                     let d2 = gx * gx + pt.Y * pt.Y
 
                     if
-                        (manToMan || d2 <= maxGoalDistSq)
+                        (d2 <= maxGoalDistSq || (manToMan && d2 <= manRangeSq))
                         && (d2 < attackerGoalSq || (d2 = attackerGoalSq && candidate < attacker))
                     then
                         attacker <- candidate

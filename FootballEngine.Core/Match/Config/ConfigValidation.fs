@@ -183,6 +183,24 @@ module ConfigValidation =
               yield "QuickMatch.HomeAdvantage must be in [-1, 1]"
           if not (q.StrengthSensitivity >= 0.0 && q.StrengthSensitivity <= 0.5) then
               yield "QuickMatch.StrengthSensitivity must be in [0, 0.5]"
+          if not (q.ConditionSensitivity >= 0.0 && q.ConditionSensitivity <= 5.0) then
+              yield "QuickMatch.ConditionSensitivity must be in [0, 5]"
+          for name, row in
+              [ "Possession", q.StyleEdges.Possession
+                "Pressing", q.StyleEdges.Pressing
+                "Counter", q.StyleEdges.Counter
+                "Direct", q.StyleEdges.Direct
+                "Fortress", q.StyleEdges.Fortress
+                "Fluid", q.StyleEdges.Fluid ] do
+              for value in
+                  [ row.Possession
+                    row.Pressing
+                    row.Counter
+                    row.Direct
+                    row.Fortress
+                    row.Fluid ] do
+                  if not (abs value <= 1.0) then
+                      yield $"QuickMatch.StyleEdges.{name} must hold values in [-1, 1]"
           if not (q.AssistedShare >= 0.0 && q.AssistedShare <= 1.0) then
               yield "QuickMatch.AssistedShare must be in [0, 1]"
           for name, rate in
@@ -320,11 +338,21 @@ module ConfigValidation =
               ranged "RedCardMentalityDrop" c.RedCardMentalityDrop 0.0 1.0
               ranged "AttackLineShift" c.AttackLineShift 0.0 20.0
               ranged "DefendLineShift" c.DefendLineShift 0.0 20.0
+              ranged "DiagnosisReadingMin" c.DiagnosisReadingMin 0.0 1.0
+              ranged "CorrectionShift" c.CorrectionShift 0.0 0.5
+              ranged "OpponentChangeMin" c.OpponentChangeMin 0.05 1.0
+              ranged "AnswerMinutesSharp" c.AnswerMinutesSharp 0.0 c.AnswerMinutesBlunt
+              ranged "AnswerMinutesBlunt" c.AnswerMinutesBlunt 0.0 45.0
+              ranged "AnswerNoise" c.AnswerNoise 0.0 1.0
+              ranged "AnswerShift" c.AnswerShift 0.0 0.5
               ranged "CoachStrengthPoints" c.CoachStrengthPoints 0.0 20.0
               ranged' "CoachPeakEndAge" c.CoachPeakEndAge 30 80
               ranged "CoachGrowthRate" c.CoachGrowthRate 0.0 1.0
               ranged' "CoachDeclinePerYear" c.CoachDeclinePerYear 0 20
               ranged' "CoachSkillFloor" c.CoachSkillFloor 1 200
+              ranged "StyleEvidencePrior" c.StyleEvidencePrior 1.0 500.0
+              ranged "StyleJudgementNoise" c.StyleJudgementNoise 0.0 3.0
+              ranged "StyleSwitchRate" c.StyleSwitchRate 0.0 10.0
               ranged' "RivalMemoryYears" c.RivalMemoryYears 1 50 ]
 
     let validateTransfer (c: TransferConfig) : string list =
@@ -422,7 +450,11 @@ module ConfigValidation =
           if c.PressHighInjuryRisk < 0.0 then
               yield "Tactics.PressHighInjuryRisk must be >= 0"
           if c.DefensiveLineHighSprintCost < 0.0 then
-              yield "Tactics.DefensiveLineHighSprintCost must be >= 0" ]
+              yield "Tactics.DefensiveLineHighSprintCost must be >= 0"
+          if not (c.TempoPassSpeed >= 0.0 && c.TempoPassSpeed <= 0.5) then
+              yield "Tactics.TempoPassSpeed must be in [0, 0.5]"
+          if not (c.TempoSupportEffort >= 0.0 && c.TempoSupportEffort <= 0.6) then
+              yield "Tactics.TempoSupportEffort must be in [0, 0.6]" ]
 
     let validateBall (b: BallConfig) : string list =
         [ // Gravity 9.81 is earth g — 0 would float forever, >20 is 2g and drops like stone
@@ -1913,6 +1945,9 @@ module ConfigValidation =
           if p.ManToManSpareMen < 0 || p.ManToManSpareMen > 3 then
               yield "Positioning.ManToManSpareMen must be in [0, 3]"
 
+          if not (p.ManToManRange >= 0.0<meter> && p.ManToManRange <= 105.0<meter>) then
+              yield "Positioning.ManToManRange must be in [0, 105] m"
+
           if p.BoxRunners < 0 || p.BoxRunners > 3 then
               yield "Positioning.BoxRunners must be in [0, 3]"
 
@@ -2304,6 +2339,8 @@ module ConfigValidation =
                       yield sprintf "DefensiveTransition.%s must be finite and in (0, 1]" name
               if transition.MaximumScreens < 0 || transition.MaximumScreens > 3 then
                   yield "DefensiveTransition.MaximumScreens must be in [0, 3]"
+              if transition.PressExtraScreens < 0 || transition.PressExtraScreens > 4 then
+                  yield "DefensiveTransition.PressExtraScreens must be in [0, 4]"
 
               if transition.EngageSupportCount < 0 || transition.EngageSupportCount > 10 then
                   yield "DefensiveTransition.EngageSupportCount must be in [0, 10]"
@@ -2430,6 +2467,9 @@ module ConfigValidation =
 
                 if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 0.3 then
                     yield "Intelligence.ArchetypeBiasStrength must be in [0, 0.3]"
+
+                if not (i.ExposedLineMin >= 20.0<meter> && i.ExposedLineMin <= 60.0<meter>) then
+                    yield "Intelligence.ExposedLineMin must be in [20, 60] metres"
 
                 if
                     i.CausalDiagnosisWindow < 100<subtick>

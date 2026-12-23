@@ -265,6 +265,16 @@ module MatchWorld =
 
     let profileOf (ctx: MatchContext) (side: ClubSide) (slot: int) : PlayerProfile = (lineup ctx side).Profiles.[slot]
 
+    /// How far a side's tempo stands from the neutral one: -1 at the lowest, 1 at the highest.
+    let tempoShift (world: World) (side: ClubSide) : float =
+        (float (team world side).Tactics.Tempo - 0.5) * 2.0
+
+    /// The pace a side's ground passes arrive at. What a player expects of a pass and how he strikes it both read it
+    /// here, so nobody plans a pass he would not hit.
+    let passArrivalSpeed (config: BalanceConfig) (world: World) (side: ClubSide) : float<meterPerSecond> =
+        config.Actions.PassArrivalSpeed
+        * (1.0 + config.TacticalTradeoffs.TempoPassSpeed * tempoShift world side)
+
     let isActive (frame: TeamFrame) (slot: int) : bool =
         match frame.Occupancy.[slot] with
         | OccupancyKind.Active _ -> true

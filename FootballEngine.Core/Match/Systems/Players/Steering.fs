@@ -410,10 +410,15 @@ module PlayerSteering =
             // not just slower — his movement range shrinks with his condition.
             let fatigue = Locomotion.freshness cfg frame.Condition.[slot] frame.Reserve.[slot]
 
+            // A side in a hurry runs to offer itself; a patient one walks into its places and saves its legs.
+            let tempoEffort =
+                ctx.Config.TacticalTradeoffs.TempoSupportEffort
+                * MatchWorld.tempoShift world side
+
             let phaseBoost =
                 match team.Latched.OurPhase with
-                | PhaseKind.Attacking -> 0.25
-                | PhaseKind.TransitionAttack -> 0.35
+                | PhaseKind.Attacking -> max 0.0 (0.25 + tempoEffort)
+                | PhaseKind.TransitionAttack -> max 0.0 (0.35 + tempoEffort)
                 | PhaseKind.Defending -> 0.1
                 | PhaseKind.TransitionDefend -> 0.2
 

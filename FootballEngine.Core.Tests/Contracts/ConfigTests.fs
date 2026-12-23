@@ -76,7 +76,8 @@ module ConfigTests =
                       | :? float as f ->
                           Expect.isFalse (Double.IsNaN f) (sprintf "%s must not be NaN" path)
 
-                          if not (allowNegative.Contains path) then
+                          // A log edge between two styles is below zero for the side that comes off worse.
+                          if not (allowNegative.Contains path || path.StartsWith "QuickMatch.StyleEdges.") then
                               Expect.isFalse (f < 0.0) (sprintf "%s must not be negative" path)
                       | :? System.Collections.Generic.List<double> as arr ->
                           for v in arr do

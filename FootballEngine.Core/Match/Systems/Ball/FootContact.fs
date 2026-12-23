@@ -664,7 +664,7 @@ module BallFootContact =
                                 let solved =
                                     BallAero.pass
                                         cfg.Ball
-                                        cfg.Actions.PassArrivalSpeed
+                                        (MatchWorld.passArrivalSpeed cfg world side)
                                         cfg.Actions.PassArrivalSpeedGain
                                         distance
 

@@ -72,7 +72,7 @@ module PassIntercept =
         let leadSeconds =
             (BallAero.pass
                 cfg.Ball
-                actions.PassArrivalSpeed
+                (MatchWorld.passArrivalSpeed cfg world side)
                 actions.PassArrivalSpeedGain
                 (MatchMath.dist originX originY rx ry))
                 .Seconds

@@ -131,6 +131,10 @@ type ManagerBrainState() =
     member val HalfTimeSeen = false with get, set
     /// The plan the coach started with; a shift is always measured from it, so shifts never stack.
     member val BasePlan: TacticsConfig voption = ValueNone with get, set
+    /// The other side's plan as he last took it in; a change is measured against it.
+    member val SeenOpponent: TacticsConfig voption = ValueNone with get, set
+    /// Minute he has made up his mind about the other side's change; -1 when he has noticed none.
+    member val AnswerMinute = -1 with get, set
     /// Changes still to make after the one in flight, because a team holds one substitution at a time.
     member val QueuedChanges = 0 with get, set
     member val QueuedIntent = SubstitutionIntent.Keep with get, set
@@ -373,6 +377,8 @@ type ChainRoot() =
     member val OffsideLine = 0.0 with get, set
     member val Dir = 1.0 with get, set
     member val Horizon = 0.0 with get, set
+    /// The pace the side's passes arrive at, which its tempo sets.
+    member val PassArrivalSpeed = 0.0<meterPerSecond> with get, set
     member val Confidence = 0.0 with get, set
     /// Bit per slot, as in `SlotMask`.
     member val GoalkeeperSlots = 0UL with get, set

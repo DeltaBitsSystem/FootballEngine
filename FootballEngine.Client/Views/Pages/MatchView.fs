@@ -196,6 +196,14 @@ module MatchView =
         | ManagerShift.TakeInitiative -> TranslationKey.MatchShiftTakeInitiative
         | ManagerShift.BackToPlan -> TranslationKey.MatchShiftBackToPlan
         | ManagerShift.RedCardReshape -> TranslationKey.MatchShiftRedCardReshape
+        | ManagerShift.DropOff -> TranslationKey.MatchShiftDropOff
+        | ManagerShift.GoLong -> TranslationKey.MatchShiftGoLong
+        | ManagerShift.GuardFlanks -> TranslationKey.MatchShiftGuardFlanks
+        | ManagerShift.StretchPlay -> TranslationKey.MatchShiftStretchPlay
+        | ManagerShift.AttackBehind -> TranslationKey.MatchShiftAttackBehind
+        | ManagerShift.PlayOverPress -> TranslationKey.MatchShiftPlayOverPress
+        | ManagerShift.OpenBlock -> TranslationKey.MatchShiftOpenBlock
+        | ManagerShift.GuardDepth -> TranslationKey.MatchShiftGuardDepth
 
     let private keyMomentText reason =
         match reason with

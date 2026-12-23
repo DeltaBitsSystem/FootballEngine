@@ -33,6 +33,14 @@ module CausePhrases =
         | ManagerShift.TakeInitiative -> TranslationKey.ShiftTakeInitiative
         | ManagerShift.BackToPlan -> TranslationKey.ShiftBackToPlan
         | ManagerShift.RedCardReshape -> TranslationKey.ShiftRedCardReshape
+        | ManagerShift.DropOff -> TranslationKey.ShiftDropOff
+        | ManagerShift.GoLong -> TranslationKey.ShiftGoLong
+        | ManagerShift.GuardFlanks -> TranslationKey.ShiftGuardFlanks
+        | ManagerShift.StretchPlay -> TranslationKey.ShiftStretchPlay
+        | ManagerShift.AttackBehind -> TranslationKey.ShiftAttackBehind
+        | ManagerShift.PlayOverPress -> TranslationKey.ShiftPlayOverPress
+        | ManagerShift.OpenBlock -> TranslationKey.ShiftOpenBlock
+        | ManagerShift.GuardDepth -> TranslationKey.ShiftGuardDepth
 
     /// The manager's own side reads as "your team"; the other side, or both when he did not play, by club name.
     let private team (gs: GameState) (fixture: MatchFixture) (side: FootballEngine.Core.Match.ClubSide) =

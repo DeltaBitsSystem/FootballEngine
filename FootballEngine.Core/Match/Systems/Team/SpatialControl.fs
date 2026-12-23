@@ -170,7 +170,7 @@ module SpatialControl =
         let passSpeed =
             max
                 10.0
-                (float ctx.Config.Actions.PassArrivalSpeed
+                (float (MatchWorld.passArrivalSpeed ctx.Config world side)
                  + float ctx.Config.Actions.PassArrivalSpeedGain * dist * 0.5)
 
         let flight = dist / passSpeed

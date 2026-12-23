@@ -757,11 +757,18 @@ module Program =
         printfn
             "  attack [n=8] [--seed-base B]          carrier decisions by distance: shot option, value against the best other, choice"
 
+        printfn "  quick-styles [n=40] [--seed-base B]   fit what style and tiredness are worth in a background match"
+
+        printfn "  quick-styles-check [n=24] [--seed-base B]  engine against background goal difference per pairing"
+
+        printfn
+            "  style A [n=16] [--seed-base B]        one philosophy against each other: a fifth of the table, to tune with"
+
         printfn
             "  styles [n=10] [--own-formation] [--seed-base B]  each philosophy against each other, both legs per fixture"
 
         printfn
-            "  knobs [n=6] [--seed-base B]           a neutral side against itself with one knob or formation changed"
+            "  knobs [n=6] [--only TEXT] [--seed-base B]           a neutral side against itself with one knob or formation changed"
 
         printfn
             "  formation-share [--seed-base B]       share of a career's sides fielding their philosophy's formation"
@@ -877,6 +884,12 @@ module Program =
                 let perPair = defaultArgs rest [ "6" ] |> List.head |> int
                 printfn "%A" (QuickFit.fit cfg perPair)
                 0
+            | "quick-styles" :: rest ->
+                QuickFit.fitStyles cfg (countArg rest 40) (seedBaseArg rest)
+                0
+            | "quick-styles-check" :: rest ->
+                QuickFit.validateStyles cfg (countArg rest 24) (seedBaseArg rest)
+                0
             | "contrast-groups" :: d :: rest ->
                 QuickFit.contrastGroups cfg (float32 d) (defaultArgs rest [ "12" ] |> List.head |> int)
                 0
@@ -961,7 +974,12 @@ module Program =
                 StyleMatrix.formationShare cfg (seedBaseArg rest)
                 0
             | "knobs" :: rest ->
-                StyleMatrix.knobs cfg (countArg rest 6) (seedBaseArg rest)
+                let only =
+                    match List.tryFindIndex ((=) "--only") rest with
+                    | Some index -> List.item (index + 1) rest
+                    | None -> ""
+
+                StyleMatrix.knobs cfg only (countArg rest 6) (seedBaseArg rest)
                 0
             | "own-goals" :: rest ->
                 StyleMatrix.ownGoals cfg (countArg rest 24) (seedBaseArg rest)
@@ -1034,6 +1052,14 @@ module Program =
                          |> String.concat ", ")
 
                     1
+            | "style" :: a :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a with
+                | Some a ->
+                    StyleMatrix.row cfg (countArg rest 16) (seedBaseArg rest) a
+                    0
+                | None ->
+                    eprintfn "unknown philosophy"
+                    2
             | "styles" :: rest ->
                 StyleMatrix.run (List.contains "--own-formation" rest) cfg (countArg rest 10) (seedBaseArg rest)
                 0
@@ -1263,4 +1289,8 @@ module Program =
                     rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
 
                 WorldSoak.run seasons seed withUser userClub countries keepUser
-            | _ -> usage ()
+            | command :: _ ->
+                // The whole list buried the mistake; the names alone fit on a screen.
+                eprintfn "unknown command or missing argument: %s. Run without arguments for the list." command
+                1
+            | [] -> usage ()

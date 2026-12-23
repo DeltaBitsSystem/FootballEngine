@@ -1,7 +1,7 @@
 namespace FootballEngine.World.Phases
 
 open FootballEngine
-
+open FootballEngine.Domain
 open FootballEngine.Core.Match
 
 /// A background fixture played without ticks: scores drawn from the engine's fitted scoring rates, scorers,
@@ -48,8 +48,58 @@ module QuickMatch =
         else
             players |> Array.averageBy (fun p -> attributes p |> Array.averageBy float)
 
+    let private styles =
+        Philosophy.all
+        |> List.map (fun p -> struct (p, TacticsConfig.ofInstructions "" (Philosophy.instructions p)))
+        |> Array.ofList
+
+    /// The philosophy a plan plays like: the nearest one by its dials, whatever the coach calls himself. A Possession
+    /// coach who prepared a deep, direct plan for this rival is met as what he fields.
+    let styleOf (plan: TacticsConfig) : Philosophy =
+        let square (v: float32) = float v * float v
+
+        let distance (other: TacticsConfig) =
+            square ((plan.DefensiveLine - other.DefensiveLine) / 40.0f)
+            + square (plan.PressIntensity - other.PressIntensity)
+            + square (plan.Width - other.Width)
+            + square (plan.Tempo - other.Tempo)
+            + square (plan.Directness - other.Directness)
+            + square (plan.Mentality - other.Mentality)
+            + square (plan.PressTriggerZone - other.PressTriggerZone)
+
+        let struct (style, _) =
+            styles |> Array.minBy (fun (struct (_, other)) -> distance other)
+
+        style
+
+    let private edge (edges: QuickStyleEdges) (own: Philosophy) (rival: Philosophy) =
+        let row =
+            match own with
+            | Philosophy.Possession -> edges.Possession
+            | Philosophy.Pressing -> edges.Pressing
+            | Philosophy.Counter -> edges.Counter
+            | Philosophy.Direct -> edges.Direct
+            | Philosophy.Fortress -> edges.Fortress
+            | Philosophy.Fluid -> edges.Fluid
+
+        match rival with
+        | Philosophy.Possession -> row.Possession
+        | Philosophy.Pressing -> row.Pressing
+        | Philosophy.Counter -> row.Counter
+        | Philosophy.Direct -> row.Direct
+        | Philosophy.Fortress -> row.Fortress
+        | Philosophy.Fluid -> row.Fluid
+
+    /// Mean condition (0..1) of the men who start.
+    let condition (participants: MatchLineupBoundary) : float =
+        if participants.Starters.Length = 0 then
+            1.0
+        else
+            participants.Starters |> Array.averageBy (fun p -> float p.InitialCondition)
+
     /// Expected goals of the home and the away side. A coach who reads the game better is worth a few attribute
-    /// points to his side; two coaches who read it equally cancel out and the rates are the squads' alone.
+    /// points to his side; two coaches who read it equally cancel out and the rates are the squads' alone. Tired
+    /// starters and an awkward style across the pitch count as they do in the engine.
     let rates (cfg: QuickMatchConfig) (ctx: MatchContext) : float * float =
         let coachEdge =
             ctx.Config.RivalManager.CoachStrengthPoints
@@ -57,8 +107,17 @@ module QuickMatch =
 
         let gap = strength ctx.HomeLineup - strength ctx.AwayLineup + coachEdge
 
-        cfg.GoalsPerTeam * exp (cfg.HomeAdvantage + cfg.StrengthSensitivity * gap),
-        cfg.GoalsPerTeam * exp (-cfg.StrengthSensitivity * gap)
+        let freshness =
+            cfg.ConditionSensitivity
+            * (condition ctx.HomeParticipants - condition ctx.AwayParticipants)
+
+        let edgeGap = cfg.StrengthSensitivity * gap + freshness
+        let home = styleOf ctx.HomeClub.BaseTactics
+        let away = styleOf ctx.AwayClub.BaseTactics
+
+        cfg.GoalsPerTeam
+        * exp (cfg.HomeAdvantage + edgeGap + edge cfg.StyleEdges home away),
+        cfg.GoalsPerTeam * exp (-edgeGap + edge cfg.StyleEdges away home)
 
     let roleWeight (w: QuickRoleWeights) (role: SlotRole) =
         match role with

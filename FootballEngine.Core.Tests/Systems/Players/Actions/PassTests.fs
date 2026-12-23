@@ -171,6 +171,34 @@ module PassTests =
                       (Some(SimTick.value pending.Impulse.ContactTick + expectedFlightTicks))
                       "the post-strike flight gets one ceiling-rounded travel interval, without a second grace period")
 
+              testCase "a side in a hurry hits the same pass harder" (fun _ ->
+                  let arrival tempo =
+                      let world = TestBuilders.minimalWorld ()
+                      standardLayout world
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Position =
+                                          { world.State.Ball.Position with
+                                              X = 0.0<meter>
+                                              Y = 0.0<meter> } } }
+
+                      world.Home.Tactics <-
+                          { world.Home.Tactics with
+                              Tempo = tempo }
+
+                      Pass.launch sctx (Rng.ofSeed 29UL) world (buffer ()) ClubSide.Home 5 7 0.0
+                      |> ignore
+
+                      match world.State.Ball.PendingStrike with
+                      | Some { ArrivalGate = Some gate } -> gate
+                      | other -> failtestf "the pass was not prepared: %A" other
+
+                  Expect.isLessThan (arrival 1.0f) (arrival 0.5f) "full tempo gets there sooner than neutral"
+                  Expect.isLessThan (arrival 0.5f) (arrival 0.0f) "and the lowest tempo later")
+
               testCase "quality stays within bounds" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
                   standardLayout world

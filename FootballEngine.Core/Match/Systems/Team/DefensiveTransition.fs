@@ -7,6 +7,15 @@ module TransitionGeometry =
         && MatchWorld.isActive frame slot
         && frame.SlotRoles[slot] <> SlotRole.Goalkeeper
 
+    /// How far a side's pressing stands from the neutral one: -1 at the lowest intensity, 1 at the highest.
+    let pressShift (team: TeamWorld) : float =
+        (float team.Tactics.PressIntensity - 0.5) * 2.0
+
+    /// How far away, in running time, a man may be and still be sent at the ball or at a lane: an eager side sends him
+    /// from farther.
+    let pressWindow (cfg: DefensiveTransitionConfig) (team: TeamWorld) : float<second> =
+        cfg.LocalArrivalWindow + cfg.PressArrivalExtension * 0.5 * pressShift team
+
     let arrivalTimeFor effort (ctx: MatchContext) (frame: TeamFrame) slot (target: Vec2) =
         let cfg = ctx.Config.Movement
 

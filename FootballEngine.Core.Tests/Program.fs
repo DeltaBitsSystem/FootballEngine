@@ -125,7 +125,8 @@ let main argv =
           FootballEngine.Core.Tests.World.RosterTests.seasonTests ]
 
     let everyRun =
-        [ FootballEngine.Core.Tests.World.QuickMatchTests.tests
+        [ FootballEngine.Core.Tests.World.CoachLearningTests.tests
+          FootballEngine.Core.Tests.World.QuickMatchTests.tests
           rngTests
           FootballEngine.Core.Tests.Contracts.SimdKernelsTests.simdKernelTests
           FootballEngine.Core.Tests.Contracts.ClockTests.clockTests

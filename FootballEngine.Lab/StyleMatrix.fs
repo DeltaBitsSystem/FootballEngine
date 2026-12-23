@@ -59,9 +59,32 @@ module StyleMatrix =
         printfn
             "A row at 1.5 is level with its column; the number after it is the goal difference over all its matches."
 
+    /// One philosophy against each other one: a fifth of the matches of the whole table, to tune with.
+    let row (cfg: BalanceConfig) (n: int) (seedBase: uint64) (a: Philosophy) =
+        let matrix =
+            StyleCorpus.measurePairs (fun home away -> home = a || away = a) false cfg n seedBase
+
+        let cells =
+            Philosophy.all
+            |> List.filter ((<>) a)
+            |> List.map (fun b -> b, StyleCorpus.recordOf matrix (a, b))
+
+        for b, cell in cells do
+            printfn "  %A against %A: %.2f  goals %d-%d" a b cell.PointsPerMatch cell.GoalsFor cell.GoalsAgainst
+
+        let all = cells |> List.map snd
+        let matches = all |> List.sumBy _.Matches
+
+        // Points of a match spread about 1.3 around their mean, so this is one standard error.
+        printfn
+            "  %A overall: %.2f (one standard error %.2f)"
+            a
+            (float (all |> List.sumBy _.Points) / float matches)
+            (1.3 / sqrt (float matches))
+
     /// One knob at a time: a neutral side against the same side with a single knob moved, both legs per corpus
     /// fixture. The spread shows which knob decides matches on its own, which no single knob should.
-    let knobs (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+    let knobs (cfg: BalanceConfig) (only: string) (n: int) (seedBase: uint64) =
         let basePlan =
             { Formation = Some F442
               Instructions = TacticalInstructions.defaultInstructions }
@@ -91,6 +114,7 @@ module StyleMatrix =
                       $"Formation of {p}",
                       { basePlan with
                           Formation = Some(Philosophy.formation p) } ]
+            |> List.filter (fun (name, _) -> name.Contains(only, System.StringComparison.OrdinalIgnoreCase))
 
         let jobs =
             [| for seed in MatchCorpus.seeds seedBase n do

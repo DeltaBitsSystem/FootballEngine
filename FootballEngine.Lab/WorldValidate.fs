@@ -39,6 +39,9 @@ module WorldValidate =
     // CIES counts a player as under 21 by his age on the day of the match; the season's midpoint stands in for it.
     let private u21MaxAge = 20
 
+    // A world where one idea holds more than two benches in five, or one has all but died, has found a winning recipe.
+    let private styleShareBand = 0.05, 0.40
+
     type private SeasonFigures =
         { Season: int
           Violations: string list
@@ -52,6 +55,7 @@ module WorldValidate =
           CrisisShare: float
           EmbargoedClubs: int
           Entropy: float
+          Styles: Map<Philosophy, float>
           MeanFacilityLevel: float
           Milliseconds: float
           Megabytes: float }
@@ -60,6 +64,17 @@ module WorldValidate =
         gs.Clubs.Values
         |> Seq.filter (fun c -> c.Kind = ClubKind.Professional)
         |> List.ofSeq
+
+    let private styleShares (gs: GameState) =
+        let coaches =
+            professional gs |> List.choose (fun club -> GameState.headCoach club.Id gs)
+
+        Philosophy.all
+        |> List.map (fun p ->
+            p,
+            float (coaches |> List.filter (fun c -> c.Mind.Philosophy = p) |> List.length)
+            / float (max 1 coaches.Length))
+        |> Map.ofList
 
     let private contracted (gs: GameState) =
         gs.Players.Values
@@ -283,6 +298,7 @@ module WorldValidate =
                   CrisisShare = float capped / float (max 1 clubs.Length)
                   EmbargoedClubs = embargoed.Count
                   Entropy = entropyOf season gs
+                  Styles = styleShares gs
                   MeanFacilityLevel = if levels.IsEmpty then 0.0 else List.average levels
                   Milliseconds = elapsed
                   Megabytes = allocated },
@@ -304,7 +320,10 @@ module WorldValidate =
           if f.WageDrift < fst wageDriftBand || f.WageDrift > snd wageDriftBand then
               yield $"wage drift {100.0 * f.WageDrift:F1}%% outside the band"
           if f.Entropy < entropyMin then
-              yield $"points entropy {f.Entropy:F3} under {entropyMin}" ]
+              yield $"points entropy {f.Entropy:F3} under {entropyMin}"
+          for KeyValue(style, share) in f.Styles do
+              if share < fst styleShareBand || share > snd styleShareBand then
+                  yield $"{Philosophy.code style} is played by {100.0 * share:F0}%% of the coaches" ]
 
     let run (seasons: int) (seed: uint64) (countries: string list) : int =
         let config = WorldEngineConfig.defaults
@@ -375,6 +394,12 @@ module WorldValidate =
                                 figures.MeanFacilityLevel
                                 figures.Milliseconds
                                 figures.Megabytes
+
+                            figures.Styles
+                            |> Map.toList
+                            |> List.map (fun (style, share) -> $"{Philosophy.code style} {100.0 * share:F0}%%")
+                            |> String.concat ", "
+                            |> printfn "    styles: %s"
 
                             for v in figures.Violations |> List.truncate 10 do
                                 printfn "    violation: %s" v

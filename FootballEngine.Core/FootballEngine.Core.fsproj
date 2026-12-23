@@ -226,6 +226,7 @@
     <Compile Include="World\Core\WorldContext.fs"/>
     <Compile Include="World\Agents\ManagerAgent.fs"/>
     <Compile Include="World\Agents\GamePlanner.fs"/>
+    <Compile Include="World\Agents\CoachLearning.fs"/>
     <Compile Include="World\Agents\ClubAgent.fs"/>
     <Compile Include="World\Supervisors\TransferSupervisor.fs"/>
     <Compile Include="World\Supervisors\YouthSupervisor.fs"/>

@@ -150,6 +150,7 @@
     <Compile Include="World\ReputationTests.fs"/>
      <Compile Include="World\AuthoredPlayersTests.fs"/>
      <Compile Include="World\FreeAgentPoolTests.fs"/>
+     <Compile Include="World\CoachLearningTests.fs"/>
      <Compile Include="World\QuickMatchTests.fs"/>
      <Compile Include="World\RivalManagersTests.fs"/>
      <Compile Include="World\Pulse\WorldPulseTests.fs"/>

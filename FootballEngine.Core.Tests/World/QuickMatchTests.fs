@@ -110,6 +110,75 @@ module QuickMatchTests =
                   Expect.isLessThan (abs (home - homeRate)) (tolerance homeRate) $"home mean {home} vs rate {homeRate}"
                   Expect.isLessThan (abs (away - awayRate)) (tolerance awayRate) $"away mean {away} vs rate {awayRate}")
 
+              testCase "tired starters score less and concede more" (fun _ ->
+                  let q =
+                      { ctx.Config.QuickMatch with
+                          ConditionSensitivity = 1.0 }
+
+                  let tired =
+                      { ctx with
+                          HomeParticipants =
+                              { ctx.HomeParticipants with
+                                  Starters =
+                                      ctx.HomeParticipants.Starters
+                                      |> Array.map (fun p -> { p with InitialCondition = 0.6f }) } }
+
+                  let freshHome, freshAway = QuickMatch.rates q ctx
+                  let tiredHome, tiredAway = QuickMatch.rates q tired
+                  Expect.isLessThan tiredHome freshHome "the tired side scores less"
+                  Expect.isGreaterThan tiredAway freshAway "and lets the other score more")
+
+              testCase "each philosophy's own plan is read as that philosophy" (fun _ ->
+                  for p in FootballEngine.Domain.Philosophy.all do
+                      let plan =
+                          TacticsConfig.ofInstructions "" (FootballEngine.Domain.Philosophy.instructions p)
+
+                      Expect.equal (QuickMatch.styleOf plan) p "a plan plays like itself")
+
+              testCase "an awkward style raises its own rate against the side it troubles, and only there" (fun _ ->
+                  let edges = ctx.Config.QuickMatch.StyleEdges
+
+                  let level =
+                      { ctx.Config.QuickMatch with
+                          StyleEdges =
+                              { edges with
+                                  Counter = { edges.Counter with Pressing = 0.0 } } }
+
+                  let awkward =
+                      { level with
+                          StyleEdges =
+                              { level.StyleEdges with
+                                  Counter =
+                                      { level.StyleEdges.Counter with
+                                          Pressing = 0.3 } } }
+
+                  let playing home away =
+                      let plan p =
+                          TacticsConfig.ofInstructions "" (FootballEngine.Domain.Philosophy.instructions p)
+
+                      { ctx with
+                          HomeClub =
+                              { ctx.HomeClub with
+                                  BaseTactics = plan home }
+                          AwayClub =
+                              { ctx.AwayClub with
+                                  BaseTactics = plan away } }
+
+                  let counter, pressing =
+                      FootballEngine.Domain.Philosophy.Counter, FootballEngine.Domain.Philosophy.Pressing
+
+                  let troubled = playing counter pressing
+                  let before, beforeAway = QuickMatch.rates level troubled
+                  let after, afterAway = QuickMatch.rates awkward troubled
+                  Expect.floatClose Accuracy.medium (after / before) (exp 0.3) "the edge multiplies its goals"
+                  Expect.equal afterAway beforeAway "and leaves the other side's alone"
+                  let other = playing pressing FootballEngine.Domain.Philosophy.Direct
+
+                  Expect.equal
+                      (QuickMatch.rates awkward other)
+                      (QuickMatch.rates level other)
+                      "a match between other styles does not notice")
+
               testCase "a stronger eleven outscores the same eleven unchanged" (fun _ ->
                   let stronger =
                       { ctx with
