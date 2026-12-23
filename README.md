@@ -10,15 +10,15 @@ https://github.com/user-attachments/assets/24d836e5-24ba-4592-85da-10747f8bdc93
 
 ## The match
 
-Twenty two players perceive the pitch, choose what to do and move, 40 times a second, while the ball moves with spin, bounce and drag. Your tactics set the frame those choices are made in, so a change from the touchline or at half time shows up in where players stand and what they try.
+Twenty two players perceive the pitch, choose what to do and move, 40 times a second, while the ball moves with spin, bounce and drag. Your tactics set the frame those choices are made in, so a change from the touchline or at half time shows up in where players stand and what they try. Rain, wind, temperature and the length of the grass change how the ball rolls, bounces and flies.
 
-Fatigue does more than slow a player down: a tired player sees less, decides worse and stops pressing. The full back you left on for 90 minutes is still there in the replay, a step behind.
+Fatigue does more than slow a player down: a tired player sees less, decides worse and stops pressing. The full back you left on for 90 minutes is still there in the replay, a step behind. Turning at a sprint costs speed too, so a player brakes before a sharp cut. Low morale affects a player's composure and decisions, never his legs.
 
 Live matches default to key moments, fast forwarding through quiet stretches and slowing down for shots, saves, goals, cards and set pieces. You can switch between key moments, goals only and the full match at any time while playing.
 
 A match is deterministic. The same inputs, seed and decisions produce the same match on Linux and Windows, on x64 and ARM64, and CI checks it on every push, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
 
-The clips below are replays of seeded matches, rendered by the game at 1440p and published in 1080p at 60 frames per second. The viewer only draws what the engine decided.
+The clips below are replays of seeded matches, rendered by the game at 1440p and published in 1080p at 60 frames per second. They were recorded in December 2026, before the current turf, stadiums, animation and sound. The viewer only draws what the engine decided.
 
 ### How a goal is built
 
@@ -38,21 +38,23 @@ https://github.com/user-attachments/assets/37ef961c-47b0-460f-845e-c37fd0428ace
 
 https://github.com/user-attachments/assets/964a6778-e5aa-4763-aed8-6541c1cc38d5
 
-[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all three recorded goals with their seeds and the command that records each one again. Across the 157 goals of those 48 seeds, the median move lasts 37 seconds (up to 5 passes).
+[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all three recorded goals with their seeds and the command used to record each one. The match engine has changed since, so those seeds now play different matches. Across the 157 goals of those 48 seeds, as recorded, the median move lasted 37 seconds (up to 5 passes).
 
 ### The ground
 
 ![The stadium from inside the bowl](docs/media/match/stadium.webp)
 
-Each club's ground is generated from its size, reputation and colours, and the crowd fills it in the home side's colours.
+Each club has a ground of its own. A design seed fixes its front, roof structure, masonry and seats, and the stands follow building rules: every row sees the touchline and no stair is too steep. A town surrounds it, and the crowd fills it in the home side's colours. When the club pays for works, the new stands appear in the match.
 
 ![Players in the box, seen through the goal net](docs/media/match/detail.webp)
+
+Players plant their feet, lean into turns and look at the ball or over a shoulder. You hear touches, shots, the post, the whistle and a crowd that rises with danger. The game synthesises every sound itself, and the volume has its own settings. [docs/MATCH_VIEWER_LIFE.md](docs/MATCH_VIEWER_LIFE.md) explains how the viewer does it.
 
 There are five cameras: broadcast, tactical, behind the goal, touchline and close up. After the match, a timeline marks goals, saves, set pieces, cards and substitutions so you can jump to any of them.
 
 ## A week at the club
 
-These screens come from a career a few weeks into the season.
+These screens come from a career a few weeks into the season. Some pages have gained detail since they were taken.
 
 [Your desk](#your-desk) · [Tactics](#tactics) · [Squad](#squad) · [Training](#training) · [Scouting](#scouting) · [Transfers](#transfers) · [Finances](#finances) · [Board, news and inbox](#board-news-and-inbox) · [Calendar](#calendar) · [Mod editor](#mod-editor)
 
@@ -84,25 +86,27 @@ Choose the week's emphasis and a plan for each player: young players develop, ti
 
 ![Scouting](docs/media/ui/scouting.webp)
 
-You never see a player's true ability. Send a scout, pay for the trip and wait for the report: it gives a range and a confidence, and a better scout narrows both.
+You never see a player's true ability. Level, potential and attributes appear as ranges that narrow while a scout watches the player. A scout follows one player at a time and is paid by the day. The market is ordered by what your staff believe, so it does not give the real number away.
 
 ### Transfers
 
 ![Transfers](docs/media/ui/transfers.webp)
 
-Search players, follow targets, make offers and track deals both ways. Other clubs do not buy yet, and some of your offers will go unanswered.
+Search players, follow targets, make offers and track deals both ways. Other clubs buy, sell and loan players among themselves, outbid each other and bid for yours, which you can accept or refuse. An offer that meets a release clause cannot be refused by the club, only by the player.
 
 ### Finances
 
 ![Finances](docs/media/ui/finances.webp)
 
-Clubs earn from television, sponsors, gate receipts and end of season prize money. The board sets your wage and transfer budgets from what the club expects to earn. Every payment goes through the ledger, and money is reserved before a deal closes so it cannot be spent twice. Run up too much debt and the club falls into a crisis, and the press hears about it.
+Clubs earn from television, sponsors, gate receipts and end of season prize money. The board sets your wage and transfer budgets from what the club expects to earn. Every payment goes through the ledger, and money is reserved before a deal closes so it cannot be spent twice. A relegated club's wages fall, and owners take part of the cash above a year's income as a dividend. Run up too much debt and the club falls into a crisis, and the press hears about it.
 
 ### Board, news and inbox
 
 ![Board](docs/media/ui/board.webp)
 
-The board compares your results with the season objective. Supporter mood moves with every match.
+The board compares your results with the season objective. Supporter mood moves with every match. When you start a career you choose how patient your board is; that never touches the ball or the players.
+
+The page also keeps the story of your time at the club, with promotions, records and legends, and shows the ground with the works on offer. You can extend or roof a stand, close the corners or move to a new stadium and choose between three designs. Each work shows its price, seats and time. The money leaves when you order it and the seats open months later.
 
 ![News](docs/media/ui/news.webp)
 
@@ -110,7 +114,7 @@ News covers your club, your league and the rest of the world, written from what 
 
 ![Inbox](docs/media/ui/inbox.webp)
 
-Messages that need you are marked for review.
+Messages that need you are marked for review. Some ask for a decision: a regular wants a raise, a player on the bench wants minutes, a prospect turns eighteen. If you promise something, the player remembers whether you kept it.
 
 ### Calendar
 
@@ -138,19 +142,19 @@ Publishing runs the same checks the game runs when it loads a mod.
 
 ## Where it stands
 
-You can start a career, play a season, watch your matches in 3D and replay them. Here is what works today and what is still missing.
+You can start a career, play several seasons, watch your matches in 3D and replay them. Here is what works today and what is still missing.
 
 | Area | Works | Missing |
 |---|---|---|
-| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners and chance volume |
+| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners, fouls and offsides |
 | Your control | Pre-match plan, live formation changes, tactical dials, marking, quick playbooks and substitutions | Set piece routines, opposition instructions |
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
-| World | Calendar, cups, training, youth, economy, stadium works, board, news and jobs | Active transfer market between other clubs, loans, contract clauses |
-| People | Morale, stories and memory of results | Press conferences, conversations, promises |
-| Viewer | Five cameras, GPU pitch-control and play-reading overlay, generated stadiums with instanced crowds, LED boards, animated players and match sounds | Slow motion, weather, night games, club badges, a validated Windows build |
+| World | Calendar, cups, national teams, training, youth, a transfer market between clubs with loans and release clauses, economy, stadium works, board, news and jobs | Loans you arrange yourself, managing a national team |
+| People | Morale, stories, memory of results, requests that need an answer and promises | Press conferences, longer conversations |
+| Viewer | Five cameras, GPU pitch-control and play-reading overlay, stadiums that grow with the club, instanced crowds, LED boards, animated players and match sounds | Goal celebrations, slow motion, visible weather, night games, club badges, a validated Windows build |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
 
-The players, animations and stadium are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
+Saves from earlier versions are refused with a message, and that will keep happening while the game is in development. Players are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
 
 The [roadmap](ROADMAP.md) lists what comes next. The [architecture vision](docs/ARCHITECTURE_VISION.md) goes through each area in detail, gaps included.
 
