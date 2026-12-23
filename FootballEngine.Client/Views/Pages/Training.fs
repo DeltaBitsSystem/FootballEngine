@@ -470,6 +470,13 @@ module TrainingView =
                     label (Palette.bodyBold 12f color) (string value) [] ]
               Ui.rangeBar (value, value) 100 color [ widthFill; height 6f ] ]
 
+    /// A figure here would give his ceiling away, since the chance is a share of what he has left to learn.
+    let private growthWord (chance: float) : TranslationKey =
+        if chance < 0.5 then TranslationKey.TrainingGrowthNone
+        elif chance < 3.0 then TranslationKey.TrainingGrowthSlow
+        elif chance < 7.0 then TranslationKey.TrainingGrowthSteady
+        else TranslationKey.TrainingGrowthFast
+
     let private previewStat (labelText: string) (value: string) (color: Color) : Element =
         vstack
             [ gap 2f; flex 1f; align Align.Center ]
@@ -568,7 +575,7 @@ module TrainingView =
                       [ widthFill; gap 6f ]
                       [ previewStat
                             (tr TranslationKey.TrainingPreviewGrowth)
-                            (sprintf "%.0f%%" prev.GrowthPct)
+                            (tr (growthWord prev.GrowthPct))
                             Palette.accent
                         previewStat (tr TranslationKey.TrainingPreviewTarget) (targetName prev.Target) Palette.textMain
                         previewStat (tr TranslationKey.TrainingPreviewCondition) conditionText conditionColor

@@ -281,6 +281,56 @@ let tests =
                   Expect.equal (contract.Salary, contract.ExpiryYear) (terms.Salary, terms.ExpiryYear) "the same terms"
               | other -> failtestf "expected the career to stay in game, got %A" other
 
+          testCase "the academy page signs a boy, and lets one go only after asking"
+          <| fun _ ->
+              let state, game, _ = withOpenSituation ()
+
+              let boys =
+                  GameState.getUserSquad game |> List.filter (Prospects.isOf game.UserClubId)
+
+              let signed, leaving = boys[0].Id, boys[1].Id
+
+              let rich =
+                  { game with
+                      Clubs =
+                          game.Clubs
+                          |> Map.change
+                              game.UserClubId
+                              (Option.map (fun c ->
+                                  { c with
+                                      Finance =
+                                          { c.Finance with
+                                              WageBudget = Money.ofDecimal 900_000_000m } })) }
+
+              let send msg state =
+                  AppState.update (AcademyMsg msg) state |> fst
+
+              let gameOf (state: State) =
+                  match state.Mode with
+                  | InGame(gs, _) -> gs
+                  | other -> failtestf "expected the career to stay in game, got %A" other
+
+              let start =
+                  { state with
+                      Mode = InGame(rich, managerEmployment rich) }
+
+              let afterSigning = send (AcademyMsg.Promote signed) start
+              Expect.isSome (Player.contractOf (gameOf afterSigning).Players[signed]) "he has a contract"
+
+              let asked = send (AcademyMsg.ConsiderRelease(Some leaving)) afterSigning
+              Expect.equal asked.ProspectToRelease (Some leaving) "the page asks first"
+
+              Expect.isTrue
+                  (Prospects.isOf game.UserClubId (gameOf asked).Players[leaving])
+                  "nothing happens while it asks"
+
+              let gone = send (AcademyMsg.Release leaving) asked
+              Expect.equal (gameOf gone).Players[leaving].Affiliation FreeAgent "he left"
+              Expect.isNone gone.ProspectToRelease "and the question is closed"
+
+              let again = send (AcademyMsg.Promote signed) gone
+              Expect.isGreaterThan again.Notifications.Length gone.Notifications.Length "a refusal is explained"
+
           testCase "an answer the club cannot pay for is explained and stays open"
           <| fun _ ->
               let state, game, situation = withOpenSituation ()

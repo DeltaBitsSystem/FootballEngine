@@ -41,6 +41,7 @@ let private everyCase () =
       Navigation.Squad
       Navigation.Tactics
       Navigation.Training
+      Navigation.Academy
       Navigation.Fixtures
       Navigation.LastMatch
       Navigation.Transfers

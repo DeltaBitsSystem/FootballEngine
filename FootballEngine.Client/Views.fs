@@ -41,6 +41,7 @@ module AppViews =
         | Route.Squad _ -> SquadView.view state dispatch
         | Route.Tactics _ -> TacticsView.view state dispatch
         | Route.Training _ -> TrainingView.view state dispatch
+        | Route.Academy -> AcademyPage.view state dispatch
         | Route.Scouting _ -> ScoutingView.view state dispatch
         | Route.Transfers _ -> TransfersView.view state dispatch
         | Route.Finances _ -> FinancesView.view state dispatch

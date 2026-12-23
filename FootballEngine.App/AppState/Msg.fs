@@ -113,6 +113,14 @@ module AppMsgs =
         | ConsiderWork of StadiumWork option
         | OrderWork of StadiumWork
 
+    type AcademyMsg =
+        | ChooseSchool of AcademySchool
+        | Promote of PlayerId
+        /// Letting a boy go cannot be undone, so the page asks once; None takes the question back.
+        | ConsiderRelease of PlayerId option
+        | Release of PlayerId
+        | Lend of PlayerId
+
     type CareerMsg =
         | AcceptJobOffer of offerId: JobOfferId
         | DeclineJobOffer of offerId: JobOfferId
@@ -230,6 +238,7 @@ module AppMsgs =
         | NewsMsg of NewsMsg
         | CareerMsg of CareerMsg
         | StadiumMsg of StadiumMsg
+        | AcademyMsg of AcademyMsg
         | NotificationMsg of NotificationMsg
         | ModEditorMsg of ModEditorMsg
         | SettingsMsg of SettingsMsg

@@ -151,7 +151,7 @@ You can start a career, play several seasons, watch your matches in 3D and repla
 | Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners, fouls and offsides |
 | Your control | Pre-match plan, live formation changes, tactical dials, marking, quick playbooks and substitutions | Set piece routines, opposition instructions |
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
-| World | Calendar, cups, national teams, training, youth, a transfer market between clubs with loans and release clauses, economy, stadium works, board, news and jobs | Loans you arrange yourself, managing a national team |
+| World | Calendar, cups, national teams, training, youth, an academy you run (its school, who gets a contract, who goes on loan), a transfer market between clubs with loans and release clauses, economy, stadium works, board, news and jobs | Borrowing a player from another club, managing a national team |
 | People | Morale, stories, players who remember how you treated them, decisions whose consequences return, and promises | Press conferences, longer conversations, a captain, staff who remember |
 | Viewer | Five cameras, GPU pitch-control and play-reading overlay, stadiums that grow with the club, instanced crowds, LED boards, animated players and match sounds | Goal celebrations, slow motion, visible weather, night games, club badges, a validated Windows build |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |

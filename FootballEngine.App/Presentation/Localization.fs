@@ -32,6 +32,7 @@ type TranslationKey =
     | Squad
     | Tactics
     | Training
+    | Academy
     | Prepare
     | Play
     | Market
@@ -231,6 +232,10 @@ type TranslationKey =
     | TrainingBatteryPotential
     | TrainingWeeklyPlan
     | TrainingPreviewGrowth
+    | TrainingGrowthNone
+    | TrainingGrowthSlow
+    | TrainingGrowthSteady
+    | TrainingGrowthFast
     | TrainingPreviewTarget
     | TrainingPreviewCondition
     | TrainingPreviewInjury
@@ -1334,6 +1339,7 @@ module Localization =
           TranslationKey.Squad, "Plantel", "Squad"
           TranslationKey.Tactics, "Táctica", "Tactics"
           TranslationKey.Training, "Entrenamiento", "Training"
+          TranslationKey.Academy, "Cantera", "Academy"
           TranslationKey.Prepare, "Preparar", "Prepare"
           TranslationKey.Play, "Jugar", "Play"
           TranslationKey.Market, "Mercado", "Market"
@@ -1569,6 +1575,10 @@ module Localization =
           TranslationKey.TrainingBatteryPotential, "POTENCIAL", "POTENTIAL"
           TranslationKey.TrainingWeeklyPlan, "PLAN SEMANAL", "WEEKLY PLAN"
           TranslationKey.TrainingPreviewGrowth, "MEJORA", "GROWTH"
+          TranslationKey.TrainingGrowthNone, "Nada", "None"
+          TranslationKey.TrainingGrowthSlow, "Poca", "Slow"
+          TranslationKey.TrainingGrowthSteady, "Buena", "Steady"
+          TranslationKey.TrainingGrowthFast, "Mucha", "Fast"
           TranslationKey.TrainingPreviewTarget, "OBJETIVO", "TARGET"
           TranslationKey.TrainingPreviewCondition, "COND", "COND"
           TranslationKey.TrainingPreviewInjury, "LESIÓN", "INJURY"

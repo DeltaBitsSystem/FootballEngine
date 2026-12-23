@@ -56,6 +56,7 @@ type Route =
     | Squad of SquadRoute
     | Tactics of TacticsRoute
     | Training of TrainingRoute
+    | Academy
     | Scouting of ScoutingRoute
     | Transfers of TransferRoute
     | Finances of FinanceRoute
@@ -82,6 +83,7 @@ module Route =
         | Route.Squad _
         | Route.Tactics _
         | Route.Training _
+        | Route.Academy
         | Route.Scouting _
         | Route.Transfers _
         | Route.Finances _
@@ -113,6 +115,7 @@ module Route =
         | Route.Training TrainingRoute.Overview -> "/training"
         | Route.Training(TrainingRoute.Player id) -> $"/training/player/%d{int id}"
         | Route.Training(TrainingRoute.Group id) -> $"/training/group/%d{id}"
+        | Route.Academy -> "/academy"
         | Route.Scouting ScoutingRoute.Overview -> "/scouting"
         | Route.Scouting(ScoutingRoute.Assignment(ScoutingAssignmentId id)) -> $"/scouting/assignment/%d{id}"
         | Route.Scouting(ScoutingRoute.Report(ScoutingAssignmentId id)) -> $"/scouting/report/%d{id}"
@@ -166,6 +169,7 @@ module Route =
         | [ "training" ] -> Some(Route.Training TrainingRoute.Overview)
         | [ "training"; "player"; id ] -> parseInt id |> Option.map (PlayerId >> TrainingRoute.Player >> Route.Training)
         | [ "training"; "group"; id ] -> parseInt id |> Option.map (TrainingRoute.Group >> Route.Training)
+        | [ "academy" ] -> Some Route.Academy
         | [ "scouting" ] -> Some(Route.Scouting ScoutingRoute.Overview)
         | [ "scouting"; "assignment"; id ] ->
             parseInt id

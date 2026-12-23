@@ -237,6 +237,7 @@ module AppTypes =
           Training: TrainingState
           Finance: FinanceState
           StadiumWork: StadiumWork option
+          ProspectToRelease: PlayerId option
           Calendar: CalendarState
           News: NewsState
           Inbox: InboxState
@@ -320,6 +321,7 @@ module AppTypes =
               History = [] }
           Training = { SelectedPlayer = None }
           StadiumWork = None
+          ProspectToRelease = None
           Finance =
             { SelectedOperationId = None
               LedgerFilter = AllLedgerEntries

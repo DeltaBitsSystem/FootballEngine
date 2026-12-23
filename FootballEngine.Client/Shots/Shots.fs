@@ -128,6 +128,7 @@ module Shots =
           Route.Squad SquadRoute.All
           Route.Tactics TacticsRoute.Overview
           Route.Training TrainingRoute.Overview
+          Route.Academy
           Route.Scouting ScoutingRoute.Overview
           Route.Transfers TransferRoute.Market
           Route.Finances FinanceRoute.Overview
@@ -149,6 +150,7 @@ module Shots =
         | "squad" -> Some(Route.Squad SquadRoute.All)
         | "tactics" -> Some(Route.Tactics TacticsRoute.Overview)
         | "training" -> Some(Route.Training TrainingRoute.Overview)
+        | "academy" -> Some Route.Academy
         | "scouting" -> Some(Route.Scouting ScoutingRoute.Overview)
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)

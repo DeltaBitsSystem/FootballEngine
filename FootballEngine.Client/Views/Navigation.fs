@@ -17,6 +17,7 @@ module Navigation =
         | Squad
         | Tactics
         | Training
+        | Academy
         | Fixtures
         | LastMatch
         | Transfers
@@ -52,7 +53,8 @@ module Navigation =
             Items =
               [ entry Squad TranslationKey.Squad IconName.squad
                 entry Tactics TranslationKey.Tactics IconName.tactics
-                entry Training TranslationKey.Training PlayerIcon.stamina ] }
+                entry Training TranslationKey.Training PlayerIcon.stamina
+                entry Academy TranslationKey.Academy IconKind.School ] }
           { Title = TranslationKey.Play
             Items =
               [ entry Fixtures TranslationKey.Calendar IconName.calendar
@@ -80,6 +82,7 @@ module Navigation =
         | Route.Squad _ -> Some Squad
         | Route.Tactics _ -> Some Tactics
         | Route.Training _ -> Some Training
+        | Route.Academy -> Some Academy
         | Route.Calendar -> Some Fixtures
         | Route.Match(_, MatchPhase.Postmatch) -> Some LastMatch
         | Route.Match _ -> Some Fixtures
@@ -108,6 +111,7 @@ module Navigation =
         | Squad -> Some(Route.Squad SquadRoute.All)
         | Tactics -> Some(Route.Tactics TacticsRoute.Overview)
         | Training -> Some(Route.Training TrainingRoute.Overview)
+        | Academy -> Some Route.Academy
         | Fixtures -> Some Route.Calendar
         | LastMatch ->
             CareerFlow.lastResult gs

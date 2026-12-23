@@ -69,6 +69,7 @@
         <Compile Include="Presentation\MemoryText.fs"/>
         <Compile Include="Presentation\NewsText.fs"/>
         <Compile Include="Presentation\StadiumText.fs"/>
+        <Compile Include="Presentation\AcademyText.fs"/>
         <Compile Include="Presentation\SituationText.fs"/>
         <Compile Include="Presentation\InboxText.fs"/>
         <Compile Include="Presentation\LedgerText.fs"/>

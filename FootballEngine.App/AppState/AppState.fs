@@ -361,6 +361,23 @@ module AppState =
             | InGame(gs, _) -> f gs
             | _ -> state, Cmd.none
 
+        /// An order about the academy: it is done and saved, or the player it was about is named with the reason.
+        let academyOrder (command: ManagerCommand) (player: PlayerId option) =
+            withGame (fun gs ->
+                let state = { state with ProspectToRelease = None }
+
+                match manage command gs with
+                | Ok newGs ->
+                    { state with
+                        Mode = InGame(newGs, managerEmployment newGs) },
+                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+                | Error refused ->
+                    let name = player |> Option.bind (GameState.playerName gs) |> Option.defaultValue ""
+
+                    state
+                    |> pushNotification FootballEngine.Icons.NotificationIcons.error name (AcademyText.refusal refused),
+                    Cmd.none)
+
         match msg with
 
         | StartupReady ->
@@ -648,6 +665,19 @@ module AppState =
                     { state with StadiumWork = None }
                     |> pushNotification IconKind.AlertCircle (StadiumText.work work) reason,
                     Cmd.none)
+
+        | AcademyMsg(AcademyMsg.ConsiderRelease player) ->
+            { state with
+                ProspectToRelease = player },
+            Cmd.none
+
+        | AcademyMsg(AcademyMsg.ChooseSchool school) -> academyOrder (SetAcademySchool school) None
+
+        | AcademyMsg(AcademyMsg.Promote player) -> academyOrder (PromoteProspect player) (Some player)
+
+        | AcademyMsg(AcademyMsg.Release player) -> academyOrder (ReleaseProspect player) (Some player)
+
+        | AcademyMsg(AcademyMsg.Lend player) -> academyOrder (LendPlayer player) (Some player)
 
         | CalendarMsg m ->
             { state with
