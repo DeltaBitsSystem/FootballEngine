@@ -35,6 +35,17 @@ module EventApply =
                         ) }
         | _ -> ()
 
+    /// Whether the whistle has ended the period and its interval still runs. Nothing the last ticks of play produced may
+    /// restart it: an advantage that expired after the whistle once awarded its free kick over the full-time review, and
+    /// the match had no period left to end.
+    let private periodOver (world: World) =
+        match world.State.Flow with
+        | MatchFlow.HalfTime remaining
+        | MatchFlow.ExtraTimeBreak remaining -> remaining > 0<tickDelta>
+        | MatchFlow.FullTimeReview _
+        | MatchFlow.MatchEnded -> true
+        | _ -> false
+
     let private isStoppage flow =
         match flow with
         | MatchFlow.PreMatch
@@ -256,7 +267,7 @@ module EventApply =
         | SetPieceKind.Penalty -> RestartCause.Foul(None, None)
         | SetPieceKind.DroppedBall -> RestartCause.InjuryStoppage
 
-    let private applyRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
+    let private awardRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
         world.Home.Proposals.Clear()
         world.Home.PendingActions.Clear()
         world.Away.Proposals.Clear()
@@ -318,7 +329,9 @@ module EventApply =
                           Replanned = false
                           ApproachSince = None } }
 
-        award
+    let private applyRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
+        if not (periodOver world) then
+            awardRestart ctx world tick cause kind side x y
 
     let private applyPossession (ctx: MatchContext) (world: World) buffer side pid tick =
         let previousOwner =
@@ -777,7 +790,9 @@ module EventApply =
                         | _ -> ()
                     | ValueNone -> ()
                 | ValueNone -> ()
-            | EventData.Goal(side, scorer, _, _) -> applyGoal ctx world side scorer
+            | EventData.Goal(side, scorer, _, _) ->
+                if not (periodOver world) then
+                    applyGoal ctx world side scorer
             | EventData.Foul(fouler, _, _, _, _) ->
                 match MatchWorld.sideOfPlayer ctx fouler with
                 | ValueSome side ->
@@ -987,13 +1002,22 @@ module EventApply =
                 else
                     sidelineInjured ctx world tick player
 
-                    // A second injury during the stoppage must not replace the pause of the player still down.
+                    // The free kick he was hurt for is taken once he is off. Every other stoppage goes on as it was: a
+                    // pause in its place forgot the kick-off, the interval or the shootout it had to end with.
                     match world.State.Flow with
-                    | MatchFlow.InjuryPause _ -> ()
-                    | _ when severity >= 3 ->
+                    | MatchFlow.Restart restart when severity >= 3 && world.State.Clock.Phase <> ClockPhase.FullTime ->
                         world.State <-
                             { world.State with
-                                Flow = MatchFlow.InjuryPause(duration, ValueNone, ValueNone) }
+                                Flow =
+                                    MatchFlow.InjuryPause(
+                                        duration,
+                                        ValueNone,
+                                        ValueSome
+                                            { Kind = restart.Kind
+                                              Side = restart.Side
+                                              X = restart.Spot.X
+                                              Y = restart.Spot.Y }
+                                    ) }
                     | _ -> ()
             | EventData.Substitution(outgoing, incoming) ->
                 if not (applySubstitutionEffect ctx world tick outgoing incoming) then
