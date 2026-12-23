@@ -13,7 +13,7 @@
 //   dotnet fsi scripts/dev.fsx stat-audit         strength gap & single-attribute ablation battery
 //   dotnet fsi scripts/dev.fsx play-film          render 10 fps MP4 & storyboard clips for one match
 //   dotnet fsi scripts/dev.fsx play-scenarios     render 4 fixed 6s tactical micro-scenarios
-//   dotnet fsi scripts/dev.fsx par "<lab args>" "<lab args>" ...
+//   dotnet fsi scripts/dev.fsx par '<lab args>' '<lab args>' ...
 //                                                 several Lab commands at once, with a private copy of the build so the
 //                                                 code can go on being edited; prints how each ended, keeps every log
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
@@ -141,8 +141,7 @@ let builtins () =
 
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par " < lab
-    args > " ... | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | check | builtins"
 
   2
 
