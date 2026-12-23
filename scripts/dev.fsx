@@ -76,14 +76,21 @@ let par (commands: string list) =
       async {
         let clock = Stopwatch.StartNew()
 
+        // A measurement takes every core for minutes; at the lowest priority a build started meanwhile still gets its turn
+        // (without it one took ten minutes instead of half of one).
+        let launcher = if OperatingSystem.IsWindows() then "dotnet" else "nice"
+
         let info =
           ProcessStartInfo(
-            "dotnet",
+            launcher,
             WorkingDirectory = root,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true
           )
+
+        if launcher = "nice" then
+          [ "-n"; "19"; "dotnet" ] |> List.iter info.ArgumentList.Add
 
         info.ArgumentList.Add(Path.Combine(bin, "FootballEngine.Lab.dll"))
 
