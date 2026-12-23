@@ -57,6 +57,7 @@
     <Compile Include="EntityLinkTests.fs" />
     <Compile Include="LocalizedTextTests.fs" />
     <Compile Include="CrowdMeshTests.fs" />
+    <Compile Include="MatchSoundTests.fs"/>
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

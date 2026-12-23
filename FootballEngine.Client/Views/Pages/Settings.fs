@@ -159,6 +159,42 @@ module SettingsView =
                       view.ViewerQuality
                       (fun tier -> update (fun current -> { current with ViewerQuality = tier }))) ]
 
+    // ---- Sound ----
+
+    let private sound (settings: GlobalSettings) (dispatch: Msg -> unit) : Element =
+        let update change =
+            dispatch (
+                SettingsMsg(
+                    UpdateGlobal(fun current ->
+                        { current with
+                            Sound = change current.Sound })
+                )
+            )
+
+        let levels =
+            SoundSettings.levels
+            |> List.map (fun level ->
+                (if level = 0.0 then
+                     tr TranslationKey.SettingsSoundOff
+                 else
+                     $"{int (round (level * 100.0))} %%"),
+                level)
+
+        section
+            IconKind.Speakerphone
+            (tr TranslationKey.SettingsSound)
+            []
+            [ row
+                  (tr TranslationKey.SettingsSoundVolume)
+                  (tr TranslationKey.SettingsSoundVolumeHint)
+                  (choice "volume" levels settings.Sound.Volume (fun level ->
+                      update (fun current -> { current with Volume = level })))
+              row
+                  (tr TranslationKey.SettingsSoundCrowd)
+                  (tr TranslationKey.SettingsSoundCrowdHint)
+                  (choice "crowd" levels settings.Sound.Crowd (fun level ->
+                      update (fun current -> { current with Crowd = level }))) ]
+
     // ---- Career ----
 
     let difficultyName (difficulty: Difficulty) : string =
@@ -332,5 +368,6 @@ module SettingsView =
                   460f
                   [ [ appearance state.Settings dispatch
                       matchView state.Settings dispatch
+                      sound state.Settings dispatch
                       yield! career state dispatch ]
                     [ mods state dispatch ] ] ]

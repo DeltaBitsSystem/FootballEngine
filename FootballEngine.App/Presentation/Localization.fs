@@ -1284,6 +1284,12 @@ type TranslationKey =
     | SettingsQualityMedium
     | SettingsQualityHigh
     | SettingsQualityUltra
+    | SettingsSound
+    | SettingsSoundVolume
+    | SettingsSoundVolumeHint
+    | SettingsSoundCrowd
+    | SettingsSoundCrowdHint
+    | SettingsSoundOff
     | DifficultyRelaxed
     | DifficultyStandard
     | DifficultyDemanding
@@ -3045,6 +3051,16 @@ module Localization =
           TranslationKey.SettingsQualityMedium, "Media", "Medium"
           TranslationKey.SettingsQualityHigh, "Alta", "High"
           TranslationKey.SettingsQualityUltra, "Ultra", "Ultra"
+          TranslationKey.SettingsSound, "Sonido", "Sound"
+          TranslationKey.SettingsSoundVolume, "Volumen", "Volume"
+          TranslationKey.SettingsSoundVolumeHint,
+          "Todo lo que se escucha durante un partido.",
+          "Everything heard during a match."
+          TranslationKey.SettingsSoundCrowd, "Público", "Crowd"
+          TranslationKey.SettingsSoundCrowdHint,
+          "Cuánto se escucha la tribuna por encima de la pelota y el silbato.",
+          "How loud the stands are over the ball and the whistle."
+          TranslationKey.SettingsSoundOff, "Sin sonido", "Off"
           TranslationKey.DifficultyRelaxed, "Relajada", "Relaxed"
           TranslationKey.DifficultyStandard, "Normal", "Standard"
           TranslationKey.DifficultyDemanding, "Exigente", "Demanding"

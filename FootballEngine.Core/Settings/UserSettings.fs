@@ -52,6 +52,14 @@ type MatchViewSettings =
     { HighlightFilter: HighlightFilter
       ViewerQuality: ViewerQualityTier }
 
+type SoundSettings =
+    {
+        /// Everything the match plays, 0 to 1.
+        Volume: float
+        /// The crowd's share of it, 0 to 1.
+        Crowd: float
+    }
+
 type DataSettings =
     { ActiveMods: string list
       ModOrder: string list }
@@ -60,6 +68,7 @@ type DataSettings =
 type GlobalSettings =
     { Appearance: AppearanceSettings
       MatchView: MatchViewSettings
+      Sound: SoundSettings
       Data: DataSettings }
 
 /// Choices that belong to one career and travel in its save.
@@ -86,6 +95,13 @@ module AppearanceSettings =
           Language = "es"
           HighContrast = false }
 
+module SoundSettings =
+
+    /// The volumes offered.
+    let levels = [ 0.0; 0.25; 0.5; 0.75; 1.0 ]
+
+    let defaults: SoundSettings = { Volume = 0.75; Crowd = 0.75 }
+
 module GlobalSettings =
 
     let defaults: GlobalSettings =
@@ -94,6 +110,7 @@ module GlobalSettings =
             { HighlightFilter = KeyMoments
               // Quality first: cheaper tiers are derived from it.
               ViewerQuality = ViewerQualityTier.Ultra }
+          Sound = SoundSettings.defaults
           Data = { ActiveMods = []; ModOrder = [] } }
 
     let private highlightFilters = [ All; GoalsOnly; KeyMoments ]
@@ -113,6 +130,8 @@ module GlobalSettings =
         root["highContrast"] <- JsonValue.Create settings.Appearance.HighContrast
         root["highlightFilter"] <- JsonValue.Create(string settings.MatchView.HighlightFilter)
         root["viewerQuality"] <- JsonValue.Create(string settings.MatchView.ViewerQuality)
+        root["soundVolume"] <- JsonValue.Create settings.Sound.Volume
+        root["crowdVolume"] <- JsonValue.Create settings.Sound.Crowd
         root["activeMods"] <- list settings.Data.ActiveMods
         root["modOrder"] <- list settings.Data.ModOrder
         root.ToJsonString(JsonSerializerOptions(WriteIndented = true))
@@ -142,6 +161,13 @@ module GlobalSettings =
                     |> Option.bind (fun value -> choices |> List.tryFind (fun choice -> string choice = value))
                     |> Option.defaultValue fallback
 
+                let numberOf name (choices: float list) fallback =
+                    property name
+                    |> Option.filter (fun value -> value.ValueKind = JsonValueKind.Number)
+                    |> Option.map _.GetDouble()
+                    |> Option.filter (fun value -> List.contains value choices)
+                    |> Option.defaultValue fallback
+
                 let texts name =
                     match property name with
                     | Some value when value.ValueKind = JsonValueKind.Array ->
@@ -156,12 +182,7 @@ module GlobalSettings =
                             text "accent"
                             |> Option.filter AppearanceSettings.isAccent
                             |> Option.defaultValue defaults.Appearance.Accent
-                          UiScale =
-                            property "uiScale"
-                            |> Option.filter (fun value -> value.ValueKind = JsonValueKind.Number)
-                            |> Option.map _.GetDouble()
-                            |> Option.filter (fun value -> List.contains value AppearanceSettings.uiScales)
-                            |> Option.defaultValue defaults.Appearance.UiScale
+                          UiScale = numberOf "uiScale" AppearanceSettings.uiScales defaults.Appearance.UiScale
                           Language = text "language" |> Option.defaultValue defaults.Appearance.Language
                           HighContrast =
                             property "highContrast"
@@ -169,6 +190,9 @@ module GlobalSettings =
                       MatchView =
                         { HighlightFilter = oneOf "highlightFilter" highlightFilters defaults.MatchView.HighlightFilter
                           ViewerQuality = oneOf "viewerQuality" ViewerQualityTier.all defaults.MatchView.ViewerQuality }
+                      Sound =
+                        { Volume = numberOf "soundVolume" SoundSettings.levels defaults.Sound.Volume
+                          Crowd = numberOf "crowdVolume" SoundSettings.levels defaults.Sound.Crowd }
                       Data =
                         { ActiveMods = texts "activeMods"
                           ModOrder = texts "modOrder" } }

@@ -82,6 +82,7 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
     scene.SetShowFps state.Match.ShowFps
     scene.SetShowPitchControl state.Match.ShowPitchControl
     scene.SetHudInsets insets
+    scene.SetVolume(state.Settings.Sound.Volume, state.Settings.Sound.Crowd)
 
 [<EntryPoint>]
 let main args =
@@ -260,6 +261,20 @@ let main args =
     // The shots runner counts the frames this scene draws, so it needs the instance the window creates.
     let stadium: FootballEngine.Client.Match3D.StadiumScene option ref = ref None
 
+    /// A computer without speakers plays the match in silence, and so do the runs that only take pictures.
+    let matchSound () =
+        if
+            shotsContext.IsSome
+            || args |> Array.exists (fun flag -> flag.StartsWith "--smoke")
+        then
+            None
+        else
+            match Fenix.Platform.Sdl.SdlAudioOutput.Open() with
+            | Ok output -> Some(new FootballEngine.Client.Audio.MatchSound(output))
+            | Error reason ->
+                eprintfn $"[sound] no audio device: {reason}"
+                None
+
     let app =
         program
         |> App.create "Football Engine"
@@ -273,7 +288,8 @@ let main args =
                 let scene =
                     new FootballEngine.Client.Match3D.StadiumScene(
                         gpu,
-                        Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
+                        Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer"),
+                        matchSound ()
                     )
 
                 stadium.Value <- Some scene

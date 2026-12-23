@@ -27,6 +27,9 @@
         <Compile Include="MatchContracts\MatchVisualTypes.fs"/>
         <Compile Include="MatchContracts\MatchCamera.fs"/>
         <Compile Include="MatchContracts\MatchProjection.fs"/>
+        <Compile Include="Audio\SoundBank.fs"/>
+        <Compile Include="Audio\MatchCues.fs"/>
+        <Compile Include="Audio\MatchSound.fs"/>
         <Compile Include="Animation\Contracts.fs"/>
         <Compile Include="Animation\Config.fs"/>
         <Compile Include="Animation\MotionInput.fs"/>

@@ -94,7 +94,7 @@ type private PitchProjectionCache() =
 /// the Fenix UI composes the match dock and panels over it. The scene owns sampling the live presentation stream,
 /// motion evaluation and the fixture's dress; the stadium renderer owns the GPU work.
 [<Sealed>]
-type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
+type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.Client.Audio.MatchSound option) =
     let mutable renderer: WebGpuStadiumRenderer option = None
     let mutable failure: string option = None
     let mutable state: PitchBindingState option = None
@@ -310,6 +310,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
 
                         if presented then
                             presentedFrames <- presentedFrames + 1L
+                            sound |> Option.iter _.Show(renderFrame, active.SoundPlace)
                             ViewerDiagnostics.noteSubmittedTick (float time.Tick + float time.Fraction)
 
                         presented
@@ -332,16 +333,22 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
                     // Warm the stadium geometry and CPU viewer assets in the background as soon as a match is bound.
                     ViewerAssets.prefetch assetDirectory
                     StadiumPrefetch.request assetDirectory (PitchStadium.ofFixture binding.Fixture)
+                    sound |> Option.iter _.Prepare()
 
                     MatchRuntime.presentationStream binding.RuntimeId
                     |> Option.map (PitchBindingState.create binding)
-            | None -> None
+            | None ->
+                sound |> Option.iter _.Rest()
+                None
 
     member _.SetCamera(mode: ViewerCamera) = camera <- mode
     member _.SetReadPlay(enabled: bool) = readPlay <- enabled
     member _.SetShowFps(enabled: bool) = showFps <- enabled
     member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
     member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
+
+    member _.SetVolume(volume: float, crowd: float) =
+        sound |> Option.iter _.SetVolume(volume, crowd)
 
     member _.IsBound = state.IsSome
     member _.PresentedFrames = presentedFrames
@@ -362,6 +369,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
         member _.Dispose() =
             renderer |> Option.iter (fun active -> (active :> IDisposable).Dispose())
             renderer <- None
+            sound |> Option.iter (fun playing -> (playing :> IDisposable).Dispose())
 
 module StadiumScene =
     /// The statistics live in the side panel; the pitch carries only the scoreboard, the carrier and the map.

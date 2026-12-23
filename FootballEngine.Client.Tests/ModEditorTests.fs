@@ -145,6 +145,7 @@ let tests =
                     MatchView =
                       { HighlightFilter = FootballEngine.Settings.All
                         ViewerQuality = ViewerQualityTier.Medium }
+                    Sound = { Volume = 0.25; Crowd = 0.0 }
                     Data =
                       { ActiveMods = [ "one"; "two" ]
                         ModOrder = [ "two"; "one" ] } }
