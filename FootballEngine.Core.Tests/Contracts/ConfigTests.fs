@@ -131,10 +131,15 @@ module ConfigTests =
                       let b = leafPaths (box merged)
                       Expect.equal b a "same leaf structure"
 
+                      // Read once: gathered again for every leaf, this test alone took over two minutes.
+                      let originals = collectLeaves (box BalanceConfig.defaultConfig)
+                      let survivors = collectLeaves (box merged)
+
                       for path in a do
-                          let original = (collectLeaves (box BalanceConfig.defaultConfig)).[path]
-                          let mergedValue = (collectLeaves (box merged)).[path]
-                          Expect.equal mergedValue original (sprintf "leaf %s must survive round-trip" path)
+                          Expect.equal
+                              survivors.[path]
+                              originals.[path]
+                              (sprintf "leaf %s must survive round-trip" path)
               }
 
               test "WeightMerge: partial JSON overrides exactly the named leaves" {
