@@ -61,23 +61,27 @@ module WorldValidate =
         }
 
     type private SeasonFigures =
-        { Season: int
-          Violations: string list
-          MeanAge: float
-          Promoted: int
-          PromotedWithMinutes: int
-          U21MinutesShare: float
-          Paths: Map<string, int>
-          Loans: int
-          WageDrift: float
-          CrisisShare: float
-          EmbargoedClubs: int
-          Entropy: float
-          Styles: Map<Philosophy, float>
-          Talent: Talent
-          MeanFacilityLevel: float
-          Milliseconds: float
-          Megabytes: float }
+        {
+            Season: int
+            Violations: string list
+            MeanAge: float
+            Promoted: int
+            PromotedWithMinutes: int
+            U21MinutesShare: float
+            Paths: Map<string, int>
+            Loans: int
+            WageDrift: float
+            CrisisShare: float
+            EmbargoedClubs: int
+            Entropy: float
+            /// Players of the season who are the son or the brother of somebody the club knew, signed and not.
+            Families: int * int
+            Styles: Map<Philosophy, float>
+            Talent: Talent
+            MeanFacilityLevel: float
+            Milliseconds: float
+            Megabytes: float
+        }
 
     let private professional (gs: GameState) =
         gs.Clubs.Values
@@ -378,6 +382,12 @@ module WorldValidate =
                   CrisisShare = float capped / float (max 1 clubs.Length)
                   EmbargoedClubs = embargoed.Count
                   Entropy = entropyOf season gs
+                  Families =
+                    gs.Players.Values
+                    |> Seq.filter _.Kin.IsSome
+                    |> Seq.toList
+                    |> List.partition (fun p -> (Player.contractOf p).IsSome)
+                    |> fun (signed, others) -> signed.Length, others.Length
                   Styles = styleShares gs
                   Talent = talentOf gs
                   MeanFacilityLevel = if levels.IsEmpty then 0.0 else List.average levels
@@ -459,7 +469,7 @@ module WorldValidate =
                                 |> String.concat " "
 
                             printfn
-                                "  season %d: violations=%d age=%.2f youth=%d/%d u21min=%.1f%% moves[%s] loans=%d wages=%+.1f%% crisis=%.1f%% embargoed=%d entropy=%.3f facilities=%.2f %.0f ms %.0f MB"
+                                "  season %d: violations=%d age=%.2f youth=%d/%d u21min=%.1f%% moves[%s] loans=%d wages=%+.1f%% crisis=%.1f%% embargoed=%d entropy=%.3f families=%d/%d facilities=%.2f %.0f ms %.0f MB"
                                 figures.Season
                                 figures.Violations.Length
                                 figures.MeanAge
@@ -472,6 +482,8 @@ module WorldValidate =
                                 (100.0 * figures.CrisisShare)
                                 figures.EmbargoedClubs
                                 figures.Entropy
+                                (fst figures.Families)
+                                (fst figures.Families + snd figures.Families)
                                 figures.MeanFacilityLevel
                                 figures.Milliseconds
                                 figures.Megabytes

@@ -235,6 +235,7 @@ type Player =
         SeasonStartSkill: int
         /// Every club he has been affiliated with, newest first. Bounded by PeopleConfig.MaxSpellsKept.
         History: PlayerSpell list
+        Kin: Kinship option
     }
 
 module PlayerHealth =

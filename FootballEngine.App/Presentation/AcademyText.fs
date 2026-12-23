@@ -87,6 +87,16 @@ module AcademyText =
         else
             Expectation.Unlikely, es' "Difícil que llegue" "Unlikely to make it"
 
+    /// The relative who played before him, when the club knows the family.
+    let family (gs: GameState) (player: Player) =
+        let nameOf id =
+            GameState.playerName gs id |> Option.defaultValue ""
+
+        match player.Kin with
+        | Some(Kinship.SonOf father) -> Some(es' $"Hijo de {nameOf father}" $"Son of {nameOf father}")
+        | Some(Kinship.BrotherOf brother) -> Some(es' $"Hermano de {nameOf brother}" $"Brother of {nameOf brother}")
+        | None -> None
+
     let loanRefusal (value: LoanRefusal) =
         match value with
         | LoanRefusal.NotUnderContract -> es' "Primero necesita contrato." "He needs a contract first."

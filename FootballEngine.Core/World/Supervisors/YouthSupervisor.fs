@@ -114,3 +114,4 @@ module YouthSupervisor =
                 [ 1 .. YouthGen.intakeSize config club ]
                 |> List.fold (fun gs _ -> YouthGen.generateOne config infrastructure club.Id gs) acc)
             state
+        |> Families.join config state

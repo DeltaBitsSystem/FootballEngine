@@ -71,6 +71,13 @@ type MemoryOccasion =
     | Bids
     | Signs
 
+/// Whose family he comes from, when it is a football family. The relative may have left the player map: his name is then
+/// in FormerPlayers.
+[<RequireQualifiedAccess>]
+type Kinship =
+    | SonOf of PlayerId
+    | BrotherOf of PlayerId
+
 /// Structured facts only; the client owns every word shown to the player.
 [<RequireQualifiedAccess>]
 type NewsKind =
@@ -164,6 +171,8 @@ type NewsKind =
     | FirstCap of player: PlayerId * team: ClubId
     /// A prospect from a hidden academy, revealed by a scouting report, makes his debut in a top-division league.
     | HiddenGem of player: PlayerId * club: ClubId
+    /// The son or the brother of a man who played for a club makes his debut for it.
+    | FamilyDebut of player: PlayerId * relative: Kinship * club: ClubId
     /// A top-ranked player of a club in the user's league is available again: his injury ended on this day.
     | InjuryReturn of player: PlayerId * club: ClubId
     /// The month's best scorer and assister in the user's league, by goals plus assists, with his totals.

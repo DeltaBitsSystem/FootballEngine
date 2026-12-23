@@ -2509,6 +2509,11 @@ type PopulationConfig =
         AcademyLineWeight: float
         AcademySchoolPoints: int
         GeneratedProspectYearShare: float
+        SonChance: float
+        BrotherChance: float
+        FamilyAppearances: int
+        FatherMinAge: int
+        BrotherMaxAge: int
         InitialFreeAgentShare: float
         /// Players drawn at most for each place of the first pool, until one is found his club would leave out.
         ReleaseDraws: int
@@ -2596,6 +2601,17 @@ module PopulationConfig =
           // The part of the distance to their potential that the boys of 17 and 18 a world is born with have already
           // covered each year since they arrived, as the training of an ordinary academy would have done.
           GeneratedProspectYearShare = 0.2
+          // For a boy whose club has an old player with a son to bring, about one club in three each year. At 0.08 a club
+          // saw a son every ten years, longer than most careers.
+          SonChance = 0.2
+          // Two brothers in one squad happen a few times in a career.
+          BrotherChance = 0.015
+          // A season of matches: the crowd remembers the surname.
+          FamilyAppearances = 30
+          // Eighteen when a boy of sixteen was born.
+          FatherMinAge = 34
+          // Past this age the brother of a boy of sixteen would be nearer to an uncle.
+          BrotherMaxAge = 24
           // A summer window in the long-run soak opens with about 15% of contracted players free, the contracts that ended
           // the day before. A world born on 1 July holds that same pool, or its first windows have nobody to sign.
           InitialFreeAgentShare = 0.15
@@ -2620,6 +2636,15 @@ module PopulationConfig =
               || config.GeneratedProspectYearShare > 1.0
           then
               yield "WorldEngine.Population.GeneratedProspectYearShare must be in [0, 1]"
+          if
+              [ config.SonChance; config.BrotherChance ]
+              |> List.exists (fun chance -> chance < 0.0 || chance > 1.0)
+          then
+              yield "WorldEngine.Population.SonChance and BrotherChance must be in [0, 1]"
+          if config.FamilyAppearances < 0 then
+              yield "WorldEngine.Population.FamilyAppearances must be >= 0"
+          if config.FatherMinAge < 32 || config.BrotherMaxAge < 17 then
+              yield "WorldEngine.Population.FatherMinAge must be >= 32 and BrotherMaxAge >= 17"
           if config.RenewMaxAge < 16 then
               yield "WorldEngine.Population.RenewMaxAge must be >= 16"
           if config.CrisisRenewRank < 1 || config.CrisisRenewRank > config.RenewSquadRank then

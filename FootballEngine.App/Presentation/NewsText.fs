@@ -781,6 +781,26 @@ module NewsText =
                "{player} is a hidden gem from {club}",
                "Nobody expected him in the top flight, but his academy had marked him long before.") ],
             [ "player", player pid; "club", club academy ]
+        | NewsKind.FamilyDebut(pid, Kinship.SonOf father, c) ->
+            [ ("{player} debuta en el club donde jugó su padre",
+               "{father} dejó su apellido en {club}, y desde hoy lo lleva otro en la espalda.",
+               "{player} makes his debut where his father played",
+               "{father} left his surname at {club}, and from today somebody else wears it.")
+              ("El hijo de {father} ya jugó en {club}",
+               "{player} tuvo su primer partido. En la tribuna muchos vieron jugar al padre.",
+               "{club} field the son of {father}",
+               "{player} played his first match. Many in the stand saw his father play.") ],
+            [ "player", player pid; "father", player father; "club", club c ]
+        | NewsKind.FamilyDebut(pid, Kinship.BrotherOf brother, c) ->
+            [ ("{player} sigue los pasos de su hermano en {club}",
+               "Debutó el hermano de {brother}. Los dos salieron de la misma cantera.",
+               "{player} follows his brother at {club}",
+               "The brother of {brother} made his debut. Both came through the same academy.")
+              ("Otro de la familia: debutó {player}",
+               "Primero fue {brother}. Hoy le tocó a su hermano, también con la camiseta de {club}.",
+               "One more of the family: {player} makes his debut",
+               "First it was {brother}. Today it was his brother's turn, in the same {club} shirt.") ],
+            [ "player", player pid; "brother", player brother; "club", club c ]
         | NewsKind.InjuryReturn(pid, c) ->
             [ ("{player} vuelve de su lesión en {club}",
                "Estuvo fuera más de lo previsto, y el entrenador ya lo tiene disponible otra vez.",

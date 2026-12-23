@@ -195,6 +195,7 @@ module C07LongRunTests =
 
         { Id = (PlayerId 900)
           History = []
+          Kin = None
           Name = "Convocable"
           Birthday = DateTime(1998, 1, 1)
           Nationality = "ARG"

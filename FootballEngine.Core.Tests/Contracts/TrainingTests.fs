@@ -92,6 +92,7 @@ module TrainingTests =
         : Player =
         { Id = id
           History = []
+          Kin = None
           Name = sprintf "Player %d" (int id)
           Birthday = date.AddYears(-age)
           Nationality = "ES"

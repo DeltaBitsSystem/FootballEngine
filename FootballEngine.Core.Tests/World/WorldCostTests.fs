@@ -14,6 +14,7 @@ module WorldCostTests =
     let private player id clubId salary =
         { Id = id
           History = []
+          Kin = None
           Name = $"Player {id}"
           Birthday = DateTime(2000, 1, 1)
           Nationality = "ARG"

@@ -201,6 +201,25 @@ module Situations =
                     )
                 | _ -> None))
 
+    /// The first match of a boy whose surname the club already knew.
+    let private familyDebuts (gs: GameState) : NewsCandidate list =
+        gs.PulseQueues.Appearances
+        |> List.rev
+        |> List.filter (fun a -> a.Matches = 1)
+        |> List.choose (fun appearance ->
+            gs.Players.TryFind appearance.Player
+            |> Option.bind (fun p ->
+                match p.Kin, Player.clubOf p with
+                | Some kin, Some club when p.History |> List.exists (fun s -> s.Youth && s.Club = club) ->
+                    Some(
+                        NewsKind.FamilyDebut(p.Id, kin, club),
+                        NewsImportance.Major,
+                        NewsDesk.classifyScope gs [ club ],
+                        [ club ],
+                        [ p.Id ]
+                    )
+                | _ -> None))
+
     /// Resolved situations stay a season; the message that carried one goes with it, since it can no longer say what it
     /// was about.
     let private retain (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : GameState =
@@ -266,7 +285,7 @@ module Situations =
                 returned.State
             |> callMoves engine pulse returned.MovesCalled
 
-        let news = hiddenGems gs
+        let news = hiddenGems gs @ familyDebuts gs
 
         let windowOpen = WorldAgenda.contains (WindowOpens WindowKind.Winter) today
 

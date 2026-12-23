@@ -280,4 +280,112 @@ module AcademyTests =
                   let boy = prospectsOf gs.UserClubId gs |> List.head
                   refused summer (LendPlayer boy.Id) (LoanRefused LoanRefusal.NotUnderContract) ]
 
-    let tests = testList "Academy" [ worldTests; schoolTests; commandTests ]
+    /// The user's club with one old player of `age` who left after `appearances` matches there.
+    let private withFormer age appearances (gs: GameState) =
+        let former =
+            { Id = PlayerId 9_000_001
+              Name = "Aldo de la Vega"
+              Nationality = gs.Clubs[gs.UserClubId].Nationality
+              Birthday = gs.CurrentDate.AddYears(-age).AddDays -1.0
+              Position = MC
+              RetiredOn = gs.CurrentDate
+              LastClub = Some gs.UserClubId
+              Appearances = appearances
+              Goals = 0
+              LeftFootball = false }
+
+        { gs with
+            FormerPlayers = Map.ofList [ former.Id, former ] }
+
+    let private always =
+        { population with
+            SonChance = 1.0
+            BrotherChance = 0.0 }
+
+    /// The boys the user's club gains from one intake whose relatives `config` looks for.
+    let private familiesOf config before =
+        let after =
+            ([ 1..4 ], before)
+            ||> List.foldBack (fun _ acc ->
+                YouthGen.generateOne population InfrastructureConfig.defaults before.UserClubId acc)
+            |> Families.join config before
+
+        after,
+        after.Players.Values
+        |> Seq.filter (fun p -> p.Kin.IsSome && not (before.Players.ContainsKey p.Id))
+        |> List.ofSeq
+
+    let private familyTests =
+        testList
+            "families"
+            [ testCase "an old player brings one son, who wears his surname"
+              <| fun _ ->
+                  let before = world.Force() |> withFormer 40 200
+                  let _, sons = familiesOf always before
+
+                  match sons with
+                  | [ son ] ->
+                      Expect.equal son.Kin (Some(Kinship.SonOf(PlayerId 9_000_001))) "he knows his father"
+                      Expect.stringEnds son.Name " de la Vega" "the whole surname"
+                  | other -> failtestf "expected one son, got %d" other.Length
+
+              testCase "a father is old enough, and the club remembers him"
+              <| fun _ ->
+                  for age, appearances in [ 30, 200; 40, 3 ] do
+                      let _, sons = familiesOf always (world.Force() |> withFormer age appearances)
+                      Expect.isEmpty sons $"{age} years old with {appearances} matches"
+
+              testCase "a brother came through the same academy before him"
+              <| fun _ ->
+                  let gs = world.Force()
+
+                  let after, boys =
+                      familiesOf
+                          { population with
+                              SonChance = 0.0
+                              BrotherChance = 1.0 }
+                          gs
+
+                  Expect.isNonEmpty boys "the club has boys of 17 and 18"
+
+                  for boy in boys do
+                      match boy.Kin with
+                      | Some(Kinship.BrotherOf id) ->
+                          let brother = after.Players[id]
+                          Expect.isLessThan brother.Birthday boy.Birthday "the elder came first"
+
+                          Expect.equal
+                              (boy.Name.Substring(boy.Name.IndexOf ' '))
+                              (brother.Name.Substring(brother.Name.IndexOf ' '))
+                              "one surname"
+                      | other -> failtestf "expected a brother, got %A" other
+
+              testCase "the son's first match for the club is news, once"
+              <| fun _ ->
+                  let after, sons = familiesOf always (world.Force() |> withFormer 40 200)
+                  let son = sons.Head
+
+                  let newsAfter matches =
+                      let played =
+                          { handled (rich after) (PromoteProspect son.Id) with
+                              PulseQueues =
+                                  { after.PulseQueues with
+                                      Appearances =
+                                          [ { Player = son.Id
+                                              Matches = matches
+                                              GoalsAfter = 0
+                                              GoalsInMatch = 0 } ] } }
+
+                      let _, news =
+                          Situations.apply config WorldPulseConfig.defaults [] played.CurrentDate played
+
+                      news
+                      |> List.filter (fun (kind, _, _, _, _) ->
+                          kind = NewsKind.FamilyDebut(son.Id, son.Kin.Value, after.UserClubId))
+                      |> List.length
+
+                  Expect.equal (newsAfter 1) 1 "his debut"
+                  Expect.equal (newsAfter 2) 0 "his second match is one more match" ]
+
+    let tests =
+        testList "Academy" [ worldTests; schoolTests; commandTests; familyTests ]

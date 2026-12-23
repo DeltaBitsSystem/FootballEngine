@@ -119,6 +119,8 @@ let private sampleKinds: NewsKind list =
       NewsKind.CallUp(p 1, c 2)
       NewsKind.FirstCap(p 1, c 2)
       NewsKind.HiddenGem(p 1, c 2)
+      NewsKind.FamilyDebut(p 1, Kinship.SonOf(p 2), c 2)
+      NewsKind.FamilyDebut(p 1, Kinship.BrotherOf(p 2), c 2)
       NewsKind.InjuryReturn(p 1, c 2)
       NewsKind.PlayerOfMonth(p 1, c 2, 3, 1)
       NewsKind.ManagerOfMonth(c 2, s 3, 21)

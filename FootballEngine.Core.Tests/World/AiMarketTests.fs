@@ -64,6 +64,7 @@ module AiMarketTests =
     let private mkPlayer (id: int) (clubId: ClubId) (position: Position) (skill: int) (salary: Money) : Player =
         { Id = PlayerId id
           History = []
+          Kin = None
           Name = $"Player {id}"
           Birthday = DateTime(1996, 1, 1)
           Nationality = "ARG"

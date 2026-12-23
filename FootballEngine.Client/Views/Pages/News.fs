@@ -54,6 +54,7 @@ module NewsView =
         | NewsKind.CallUp _
         | NewsKind.FirstCap _
         | NewsKind.HiddenGem _
+        | NewsKind.FamilyDebut _
         | NewsKind.InjuryReturn _
         | NewsKind.ScoringRun _
         | NewsKind.Milestone _

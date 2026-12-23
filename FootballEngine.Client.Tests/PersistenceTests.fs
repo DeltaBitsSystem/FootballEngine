@@ -744,6 +744,7 @@ let newCareerReplacementTests =
 let private handBuiltPlayer =
     { Id = (PlayerId 3)
       History = []
+      Kin = Some(Kinship.SonOf(PlayerId 77))
       Name = "Restless Player"
       Birthday = DateTime(2000, 1, 1)
       Nationality = "ARG"

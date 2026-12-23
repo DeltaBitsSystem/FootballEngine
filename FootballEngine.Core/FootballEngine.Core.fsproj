@@ -215,6 +215,7 @@
     <Compile Include="WorldGeneration\StaffGen.fs"/>
     <Compile Include="WorldGeneration\ClubGen.fs"/>
     <Compile Include="WorldGeneration\YouthGen.fs"/>
+    <Compile Include="WorldGeneration\Families.fs"/>
     <Compile Include="WorldGeneration\SeasonCalendar.fs"/>
     <Compile Include="WorldGeneration\FixtureGen.fs"/>
     <Compile Include="WorldGeneration\NationalTeamGen.fs"/>

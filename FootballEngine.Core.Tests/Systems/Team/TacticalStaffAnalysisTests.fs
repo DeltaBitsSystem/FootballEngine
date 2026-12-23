@@ -18,6 +18,7 @@ module TacticalStaffAnalysisTests =
         : Player =
         { Id = (PlayerId id)
           History = []
+          Kin = None
           Name = sprintf "Player %d" id
           Birthday = System.DateTime(1998, 1, 1)
           Nationality = "ARG"

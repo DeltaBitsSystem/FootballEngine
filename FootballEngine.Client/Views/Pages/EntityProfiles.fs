@@ -924,6 +924,11 @@ module EntityProfiles =
                                         (Palette.body 12f Palette.textMuted)
                                         $"{Formatters.years (Player.age gs.CurrentDate p)} · {p.Height} cm · {p.Weight} kg"
                                         []
+                                    match AcademyText.family gs p with
+                                    | Some words ->
+                                        Ui.label (Palette.body 12f Palette.textMuted) "·" []
+                                        Ui.label (Palette.bodyBold 12f Palette.textMain) words []
+                                    | None -> ()
                                     match clubOpt with
                                     | Some c ->
                                         Ui.label (Palette.body 12f Palette.textMuted) "·" []

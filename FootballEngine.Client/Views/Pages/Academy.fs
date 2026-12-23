@@ -114,7 +114,11 @@ module AcademyPage =
               Ui.body
                   11.5f
                   Palette.textMuted
-                  (let age = Player.age gs.CurrentDate p in es' $"{age} años" $"{age} years old")
+                  (String.concat
+                      " · "
+                      [ let age = Player.age gs.CurrentDate p
+                        es' $"{age} años" $"{age} years old"
+                        yield! AcademyText.family gs p |> Option.toList ])
                   [ textMaxLines 1 ] ]
 
     let private potentialCell (sight: PlayerSight) =
