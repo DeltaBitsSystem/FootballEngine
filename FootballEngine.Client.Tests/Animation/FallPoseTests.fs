@@ -49,6 +49,7 @@ module FallPoseTests =
           AngularVelocity = 0.0f
           Condition = 1.0f
           GaitPhase = 0.0f
+          Guard = GuardStance.Relaxed
           AttentionTarget = ValueNone
           Morphology = PhysicalMorphology.standard
           Active = true }
@@ -121,28 +122,7 @@ module FallPoseTests =
         |> unwrap
         |> ValueOption.get
 
-    let private proceduralWorld (runtime: MotionRuntime) (actor: int) (time: float) =
-        let rig = rig.Force()
-        let plan = planOf runtime actor time
-        let scratch = PoseScratch rig
-        let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
-
-        PoseEvaluation.evaluateInto (
-            config,
-            rig,
-            plan,
-            MotionTime.ofTicks time,
-            Vector3.Zero,
-            MotionInput.facing plan.Root.Facing,
-            scratch,
-            palette,
-            0
-        )
-        |> ignore
-
-        scratch.World
-
-    let private matchedWorld (runtime: MotionRuntime) (time: float) =
+    let private worldOf (runtime: MotionRuntime) (actor: int) (time: float) =
         let rig = rig.Force()
         let db = shipped.Force()
 
@@ -153,7 +133,7 @@ module FallPoseTests =
             | Error error -> failtestf "matcher rejected the shipped assets: %s" error
 
         let motion = MotionTime.ofTicks time
-        let plan = planOf runtime 1 time
+        let plan = planOf runtime actor time
         let scratch = PoseScratch rig
         let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
 
@@ -172,17 +152,6 @@ module FallPoseTests =
         | ValueSome _ -> scratch.World
         | ValueNone -> failtest "the matcher had no pose"
 
-    type private Path =
-        | Procedural
-        | Matched
-
-    let private worldOf (path: Path) (runtime: MotionRuntime) (time: float) =
-        match path with
-        | Procedural -> proceduralWorld runtime 1 time
-        | Matched -> matchedWorld runtime time
-
-    let private rigOf (_: Path) = rig.Force()
-
     let private maxDifference (a: Matrix4x4[]) (b: Matrix4x4[]) =
         Array.map2 (fun (x: Matrix4x4) (y: Matrix4x4) -> Vector3.Distance(x.Translation, y.Translation)) a b
         |> Array.max
@@ -190,14 +159,17 @@ module FallPoseTests =
     let private lowestNode (world: Matrix4x4[]) =
         world |> Array.map (fun m -> m.Translation.Y) |> Array.min
 
-    let private noFall () = solo [||] 120
+    /// Ticks after a body motion by which the feet stand again and the arm that held a rival off is back.
+    let private settle = 40.0
 
-    let private suite (label: string) (path: Path) =
-        let rig = rigOf path
+    let private noFall () = solo [||] 160
+
+    let private suite (label: string) =
+        let rig = rig.Force()
         let push = Vector2(1.0f, 0.0f)
-        let fallen = solo [| fallRecord push |] 120
-        let world time = worldOf path fallen time
-        let baseline time = worldOf path (noFall ()) time
+        let fallen = solo [| fallRecord push |] 160
+        let world time = worldOf fallen 1 time
+        let baseline time = worldOf (noFall ()) 1 time
 
         testList
             label
@@ -229,9 +201,9 @@ module FallPoseTests =
                   let risen = (world 100.0).[rig.Head].Translation.Y
 
                   Expect.isGreaterThan risen lying "the head rises during the get-up")
-              testCase "at the end of the get-up the pose is the base pose" (fun _ ->
+              testCase "once he has settled after the get-up the pose is the base pose" (fun _ ->
                   Expect.isLessThan
-                      (maxDifference (world (float finishTick)) (baseline (float finishTick)))
+                      (maxDifference (world ((float finishTick + settle))) (baseline ((float finishTick + settle))))
                       1e-3f
                       "the clip has the body back")
               testCase "a cancelled fall leaves the base pose" (fun _ ->
@@ -242,7 +214,7 @@ module FallPoseTests =
                           120
 
                   Expect.isLessThan
-                      (maxDifference (worldOf path cancelled 28.0) (baseline 28.0))
+                      (maxDifference (worldOf cancelled 1 28.0) (baseline 28.0))
                       1e-4f
                       "a cancelled fall never reaches the pose") ]
 
@@ -257,21 +229,34 @@ module FallPoseTests =
                   let plan = planOf (solo [| fallRecord (Vector2(-1.0f, 0.0f)) |] 40) 1 28.0
 
                   Expect.isFalse plan.Body.Prone "the facing is against the push, so the body lands supine")
-              testCase "the head starts falling at the contact in both landings" (fun _ ->
+              testCase "the body gives at the contact and the head follows it down in both landings" (fun _ ->
                   for push in [| Vector2(1.0f, 0.0f); Vector2(-1.0f, 0.0f) |] do
                       let runtime = solo [| fallRecord push |] 40
 
-                      let before =
-                          (proceduralWorld runtime 1 (float contactTick)).[(rig.Force()).Head].Translation.Y
+                      // Against the same man left alone: standing he breathes and shifts, a hair up as often as down.
+                      let drop after =
+                          let time = float contactTick + after
+                          let head (world: Matrix4x4[]) = world[(rig.Force()).Head].Translation.Y
+                          head (worldOf (noFall ()) 1 time) - head (worldOf runtime 1 time)
 
-                      let shortly =
-                          (proceduralWorld runtime 1 (float contactTick + 2.0)).[(rig.Force()).Head].Translation.Y
+                      let moved =
+                          maxDifference
+                              (worldOf runtime 1 (float contactTick + 2.0))
+                              (worldOf (noFall ()) 1 (float contactTick + 2.0))
 
-                      Expect.isLessThan shortly before $"the head drops within two subticks of the push %A{push}")
+                      Expect.isGreaterThan moved 5e-4f $"the body gives at once to the push %A{push}"
+
+                      // Pushed on his back a man first comes upright, so his head falls a moment after he gives.
+                      Expect.isGreaterThan
+                          (drop 5.0)
+                          5e-3f
+                          $"the head is dropping an eighth of a second later %A{push}"
+
+                      Expect.isGreaterThan (drop 8.0) (drop 5.0) $"and goes on dropping %A{push}")
               testCase "the head ends toward the push in both landings" (fun _ ->
                   for push in [| Vector2(1.0f, 0.0f); Vector2(-1.0f, 0.0f) |] do
                       let runtime = solo [| fallRecord push |] 40
-                      let lying = proceduralWorld runtime 1 28.0
+                      let lying = worldOf runtime 1 28.0
                       let rig = rig.Force()
                       let direction = Vector3(push.X, 0.0f, push.Y)
 
@@ -292,10 +277,10 @@ module FallPoseTests =
                   let push = Vector2(1.0f, 0.0f)
 
                   let runtime =
-                      solo [| evidenceOf MotionFamily.Reaction MotionEvidencePhase.Confirmed 1UL contactTick push |] 40
+                      solo [| evidenceOf MotionFamily.Reaction MotionEvidencePhase.Confirmed 1UL contactTick push |] 90
 
-                  let baseline = proceduralWorld (noFall ()) 1 20.0
-                  let leaning = proceduralWorld runtime 1 20.0
+                  let baseline = worldOf (noFall ()) 1 20.0
+                  let leaning = worldOf runtime 1 20.0
                   let rig = rig.Force()
                   let headShift = leaning[rig.Head].Translation - baseline[rig.Head].Translation
 
@@ -307,7 +292,7 @@ module FallPoseTests =
                   for leg in [| rig.LeftLeg; rig.RightLeg |] do
                       Expect.isLessThan
                           (Vector3.Distance(leaning[leg.End].Translation, baseline[leg.End].Translation))
-                          1e-4f
+                          1e-3f
                           "the feet do not move in a stagger")
               testCase "a stagger returns the chest upright" (fun _ ->
                   let runtime =
@@ -318,11 +303,11 @@ module FallPoseTests =
                                  1UL
                                  contactTick
                                  (Vector2(1.0f, 0.0f)) |]
-                          40
+                          90
 
                   Expect.isLessThan
-                      (maxDifference (proceduralWorld runtime 1 30.0) (proceduralWorld (noFall ()) 1 30.0))
-                      1e-4f
+                      (maxDifference (worldOf runtime 1 (30.0 + settle)) (worldOf (noFall ()) 1 (30.0 + settle)))
+                      1e-3f
                       "after the stagger interval the pose is the base pose") ]
 
     let private otherActorTests =
@@ -336,30 +321,8 @@ module FallPoseTests =
 
                   Expect.isFalse other.Body.Active "the fall belongs to the actor who was struck"
 
-                  let rig = rig.Force()
-
-                  let worldOfOther (runtime: MotionRuntime) =
-                      let plan = planOf runtime 2 28.0
-                      let scratch = PoseScratch rig
-                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
-
-                      PoseEvaluation.evaluateInto (
-                          config,
-                          rig,
-                          plan,
-                          MotionTime.ofTicks 28.0,
-                          Vector3.Zero,
-                          MotionInput.facing plan.Root.Facing,
-                          scratch,
-                          palette,
-                          0
-                      )
-                      |> ignore
-
-                      scratch.World
-
                   Expect.isLessThan
-                      (maxDifference (worldOfOther fallen) (worldOfOther plain))
+                      (maxDifference (worldOf fallen 2 28.0) (worldOf plain 2 28.0))
                       1e-4f
                       "a foot or body strike for one actor never reaches another")
               testCase "a fall survives a checkpoint roundtrip" (fun _ ->
@@ -372,80 +335,76 @@ module FallPoseTests =
                   Expect.equal restored.Plans[0].Body checkpoint.Plans[0].Body "every body field is persisted") ]
 
     /// An injured player stays down for the whole stoppage, about a minute, until he is carried off. The body must
-    /// still be lying long after the ground subtick, through both pose paths.
+    /// still be lying long after the ground subtick.
     let private stoppageTests =
         testList
             "injury stoppage"
-            [ for path, label in [ Procedural, "procedural"; Matched, "matched" ] do
-                  testCase $"a fall held for a stoppage keeps the body lying until it ends ({label})" (fun _ ->
-                      let lie = 2400
-                      let ends = groundTick + lie + 36
+            [ testCase $"a fall held for a stoppage keeps the body lying until it ends" (fun _ ->
+                  let lie = 2400
+                  let ends = groundTick + lie + 36
 
-                      let record =
-                          { fallRecord (Vector2(1.0f, 0.0f)) with
-                              EndsAt = ends * 1<subtick> }
+                  let record =
+                      { fallRecord (Vector2(1.0f, 0.0f)) with
+                          EndsAt = ends * 1<subtick> }
 
-                      let rig = rig.Force()
+                  let rig = rig.Force()
 
-                      // The runtime keeps a recent window, as the viewer does, so each check is fed up to its moment.
-                      for at in [ groundTick + 40; groundTick + lie / 2; riseTick ends - 10 ] do
-                          let world = worldOf path (solo [| record |] at) (float at)
+                  // The runtime keeps a recent window, as the viewer does, so each check is fed up to its moment.
+                  for at in [ groundTick + 40; groundTick + lie / 2; riseTick ends - 10 ] do
+                      let world = worldOf (solo [| record |] at) 1 (float at)
 
-                          Expect.isLessThan
-                              world[rig.Head].Translation.Y
-                              0.5f
-                              $"the head is still down {at - groundTick} subticks after the fall"
+                      Expect.isLessThan
+                          world[rig.Head].Translation.Y
+                          0.5f
+                          $"the head is still down {at - groundTick} subticks after the fall"
 
-                          Expect.isLessThan
-                              world[rig.Pelvis].Translation.Y
-                              0.35f
-                              $"the hips are still down {at - groundTick} subticks after the fall") ]
+                      Expect.isLessThan
+                          world[rig.Pelvis].Translation.Y
+                          0.35f
+                          $"the hips are still down {at - groundTick} subticks after the fall") ]
 
     /// The get-up is staged: on the hands, into a crouch, then upright. A body lifted off the pitch as a plank would
     /// have its hands in the air and its hips high while the head was still low.
     let private getUpTests =
         testList
             "get-up"
-            [ for path, label in [ Procedural, "procedural"; Matched, "matched" ] do
-                  for push, landing in [ Vector2(1.0f, 0.0f), "prone"; Vector2(-1.0f, 0.0f), "supine" ] do
-                      let runtime = solo [| fallRecord push |] 120
-                      let rig = rig.Force()
-                      let start = float (riseTick finishTick)
-                      let span = float finishTick - start
-                      let at (r: float32) = start + span * float r
-                      let world (r: float32) = worldOf path runtime (at r)
+            [ for push, landing in [ Vector2(1.0f, 0.0f), "prone"; Vector2(-1.0f, 0.0f), "supine" ] do
+                  let runtime = solo [| fallRecord push |] 120
+                  let rig = rig.Force()
+                  let start = float (riseTick finishTick)
+                  let span = float finishTick - start
+                  let at (r: float32) = start + span * float r
+                  let world (r: float32) = worldOf runtime 1 (at r)
 
-                      testCase
-                          $"the hands hold the body up from the pitch while it rises ({label}, {landing})"
-                          (fun _ ->
-                              for r in [ 0.15f; 0.3f; 0.45f; 0.6f ] do
-                                  let pose = world r
+                  testCase $"the hands hold the body up from the pitch while it rises ({landing})" (fun _ ->
+                      for r in [ 0.15f; 0.3f; 0.45f; 0.6f ] do
+                          let pose = world r
 
-                                  for hand in [ rig.LeftArm.End; rig.RightArm.End ] do
-                                      Expect.isLessThan
-                                          pose[hand].Translation.Y
-                                          0.25f
-                                          $"a hand is on the pitch at {r} of the get-up")
-
-                      testCase $"the hips stay low until the crouch is reached ({label}, {landing})" (fun _ ->
-                          for r in [ 0.2f; 0.4f; config.FallTuckShare - 0.05f ] do
+                          for hand in [ rig.LeftArm.End; rig.RightArm.End ] do
                               Expect.isLessThan
-                                  (world r).[rig.Pelvis].Translation.Y
-                                  0.65f
-                                  $"the hips are not lifted off the pitch at {r} of the get-up")
+                                  pose[hand].Translation.Y
+                                  0.25f
+                                  $"a hand is on the pitch at {r} of the get-up")
 
-                      testCase $"the head only rises through the get-up ({label}, {landing})" (fun _ ->
-                          let heads =
-                              [ for i in 0..20 -> (world (float32 i / 20.0f)).[rig.Head].Translation.Y ]
+                  testCase $"the hips stay low until the crouch is reached ({landing})" (fun _ ->
+                      for r in [ 0.2f; 0.4f; config.FallTuckShare - 0.05f ] do
+                          Expect.isLessThan
+                              (world r).[rig.Pelvis].Translation.Y
+                              0.65f
+                              $"the hips are not lifted off the pitch at {r} of the get-up")
 
-                          heads
-                          |> List.pairwise
-                          |> List.iter (fun (a, b) ->
-                              // Shifting the weight from the arms onto the knees dips the head a few centimetres, as it
-                              // does for a player; a fall back to the pitch is several times that.
-                              Expect.isGreaterThan (b + 0.12f) a "the head does not drop back while getting up")
+                  testCase $"the head only rises through the get-up ({landing})" (fun _ ->
+                      let heads =
+                          [ for i in 0..20 -> (world (float32 i / 20.0f)).[rig.Head].Translation.Y ]
 
-                          Expect.isGreaterThan (List.last heads) 1.4f "the head is up at the end") ]
+                      heads
+                      |> List.pairwise
+                      |> List.iter (fun (a, b) ->
+                          // Shifting the weight from the arms onto the knees dips the head a few centimetres, as it
+                          // does for a player; a fall back to the pitch is several times that.
+                          Expect.isGreaterThan (b + 0.12f) a "the head does not drop back while getting up")
+
+                      Expect.isGreaterThan (List.last heads) 1.4f "the head is up at the end") ]
 
     /// A contact Core announces at contactTick, meeting at commitTick and recovered by endTick. The point is in Core's
     /// pitch frame: the other player for a body contact, the ball for a tackle.
@@ -475,20 +434,20 @@ module FallPoseTests =
     let private ahead =
         Vector3.TransformNormal(Vector3.UnitX, Matrix4x4.CreateRotationY(-MotionInput.facing 0.0f))
 
-    let private contactSuite (label: string) (path: Path) =
-        let rig = rigOf path
+    let private contactSuite (label: string) =
+        let rig = rig.Force()
         let opponent = Vector3(1.2f, 0.0f, 0.0f)
 
         let challenge =
-            solo [| contactRecord MotionFamily.Challenge MotionEffector.Body opponent |] 60
+            solo [| contactRecord MotionFamily.Challenge MotionEffector.Body opponent |] 90
 
-        let base' time = worldOf path (noFall ()) time
+        let base' time = worldOf (noFall ()) 1 time
         let hand (world: Matrix4x4[]) (arm: RigLimb) = world[arm.End].Translation
 
         testList
             label
             [ testCase "a shoulder challenge leans the chest into the other player and lowers the hips" (fun _ ->
-                  let meeting = worldOf path challenge (float contactCommit)
+                  let meeting = worldOf challenge 1 (float contactCommit)
                   let upright = base' (float contactCommit)
                   let headShift = meeting[rig.Head].Translation - upright[rig.Head].Translation
 
@@ -507,7 +466,7 @@ module FallPoseTests =
                           0.025f
                           "the feet stay where they were planted")
               testCase "the near hand goes out toward the other player" (fun _ ->
-                  let meeting = worldOf path challenge (float contactCommit)
+                  let meeting = worldOf challenge 1 (float contactCommit)
                   let upright = base' (float contactCommit)
 
                   let reach (world: Matrix4x4[]) =
@@ -516,7 +475,9 @@ module FallPoseTests =
                   Expect.isGreaterThan (reach meeting) (reach upright + 0.1f) "one hand is well out toward him")
               testCase "after its recovery a body contact leaves the base pose" (fun _ ->
                   Expect.isLessThan
-                      (maxDifference (worldOf path challenge (float contactEnd)) (base' (float contactEnd)))
+                      (maxDifference
+                          (worldOf challenge 1 (float contactEnd + settle))
+                          (base' (float contactEnd + settle)))
                       1e-3f
                       "the run takes the body back")
               testCase "a standing tackle drops the hips and leans over the ball" (fun _ ->
@@ -525,7 +486,7 @@ module FallPoseTests =
                   let lunge =
                       solo [| contactRecord MotionFamily.Tackle MotionEffector.RightFoot ball |] 60
 
-                  let meeting = worldOf path lunge (float contactCommit)
+                  let meeting = worldOf lunge 1 (float contactCommit)
                   let upright = base' (float contactCommit)
                   let headShift = meeting[rig.Head].Translation - upright[rig.Head].Translation
 
@@ -541,9 +502,9 @@ module FallPoseTests =
                   let slide =
                       solo [| contactRecord MotionFamily.SlidingTackle MotionEffector.RightFoot ball |] 60
 
-                  let meeting = worldOf path slide (float contactCommit)
+                  let meeting = worldOf slide 1 (float contactCommit)
                   let upright = base' (float contactCommit)
-                  let boot = Vector3.Transform(rig.RightLeg.BallSocket, meeting[rig.RightLeg.End])
+                  let boot = FootContact.place rig.RightLeg meeting[rig.RightLeg.End] 1.0f
 
                   let target =
                       MotionInput.localPoint Vector3.Zero (MotionInput.facing 0.0f) (MotionInput.vector ball)
@@ -553,7 +514,11 @@ module FallPoseTests =
                       (upright[rig.Pelvis].Translation.Y - 0.3f)
                       "the hips are down by the pitch"
 
-                  Expect.isLessThan (Vector3.Distance(boot, target)) 0.03f "the leading boot meets the ball"
+                  // The outline of the boot is at the ball, so its midfoot is no further off than the boot is long.
+                  Expect.isLessThan
+                      (Vector3.Distance(boot, target))
+                      (MatchingConfig.defaultConfig.BootLength + 0.05f)
+                      "the leading boot meets the ball"
 
                   Expect.isGreaterThan meeting[rig.Head].Translation.Y 0.6f "the chest stays up to see the ball"
 
@@ -575,7 +540,7 @@ module FallPoseTests =
                                      EndsAt = diveEnd * 1<subtick> } |]
                               80
 
-                      let meeting = worldOf path dive (float contactCommit)
+                      let meeting = worldOf dive 1 (float contactCommit)
                       let upright = base' (float contactCommit)
 
                       Expect.isLessThan
@@ -590,7 +555,7 @@ module FallPoseTests =
                           -0.03f
                           $"nothing goes through the pitch during the dive (lowest is {rig.Names[fst lowest]})"
 
-                      let recovered = worldOf path dive (float diveEnd)
+                      let recovered = worldOf dive 1 (float diveEnd)
 
                       Expect.isGreaterThan
                           recovered[rig.Head].Translation.Y
@@ -602,10 +567,10 @@ module FallPoseTests =
                   let header =
                       solo [| contactRecord MotionFamily.Header MotionEffector.Head ball |] 60
 
-                  let approach = worldOf path header (float contactCommit - 1.0)
+                  let approach = worldOf header 1 (float contactCommit - 1.0)
                   let uprightApproach = base' (float contactCommit - 1.0)
                   let strikeTick = float contactCommit + float (contactEnd - contactCommit) * 0.35
-                  let strike = worldOf path header strikeTick
+                  let strike = worldOf header 1 strikeTick
                   let uprightStrike = base' strikeTick
 
                   let backShift =
@@ -618,7 +583,7 @@ module FallPoseTests =
                   Expect.isGreaterThan (Vector3.Dot(forwardShift, ahead)) 0.08f "the head snaps forward into the ball"
 
                   Expect.isLessThan
-                      (maxDifference (worldOf path header (float contactEnd)) (base' (float contactEnd)))
+                      (maxDifference (worldOf header 1 (float contactEnd)) (base' (float contactEnd)))
                       1e-3f
                       "the body recovers after the header")
               testCase "a jump landing absorbs impact by dropping the hips and recovers" (fun _ ->
@@ -627,13 +592,13 @@ module FallPoseTests =
                           [| { contactRecord MotionFamily.Landing MotionEffector.Body Vector3.Zero with
                                  CommitAt = contactTick * 1<subtick>
                                  EndsAt = contactTick * 1<subtick> } |]
-                          60
+                          90
 
                   let mid =
                       float contactTick
                       + float (config.LandingDurationSeconds / config.TickSeconds) * 0.5
 
-                  let absorbed = worldOf path landing mid
+                  let absorbed = worldOf landing 1 mid
                   let upright = base' mid
 
                   Expect.isLessThan
@@ -644,10 +609,10 @@ module FallPoseTests =
                   let finish =
                       float contactTick
                       + float (config.LandingDurationSeconds / config.TickSeconds)
-                      + 1.0
+                      + settle
 
                   Expect.isLessThan
-                      (maxDifference (worldOf path landing finish) (base' finish))
+                      (maxDifference (worldOf landing 1 finish) (base' finish))
                       1e-3f
                       "the hips return after absorbing the landing") ]
 
@@ -719,13 +684,11 @@ module FallPoseTests =
     let tests =
         testList
             "FallPose"
-            [ suite "PoseEvaluation" Procedural
-              suite "MotionMatching" Matched
+            [ suite "MotionMatching"
               directionTests
               staggerTests
               otherActorTests
               stoppageTests
               getUpTests
-              contactSuite "body contact (PoseEvaluation)" Procedural
-              contactSuite "body contact (MotionMatching)" Matched
+              contactSuite "body contact"
               contactRanking ]

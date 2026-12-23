@@ -173,4 +173,7 @@ module Showcase =
 
                     true
                 else
-                    false }
+                    false
+
+            member _.TryTouch(actor, leftFoot, after, until, touch) =
+                source.TryTouch(actor, leftFoot, after, until, &touch) }

@@ -185,6 +185,49 @@ type WebGpuStadiumRenderer
 
     let sceneScratch = SceneBuilder.SceneScratch()
 
+    // The role is resolved once per sequence, so the lens stays on the same man after he loses the ball or slows down.
+    let mutable reviewed: struct (string * FootballEngine.PlayerId) voption = ValueNone
+
+    let reviewCamera (frame: RenderFrame) =
+        let beside (x: float) (y: float) (camera: ViewerCameraFrame) =
+            let subject = Vector3(float32 x, 0.0f, -float32 y)
+
+            { camera with
+                Position = camera.Position + subject
+                Target = camera.Target + subject }
+
+        match ViewerDiagnostics.cameraPin (), ViewerDiagnostics.subjectPin () with
+        | Some camera, Some role when role.StartsWith("ball", StringComparison.Ordinal) ->
+            Some(beside frame.Ball.Position.X frame.Ball.Position.Y camera)
+        | Some camera, Some role when frame.Players.Length > 0 ->
+            let kind = role.Split(':')[0]
+
+            let known =
+                match reviewed with
+                | ValueSome(struct (held, id)) when held = role -> frame.Players |> Array.tryFind (fun p -> p.Id = id)
+                | _ -> None
+
+            let player =
+                known
+                |> Option.defaultWith (fun () ->
+                    let speed (p: RenderPlayer) =
+                        Math.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Y * p.Velocity.Y)
+
+                    match kind with
+                    | "carrier" -> frame.Players |> Array.maxBy (fun p -> (if p.HasBall then 1 else 0), speed p)
+                    | "runner" -> frame.Players |> Array.maxBy speed
+                    | "walker" -> frame.Players |> Array.minBy (fun p -> abs (speed p - 1.3))
+                    | "jogger" -> frame.Players |> Array.minBy (fun p -> abs (speed p - 3.0))
+                    | "stander" -> frame.Players |> Array.minBy speed
+                    | slot ->
+                        frame.Players
+                        |> Array.tryFind (fun p -> string p.VisualSlot = slot)
+                        |> Option.defaultValue frame.Players[0])
+
+            reviewed <- ValueSome(struct (role, player.Id))
+            Some(beside player.Position.X player.Position.Y camera)
+        | camera, _ -> camera
+
     // Composition is pure; this is the one place where a rejected frame becomes an exception for the render worker.
     let buildScene
         (frame: RenderFrame)
@@ -196,7 +239,7 @@ type WebGpuStadiumRenderer
 
         let input: SceneInput =
             { CameraMode = cameraMode
-              Inspection = ViewerDiagnostics.cameraPin ()
+              Inspection = reviewCamera frame
               SightObstacles = sightObstacles
               Aspect = float32 surfaceWidth / float32 surfaceHeight
               TimeSeconds = viewing
@@ -248,10 +291,25 @@ type WebGpuStadiumRenderer
                         + $"{Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"
                     )
 
+    let mutable place: FootballEngine.Client.Audio.SoundPlace =
+        { Eye = Vector3.Zero
+          Right = Vector2.UnitX }
+
+    /// The scene is x along the pitch, y up and z against the pitch's y; sound is heard in pitch metres.
+    let listenFrom (camera: CameraState) =
+        let edge x =
+            let point = Vector4.Transform(Vector4(x, 0.0f, 0.5f, 1.0f), camera.Inverse)
+            Vector2(point.X, -point.Z) / point.W
+
+        place <-
+            { Eye = Vector3(camera.Position.X, -camera.Position.Z, camera.Position.Y)
+              Right = Vector2.Normalize(edge 1.0f - edge -1.0f) }
+
     let uploadScene (scene: FootballEngine.Client.Match3D.SceneFrame) =
         // Blade detail is a per-frame decision, so the grass pass follows the same camera that was just packed.
         showGrassDetail <- scene.ShowGrassDetail
         let camera = scene.Camera
+        listenFrom camera
         hdrOutput.Value.SetProjection(camera.NearPlane, camera.FarPlane, camera.FieldOfView, camera.Aspect)
         resources.Value.Upload(scene)
 
@@ -520,6 +578,8 @@ type WebGpuStadiumRenderer
     member _.SetShowFps(enabled: bool) = showFps <- enabled
     member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
     member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
+    /// Where the last frame was seen from.
+    member _.SoundPlace = place
 
     /// Takes effect on the next rendered frame; an unchanged identity costs nothing.
     member _.SetStadium(identity: StadiumIdentity) = requestedStadium <- identity

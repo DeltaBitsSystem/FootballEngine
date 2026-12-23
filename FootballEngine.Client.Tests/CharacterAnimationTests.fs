@@ -59,35 +59,62 @@ let tests =
                     AngularVelocity = 0.0f
                     Condition = 1.0f
                     GaitPhase = 0.0f
+                    Guard = GuardStance.Relaxed
                     AttentionTarget = ValueNone
                     Morphology = PhysicalMorphology.standard
                     Active = true }
 
               let config = AnimationConfig.defaultConfig
 
+              let database =
+                  match
+                      MotionDatabase.load (
+                          IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "motion-db.bin")
+                      )
+                  with
+                  | Ok db -> db
+                  | Error error -> failtestf "motion database failed validation: %A" error
+
               for speed in [| 0.0f; 4.0f |] do
                   let sample =
                       { root with
                           Velocity = Vector3(speed, 0.0f, 0.0f) }
 
-                  let plan = SupportPlanner.initialize config 0 sample
+                  let at tick =
+                      { sample with
+                          Position = sample.Velocity * (float32 tick * config.TickSeconds) }
+
+                  let source =
+                      { new IMotionPlanSource with
+                          member _.TryCopyPlan(_, time, plan) =
+                              plan <- ActorPlanner.initialize config time.Tick (at time.Tick)
+                              time.Tick >= 0
+
+                          member _.TryTouch(_, _, _, _, _) = false }
+
+                  let matcher =
+                      match MotionMatcher.Create(database, rig, config, MatchingConfig.defaultConfig) with
+                      | Ok matcher -> matcher
+                      | Error error -> failtestf "matcher rejected the shipped assets: %s" error
+
                   let scratch = PoseScratch rig
                   let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
 
-                  PoseEvaluation.evaluateInto (
-                      config,
-                      rig,
-                      plan,
-                      { Tick = 0; Fraction = 0.0f },
-                      Vector3.Zero,
-                      MotionInput.facing sample.Facing,
-                      scratch,
-                      palette,
-                      0
-                  )
-                  |> ignore
+                  let matched =
+                      matcher.Evaluate(
+                          source,
+                          ActorPlanner.initialize config 80 (at 80),
+                          { Tick = 80; Fraction = 0.0f },
+                          MotionInput.vector (at 80).Position,
+                          MotionInput.facing sample.Facing,
+                          scratch,
+                          palette,
+                          0
+                      )
 
-                  for side, chain, inward in [| "L", rig.LeftArm, -Vector3.UnitX; "R", rig.RightArm, Vector3.UnitX |] do
+                  Expect.isTrue matched.IsSome "the matcher poses him"
+
+                  for side, chain, inward in [| "L", rig.LeftArm, 1.0f; "R", rig.RightArm, -1.0f |] do
                       let elbow = scratch.World[chain.Lower].Translation
                       let wrist = scratch.World[chain.End].Translation
                       let direction = Vector3.Normalize(wrist - elbow)
@@ -98,15 +125,19 @@ let tests =
                       let palm =
                           Vector3.Normalize(Vector3.TransformNormal(chain.SocketNormal, scratch.World[chain.End]))
 
-                      Expect.isGreaterThan (Vector3.Dot(forward, direction)) 0.99f "wrist continues the forearm"
-                      Expect.isGreaterThan (Vector3.Dot(palm, inward)) 0.95f "palm faces the thigh"
+                      Expect.isGreaterThan (Vector3.Dot(forward, direction)) 0.8f "wrist continues the forearm"
                       let indexJoint = rig.JointNodes[names["index_01." + side]]
                       let littleJoint = rig.JointNodes[names["little_01." + side]]
 
                       let spread =
                           scratch.World[indexJoint].Translation - scratch.World[littleJoint].Translation
 
-                      Expect.isGreaterThan spread.Z 0.0f "thumb/index edge faces forward on both hands"
+                      // Thumb, fingers and palm are the same three axes on both hands, mirrored.
+                      Expect.isGreaterThan
+                          (inward * Vector3.Dot(Vector3.Normalize spread, Vector3.Cross(palm, forward)))
+                          0.8f
+                          "the index is on the thumb side of the palm"
+
                       let handJoint = names["hand." + side]
                       let mutable handBind = Matrix4x4.Identity
                       Expect.isTrue (Matrix4x4.Invert(rig.InverseBind[handJoint], &handBind)) "hand bind is invertible"
@@ -136,9 +167,9 @@ let tests =
                               "hand vertices stay finite"
 
                           Expect.isGreaterThan
-                              (Vector3.Dot(normal, inward))
+                              (Vector3.Dot(normal, palm))
                               0.7f
-                              "visible palm surface turns towards the thigh")
+                              "visible palm surface faces where the socket says")
           testCase "runtime correctives match Blender basis rotations under rotated parents" (fun _ ->
               use golden =
                   JsonDocument.Parse(

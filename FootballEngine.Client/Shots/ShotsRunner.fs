@@ -698,7 +698,13 @@ module ShotsRunner =
 
                         writer.WriteStartArray "scenes"
 
-                        for number, name, second, camera, inspection in (if recipeErrors.IsEmpty then scenes else []) do
+                        let stills =
+                            if recipeErrors.IsEmpty && (argument "--viewer-motion").IsNone then
+                                scenes
+                            else
+                                []
+
+                        for number, name, second, camera, inspection in stills do
                             // Grass wind is the renderer's only clock input, so pinning it to the scene second keeps captures reproducible.
                             ViewerDiagnostics.pinWindSeconds (Some(float second))
                             // Holding first makes the worker stop exactly on the scene second instead of overshooting it.
@@ -762,6 +768,59 @@ module ShotsRunner =
                             printfn $"[viewer] scene {number} {name} at {second}s -> {file}"
 
                         writer.WriteEndArray()
+
+                        match argument "--viewer-motion" with
+                        | None -> ()
+                        | Some path ->
+                            for sequence in Shots.motionSequences path do
+                                do! sendAcked (FootballEngine.LiveMatch.HoldAt(toTick sequence.Second))
+
+                                if liveTick () < toTick sequence.Second then
+                                    do! skipTo sequence.Second
+
+                                ViewerDiagnostics.pinSubject (Some $"{sequence.Subject}:{sequence.Name}")
+                                ViewerDiagnostics.pinCamera (Some sequence.Camera)
+                                do! Task.Delay 800
+                                let first = float (liveTick ())
+
+                                let step =
+                                    float SimulationClock.defaultClock.SubTicksPerSecond
+                                    / float sequence.FramesPerSecond
+
+                                // Under the 64 poses the presentation stream keeps, so every frame finds its pose.
+                                let chunk = 30
+                                let mutable released = int first
+
+                                for frame = 0 to sequence.Frames - 1 do
+                                    let target = first + float (frame + 1) * step
+                                    let tick = int (ceil (target - 1e-6))
+                                    ViewerDiagnostics.pinPresentationTick (Some target)
+
+                                    ViewerDiagnostics.pinWindSeconds (
+                                        Some(target / float SimulationClock.defaultClock.SubTicksPerSecond)
+                                    )
+
+                                    if tick > released then
+                                        released <- tick + chunk
+                                        do! sendAcked (FootballEngine.LiveMatch.HoldAt(released * 1<subtick>))
+
+                                    let! posed =
+                                        until
+                                            (fun () ->
+                                                int (liveTick ()) >= tick
+                                                && ViewerDiagnostics.submittedPresentationTick () >= target - 0.5)
+                                            (TimeSpan.FromSeconds 10.0)
+                                            1
+
+                                    if not posed then
+                                        eprintfn $"[motion] warning: {sequence.Name} frame {frame} was not presented"
+
+                                    do! automation.CaptureTo(Path.Combine(directory, $"{sequence.Name}-{frame:D3}.png"))
+
+                                ViewerDiagnostics.pinPresentationTick None
+                                ViewerDiagnostics.pinSubject None
+                                printfn $"[motion] {sequence.Name}: {sequence.Frames} frames from {sequence.Second}s"
+
                         ViewerDiagnostics.pinCamera None
                         ViewerDiagnostics.pinWindSeconds None
                         writer.WriteEndObject()

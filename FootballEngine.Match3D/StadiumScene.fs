@@ -203,28 +203,27 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
 
     let evaluatorFor (active: WebGpuStadiumRenderer) =
         match evaluator with
-        | Some value -> value
+        | Some value -> Some value
         | None ->
-            let matcher =
-                match
-                    MotionMatcher.Create(
-                        active.MotionDatabase,
-                        active.CharacterRig,
-                        AnimationConfig.defaultConfig,
-                        MatchingConfig.defaultConfig
-                    )
-                with
-                | Ok matcher -> Some matcher
-                | Error message ->
-                    // A database that does not fit the rig leaves the procedural body rather than no players.
-                    Diagnostics.Trace.WriteLine($"Motion matching disabled: {message}")
-                    None
+            match
+                MotionMatcher.Create(
+                    active.MotionDatabase,
+                    active.CharacterRig,
+                    AnimationConfig.defaultConfig,
+                    MatchingConfig.defaultConfig
+                )
+            with
+            | Ok matcher ->
+                let value =
+                    MotionPaletteEvaluator(active.CharacterRig, AnimationConfig.defaultConfig, matcher)
 
-            let value =
-                MotionPaletteEvaluator(active.CharacterRig, AnimationConfig.defaultConfig, matcher)
-
-            evaluator <- Some value
-            value
+                evaluator <- Some value
+                Some value
+            | Error message ->
+                // A motion database that does not fit the rig is a broken install, not a match to show.
+                failure <- Some message
+                Diagnostics.Trace.WriteLine($"The match viewer has no motion: {message}")
+                None
 
     // Without a match the scene target still has to hold a defined picture for the UI to compose over.
     let clear (frame: SceneFrame) =
@@ -237,10 +236,13 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
         match state with
         | None -> false
         | Some state ->
-            match ensureRenderer frame.Width frame.Height with
+            match
+                ensureRenderer frame.Width frame.Height
+                |> Option.bind (fun active ->
+                    evaluatorFor active |> Option.map (fun evaluator -> struct (active, evaluator)))
+            with
             | None -> false
-            | Some active ->
-                let activeEvaluator = evaluatorFor active
+            | Some(struct (active, activeEvaluator)) ->
                 active.SetCamera camera
                 active.SetShowFps showFps
                 active.SetShowPitchControl showPitchControl
@@ -340,6 +342,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
     member _.SetShowFps(enabled: bool) = showFps <- enabled
     member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
     member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
+
     member _.IsBound = state.IsSome
     member _.PresentedFrames = presentedFrames
     member _.Failure = failure

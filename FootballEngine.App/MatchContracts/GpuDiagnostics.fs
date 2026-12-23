@@ -67,6 +67,14 @@ module ViewerDiagnostics =
 
     let cameraPin () = Volatile.Read(&pinnedCamera)
 
+    /// Motion review keeps the lens beside one subject while the match runs. The pinned camera is then read as an
+    /// offset from that subject: "ball", or the player who fits the role when the sequence starts.
+    let mutable private pinnedSubject: string option = None
+
+    let pinSubject (subject: string option) = Volatile.Write(&pinnedSubject, subject)
+
+    let subjectPin () = Volatile.Read(&pinnedSubject)
+
     /// Interpolation between published poses follows the wall clock, so a capture taken mid-catch-up shows
     /// whichever pose the scheduler reached. Each pull while pinned moves the sample clock an hour ahead,
     /// which always clamps presentation to the newest pose; the pull count keeps timestamps increasing.

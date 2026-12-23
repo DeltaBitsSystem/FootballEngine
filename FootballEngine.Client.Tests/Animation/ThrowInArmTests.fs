@@ -23,14 +23,6 @@ module ThrowInArmTests =
         | Ok value -> value
         | Error error -> failtestf "%A" error
 
-    let private rig =
-        lazy
-            ((CharacterAsset.load (
-                System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "MatchViewer", "player.glb")
-              )
-              |> unwrap)
-                .Rig)
-
     let private root: MotionRootSample =
         { Actor = PlayerId 1
           Generation = 1
@@ -40,6 +32,7 @@ module ThrowInArmTests =
           AngularVelocity = 0.0f
           Condition = 1.0f
           GaitPhase = 0.0f
+          Guard = GuardStance.Relaxed
           AttentionTarget = ValueNone
           Morphology = PhysicalMorphology.standard
           Active = true }
@@ -73,6 +66,10 @@ module ThrowInArmTests =
             TaskId = 7UL
             Family = MotionFamily.FootStrike
             Effector = MotionEffector.LeftFoot
+            Phase = MotionEvidencePhase.Confirmed
+            OccurredAt = 12<subtick>
+            AvailableAt = 12<subtick>
+            ConfirmedPoint = ValueSome(Vector3(0.20f, 0.18f, 0.07f))
             StartedAt = 1<subtick>
             CommitAt = 12<subtick>
             EndsAt = 20<subtick>
@@ -100,25 +97,6 @@ module ThrowInArmTests =
         runtime.TryPlan(PlayerId 1, MotionTime.ofTicks time)
         |> unwrap
         |> ValueOption.get
-
-    let private evaluate (rig: RigDefinition) (plan: ActorPlan) (time: float) =
-        let scratch = PoseScratch rig
-        let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
-
-        PoseEvaluation.evaluateInto (
-            config,
-            rig,
-            plan,
-            MotionTime.ofTicks time,
-            Vector3.Zero,
-            MotionInput.facing plan.Root.Facing,
-            scratch,
-            palette,
-            0
-        )
-        |> ignore
-
-        scratch.World
 
     let private elements (m: Matrix4x4) =
         [| m.M11
@@ -195,125 +173,36 @@ module ThrowInArmTests =
     let private matchedWorld runtime time =
         matchedWorldWith OfficialGesture.NoGesture runtime time
 
-    let poseTests =
-        testList
-            "PoseEvaluation"
-            [ testCase "before the wind-up the arms stay on the procedural targets" (fun _ ->
-                  let rig = rig.Force()
-                  let plan = planAt (runtimeUntil [| prepared |] 80) 5.0
+    /// The same player drawn over and over by one matcher, as the viewer does.
+    let private matchedSequence (runtime: MotionRuntime) =
+        let rig, db = shipped.Force()
 
-                  Expect.isTrue plan.Hands.Active "a prepared throw-in is sealed before it starts"
+        let matcher =
+            match MotionMatcher.Create(db, rig, config, MatchingConfig.defaultConfig) with
+            | Ok matcher -> matcher
+            | Error error -> failtestf "matcher rejected the shipped assets: %s" error
 
-                  Expect.isLessThan
-                      (maxDifference (evaluate rig plan 5.0) (evaluate rig (planAt (plainRuntime ()) 5.0) 5.0))
-                      1e-4f
-                      "the wind-up has not begun, so the running arms are unchanged")
-              testCase "at the release both hands are above the head and within a ball of each other" (fun _ ->
-                  let rig = rig.Force()
-                  let world = evaluate rig (planAt (runtimeUntil [| prepared |] 80) 30.0) 30.0
-                  let baseline = evaluate rig (planAt (plainRuntime ()) 30.0) 30.0
-                  let head = world[rig.Head].Translation
-                  let left = hand world rig.LeftArm
-                  let right = hand world rig.RightArm
+        let scratch = PoseScratch rig
+        let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
 
-                  Expect.isGreaterThan left.Y head.Y "left hand is above the head node at release"
-                  Expect.isGreaterThan right.Y head.Y "right hand is above the head node at release"
+        fun (time: float) ->
+            let motion = MotionTime.ofTicks time
+            let plan = runtime.TryPlan(PlayerId 1, motion) |> unwrap |> ValueOption.get
 
-                  Expect.isLessThan (Vector3.Distance(left, right)) 0.35f "both hands hold one ball at release"
-
-                  Expect.isGreaterThan
-                      (Vector3.Distance(left, hand baseline rig.LeftArm))
-                      0.2f
-                      "the release visibly departs from the procedural swing")
-              testCase "mid follow-through both hands are in front of the chest" (fun _ ->
-                  let rig = rig.Force()
-                  let world = evaluate rig (planAt (runtimeUntil [| prepared |] 80) 35.0) 35.0
-                  let baseline = evaluate rig (planAt (plainRuntime ()) 35.0) 35.0
-                  let chest = world[rig.Torso].Translation
-                  let baselineChest = baseline[rig.Torso].Translation
-
-                  for arm in [| rig.LeftArm; rig.RightArm |] do
-                      let forward = Vector3.Dot(hand world arm - chest, Vector3.UnitZ)
-                      let running = Vector3.Dot(hand baseline arm - baselineChest, Vector3.UnitZ)
-
-                      Expect.isGreaterThan forward 0.0f "the throw drives the hand forward of the torso"
-
-                      Expect.isGreaterThan
-                          (forward - running)
-                          0.2f
-                          "the follow-through reaches well beyond the running swing")
-              testCase "the throw-in leaves both legs on their support plans" (fun _ ->
-                  let rig = rig.Force()
-                  let throwing = evaluate rig (planAt (runtimeUntil [| prepared |] 80) 20.0) 20.0
-                  let plain = evaluate rig (planAt (plainRuntime ()) 20.0) 20.0
-
-                  for leg in [| rig.LeftLeg; rig.RightLeg |] do
-                      let actual = Vector3.Transform(leg.BallSocket, throwing[leg.End])
-                      let expected = Vector3.Transform(leg.BallSocket, plain[leg.End])
-
-                      Expect.isLessThan
-                          (Vector3.Distance(actual, expected))
-                          1e-4f
-                          "a throw-in adds no foot motion to the planted legs")
-              testCase "after the blend the pose returns to the procedural one" (fun _ ->
-                  let rig = rig.Force()
-                  let plan = planAt (runtimeUntil [| prepared |] 80) 53.0
-
-                  Expect.isFalse plan.Hands.Active "the hands release the task once the blend has finished"
-
-                  Expect.isLessThan
-                      (maxDifference (evaluate rig plan 53.0) (evaluate rig (planAt (plainRuntime ()) 53.0) 53.0))
-                      1e-4f
-                      "the running swing has fully taken the arms back")
-              testCase "a cancelled throw-in leaves the arms procedural" (fun _ ->
-                  let rig = rig.Force()
-
-                  let cancelled = throwIn MotionEvidencePhase.Cancelled 2UL 5<subtick>
-
-                  let plan = planAt (runtimeUntil [| prepared; cancelled |] 80) 30.0
-
-                  Expect.isFalse plan.Hands.Active "a cancelled task owns no hands"
-
-                  Expect.isLessThan
-                      (maxDifference (evaluate rig plan 30.0) (evaluate rig (planAt (plainRuntime ()) 30.0) 30.0))
-                      1e-4f
-                      "a cancelled throw-in never reaches the pose")
-              testCase "a foot strike for the same actor still lands while the throw-in is in flight" (fun _ ->
-                  let rig = rig.Force()
-                  let plan = planAt (runtimeUntil [| prepared; footStrike |] 80) 12.0
-
-                  Expect.isTrue plan.Hands.Active "the wind-up is already under way at the strike"
-
-                  let world = evaluate rig plan 12.0
-                  let leg = rig.LeftLeg
-                  let actual = Vector3.Transform(leg.BallSocket, world[leg.End])
-
-                  let expected =
-                      MotionInput.localPoint
-                          Vector3.Zero
-                          (MotionInput.facing plan.Root.Facing)
-                          (MotionInput.vector footStrike.PredictedPoint)
-
-                  Expect.isLessThan
-                      (Vector3.Distance(actual, expected))
-                      0.01f
-                      "the left boot still reaches its strike point during the throw-in")
-              testCase "throw-in hands survive a checkpoint roundtrip" (fun _ ->
-                  let rig = rig.Force()
-                  let checkpoint = (runtimeUntil [| prepared |] 20).Checkpoint()
-                  let bytes = MotionCheckpointCodec.serialize checkpoint
-
-                  let restored = MotionCheckpointCodec.deserialize config identity bytes |> unwrap
-
-                  let plan = restored.Plans[0]
-
-                  Expect.isTrue plan.Hands.Active "the throw-in is still live in the checkpoint"
-                  Expect.equal plan.Hands checkpoint.Plans[0].Hands "every hand field is persisted"
-
-                  Expect.isLessThan
-                      (maxDifference (evaluate rig plan 20.0) (evaluate rig checkpoint.Plans[0] 20.0))
-                      1e-4f
-                      "a restored throw-in poses identically") ]
+            match
+                matcher.Evaluate(
+                    runtime :> IMotionPlanSource,
+                    plan,
+                    motion,
+                    Vector3.Zero,
+                    MotionInput.facing plan.Root.Facing,
+                    scratch,
+                    palette,
+                    0
+                )
+            with
+            | ValueSome _ -> Array.copy scratch.World
+            | ValueNone -> failtest "the matcher had no pose"
 
     let matcherTests =
         testList
@@ -388,20 +277,59 @@ module ThrowInArmTests =
                       "a cancelled throw-in never reaches the matched pose")
               testCase "a foot strike for the same actor still lands while the throw-in is in flight" (fun _ ->
                   let rig = fst (shipped.Force())
-                  let world = matchedWorld (runtimeUntil [| prepared; footStrike |] 80) 12.0
-                  let leg = rig.LeftLeg
-                  let actual = Vector3.Transform(leg.BallSocket, world[leg.End])
 
+                  let world =
+                      matchedWorld (runtimeUntil [| prepared; footStrike |] 80) (float (int footStrike.CommitAt))
+
+                  let leg = rig.LeftLeg
+
+                  let local =
+                      MotionInput.vector
+                      >> MotionInput.localPoint Vector3.Zero (MotionInput.facing 0.0f)
+
+                  let matching = MatchingConfig.defaultConfig
+
+                  // The sole stands where the outline of the boot, not its joint, meets the ball.
                   let expected =
-                      MotionInput.localPoint
-                          Vector3.Zero
-                          (MotionInput.facing 0.0f)
-                          (MotionInput.vector footStrike.PredictedPoint)
+                      FootReach.sole
+                          matching.BootLength
+                          matching.BootHalfWidth
+                          matching.BootContactHeight
+                          1.0f
+                          (FootContact.yaw leg world[leg.End])
+                          (local footStrike.PredictedPoint)
+                          (local footStrike.BallCenter)
 
                   Expect.isLessThan
-                      (Vector3.Distance(actual, expected))
-                      0.02f
-                      "the left boot still reaches its strike point during the throw-in") ]
+                      (Vector3.Distance(FootContact.place leg world[leg.End] 1.0f, expected))
+                      0.03f
+                      $"the left boot still reaches its strike point during the throw-in, {FootContact.place leg world[leg.End] 1.0f} for {expected}")
+              testCase "the arms go up and come down without a jump" (fun _ ->
+                  let rig = fst (shipped.Force())
+                  let world = matchedSequence (runtimeUntil [| prepared |] 100)
+                  let step = 0.5
+
+                  for joint in [ rig.LeftArm.Lower; rig.RightArm.Lower; rig.LeftArm.End; rig.RightArm.End ] do
+                      let path =
+                          [| for i in 0..120 -> (world (4.0 + step * float i)).[joint].Translation |]
+
+                      let seconds = float32 step * config.TickSeconds
+
+                      let worst =
+                          path
+                          |> Array.windowed 3
+                          |> Array.map (fun (p: Vector3[]) ->
+                              (p[2] - 2.0f * p[1] + p[0]).Length() / (seconds * seconds))
+                          |> Array.max
+
+                      // Straight from the hip to the head the hands pass the shoulders and the elbows flip: 2,000 m/s².
+                      Expect.isLessThan worst 900.0f $"{rig.Names[joint]} jumps, {worst:F0} m/s²")
+              testCase "throw-in hands survive a checkpoint roundtrip" (fun _ ->
+                  let checkpoint = (runtimeUntil [| prepared |] 20).Checkpoint()
+                  let bytes = MotionCheckpointCodec.serialize checkpoint
+                  let restored = MotionCheckpointCodec.deserialize config identity bytes |> unwrap
+                  Expect.isTrue restored.Plans[0].Hands.Active "the throw-in is still live in the checkpoint"
+                  Expect.equal restored.Plans[0].Hands checkpoint.Plans[0].Hands "every hand field is persisted") ]
 
     /// The referee's gestures override the captured arms only: a dropped ball in both hands, a signal along one arm.
     let gestureTests =
@@ -471,4 +399,4 @@ module ThrowInArmTests =
                           1e-3f
                           "the other arm is left to the captured motion") ]
 
-    let tests = testList "ThrowInArms" [ poseTests; matcherTests; gestureTests ]
+    let tests = testList "ThrowInArms" [ matcherTests; gestureTests ]

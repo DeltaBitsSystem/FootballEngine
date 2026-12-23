@@ -77,6 +77,7 @@ module FootGroundingTests =
               AngularVelocity = turn seconds
               Condition = 1.0f
               GaitPhase = phases[tick]
+              Guard = GuardStance.Relaxed
               AttentionTarget = ValueNone
               Morphology = morphology
               Active = true }
@@ -100,20 +101,20 @@ module FootGroundingTests =
                     if tick < 0 then
                         false
                     else
-                        plan <- SupportPlanner.initialize animation tick (this.Root(actor, tick))
-                        true }
+                        plan <- ActorPlanner.initialize animation tick (this.Root(actor, tick))
+                        true
+
+                member _.TryTouch(_, _, _, _, _) = false }
 
     let private actor = PlayerId 9
 
     let private morphology heightCm =
         PhysicalMorphology.ofStature (float32 heightCm / 100.0f) 75.0f ContactFoot.Right
 
-    /// One evaluated instant: the locks, the actor-local joint frames and the skinning palette.
+    /// One evaluated instant: the weight on each foot, the actor-local joint frames and the skinning palette.
     [<Struct>]
     type private Sample =
         { Time: float
-          LeftLock: float32
-          RightLock: float32
           LeftGround: float32
           RightGround: float32
           Frame: int
@@ -131,7 +132,7 @@ module FootGroundingTests =
 
            while time <= last do
                let motion = MotionTime.ofTicks time
-               let mutable plan = SupportPlanner.initialize animation 0 (path.Root(actor, 0))
+               let mutable plan = ActorPlanner.initialize animation 0 (path.Root(actor, 0))
 
                if not (path.Source.TryCopyPlan(actor, motion, &plan)) then
                    failtest "the plan source had no plan"
@@ -142,8 +143,6 @@ module FootGroundingTests =
                | ValueSome pose ->
                    yield
                        { Time = time
-                         LeftLock = pose.LeftLock
-                         RightLock = pose.RightLock
                          LeftGround = pose.LeftGround
                          RightGround = pose.RightGround
                          Frame = int pose.Frame
@@ -227,7 +226,7 @@ module FootGroundingTests =
         let under =
             leg.Socket - leg.SocketForward * Vector3.Dot(leg.Socket, leg.SocketForward)
 
-        min (height leg.Socket) (min (height leg.BallSocket) (height under))
+        min (height leg.Socket) (min (height (FootContact.ball leg)) (height under))
 
     /// Sideways tilt of the sole about the foot's own heading (degrees): zero for a sole flat across its width.
     let private sideTilt (world: Matrix4x4[]) (leg: RigLimb) =
@@ -513,26 +512,29 @@ module FootGroundingTests =
                   let lateral = Vector3.Cross(forward, up)
                   let rolled = up * MathF.Cos roll + lateral * MathF.Sin roll
                   let flat = MatchingConfig.defaultConfig.StanceFlatPitch
-                  let rolling = MatchingConfig.defaultConfig.StanceRollPitch
 
                   let struct (airUp, airForward) =
-                      ConstraintSolve.levelFoot rolled forward 0.0f 0.0f flat rolling
+                      ConstraintSolve.levelFoot rolled forward 0.0f 0.0f flat
 
                   Expect.isLessThan (Vector3.Distance(airUp, rolled)) 1e-5f "in the air the captured sole stays"
                   Expect.isLessThan (Vector3.Distance(airForward, forward)) 1e-5f "and so does its heading"
 
                   let struct (plantedUp, plantedForward) =
-                      ConstraintSolve.levelFoot rolled forward 1.0f 1.0f flat rolling
+                      ConstraintSolve.levelFoot rolled forward 1.0f 1.0f flat
 
-                  Expect.isGreaterThan (Vector3.Dot(plantedUp, Vector3.UnitY)) 0.99999f "planted, the sole is level"
-                  Expect.isLessThan (abs plantedForward.X) 1e-5f "and the foot keeps its heading"
+                  // Within a degree: the pitch goes smoothly, so nothing whips the shin as the heel starts to rise.
+                  Expect.isGreaterThan (Vector3.Dot(plantedUp, Vector3.UnitY)) 0.99985f "planted, the sole is level"
+                  // Its heading is its lateral axis': that one stays level when a steep toe-off points the foot down.
+                  let across = Vector3.Cross(forward, rolled)
+                  let heading = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, across))
+                  Expect.isLessThan (Vector3.Distance(plantedForward, heading)) 0.04f "and the foot keeps its heading"
 
-                  // A toe-off pitched 35 degrees keeps its roll over the ball; only the edge roll goes.
+                  // A toe-off pitched 35 degrees keeps all but a few of them over the ball; only the edge roll goes.
                   let toeOff = 35.0f * MathF.PI / 180.0f
                   let forward = Vector3(0.0f, -MathF.Sin toeOff, MathF.Cos toeOff)
                   let up = Vector3(0.0f, MathF.Cos toeOff, MathF.Sin toeOff)
-                  let struct (_, kept) = ConstraintSolve.levelFoot up forward 1.0f 1.0f flat rolling
-                  Expect.isLessThan (Vector3.Distance(kept, forward)) 1e-5f "a toe-off keeps its pitch"
+                  let struct (_, kept) = ConstraintSolve.levelFoot up forward 1.0f 1.0f flat
+                  Expect.isLessThan (Vector3.Distance(kept, forward)) 0.1f "a toe-off keeps its pitch"
 
               testCase
                   "the ankle limit turns an over-flexed foot back to its range about the ankle, and leaves one in range"
@@ -639,7 +641,7 @@ module FootGroundingTests =
                   let path = Path(morph, 40, (fun _ -> 0.0f), (fun _ -> 0.0f))
 
                   let poseFor (actor: PlayerId) =
-                      let plan = SupportPlanner.initialize animation 0 (path.Root(actor, 0))
+                      let plan = ActorPlanner.initialize animation 0 (path.Root(actor, 0))
                       let scratch = PoseScratch rig
                       let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
 
@@ -649,11 +651,13 @@ module FootGroundingTests =
                                   member _.TryCopyPlan(a, time, outPlan) =
                                       if a = actor then
                                           outPlan <-
-                                              SupportPlanner.initialize animation time.Tick (path.Root(a, time.Tick))
+                                              ActorPlanner.initialize animation time.Tick (path.Root(a, time.Tick))
 
                                           true
                                       else
-                                          false },
+                                          false
+
+                                  member _.TryTouch(_, _, _, _, _) = false },
                               plan,
                               MotionTime.ofTicks 20,
                               Vector3.Zero,

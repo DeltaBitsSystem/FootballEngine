@@ -12,16 +12,20 @@ open FootballEngine.Core.Match
 type MatchingConfig =
     {
         SearchIntervalTicks: int
-        AnchorIntervalTicks: int
-        CrossfadeTicks: int
+        /// Ticks a chain started by a seek runs before the instant asked for, and the longest gap it plays through
+        /// rather than starting again.
+        WarmupTicks: int
+        CatchUpTicks: int
         /// Normalised cost a candidate must save over continuing before the pose jumps to it.
         SwitchMargin: float32
+        /// Extra saving a switch needs right after another, fading over the dwell: a clip is given a step to play.
+        DwellMargin: float32
+        DwellSeconds: float32
+        /// Gap (cycles) between Core's stride and the capture's past which a clip may be left at once.
+        DwellPhaseGap: float32
         InertialHalfLife: float32
-        LockReleaseFrames: float32
-        LockEngageFrames: float32
-        /// Separation between anchor and captured sole at which a stance starts yielding, and is fully released.
-        LockSlipStart: float32
-        LockSlipEnd: float32
+        Footwork: FootworkConfig
+        Posture: PostureConfig
         MinPlaybackRate: float32
         MaxPlaybackRate: float32
         TrajectoryWeight: float32
@@ -32,6 +36,9 @@ type MatchingConfig =
         /// Weight of Core's stride phase against the capture's, so the foot Core touches the ball with is the one
         /// swinging in the pose.
         PhaseWeight: float32
+        /// Weight of a man's guard against the capture's: a goalkeeper set for a shot and a defender facing up the ball
+        /// have repertoires of their own.
+        GuardWeight: float32
         /// Seconds over which playback rate closes the gap between the capture's stride phase and Core's.
         PhaseLockSeconds: float32
         /// Root speed below which Core's stride clock holds, so phase says nothing about the legs.
@@ -43,16 +50,31 @@ type MatchingConfig =
         MinimumJumpFrames: int
         /// Capture a candidate must still have ahead of it, so continuing never runs out before the next search.
         HeadroomFrames: int
-        OverlayBlendSeconds: float32
+        /// Longest and shortest time (s) a foot takes over a ball it sees coming, and the time it takes to leave it.
+        TouchLeadSeconds: float32
+        TouchSwingSeconds: float32
+        TouchRecoverSeconds: float32
+        /// Height (m at standard stature) from the sole to the part of the boot that meets the ball.
+        BootContactHeight: float32
+        /// Distance (m at standard stature) from the middle of the sole to the boot's toe and to its side.
+        BootLength: float32
+        BootHalfWidth: float32
+        /// Furthest (m at standard stature) the hips go after a ball the leg alone cannot reach.
+        LungeReach: float32
+        /// How long (s) before a body contact the arm starts out.
+        BraceLeadSeconds: float32
         /// Distance from full leg extension at which the reach starts easing toward the limit.
         SoftReach: float32
-        /// The same easing for a planted foot. It never reaches zero: an anchor at the edge of reach would otherwise
-        /// snap the knee straight as the lock engages, yet the most it can cost the anchor is ~37 % of this.
+        /// The same easing for a planted foot. It never reaches zero: a place at the edge of reach would otherwise
+        /// snap the knee straight as the foot loads, yet the most it can cost the anchor is ~37 % of this.
         LockedSoftReach: float32
         /// How much the thigh's hinge adds to the captured knee bend when aiming an IK knee, per metre of stature.
         KneeFacingWeight: float32
         /// Families the locomotion search may enter; kicks and reaches are action clips, not gait.
         Families: string[]
+        /// The searched families of a defender on guard and of a goalkeeper set for a shot.
+        GuardFamily: string
+        GoalkeeperFamily: string
         /// Families whose clips are scanned for strikes the viewer can play in place of a leg-only swing.
         StrikeFamilies: string[]
         /// Sole speed (m/s) a swing must peak above, with the other foot planted, to count as a strike.
@@ -79,23 +101,29 @@ type MatchingConfig =
         /// Time-warp an action may take to land its contact frame on Core's commit.
         StrikeMinRate: float32
         StrikeMaxRate: float32
-        /// Pitch (radians) below which a planted foot lies flat, and above which it keeps its captured heel strike or
-        /// toe-off; between the two the kept share eases in.
+        /// Pitch (radians) of which a planted foot keeps half: a smaller one lies flat, and a heel strike or toe-off
+        /// well past it stays as captured.
         StanceFlatPitch: float32
-        StanceRollPitch: float32
         /// Seconds of capture the pelvis lift that stands planted soles on the grass is averaged over.
         GroundLiftSeconds: float32
         /// Most the pelvis drops (m at standard stature) so a planted foot reaches the grass within its soft reach.
         StanceMaxDrop: float32
-        /// Seconds over which that drop follows a stance in and out.
-        StanceDropRampSeconds: float32
+        /// Reach (m) a planted leg keeps in hand before the hips give way, and the half life they do it with.
+        StanceSlack: float32
+        StanceDropHalfLife: float32
         /// Most a planted foot rolls onto its ball or heel (radians) when the leg cannot reach the grass with it flat.
         HeelRiseMax: float32
-        /// Toe-out range (radians) of a planted foot while the player stands, and the turn rate (rad/s) by which a
-        /// pivot frees it.
+        /// Toe-out range (radians) of a foot while the player stands.
+        /// Most (rad) a foot of a man under way points in across his path.
+        MovingToeInMax: float32
         StandingToeOutMin: float32
         StandingToeOutMax: float32
-        StandingTurnRate: float32
+        /// Seconds he takes to pass between travelling and standing.
+        StandingBlendSeconds: float32
+        /// Height (m) of the lower end of the boot, and its speed over the pitch (m/s), under which the capture has a
+        /// foot down.
+        ContactHeight: float32
+        ContactSpeed: float32
         /// Heights (m at standard stature) of a foot's lowest point below which it lies flat across its width, and
         /// above which it keeps its captured roll; between the two the levelling eases out.
         FlatFootHeight: float32
@@ -108,14 +136,12 @@ type MatchingConfig =
         /// Athletic ready stance when standing still on the pitch: balanced foot width, subtle forward chest pitch
         /// (radians) and slight forward hand lift (m at standard stature) so idle players look alert, not stiff.
         AlertStanceWidth: float32
-        AlertChestPitch: float32
         AlertArmLift: float32
         /// Living idle ("free-roam" wait at kickoff and off-ball): per-player desynchronised lateral pelvis weight
-        /// shift (m), fore-aft foot stagger (m), torso stance yaw (rad) and pitch-scanning head yaw (rad).
+        /// shift (m), fore-aft foot stagger (m) and torso stance yaw (rad).
         IdleWeightSway: float32
         IdleStanceStagger: float32
         IdleTorsoYaw: float32
-        IdleHeadScanYaw: float32
     }
 
 /// One strike found in the capture: its contact frame is the swing foot's peak speed with the other foot planted,
@@ -137,8 +163,6 @@ type MatchedPose =
         Clip: int
         Frame: float32
         PlaybackRate: float32
-        LeftLock: float32
-        RightLock: float32
         /// How much of the body's weight each foot carried in the solve, 0 in the air to 1 planted.
         LeftGround: float32
         RightGround: float32
@@ -148,23 +172,20 @@ type MatchedPose =
     }
 
 module MatchingConfig =
-    // 128-tick motion checkpoints must start a fresh search chain, or a recovered window disagrees with live play.
-    let private checkpointTicks = 128
-
     let defaultConfig =
         { SearchIntervalTicks = 4
-          AnchorIntervalTicks = 64
-          CrossfadeTicks = 16
-          SwitchMargin = 0.15f
+          // A second and a quarter: the offsets of the cold start are gone and both feet have landed since.
+          WarmupTicks = 48
+          CatchUpTicks = 128
+          SwitchMargin = 1.5f
+          DwellMargin = 10.0f
+          // One walking step.
+          DwellSeconds = 0.8f
+          DwellPhaseGap = 0.12f
           // ~0.1 s hides a switch inside one footfall without smearing the next one.
           InertialHalfLife = 0.1f
-          LockReleaseFrames = 6.0f
-          // Short enough that a sprint stance (~8 capture frames) still spends most of its time fully planted.
-          LockEngageFrames = 3.0f
-          // Holding a foot the capture has carried a hand-width away stretches the leg past its reach; yielding
-          // there is a visible slide of millimetres per frame instead of a knee locked straight.
-          LockSlipStart = 0.07f
-          LockSlipEnd = 0.18f
+          Footwork = FootworkConfig.defaultConfig
+          Posture = PostureConfig.defaultConfig
           // Beyond ±25 % a time-warped stride stops reading as the captured gait.
           MinPlaybackRate = 0.8f
           MaxPlaybackRate = 1.25f
@@ -174,6 +195,7 @@ module MatchingConfig =
           FootVelocityWeight = 1.0f
           PelvisVelocityWeight = 1.0f
           PhaseWeight = 2.0f
+          GuardWeight = 0.8f
           // About one step: shorter would visibly speed the legs up and down, longer lets touches drift a step.
           PhaseLockSeconds = 0.3f
           // Core's GaitConfig.StandingSpeed; the viewer reads the same clock.
@@ -185,13 +207,24 @@ module MatchingConfig =
           MinimumJumpFrames = 20
           // Two search steps at the fastest playback rate (2 × 4 ticks × 1.5 frames × 1.25).
           HeadroomFrames = 16
-          OverlayBlendSeconds = 0.12f
+          // A player shapes for a touch about two running steps' swing ahead; a planted foot has to leave by the shorter.
+          TouchLeadSeconds = 0.4f
+          TouchSwingSeconds = 0.22f
+          TouchRecoverSeconds = 0.2f
+          // Midway up the side of the boot, where the inside and the instep meet a ball on the ground.
+          BootContactHeight = 0.05f
+          BootLength = 0.13f
+          BootHalfWidth = 0.045f
+          LungeReach = 0.3f
+          BraceLeadSeconds = 0.2f
           SoftReach = 0.04f
           LockedSoftReach = 0.012f
           // As much as a 10 degree knee bend on a 0.44 m thigh (7.6 cm), at standard stature: a bent leg keeps its
           // captured plane, and a straight one, which has none, keeps facing where its thigh faces.
           KneeFacingWeight = 0.042f
-          Families = [| "locomotion"; "walking"; "footwork" |]
+          Families = [| "locomotion"; "walking"; "footwork"; "guard"; "goalkeeper" |]
+          GuardFamily = "guard"
+          GoalkeeperFamily = "goalkeeper"
           StrikeFamilies = [| "kick" |]
           // A side-foot pass swings the sole at ~5 m/s; walking swing peaks near 3 m/s, so this separates the two.
           StrikeMinFootSpeed = 4.5f
@@ -218,26 +251,29 @@ module MatchingConfig =
           StrikeMinRate = 0.6f
           StrikeMaxRate = 1.4f
           // Capture noise tilts a planted CMU foot by up to 10 degrees; a heel strike or toe-off is well past 20.
-          StanceFlatPitch = 0.17f
-          StanceRollPitch = 0.35f
+          StanceFlatPitch = 0.25f
           // About one stride: CMU leaves one foot's floor a centimetre or two off the other's, and a shorter window
           // would bob the body at every step to follow it; the leg solve plants each foot exactly.
           GroundLiftSeconds = 0.5f
-          // Half a centimetre takes up what the soft reach gives away without moving the body visibly. Larger caps
-          // followed each stance into a tall walk's long reach and shook the pelvis: 1.5 cm by 5 to 7 g, 5 cm by
-          // 20 to 36 g. Past it the foot rolls onto its ball or heel instead (HeelRiseMax).
-          StanceMaxDrop = 0.005f
-          // About a quarter of a walking step: following a lock's three-frame ramp, the drop jumped as a walk
-          // changed feet.
-          StanceDropRampSeconds = 0.15f
+          // What a cut's outside leg lacks at full lean. Past it the foot rolls onto its ball or heel (HeelRiseMax).
+          StanceMaxDrop = 0.06f
+          // The last centimetre before a leg is straight, where the solve is soft.
+          StanceSlack = 0.02f
+          // A step of the most it gives is then under 2 g at the hips.
+          StanceDropHalfLife = 0.06f
           // A walker's heel is up about 30 degrees by toe-off and his toes about as far at heel strike; a stance
           // foot past the leg's reach rolls as far before the soft reach lets it fall short.
           HeelRiseMax = 0.5f
           // Standing at ease the feet turn out 5 to 10 degrees each; the capture's idle stood them at 13 and 17.
+          // The noise of a capture's straight foot; more reads as pigeon toes.
+          MovingToeInMax = 0.035f
           StandingToeOutMin = 0.087f
           StandingToeOutMax = 0.17f
-          // A turn on the spot faster than this is a pivot, whose feet point where the turn takes them.
-          StandingTurnRate = 0.5f
+          StandingBlendSeconds = 0.2f
+          // Capture noise lifts a standing CMU sole by 2 cm and moves it by a few tenths of a metre per second; a
+          // walking swing passes 1 m/s within 50 ms of leaving.
+          ContactHeight = 0.035f
+          ContactSpeed = 0.6f
           // A foot within 3 cm of the grass is about to carry weight or has just left it: a sole rolled onto its edge
           // there reads as a twisted ankle. By 10 cm it swings freely, and the capture's roll is the swing's own.
           FlatFootHeight = 0.03f
@@ -248,14 +284,12 @@ module MatchingConfig =
           FootSeparationWindowY = 0.24f
           // Balanced shoulder-width base and subtle relaxed-ready elbow bend (~7 deg) when standing still in live play.
           AlertStanceWidth = 0.24f
-          AlertChestPitch = 0.0f
           AlertArmLift = 0.05f
           // Desynchronised living idle so 22 players at kickoff never freeze as cloned statues: gentle weight shift
-          // (~2.8 cm), staggered natural foot base (~7.5 cm), slight personal torso turn (~8 deg) and head scan (~17 deg).
+          // (~2.8 cm), staggered natural foot base (~7.5 cm), slight personal torso turn (~8 deg).
           IdleWeightSway = 0.028f
           IdleStanceStagger = 0.075f
-          IdleTorsoYaw = 0.14f
-          IdleHeadScanYaw = 0.30f }
+          IdleTorsoYaw = 0.14f }
 
     let validate (config: MatchingConfig) =
         let positive values =
@@ -263,24 +297,30 @@ module MatchingConfig =
 
         if
             config.SearchIntervalTicks < 1
-            || config.AnchorIntervalTicks % config.SearchIntervalTicks <> 0
-            || checkpointTicks % config.AnchorIntervalTicks <> 0
-            || config.CrossfadeTicks % config.SearchIntervalTicks <> 0
-            || config.CrossfadeTicks < config.SearchIntervalTicks
-            || config.CrossfadeTicks > config.AnchorIntervalTicks
+            || config.WarmupTicks < 0
+            || config.CatchUpTicks < config.WarmupTicks + config.SearchIntervalTicks
         then
-            Error "matching intervals must nest: search divides crossfade and anchor, anchor divides the checkpoint"
+            Error "matching intervals must be positive, and a gap worth catching up longer than a cold start's warm-up"
         elif
             not (
                 positive
                     [| config.SwitchMargin
                        config.InertialHalfLife
-                       config.LockReleaseFrames
-                       config.LockEngageFrames
-                       config.LockSlipStart
+                       config.DwellSeconds
+                       config.DwellPhaseGap
+                       config.StandingBlendSeconds
+                       config.ContactHeight
+                       config.ContactSpeed
                        config.MinPlaybackRate
                        config.MaxPlaybackRate
-                       config.OverlayBlendSeconds
+                       config.TouchLeadSeconds
+                       config.TouchSwingSeconds
+                       config.TouchRecoverSeconds
+                       config.BootContactHeight
+                       config.BootLength
+                       config.BootHalfWidth
+                       config.LungeReach
+                       config.BraceLeadSeconds
                        config.SoftReach
                        config.LockedSoftReach
                        config.KneeFacingWeight
@@ -291,11 +331,6 @@ module MatchingConfig =
                        config.FootSeparationWindowZ
                        config.FootSeparationWindowY
                        config.AlertStanceWidth |]
-            )
-            || not (
-                Single.IsFinite config.AlertChestPitch
-                && config.AlertChestPitch >= 0.0f
-                && config.AlertChestPitch <= 0.3f
             )
             || not (
                 Single.IsFinite config.AlertArmLift
@@ -317,11 +352,6 @@ module MatchingConfig =
                 && config.IdleTorsoYaw >= 0.0f
                 && config.IdleTorsoYaw <= 0.4f
             )
-            || not (
-                Single.IsFinite config.IdleHeadScanYaw
-                && config.IdleHeadScanYaw >= 0.0f
-                && config.IdleHeadScanYaw <= 0.7f
-            )
             || config.LockedSoftReach > config.SoftReach
             || config.MinPlaybackRate > 1.0f
             || config.MaxPlaybackRate < 1.0f
@@ -329,18 +359,19 @@ module MatchingConfig =
             Error "matching timings and playback limits must be positive, with 1.0 inside the playback range"
         elif
             not (
-                [| config.TrajectoryWeight
+                [| config.DwellMargin
+                   config.TrajectoryWeight
                    config.FacingWeight
                    config.FootPositionWeight
                    config.FootVelocityWeight
                    config.PelvisVelocityWeight
                    config.PhaseWeight
+                   config.GuardWeight
                    config.CyclingSpeed |]
                 |> Array.forall (fun value -> Single.IsFinite value && value >= 0.0f)
             )
             || config.MinimumJumpFrames < 0
             || config.HeadroomFrames < 1
-            || config.LockSlipEnd <= config.LockSlipStart
             || config.Families.Length = 0
             || not (
                 Single.IsFinite config.StrikeApproachWeight
@@ -360,17 +391,16 @@ module MatchingConfig =
                        config.StrikeLeadSeconds
                        config.StrikeFollowSeconds
                        config.ReceptionMaxSpeedMismatch
-                       config.StanceRollPitch
                        config.GroundLiftSeconds
+                       config.StanceFlatPitch
                        config.StanceMaxDrop
-                       config.StanceDropRampSeconds
+                       config.StanceSlack
+                       config.StanceDropHalfLife
                        config.HeelRiseMax
                        config.StandingToeOutMax
-                       config.StandingTurnRate
+                       config.MovingToeInMax
                        config.FreeFootHeight |]
             )
-            || not (Single.IsFinite config.StanceFlatPitch && config.StanceFlatPitch >= 0.0f)
-            || config.StanceRollPitch <= config.StanceFlatPitch
             || not (Single.IsFinite config.StandingToeOutMin && config.StandingToeOutMin >= 0.0f)
             || config.StandingToeOutMax < config.StandingToeOutMin
             || not (Single.IsFinite config.FlatFootHeight && config.FlatFootHeight >= 0.0f)
@@ -379,4 +409,6 @@ module MatchingConfig =
             Error
                 "matching weights must be finite and non-negative, with at least one family and positive strike limits"
         else
-            Ok config
+            FootworkConfig.validate config.Footwork
+            |> Result.bind (fun _ -> PostureConfig.validate config.Posture)
+            |> Result.map (fun _ -> config)

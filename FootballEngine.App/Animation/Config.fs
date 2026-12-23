@@ -20,26 +20,6 @@ type AnimationConfig =
         RecoveryWindowTicks: int
         MaxActors: int
         TasksPerActor: int
-        StepWidth: float32
-        StepReach: float32
-        SwingSeconds: float32
-        MinSwingSeconds: float32
-        SwingSpeedFactor: float32
-        StepTrigger: float32
-        StepSpeedTrigger: float32
-        StepLeadSeconds: float32
-        RunFlightSpeed: float32
-        RunFlightOverlapSeconds: float32
-        MaxLegLeadFraction: float32
-        RetargetDistance: float32
-        ArmSwing: float32
-        ArmBendSpeed: float32
-        ArmIdleFlex: float32
-        ArmRunFlex: float32
-        ArmSwingFlexLimit: float32
-        FootSwingPitch: float32
-        PivotSensitivity: float32
-        PivotTriggerMinimumRatio: float32
         PelvisMaxDrop: float32
         /// How far a foot may turn against its shin from the bind (radians): flexion about the ankle's hinge, turn
         /// about the shin's long axis and roll about the foot's own length, each its own way.
@@ -51,18 +31,14 @@ type AnimationConfig =
         AnkleEversion: float32
         /// Share of each ankle range, at its end, over which the limit eases in instead of stopping the foot dead.
         AnkleSoftBand: float32
-        Clearance: float32
-        LeanSeconds: float32
-        MaxLean: float32
         MaxGazeYaw: float32
         MaxGazePitch: float32
         GazeNearDistance: float32
-        NeckShare: float32
-        MaxNeckYaw: float32
-        MaxNeckPitch: float32
         GazeRate: float32
         HandBlendSeconds: float32
         ThrowLoadingHold: float32
+        /// How far in front of the chest (m) the ball passes on its way up to a throw.
+        ThrowLiftForward: float32
         ThrowHoldUp: float32
         ThrowHoldBack: float32
         ThrowReleaseUp: float32
@@ -126,6 +102,8 @@ type AnimationConfig =
         SlideGetUpSeconds: float32
         /// Shortest time a body contact or tackle takes to build up in the body, in seconds.
         ContactRampSeconds: float32
+        /// Time an arm holding another player off stays out after the last contact.
+        BraceHoldSeconds: float32
         /// Goalkeeper dive: horizontal topple angle (radians), leg flexions while stretched, get-up duration (s),
         /// horizontal reach threshold (m) above which a keeper dives rather than catching upright, and half-spacing between palms (m).
         DivePitch: float32
@@ -149,32 +127,12 @@ module AnimationConfig =
             1.0f
             / float32 FootballEngine.Core.Match.SimulationClock.defaultClock.SubTicksPerSecond
           WindowTicks = 256
-          // Historical playback needs forward headroom, not a second complete live window. Motion matching inside a
-          // recovered window extrapolates its trajectory past this headroom rather than doubling the state budget.
-          RecoveryWindowTicks = 32
+          // Half before the instant sought, for the feet to settle over, and half after it, for the second the matcher
+          // looks ahead.
+          RecoveryWindowTicks = 128
           // Twenty-two players and the three officials, who move through the same boundary.
           MaxActors = 25
           TasksPerActor = 4
-          StepWidth = 0.12f
-          StepReach = 0.62f
-          SwingSeconds = 0.38f
-          MinSwingSeconds = 0.14f
-          SwingSpeedFactor = 0.35f
-          StepTrigger = 0.12f
-          StepSpeedTrigger = 0.015f
-          StepLeadSeconds = 0.10f
-          RunFlightSpeed = 3.6f
-          RunFlightOverlapSeconds = 0.035f
-          MaxLegLeadFraction = 0.50f
-          RetargetDistance = 0.08f
-          ArmSwing = 0.90f
-          ArmBendSpeed = 0.20f
-          ArmIdleFlex = 0.24f
-          ArmRunFlex = 1.50f
-          ArmSwingFlexLimit = 0.45f
-          FootSwingPitch = 0.40f
-          PivotSensitivity = 0.045f
-          PivotTriggerMinimumRatio = 0.4f
           PelvisMaxDrop = 0.08f
           // A loaded ankle passes 35 degrees of dorsiflexion in a lunge and a jog's mid-stance reaches 25: with the
           // soft band starting at 70 % of the limit, a 30 degree limit lifted planted heels 2 cm mid-stance. Past 40 the
@@ -195,21 +153,19 @@ module AnimationConfig =
           AnkleEversion = 0.35f
           // The last 30 % of each range eases in, so a foot meeting its limit decelerates instead of stopping.
           AnkleSoftBand = 0.3f
-          Clearance = 0.12f
-          LeanSeconds = 0.18f
-          MaxLean = 0.22f
-          MaxGazeYaw = 0.85f
+          // Neck and shoulders together look a little past square: the end of a check over the shoulder.
+          MaxGazeYaw = 1.75f
           MaxGazePitch = 0.30f
           GazeNearDistance = 3.0f
-          NeckShare = 0.45f
-          MaxNeckYaw = 0.38f
-          MaxNeckPitch = 0.18f
-          GazeRate = 3.5f
+          // Eyes and neck cross to a shoulder in a fifth of a second.
+          GazeRate = 9.0f
           // About half a running arm cycle: the arms recover into the swing instead of snapping back to it.
           HandBlendSeconds = 0.30f
           // The hands reach the held ball before the release starts, so the release accelerates from a pose
           // rather than jumping from the wind-up to the release point at the commit tick.
           ThrowLoadingHold = 0.70f
+          // An elbow's length in front of the chest, clear of the shoulders.
+          ThrowLiftForward = 0.42f
           // The ball is carried just above the crown so the wind-up reads as holding the ball, not the forehead.
           ThrowHoldUp = 0.12f
           // Loaded arms go behind the head; a shallower load leaves no visible wind-up.
@@ -322,6 +278,8 @@ module AnimationConfig =
           // Core announces a contain one subtick ahead; a lean and a hip drop built in 25 ms read as a joint popping.
           // A fifth of a second is a quick human weight shift, and the peak then lands just after the contact.
           ContactRampSeconds = 0.2f
+          // Core tells of a shield's contacts 0.45 s apart; shorter than that the arm would flap between them.
+          BraceHoldSeconds = 0.35f
           // 81 degrees: stretched nearly flat toward the post without burying the face in the pitch.
           DivePitch = 1.42f
           // Extended athletic dive legs, unlike a crumpled fall.
@@ -366,27 +324,7 @@ module AnimationConfig =
         elif
             not (Single.IsFinite config.TickSeconds)
             || not (
-                Single.IsFinite config.StepWidth
-                && Single.IsFinite config.StepReach
-                && Single.IsFinite config.SwingSeconds
-                && Single.IsFinite config.MinSwingSeconds
-                && Single.IsFinite config.SwingSpeedFactor
-                && Single.IsFinite config.StepTrigger
-                && Single.IsFinite config.StepSpeedTrigger
-                && Single.IsFinite config.StepLeadSeconds
-                && Single.IsFinite config.RunFlightSpeed
-                && Single.IsFinite config.RunFlightOverlapSeconds
-                && Single.IsFinite config.MaxLegLeadFraction
-                && Single.IsFinite config.RetargetDistance
-                && Single.IsFinite config.ArmSwing
-                && Single.IsFinite config.ArmBendSpeed
-                && Single.IsFinite config.ArmIdleFlex
-                && Single.IsFinite config.ArmRunFlex
-                && Single.IsFinite config.ArmSwingFlexLimit
-                && Single.IsFinite config.FootSwingPitch
-                && Single.IsFinite config.PivotSensitivity
-                && Single.IsFinite config.PivotTriggerMinimumRatio
-                && Single.IsFinite config.PelvisMaxDrop
+                Single.IsFinite config.PelvisMaxDrop
                 && Single.IsFinite config.AnkleDorsiflexion
                 && Single.IsFinite config.AnklePlantarflexion
                 && Single.IsFinite config.AnkleToeOut
@@ -394,18 +332,13 @@ module AnimationConfig =
                 && Single.IsFinite config.AnkleInversion
                 && Single.IsFinite config.AnkleEversion
                 && Single.IsFinite config.AnkleSoftBand
-                && Single.IsFinite config.Clearance
-                && Single.IsFinite config.LeanSeconds
-                && Single.IsFinite config.MaxLean
                 && Single.IsFinite config.MaxGazeYaw
                 && Single.IsFinite config.MaxGazePitch
                 && Single.IsFinite config.GazeNearDistance
-                && Single.IsFinite config.NeckShare
-                && Single.IsFinite config.MaxNeckYaw
-                && Single.IsFinite config.MaxNeckPitch
                 && Single.IsFinite config.GazeRate
                 && Single.IsFinite config.HandBlendSeconds
                 && Single.IsFinite config.ThrowLoadingHold
+                && Single.IsFinite config.ThrowLiftForward
                 && Single.IsFinite config.ThrowHoldUp
                 && Single.IsFinite config.ThrowHoldBack
                 && Single.IsFinite config.ThrowReleaseUp
@@ -449,6 +382,7 @@ module AnimationConfig =
                 && Single.IsFinite config.SlideLegExtension
                 && Single.IsFinite config.SlideGetUpSeconds
                 && Single.IsFinite config.ContactRampSeconds
+                && Single.IsFinite config.BraceHoldSeconds
                 && Single.IsFinite config.DivePitch
                 && Single.IsFinite config.DiveHipFlex
                 && Single.IsFinite config.DiveKneeFlex
@@ -461,33 +395,6 @@ module AnimationConfig =
                 && Single.IsFinite config.LandingDurationSeconds
             )
             || config.TickSeconds <= 0.0f
-            || config.StepWidth <= 0.0f
-            || config.StepReach <= config.StepWidth
-            || config.SwingSeconds <= config.TickSeconds
-            || config.MinSwingSeconds < config.TickSeconds
-            || config.MinSwingSeconds > config.SwingSeconds
-            || config.SwingSpeedFactor < 0.0f
-            || config.StepTrigger <= 0.0f
-            || config.StepSpeedTrigger < 0.0f
-            || config.StepLeadSeconds < 0.0f
-            || config.RunFlightSpeed <= 0.0f
-            || config.RunFlightOverlapSeconds < 0.0f
-            || config.RunFlightOverlapSeconds >= config.MinSwingSeconds
-            || config.MaxLegLeadFraction <= 0.0f
-            || config.MaxLegLeadFraction > 1.0f
-            || config.RetargetDistance <= 0.0f
-            || config.ArmSwing < 0.0f
-            || config.ArmBendSpeed <= 0.0f
-            || config.ArmIdleFlex <= 0.0f
-            || config.ArmRunFlex <= config.ArmIdleFlex
-            || config.ArmRunFlex >= MathF.PI
-            || config.ArmSwingFlexLimit <= 0.0f
-            || config.ArmSwingFlexLimit > 0.5f
-            || config.FootSwingPitch < 0.0f
-            || config.FootSwingPitch > 0.5f
-            || config.PivotSensitivity < 0.0f
-            || config.PivotTriggerMinimumRatio <= 0.0f
-            || config.PivotTriggerMinimumRatio > 1.0f
             || config.PelvisMaxDrop < 0.0f
             || config.PelvisMaxDrop > 0.2f
             || [| config.AnkleDorsiflexion
@@ -499,26 +406,17 @@ module AnimationConfig =
                |> Array.exists (fun limit -> limit <= 0.0f || limit >= MathF.PI * 0.5f)
             || config.AnkleSoftBand < 0.0f
             || config.AnkleSoftBand >= 1.0f
-            || config.LeanSeconds <= 0.0f
-            || config.Clearance < 0.0f
-            || config.Clearance > 1.0f
-            || config.MaxLean <= 0.0f
-            || config.MaxLean >= MathF.PI * 0.5f
             || config.MaxGazeYaw <= 0.0f
             || config.MaxGazeYaw >= MathF.PI
             || config.MaxGazePitch <= 0.0f
             || config.MaxGazePitch >= MathF.PI * 0.5f
             || config.GazeNearDistance <= 0.0f
-            || config.NeckShare <= 0.0f
-            || config.NeckShare >= 1.0f
-            || config.MaxNeckYaw <= 0.0f
-            || config.MaxNeckYaw > config.MaxGazeYaw
-            || config.MaxNeckPitch <= 0.0f
-            || config.MaxNeckPitch > config.MaxGazePitch
             || config.GazeRate <= 0.0f
             || config.HandBlendSeconds < config.TickSeconds
             || config.ThrowLoadingHold <= 0.0f
             || config.ThrowLoadingHold > 1.0f
+            || config.ThrowLiftForward < 0.0f
+            || config.ThrowLiftForward > 1.0f
             || config.ThrowHoldUp < 0.0f
             || config.ThrowHoldUp > 1.0f
             || config.ThrowHoldBack < 0.0f
@@ -607,6 +505,8 @@ module AnimationConfig =
             || config.SlideGetUpSeconds <= 0.0f
             || config.ContactRampSeconds < 0.0f
             || config.ContactRampSeconds > 1.0f
+            || config.BraceHoldSeconds < 0.0f
+            || config.BraceHoldSeconds > 2.0f
             || config.DivePitch <= 0.0f
             || config.DivePitch >= MathF.PI * 0.5f
             || config.DiveHipFlex < 0.0f

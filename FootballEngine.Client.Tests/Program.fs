@@ -38,6 +38,7 @@ let main argv =
               RivalCoachPresenterTests.tests
               CharacterAnimationTests.tests
               AthleteDressTests.tests
+              Animation.FootworkTests.tests
               Animation.MotionRuntimeTests.tests
               Animation.MotionTimelineTests.tests
               Animation.MotionDatabaseTests.tests

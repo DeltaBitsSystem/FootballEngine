@@ -311,7 +311,7 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                                 runtime.Frontier
                                 (min
                                     (checkpoint.Tick + MotionTrack.checkpointInterval - 1)
-                                    (tick + runtime.Config.RecoveryWindowTicks - 1))
+                                    (tick + runtime.Config.RecoveryWindowTicks / 2 - 1))
 
                         Ok(Some(runtime.Config, runtime.Identity, checkpoint, target, epoch))
                 | _ -> Ok None)
@@ -622,7 +622,10 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                 let unlocked =
                     { new IMotionPlanSource with
                         member _.TryCopyPlan(actor, time, plan) =
-                            this.TryCopyPlanUnlocked(runtime, actor, time, &plan) }
+                            this.TryCopyPlanUnlocked(runtime, actor, time, &plan)
+
+                        member _.TryTouch(actor, leftFoot, after, until, touch) =
+                            (runtime :> IMotionPlanSource).TryTouch(actor, leftFoot, after, until, &touch) }
 
                 action unlocked
             | _ -> fallback
@@ -636,6 +639,17 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
             try
                 match motion with
                 | Some runtime when not closed -> this.TryCopyPlanUnlocked(runtime, actor, time, &plan)
+                | _ -> false
+            finally
+                Monitor.Exit gate
+
+        member _.TryTouch(actor, leftFoot, after, until, touch) =
+            Monitor.Enter gate
+
+            try
+                match motion with
+                | Some runtime when not closed ->
+                    (runtime :> IMotionPlanSource).TryTouch(actor, leftFoot, after, until, &touch)
                 | _ -> false
             finally
                 Monitor.Exit gate

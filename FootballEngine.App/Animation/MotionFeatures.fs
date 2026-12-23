@@ -36,16 +36,22 @@ type MotionFeatures =
         Index: MotionFeatureIndex
         ClipOf: int[]
         Speed: float32[]
+        /// How the captured body itself speeds up, brakes and turns (m/s², in its own frame, X left and Z ahead): the
+        /// push its lean already answers.
+        Acceleration: Vector2[]
         /// Capture stride phase on Core's convention (left strike 0, right strike 0.5), NaN where the clip does not
         /// stride, and its rate in cycles per capture frame.
         Phase: float32[]
         PhaseRate: float32[]
+        /// Whether the capture has a foot down (left, right per frame), judged on whichever end of the boot is lowest: a
+        /// walker's push-off is still a stance, though his midfoot left the grass long before.
+        Down: bool[]
         /// Strikes in the action families, ordered by clip and contact frame.
         Strikes: MotionStrike[]
     }
 
 module MotionFeatures =
-    let dimensions = 29
+    let dimensions = 31
     let paddedDimensions = Simd.padCount8 dimensions
     /// Future samples in database frames (60 Hz): one, two and three thirds of a second ahead.
     let futureFrames = [| 20; 40; 60 |]
@@ -60,9 +66,14 @@ module MotionFeatures =
 
     /// Standing, Core's stride clock holds and must not pull the pose toward any phase.
     let trajectoryOnlyStill =
-        Array.init paddedDimensions (fun d -> if d < 12 || (d >= 24 && d < 27) then 1.0f else 0.0f)
+        Array.init paddedDimensions (fun d ->
+            if d < 12 || (d >= 24 && d < 27) || (d >= 29 && d < dimensions) then
+                1.0f
+            else
+                0.0f)
 
-    let fullStill = Array.init paddedDimensions (fun d -> if d < 27 then 1.0f else 0.0f)
+    let fullStill =
+        Array.init paddedDimensions (fun d -> if d < 27 || (d >= 29 && d < dimensions) then 1.0f else 0.0f)
 
     /// Phase from the contact labels: a left strike is 0 and a right strike 0.5, linear in between. Gaps longer
     /// than a slow walking step are pauses, not strides.
@@ -317,6 +328,79 @@ module MotionFeatures =
     /// need puts the lowest point of its planted feet (midfoot, ball, or the sole under the ankle) at zero; frames
     /// with no foot planted take it from their neighbours, and the lift is averaged over `seconds` so the body never
     /// follows one foot's capture error step by step. The leg solve then plants each foot exactly.
+    // A body turns its joints with accelerations up to a few hundred rad/s²; past this a marker jumped in the capture.
+    let private glitchAcceleration = 450.0f
+
+    // Frames either side of a jump that are smoothed with it, and the spread of the smoothing.
+    let private glitchReach = 6
+    let private glitchSpread = 2.5f
+
+    /// The database with the joints' jumps of a few frames smoothed out. Strikes and receptions keep every frame: the
+    /// snap of a kick is as sharp as a jump and is the point of it.
+    let steadied (db: MotionDatabase) (keep: string[]) =
+        let joints = db.DrivenJoints.Length
+        let rotations = Array.copy db.Rotations
+        let keep = Set.ofArray keep
+        let hz = float32 db.RateHz
+
+        let kernel =
+            [| for offset in -glitchReach .. glitchReach ->
+                   let u = float32 offset / glitchSpread
+                   MathF.Exp(-0.5f * u * u) |]
+
+        // An authored cycle has no markers to jump; its landings are meant to be that sharp.
+        let clips =
+            db.Clips
+            |> Array.filter (fun clip ->
+                not (keep.Contains clip.Family)
+                && not (clip.Source.StartsWith "FootballEngine authored"))
+
+        System.Threading.Tasks.Parallel.For(
+            0,
+            clips.Length * joints,
+            fun job ->
+                let clip = clips[job / joints]
+                let joint = job % joints
+                let last = clip.Start + clip.Count - 1
+                let weight = Array.zeroCreate<float32> clip.Count
+
+                let turn a b =
+                    Rotation.log (
+                        Quaternion.Normalize(db.Rotation(b, joint) * Quaternion.Conjugate(db.Rotation(a, joint)))
+                    )
+                    * hz
+
+                for frame = clip.Start + 1 to last - 1 do
+                    let jump = (turn frame (frame + 1) - turn (frame - 1) frame).Length() * hz
+
+                    if jump > glitchAcceleration then
+                        for near = max clip.Start (frame - glitchReach) to min last (frame + glitchReach) do
+                            let u = 1.0f - float32 (abs (near - frame)) / float32 (glitchReach + 1)
+                            let index = near - clip.Start
+                            weight[index] <- max weight[index] (min 1.0f (2.0f * u))
+
+                for index = 0 to clip.Count - 1 do
+                    if weight[index] > 0.0f then
+                        let frame = clip.Start + index
+                        let here = db.Rotation(frame, joint)
+                        let mutable sum = Vector4.Zero
+
+                        // Past an end of the clip its last frame stands, so the ends are pulled inward, not off.
+                        for offset = -glitchReach to glitchReach do
+                            let q = db.Rotation(Math.Clamp(frame + offset, clip.Start, last), joint)
+                            let v = Vector4(q.X, q.Y, q.Z, q.W)
+                            let v = if Quaternion.Dot(q, here) < 0.0f then -v else v
+                            sum <- sum + v * kernel[offset + glitchReach]
+
+                        let mean = Vector4.Normalize sum
+
+                        rotations[frame * joints + joint] <-
+                            Quaternion.Slerp(here, Quaternion(mean.X, mean.Y, mean.Z, mean.W), weight[index])
+        )
+        |> ignore
+
+        { db with Rotations = rotations }
+
     let grounded (db: MotionDatabase) (rig: RigDefinition) (seconds: float32) =
         validNodes db rig
         |> Result.map (fun nodes ->
@@ -342,7 +426,7 @@ module MotionFeatures =
                 let under =
                     leg.Socket - leg.SocketForward * Vector3.Dot(leg.Socket, leg.SocketForward)
 
-                min (height leg.Socket) (min (height leg.BallSocket) (height under))
+                min (height leg.Socket) (min (height (FootContact.ball leg)) (height under))
 
             for clip in db.Clips do
                 let need = Array.create clip.Count Single.NaN
@@ -405,6 +489,80 @@ module MotionFeatures =
 
             { db with Pelvis = pelvis })
 
+    /// Contact with hysteresis: a foot lands under the configured height and speed and leaves past half as much again,
+    /// and a stance or a gap shorter than two frames is capture noise.
+    let private contactsOf (db: MotionDatabase) (config: MatchingConfig) (places: Vector3[]) =
+        let down = Array.zeroCreate<bool> places.Length
+
+        for clip in db.Clips do
+            let last = clip.Start + clip.Count - 1
+
+            for foot = 0 to 1 do
+                let at frame = places[frame * 2 + foot]
+                let mutable planted = false
+
+                for frame = clip.Start to last do
+                    let before, after = max clip.Start (frame - 1), min last (frame + 1)
+
+                    let speed =
+                        Vector2(at(after).X - at(before).X, at(after).Z - at(before).Z).Length()
+                        * float32 db.RateHz
+                        / float32 (max 1 (after - before))
+
+                    let slack = if planted then 1.5f else 1.0f
+
+                    planted <-
+                        at(frame).Y < config.ContactHeight * slack
+                        && speed < config.ContactSpeed * slack
+
+                    down[frame * 2 + foot] <- planted
+
+                let runs value =
+                    let mutable start = clip.Start
+
+                    for frame = clip.Start + 1 to last + 1 do
+                        if frame > last || down[frame * 2 + foot] <> down[start * 2 + foot] then
+                            if
+                                frame - start <= 2
+                                && down[start * 2 + foot] = value
+                                && start > clip.Start
+                                && frame <= last
+                            then
+                                for index = start to frame - 1 do
+                                    down[index * 2 + foot] <- not value
+
+                            start <- frame
+
+                runs false
+                runs true
+
+        down
+
+    // Half the span (frames) a captured body's acceleration is measured over: wide enough to leave out the sway of a stride.
+    let private accelerationSpan = 10
+
+    let private accelerations (db: MotionDatabase) =
+        let result = Array.zeroCreate<Vector2> db.FrameCount
+
+        for clip in db.Clips do
+            let last = clip.Start + clip.Count - 1
+            let span = min accelerationSpan ((clip.Count - 1) / 2)
+
+            if span > 0 then
+                let seconds = float32 span / float32 db.RateHz
+
+                for frame = clip.Start to last do
+                    let at = Math.Clamp(frame, clip.Start + span, last - span)
+
+                    let bend (values: float32[]) =
+                        (values[at + span] - 2.0f * values[at] + values[at - span])
+                        / (seconds * seconds)
+
+                    let local = toLocal db.Yaw[at] (Vector3(bend db.GroundX, 0.0f, bend db.GroundZ))
+                    result[frame] <- Vector2(local.X, local.Z)
+
+        result
+
     let build (db: MotionDatabase) (rig: RigDefinition) (config: MatchingConfig) =
         validNodes db rig
         |> Result.map (fun nodes ->
@@ -416,6 +574,7 @@ module MotionFeatures =
             let local = Array.zeroCreate<RigLocalPose> rig.Bind.Length
             let world = Array.create rig.Bind.Length Matrix4x4.Identity
             let soles = Array.zeroCreate<Vector3> (count * 2)
+            let places = Array.zeroCreate<Vector3> (count * 2)
             let pelvis = Array.zeroCreate<Vector3> count
             let phase = Array.zeroCreate<float32> count
             let phaseRate = Array.zeroCreate<float32> count
@@ -435,6 +594,11 @@ module MotionFeatures =
                     soles[frame * 2] <- toWorld x z yaw (sole world rig.LeftLeg 1.0f)
                     soles[frame * 2 + 1] <- toWorld x z yaw (sole world rig.RightLeg 1.0f)
                     pelvis[frame] <- toWorld x z yaw db.Pelvis[frame]
+
+                    for foot, leg in [ 0, rig.LeftLeg; 1, rig.RightLeg ] do
+                        places[frame * 2 + foot] <- toWorld x z yaw (FootContact.place leg world[leg.End] 1.0f)
+
+            let down = contactsOf db config places
 
             for clip in db.Clips do
                 let last = clip.Start + clip.Count - 1
@@ -495,6 +659,9 @@ module MotionFeatures =
                         raw[row + 27] <- MathF.Sin angle
                         raw[row + 28] <- MathF.Cos angle
 
+                    raw[row + 29] <- if clip.Family = config.GoalkeeperFamily then 1.0f else 0.0f
+                    raw[row + 30] <- if clip.Family = config.GuardFamily then 1.0f else 0.0f
+
                     let gx = db.GroundX[next] - db.GroundX[previous]
                     let gz = db.GroundZ[next] - db.GroundZ[previous]
                     speed[frame] <- sqrt (gx * gx + gz * gz) / dt
@@ -514,7 +681,8 @@ module MotionFeatures =
                    [| 12..17 |], config.FootPositionWeight
                    [| 18..23 |], config.FootVelocityWeight
                    [| 24..26 |], config.PelvisVelocityWeight
-                   [| 27; 28 |], config.PhaseWeight |]
+                   [| 27; 28 |], config.PhaseWeight
+                   [| 29; 30 |], config.GuardWeight |]
 
             let mean = Array.zeroCreate<float32> d
             let scale = Array.zeroCreate<float32> d
@@ -631,8 +799,10 @@ module MotionFeatures =
               Index = index
               ClipOf = clipOf
               Speed = speed
+              Acceleration = accelerations db
               Phase = phase
-              PhaseRate = phaseRate })
+              PhaseRate = phaseRate
+              Down = down })
 
     /// Exact nearest candidate under the masked cost among those cheaper than `limit` (-1 when none is); group and
     /// chunk bounds only skip work that cannot win, so the answer equals a full scan's.

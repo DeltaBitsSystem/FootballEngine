@@ -10,9 +10,9 @@ open FootballEngine.Core.Match
 open FootballEngine.Client.Animation
 open FootballEngine.Client.Views.Components
 
-/// CPU pose evaluation owns its scratch and output; the GPU never selects or advances motion. With a matcher the
-/// captured database drives the body and the planner only supplies roots, ball tasks and gaze.
-type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher: MotionMatcher option) =
+/// CPU pose evaluation owns its scratch and output; the GPU never selects or advances motion. The
+/// captured database drives the body; the plan supplies the root, the tasks of hands and body, and the gaze.
+type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher: MotionMatcher) =
     let scratches = new ThreadLocal<PoseScratch>(fun () -> PoseScratch(rig))
 
     let palettes =
@@ -62,7 +62,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
            OfficialActor.farAssistant |]
 
     let emptyPlan =
-        SupportPlanner.initialize
+        ActorPlanner.initialize
             config
             0
             { Actor = PlayerId 0
@@ -73,6 +73,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
               AngularVelocity = 0.0f
               Condition = 1.0f
               GaitPhase = 0.0f
+              Guard = GuardStance.Relaxed
               AttentionTarget = ValueNone
               Morphology = PhysicalMorphology.standard
               Active = false }
@@ -93,28 +94,9 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
             let offset = slot * rig.JointNodes.Length
 
             let struct (posed, left, right) =
-                match matcher with
-                | Some matcher ->
-                    match
-                        matcher.Evaluate(source, plan, time, root, facing, slotScratch, palettes, offset, gesture)
-                    with
-                    | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
-                    | ValueNone -> struct (false, ValueNone, ValueNone)
-                | None ->
-                    let struct (left, right) =
-                        PoseEvaluation.evaluateInto (
-                            config,
-                            rig,
-                            plan,
-                            time,
-                            root,
-                            facing,
-                            slotScratch,
-                            palettes,
-                            offset
-                        )
-
-                    struct (true, left, right)
+                match matcher.Evaluate(source, plan, time, root, facing, slotScratch, palettes, offset, gesture) with
+                | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
+                | ValueNone -> struct (false, ValueNone, ValueNone)
 
             if left.IsSome then
                 Interlocked.Increment(&residuals) |> ignore

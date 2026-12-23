@@ -10,13 +10,7 @@ open FootballEngine.Core.Match
 [<Struct>]
 type private RetainedPlan =
     { Root: MotionRootSample
-      Left: FootPlan
-      Right: FootPlan
-      Acceleration: Vector3
-      Lean: Vector3
-      Gaze: Vector2
-      LeftOverlay: int16
-      RightOverlay: int16 }
+      Gaze: Vector2 }
 
 type MotionCheckpointIdentity =
     { PlannerVersion: int
@@ -95,6 +89,9 @@ type MotionRuntime
     let ticks = Array.create windowTicks -1
     let counts = Array.zeroCreate<int> windowTicks
     let mutable lastActorIndex = 0
+    // Confirmed touches in the order Core made them. A window of play holds a few dozen; the ring keeps several windows.
+    let touches = Array.zeroCreate<BallTouch> 256
+    let mutable touchCount = 0
     let current = Array.zeroCreate<ActorPlan> config.MaxActors
     let previousPlans = Array.zeroCreate<ActorPlan> config.MaxActors
     let mutable recovery: MotionRuntime option = None
@@ -103,61 +100,11 @@ type MotionRuntime
         Array.zeroCreate<TaskReservation> (config.MaxActors * config.TasksPerActor)
 
     let previousTasks = Array.zeroCreate<TaskReservation> tasks.Length
-    let currentLeft = Array.create config.MaxActors -1
-    let currentRight = Array.create config.MaxActors -1
-    let previousLeft = Array.create config.MaxActors -1
-    let previousRight = Array.create config.MaxActors -1
-    // Sized so a full live window ingests without growing the pool while the fall overlay still fits the two MiB
-    // budget; a pool that does run out grows rather than drop a foot task.
-    let initialOverlays = if defaultArg historical false then 28 else 120
-    let mutable overlays = Array.create initialOverlays FootOverlay.empty
-    let mutable overlayReferences = Array.zeroCreate<int> initialOverlays
     // Hands are rare and a live throw repeats the same overlay on every boundary, so they are pooled by content
     // rather than carried in each retained plan.
     let initialHands = if defaultArg historical false then 2 else 4
     let mutable handOverlays = Array.create initialHands HandOverlay.empty
     let mutable handReferences = Array.zeroCreate<int> initialHands
-
-    let retainOverlay (overlay: FootOverlay) previous =
-        if not overlay.Active then
-            -1
-        else
-            let mutable index = -1
-
-            if previous >= 0 && overlayReferences[previous] > 0 then
-                let saved = overlays[previous]
-
-                if
-                    saved.TaskId = overlay.TaskId
-                    && saved.Sequence = overlay.Sequence
-                    && saved.Recovery.Start = overlay.Recovery.Start
-                    && saved.Recovery.Target = overlay.Recovery.Target
-                then
-                    index <- previous
-
-            if index < 0 then
-                let mutable scan = 0
-
-                while scan < overlayReferences.Length && index < 0 do
-                    if overlayReferences[scan] = 0 then
-                        index <- scan
-
-                    scan <- scan + 1
-
-                if index < 0 then
-                    index <- overlays.Length
-                    let capacity = overlays.Length * 2
-                    Array.Resize(&overlays, capacity)
-                    Array.Resize(&overlayReferences, capacity)
-
-                overlays[index] <- overlay
-
-            overlayReferences[index] <- overlayReferences[index] + 1
-            index
-
-    let releaseOverlay index =
-        if index >= 0 then
-            overlayReferences[index] <- overlayReferences[index] - 1
 
     // Field comparison keeps the per-boundary path free of boxed struct equality.
     let sameHands (a: HandOverlay) (b: HandOverlay) =
@@ -276,18 +223,6 @@ type MotionRuntime
 
         { Root = plan.Root
           Tick = tick
-          Left = plan.Left
-          Right = plan.Right
-          LeftOverlay =
-            if plan.LeftOverlay < 0s then
-                FootOverlay.empty
-            else
-                overlays[int plan.LeftOverlay]
-          RightOverlay =
-            if plan.RightOverlay < 0s then
-                FootOverlay.empty
-            else
-                overlays[int plan.RightOverlay]
           Hands =
             if handIndex < 0 then
                 HandOverlay.empty
@@ -298,21 +233,11 @@ type MotionRuntime
                 BodyOverlay.empty
             else
                 bodyOverlays[bodyIndex]
-          Acceleration = plan.Acceleration
-          Lean = plan.Lean
           Gaze = plan.Gaze
           Seed = seed }
 
-    let store slot actor (plan: ActorPlan) left right hands body =
-        plans[slot * config.MaxActors + actor] <-
-            { Root = plan.Root
-              Left = plan.Left
-              Right = plan.Right
-              LeftOverlay = int16 left
-              RightOverlay = int16 right
-              Acceleration = plan.Acceleration
-              Lean = plan.Lean
-              Gaze = plan.Gaze }
+    let store slot actor (plan: ActorPlan) hands body =
+        plans[slot * config.MaxActors + actor] <- { Root = plan.Root; Gaze = plan.Gaze }
 
         overlayIndices[slot * config.MaxActors + actor] <- packIndices hands body
 
@@ -403,8 +328,6 @@ type MotionRuntime
         let previousCount = actorCount
         Array.Copy(current, previousPlans, current.Length)
         Array.Copy(tasks, previousTasks, tasks.Length)
-        Array.Copy(currentLeft, previousLeft, currentLeft.Length)
-        Array.Copy(currentRight, previousRight, currentRight.Length)
         Array.Clear tasks
         actorCount <- boundary.Roots.Length
 
@@ -433,20 +356,9 @@ type MotionRuntime
                     || root.Generation <> previous.Root.Generation
                     || root.Active <> previous.Root.Active
                 then
-                    SupportPlanner.initialize config tick root
+                    ActorPlanner.initialize config tick root
                 else
-                    SupportPlanner.advance config tick root previous
-
-            if
-                previousIndex >= 0
-                && previous.Root.Generation = root.Generation
-                && previous.Root.Active = root.Active
-            then
-                currentLeft[actor] <- previousLeft[previousIndex]
-                currentRight[actor] <- previousRight[previousIndex]
-            else
-                currentLeft[actor] <- -1
-                currentRight[actor] <- -1
+                    ActorPlanner.advance config tick root previous
 
             if previousIndex >= 0 && previous.Root.Generation = root.Generation then
                 Array.Copy(
@@ -465,6 +377,53 @@ type MotionRuntime
                 | ValueSome _ -> residualCount <- residualCount + 1UL
                 | ValueNone -> ()
 
+            // A man slides at the ball whether he gets it or not; any other touch exists once it has happened.
+            let sliding =
+                record.Family = MotionFamily.SlidingTackle
+                && record.Phase <> MotionEvidencePhase.Cancelled
+
+            if
+                (sliding
+                 || (record.Phase = MotionEvidencePhase.Confirmed && record.ConfirmedPoint.IsSome))
+                && (record.Effector = MotionEffector.LeftFoot
+                    || record.Effector = MotionEffector.RightFoot)
+                && (record.Family = MotionFamily.FootStrike
+                    || record.Family = MotionFamily.Reception
+                    || record.Family = MotionFamily.Trap
+                    || record.Family = MotionFamily.Dribble
+                    || record.Family = MotionFamily.Tackle
+                    || sliding)
+            then
+                let known =
+                    if sliding then
+                        Array.FindIndex(
+                            touches,
+                            fun touch -> touch.TaskId = record.TaskId && touch.Actor = record.Actor
+                        )
+                    else
+                        -1
+
+                let slot =
+                    if known >= 0 then
+                        known
+                    else
+                        touchCount <- touchCount + 1
+                        (touchCount - 1) % touches.Length
+
+                touches[slot] <-
+                    { TaskId = record.TaskId
+                      Actor = record.Actor
+                      LeftFoot = (record.Effector = MotionEffector.LeftFoot)
+                      Family = record.Family
+                      Tick = int record.CommitAt
+                      Point =
+                        MotionInput.vector (record.ConfirmedPoint |> ValueOption.defaultValue record.PredictedPoint)
+                      Centre = MotionInput.vector record.BallCenter
+                      Power =
+                        record.OutgoingVelocity
+                        |> ValueOption.map _.Length()
+                        |> ValueOption.defaultValue 0.0f }
+
             // Retired participation still consumes journal sequence without reserving a new actor's limbs.
             cursor <- record.Sequence + 1UL
 
@@ -474,28 +433,6 @@ type MotionRuntime
 
             current[actor] <-
                 { plan with
-                    LeftOverlay =
-                        TaskPlanner.sealFoot
-                            config
-                            tick
-                            plan.Root
-                            tasks
-                            offset
-                            config.TasksPerActor
-                            MotionEffector.LeftFoot
-                            plan.Left
-                            plan.LeftOverlay
-                    RightOverlay =
-                        TaskPlanner.sealFoot
-                            config
-                            tick
-                            plan.Root
-                            tasks
-                            offset
-                            config.TasksPerActor
-                            MotionEffector.RightFoot
-                            plan.Right
-                            plan.RightOverlay
                     Hands = TaskPlanner.sealHands config tick tasks offset config.TasksPerActor
                     Body = TaskPlanner.sealBody config tick plan.Root tasks offset config.TasksPerActor plan.Body }
 
@@ -503,18 +440,13 @@ type MotionRuntime
 
         if ticks[slot] >= 0 then
             for actor = 0 to counts[slot] - 1 do
-                let old = plans[slot * config.MaxActors + actor]
-                releaseOverlay (int old.LeftOverlay)
-                releaseOverlay (int old.RightOverlay)
                 let cell = overlayIndices[slot * config.MaxActors + actor]
                 releaseHands (handsOf cell)
                 releaseBody (bodyOf cell)
 
         for actor = 0 to actorCount - 1 do
             let plan = current[actor]
-            currentLeft[actor] <- retainOverlay plan.LeftOverlay currentLeft[actor]
-            currentRight[actor] <- retainOverlay plan.RightOverlay currentRight[actor]
-            store slot actor plan currentLeft[actor] currentRight[actor] (retainHands plan.Hands) (retainBody plan.Body)
+            store slot actor plan (retainHands plan.Hands) (retainBody plan.Body)
 
         ticks[slot] <- tick
         counts[slot] <- actorCount
@@ -569,11 +501,9 @@ type MotionRuntime
             Array.Fill(ticks, -1)
             Array.Clear current
             Array.Clear tasks
-            Array.Clear overlayReferences
+            touchCount <- 0
             Array.Clear handReferences
             Array.Clear bodyReferences
-            Array.Fill(currentLeft, -1)
-            Array.Fill(currentRight, -1)
             Array.Copy(checkpoint.Plans, current, checkpoint.ActorCount)
             Array.Copy(checkpoint.Tasks, tasks, checkpoint.Tasks.Length)
             actorCount <- checkpoint.ActorCount
@@ -588,17 +518,7 @@ type MotionRuntime
 
                 for actor = 0 to actorCount - 1 do
                     let plan = current[actor]
-                    currentLeft[actor] <- retainOverlay plan.LeftOverlay -1
-                    currentRight[actor] <- retainOverlay plan.RightOverlay -1
-
-                    store
-                        slot
-                        actor
-                        plan
-                        currentLeft[actor]
-                        currentRight[actor]
-                        (retainHands plan.Hands)
-                        (retainBody plan.Body)
+                    store slot actor plan (retainHands plan.Hands) (retainBody plan.Body)
 
             Ok()
 
@@ -644,5 +564,28 @@ type MotionRuntime
                 | Some work when time.Tick <= work.Frontier ->
                     found <- (work :> IMotionPlanSource).TryCopyPlan(actor, time, &plan)
                 | _ -> ()
+
+            found
+
+        member _.TryTouch(actor, leftFoot, after, until, touch) =
+            let mutable found = false
+
+            for index = max 0 (touchCount - touches.Length) to touchCount - 1 do
+                let known = touches[index % touches.Length]
+
+                if
+                    known.Tick > after
+                    && known.Tick <= until
+                    && known.LeftFoot = leftFoot
+                    && known.Actor = actor
+                    && (not found || known.Tick < touch.Tick)
+                then
+                    touch <- known
+                    found <- true
+
+            if not found then
+                match recovery with
+                | Some work -> found <- (work :> IMotionPlanSource).TryTouch(actor, leftFoot, after, until, &touch)
+                | None -> ()
 
             found

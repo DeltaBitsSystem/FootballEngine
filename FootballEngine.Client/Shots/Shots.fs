@@ -178,6 +178,36 @@ module Shots =
             Some(ViewerCamera.inspection (point "eye") (point "target") (shot.GetProperty("fov").GetSingle())))
         |> List.ofSeq
 
+    /// One player or the ball followed for consecutive frames of match time, for `--viewer-motion`. Motion cannot be
+    /// judged on a still: a foot that slides or a body that shakes only shows from one frame to the next.
+    type MotionSequence =
+        { Name: string
+          Second: int
+          Subject: string
+          Camera: FootballEngine.Client.Match3D.ViewerCameraFrame
+          Frames: int
+          FramesPerSecond: int }
+
+    let internal motionSequences (path: string) =
+        use document = Text.Json.JsonDocument.Parse(File.ReadAllText path)
+
+        document.RootElement.GetProperty("sequences").EnumerateArray()
+        |> Seq.map (fun entry ->
+            let point (name: string) =
+                let values =
+                    entry.GetProperty(name).EnumerateArray() |> Seq.map _.GetSingle() |> Array.ofSeq
+
+                Numerics.Vector3(values[0], values[1], values[2])
+
+            { Name = entry.GetProperty("name").GetString()
+              Second = entry.GetProperty("second").GetInt32()
+              Subject = entry.GetProperty("subject").GetString()
+              Camera = ViewerCamera.inspection (point "eye") (point "target") (entry.GetProperty("fov").GetSingle())
+              Frames = entry.GetProperty("frames").GetInt32()
+              FramesPerSecond = entry.GetProperty("fps").GetInt32() })
+        |> Seq.sortBy _.Second
+        |> List.ofSeq
+
     let tryParse (args: string[]) : Options option =
         let getValue (flag: string) =
             args

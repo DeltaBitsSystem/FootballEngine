@@ -326,40 +326,37 @@ module ConstraintSolve =
 
     /// The orientation a foot takes near and on the grass: its heading stays; its roll about its own length goes by
     /// `level`; and by `ground`, how planted it is, a small pitch, which on a planted foot is capture noise, lies
-    /// flat while a heel strike or toe-off pitch past `rollPitch` keeps its roll. With both weights 0 the captured
-    /// frame comes back exactly. Returns the sole's normal and the foot's forward.
-    let levelFoot
-        (normal: Vector3)
-        (forward: Vector3)
-        (level: float32)
-        (ground: float32)
-        (flatPitch: float32)
-        (rollPitch: float32)
-        =
-        let horizontal = Vector3(forward.X, 0.0f, forward.Z)
+    /// flat while a heel strike or toe-off pitch well past `flatPitch` keeps its roll. With both weights 0 the captured
+    /// frame comes back exactly. Everything is measured from the foot's lateral axis, which stays near level however
+    /// steep the toe-off: its own forward passes the vertical there, and a heading read from it spun the foot round.
+    /// Returns the sole's normal and the foot's forward.
+    let levelFoot (normal: Vector3) (forward: Vector3) (level: float32) (ground: float32) (flatPitch: float32) =
+        let side = Vector3.Cross(forward, normal)
+        let horizontal = Vector3(side.X, 0.0f, side.Z)
         let length = horizontal.Length()
-        // A foot pointing at the grass or the sky has no heading to keep; levelling fades out before that.
-        let heading = Math.Clamp((length - 0.1f) / 0.2f, 0.0f, 1.0f)
+        // A foot lying on its edge has no heading to keep; levelling fades out before that.
+        let heading = Math.Clamp((length - 0.3f) / 0.3f, 0.0f, 1.0f)
         let level = level * heading
         let ground = ground * heading
 
         if level <= 0.0f && ground <= 0.0f then
             struct (normal, forward)
         else
-            let along = horizontal / length
-            let pitch = MathF.Atan2(-forward.Y, length)
-            let keep = Math.Clamp((abs pitch - flatPitch) / (rollPitch - flatPitch), 0.0f, 1.0f)
-            let keep = keep * keep * (3.0f - 2.0f * keep)
-            let pitch = pitch * (1.0f + (keep - 1.0f) * ground)
-            let ahead = along * MathF.Cos pitch - Vector3.UnitY * MathF.Sin pitch
-            let up = Vector3.UnitY * MathF.Cos pitch + along * MathF.Sin pitch
-            let lateral = Vector3.Cross(ahead, up)
+            let flat = horizontal / length
 
-            let roll =
-                MathF.Atan2(Vector3.Dot(normal, lateral), Vector3.Dot(normal, up))
-                * (1.0f - level)
+            let turn =
+                Quaternion.Slerp(Quaternion.Identity, between side flat, Math.Clamp(level, 0.0f, 1.0f))
 
-            struct (up * MathF.Cos roll + lateral * MathF.Sin roll, ahead)
+            let forward = Vector3.Transform(forward, turn)
+            let normal = Vector3.Transform(normal, turn)
+            let ahead = Vector3.Cross(Vector3.UnitY, flat)
+            let pitch = MathF.Atan2(-forward.Y, Vector3.Dot(forward, ahead))
+            // Never much steeper than the pitch itself, so a heel that passes from flat to raised in two hundredths of
+            // a second does not whip the shin with it.
+            let keep = pitch * pitch / (pitch * pitch + flatPitch * flatPitch)
+            let axis = Vector3.Normalize(Vector3.Cross(forward, normal))
+            let ease = Quaternion.CreateFromAxisAngle(axis, pitch * (1.0f - keep) * ground)
+            struct (Vector3.Transform(normal, ease), Vector3.Transform(forward, ease))
 
     /// The toes' rest turn against the foot, from the bind.
     let toeRest (bindWorld: Matrix4x4[]) (leg: RigLimb) toe =

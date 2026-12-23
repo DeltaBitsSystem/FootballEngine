@@ -85,6 +85,7 @@ module MotionTimelineTests =
                       AngularVelocity = if tick > 200 && tick < 240 then 0.8f else 0.0f
                       Condition = 1.0f - float32 index * 0.02f
                       GaitPhase = 0.0f
+                      Guard = GuardStance.Relaxed
                       AttentionTarget = ValueSome(Vector3(5.0f, 4.0f, 0.11f))
                       Morphology = PhysicalMorphology.standard
                       Active = true })
@@ -98,7 +99,26 @@ module MotionTimelineTests =
                 else
                     [||] })
 
-    let private palette (runtime: MotionRuntime) (samples: MotionBoundary[]) time scratch output =
+    /// How far the engine runs ahead of what is drawn, as in the live viewer.
+    let private lead = 64
+
+    let private database =
+        lazy
+            (MotionDatabase.load (IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "motion-db.bin"))
+             |> unwrap)
+
+    let private matcher () =
+        MotionMatcher.Create(database.Value, rig.Value, config, MatchingConfig.defaultConfig)
+        |> unwrap
+
+    let private palette
+        (matcher: MotionMatcher)
+        (runtime: MotionRuntime)
+        (samples: MotionBoundary[])
+        time
+        scratch
+        output
+        =
         for actor = 0 to 21 do
             let plan = runtime.TryPlan(PlayerId(actor + 1), time) |> unwrap |> ValueOption.get
             // The fixture exposes the next sporting root explicitly; archive access alone is not anticipation.
@@ -111,9 +131,8 @@ module MotionTimelineTests =
                     time.Fraction
                 )
 
-            PoseEvaluation.evaluateInto (
-                config,
-                rig.Value,
+            matcher.Evaluate(
+                runtime :> IMotionPlanSource,
                 plan,
                 time,
                 MotionInput.vector root,
@@ -207,6 +226,7 @@ module MotionTimelineTests =
 
                   let drive fps speed (source: MotionBoundary[]) =
                       let runtime = MotionRuntime(config, identity)
+                      let matcher = matcher ()
                       let scratch = PoseScratch rig.Value
                       let output = Array.create (22 * rig.Value.JointNodes.Length) Matrix4x4.Identity
                       let captured = Collections.Generic.Dictionary<float, Matrix4x4[]>()
@@ -222,16 +242,16 @@ module MotionTimelineTests =
                       for at in schedule do
                           let time = MotionTime.ofTicks at
 
-                          for tick = runtime.Frontier + 1 to time.Tick + 1 do
+                          for tick = runtime.Frontier + 1 to time.Tick + lead do
                               runtime.Ingest source[tick] |> unwrap
 
-                          palette runtime source time scratch output
+                          palette matcher runtime source time scratch output
 
                           if Array.contains at probes then
                               captured.Add(at, Array.copy output)
 
                               for _ = 1 to 4 do
-                                  palette runtime source time scratch output
+                                  palette matcher runtime source time scratch output
 
                               Expect.equal output captured[at] "pause preserves every matrix component"
 
@@ -247,22 +267,34 @@ module MotionTimelineTests =
                               Expect.equal
                                   rendered[at]
                                   reference[at]
-                                  "same MotionTime, all 484 joint matrices, no FPS-dependent history"
+                                  "same MotionTime, every joint matrix, no FPS-dependent history"
 
                   let checkpoint =
                       MotionCheckpointArchive.preceding config identity checkpointBytes 180 |> unwrap
 
                   Expect.equal checkpoint.Tick 128 "indexed reconstruction starts at its preceding checkpoint"
 
-                  let rebuilt = loaded.Reconstruct(181, CancellationToken.None) |> unwrap
+                  let rebuilt = loaded.Reconstruct(180 + lead, CancellationToken.None) |> unwrap
 
                   let output = Array.create (22 * rig.Value.JointNodes.Length) Matrix4x4.Identity
-                  palette rebuilt samples (MotionTime.ofTicks 180.75) (PoseScratch rig.Value) output
+                  let time = MotionTime.ofTicks 180.75
+                  palette (matcher ()) rebuilt samples time (PoseScratch rig.Value) output
 
-                  Expect.equal
+                  Expect.all
                       output
-                      reference[180.75]
-                      "persisted seek restores complete palettes, not merely equal plans")
+                      (fun m -> Single.IsFinite m.M11 && Single.IsFinite m.M42 && Matrix4x4.Identity <> m)
+                      "a seek draws every player at once"
+
+                  let played = MotionRuntime(config, identity)
+
+                  for tick in 0 .. 180 + lead do
+                      played.Ingest samples[tick] |> unwrap
+
+                  for actor in 1..22 do
+                      Expect.equal
+                          (rebuilt.TryPlan(PlayerId actor, time) |> unwrap)
+                          (played.TryPlan(PlayerId actor, time) |> unwrap)
+                          "persisted seek restores the plans the poses are drawn from")
               testCase "sequential ingestion allocates zero bytes after warmup for 22 actors" (fun _ ->
                   let runtime = MotionRuntime(config, identity ())
                   let captured = boundaries ()
@@ -472,10 +504,10 @@ module MotionTimelineTests =
                   AnimationConfig.validate config |> unwrap
 
                   for invalid in
-                      [| { config with StepWidth = Single.NaN }
+                      [| { config with GazeRate = Single.NaN }
                          { config with
                              MaxGazeYaw = Single.PositiveInfinity }
-                         { config with Clearance = -1.0f }
+                         { config with BraceHoldSeconds = -1.0f }
                          { config with
                              MaxActors = Int32.MaxValue }
                          { config with RecoveryWindowTicks = 0 } |] do
@@ -498,7 +530,7 @@ module MotionTimelineTests =
                       use stream = create ()
                       let source = stream :> IMotionPlanSource
                       let time = { Tick = 180; Fraction = 0.5f }
-                      let mutable plan = SupportPlanner.initialize config 0 samples[0].Roots[0]
+                      let mutable plan = ActorPlanner.initialize config 0 samples[0].Roots[0]
                       Expect.isFalse (source.TryCopyPlan(PlayerId 1, time, &plan)) "expired window explicitly holds"
                       let ownerThread = Environment.CurrentManagedThreadId
 

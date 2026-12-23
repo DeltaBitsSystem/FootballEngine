@@ -281,7 +281,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                      |> Result.bind (fun db ->
                          MotionMatcher.Create(db, character.Rig, motionConfig, MatchingConfig.defaultConfig))
                  with
-                 | Ok matcher -> MotionPaletteEvaluator(character.Rig, motionConfig, Some matcher)
+                 | Ok matcher -> MotionPaletteEvaluator(character.Rig, motionConfig, matcher)
                  | Error message -> invalidOp message
              | Error message -> invalidOp message)
 
@@ -327,6 +327,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                       AngularVelocity = float32 player.AngularVelocity
                       Condition = float32 player.Condition / 100.0f
                       GaitPhase = 0.0f
+                      Guard = GuardStance.Relaxed
                       AttentionTarget =
                         ValueSome(
                             System.Numerics.Vector3(
@@ -741,7 +742,6 @@ module Program =
     [<EntryPoint>]
     let main args =
         match args with
-        | [| "--motion-bench"; output |] -> ProceduralMotionBench.run output
-        | [| "--motion-corpus"; output |] -> MotionCorpus.run output false
-        | [| "--motion-corpus"; "--matched"; output |] -> MotionCorpus.run output true
+        | [| "--motion-audit"; directory; from; seconds; seed |] ->
+            MotionAudit.run directory (int from) (int seconds) (uint64 seed)
         | _ -> runNative ()

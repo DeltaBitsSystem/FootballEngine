@@ -4,207 +4,261 @@ open System
 open System.Numerics
 open Fenix.Engine.Core
 
-/// Critically damped per-actor biomechanical state: smoothed acceleration (for banking & COM drop),
-/// inertial gaze (neck/head anticipation), and banking roll. Stored per actor in `Chain` / `PoseScratch`.
+type PostureConfig =
+    {
+        /// Share of the inclination that would balance the body against its own acceleration, and the most it leans.
+        LeanShare: float32
+        MaxLean: float32
+        LeanHalfLife: float32
+        /// Share of the lean's sideways travel the feet take, away from the push.
+        FeetShare: float32
+        /// How far the hips sink into a lean, as a share of their height per square radian.
+        LeanDrop: float32
+        /// Share of the lean the neck takes back, so the eyes stay level.
+        HeadLevel: float32
+        /// Yaw (rad) the head turns alone before the shoulders follow, the share they take past it, and their most.
+        HeadFreeYaw: float32
+        /// Share of a look the neck takes; the head turns the rest.
+        NeckShare: float32
+        TorsoShare: float32
+        MaxTorsoYaw: float32
+        MaxHeadYaw: float32
+        MaxHeadPitch: float32
+        HeadHalfLife: float32
+        TorsoHalfLife: float32
+        /// Condition under which tiredness shows, and the chest slump (rad) of an exhausted player.
+        TiredCondition: float32
+        TiredSlump: float32
+    }
+
+module PostureConfig =
+    let defaultConfig =
+        {
+          // The capture already leans with its own steady run; the rest of the balance is Core's starts, stops and cuts.
+          LeanShare = 0.6f
+          MaxLean = 0.28f
+          LeanHalfLife = 0.09f
+          // The middle of the body is a little over the hips, so the feet move about as far as the hips do.
+          FeetShare = 0.5f
+          // Knees bend into a cut: 5 cm at the deepest lean, which keeps the outside leg on the grass.
+          LeanDrop = 0.7f
+          HeadLevel = 0.6f
+          HeadFreeYaw = 0.5f
+          NeckShare = 0.45f
+          TorsoShare = 0.45f
+          MaxTorsoYaw = 0.55f
+          // A neck turns about 70 degrees each way; the shoulders give the rest of a look behind.
+          MaxHeadYaw = 1.2f
+          MaxHeadPitch = 0.45f
+          // A quick glance takes the head a quarter of a second, at 10 rad/s at most; the shoulders lag it.
+          HeadHalfLife = 0.065f
+          TorsoHalfLife = 0.11f
+          TiredCondition = 0.65f
+          TiredSlump = 0.075f }
+
+    let validate (config: PostureConfig) =
+        let values =
+            [| config.LeanShare
+               config.MaxLean
+               config.LeanHalfLife
+               config.FeetShare
+               config.LeanDrop
+               config.HeadLevel
+               config.HeadFreeYaw
+               config.NeckShare
+               config.TorsoShare
+               config.MaxTorsoYaw
+               config.MaxHeadYaw
+               config.MaxHeadPitch
+               config.HeadHalfLife
+               config.TorsoHalfLife
+               config.TiredCondition
+               config.TiredSlump |]
+
+        if
+            values |> Array.forall (fun value -> Single.IsFinite value && value > 0.0f)
+            && config.LeanShare <= 1.0f
+            && config.HeadLevel <= 1.0f
+            && config.FeetShare <= 1.0f
+            && config.TorsoShare <= 1.0f
+            && config.MaxLean < MathF.PI / 4.0f
+            && config.MaxHeadYaw < MathF.PI / 2.0f
+        then
+            Ok config
+        else
+            Error "posture limits must be positive, shares at most 1 and angles anatomical"
+
+/// The weight and the attention of a body at a tick: how far it leans, in the world so that turning does not swing the
+/// lean round with it, and where the head and the shoulders have got to on their way to the gaze.
 [<Struct>]
-type BiomechanicsState =
-    { LastTime: float32
-      SmoothedAccel: Vector3
-      AccelVel: Vector3
-      GazeYaw: float32
-      GazeYawVel: float32
-      GazePitch: float32
-      GazePitchVel: float32
-      BankRoll: float32
-      BankRollVel: float32 }
+type PostureState =
+    {
+        Lean: Vector3
+        LeanVelocity: Vector3
+        /// Head yaw and pitch, and shoulder yaw, relative to the body.
+        Look: Vector3
+        LookVelocity: Vector3
+    }
 
     static member Zero =
-        { LastTime = -1.0f
-          SmoothedAccel = Vector3.Zero
-          AccelVel = Vector3.Zero
-          GazeYaw = 0.0f
-          GazeYawVel = 0.0f
-          GazePitch = 0.0f
-          GazePitchVel = 0.0f
-          BankRoll = 0.0f
-          BankRollVel = 0.0f }
+        { Lean = Vector3.Zero
+          LeanVelocity = Vector3.Zero
+          Look = Vector3.Zero
+          LookVelocity = Vector3.Zero }
 
-/// Human biomechanical overlays applied on top of retargeted motion:
-/// 1) Centripetal banking & longitudinal pitch + COM drop on sharp cuts and sprints.
-/// 2) Critically damped inertial gaze (neck + head) for natural ball/pass anticipation.
-/// 3) Arm counterbalance during turns and fatigue posture droop at low physical condition.
 module MotionBiomechanics =
+    let private gravity = 9.81f
 
-    let private accelDamping = SpringDamper.halfLifeToDamping 0.10f
-    let private gazeDamping = SpringDamper.halfLifeToDamping 0.09f
-    let private bankDamping = SpringDamper.halfLifeToDamping 0.11f
-
-    let private isFiniteVec3 (v: Vector3) =
+    let private finite (v: Vector3) =
         Single.IsFinite v.X && Single.IsFinite v.Y && Single.IsFinite v.Z
 
-    let private isFiniteState (s: BiomechanicsState) =
-        Single.IsFinite s.LastTime
-        && isFiniteVec3 s.SmoothedAccel
-        && isFiniteVec3 s.AccelVel
-        && Single.IsFinite s.GazeYaw
-        && Single.IsFinite s.GazeYawVel
-        && Single.IsFinite s.GazePitch
-        && Single.IsFinite s.GazePitchVel
-        && Single.IsFinite s.BankRoll
-        && Single.IsFinite s.BankRollVel
-
-    /// Advances `state` for `time` (in subticks) and layers locomotion banking, COM drop,
-    /// inertial gaze, arm counterbalance, and fatigue posture onto `local`.
-    let apply
-        (config: AnimationConfig)
-        (rig: RigDefinition)
-        (plan: ActorPlan)
-        (time: float32)
-        (facing: float32)
-        (upright: float32)
-        (airborne: float32)
-        (state: byref<BiomechanicsState>)
-        (local: RigLocalPose[])
-        =
-        if not (isFiniteState state) || (state.LastTime >= 0.0f && time < state.LastTime) then
-            state <- BiomechanicsState.Zero
-
-        let dt =
-            if state.LastTime < 0.0f then
-                config.TickSeconds
-            else
-                Math.Clamp((time - state.LastTime) * config.TickSeconds, 0.0f, 0.10f)
-
-        // Transform linear acceleration + centripetal turn acceleration (ω × v) into actor-local space (+Z forward, +X left).
-        let speedVec = MotionInput.vector plan.Root.Velocity
-        let omega = Vector3(0.0f, plan.Root.AngularVelocity, 0.0f)
-        let centripetal = Vector3.Cross(omega, speedVec)
-        let worldAccel = plan.Acceleration + centripetal
-
-        let rawLocalAccel =
-            Vector3.TransformNormal(worldAccel, Matrix4x4.CreateRotationY(-facing))
-
-        let localAccel =
-            if isFiniteVec3 rawLocalAccel then
-                rawLocalAccel
+    /// One tick toward the lean that balances `acceleration` (world, m/s²) and toward `gaze` (yaw and pitch, rad).
+    let advance (config: PostureConfig) dt (acceleration: Vector3) (gaze: Vector2) (state: PostureState) =
+        let push =
+            if finite acceleration then
+                Vector3(acceleration.X, 0.0f, acceleration.Z)
             else
                 Vector3.Zero
 
-        let struct (nextAccel, nextAccelVel) =
-            if dt > 1e-5f then
-                SpringDamper.trackVec3 state.SmoothedAccel state.AccelVel localAccel accelDamping dt
+        let size = push.Length()
+
+        let target =
+            if size < 1e-4f then
+                Vector3.Zero
             else
-                struct (localAccel, Vector3.Zero)
+                push / size * min config.MaxLean (config.LeanShare * MathF.Atan(size / gravity))
 
-        // Target banking roll into lateral/centripetal acceleration and pitch into sprint/braking.
-        // Inactive during body overlays (falls, slides, tackles, dives) so authored contact physics stay exact.
-        let active =
-            if plan.Body.Active then
-                0.0f
-            else
-                upright * (1.0f - airborne)
+        let struct (lean, leanVelocity) =
+            SpringDamper.trackVec3
+                state.Lean
+                state.LeanVelocity
+                target
+                (SpringDamper.halfLifeToDamping config.LeanHalfLife)
+                dt
 
-        let targetBank = Math.Clamp(-nextAccel.X * 0.036f, -0.26f, 0.26f) * active
+        let yaw = if Single.IsFinite gaze.X then gaze.X else 0.0f
+        let pitch = if Single.IsFinite gaze.Y then gaze.Y else 0.0f
 
-        let struct (nextBank, nextBankVel) =
-            if dt > 1e-5f then
-                SpringDamper.trackScalar state.BankRoll state.BankRollVel targetBank bankDamping dt
-            else
-                struct (targetBank, 0.0f)
+        let torso =
+            float32 (sign yaw)
+            * min config.MaxTorsoYaw (config.TorsoShare * max 0.0f (abs yaw - config.HeadFreeYaw))
 
-        let targetPitch = Math.Clamp(nextAccel.Z * 0.018f, -0.12f, 0.16f) * active
+        let struct (torsoYaw, torsoVelocity) =
+            SpringDamper.trackScalar
+                state.Look.Z
+                state.LookVelocity.Z
+                torso
+                (SpringDamper.halfLifeToDamping config.TorsoHalfLife)
+                dt
 
-        // Fatigue posture: tired players (< 65% condition) carry subtle forward chest slump and shoulder droop.
-        let fatigue = Math.Clamp((0.65f - plan.Root.Condition) / 0.65f, 0.0f, 1.0f) * active
+        let damping = SpringDamper.halfLifeToDamping config.HeadHalfLife
 
-        let fatiguePitch = fatigue * 0.075f
-        let totalPitch = targetPitch + fatiguePitch
+        // The head aims with what the shoulders have not given yet, so it arrives first and eases back as they follow.
+        let struct (headYaw, headVelocity) =
+            SpringDamper.trackScalar
+                state.Look.X
+                state.LookVelocity.X
+                (Math.Clamp(yaw - torsoYaw, -config.MaxHeadYaw, config.MaxHeadYaw))
+                damping
+                dt
 
-        // Apply torso banking roll + pitch + subtle twist into turn.
-        let gazeX = if Single.IsFinite plan.Gaze.X then plan.Gaze.X else 0.0f
-        let gazeY = if Single.IsFinite plan.Gaze.Y then plan.Gaze.Y else 0.0f
-        let torsoYaw = Math.Clamp(gazeX * 0.18f, -0.22f, 0.22f) * active
+        let struct (headPitch, pitchVelocity) =
+            SpringDamper.trackScalar
+                state.Look.Y
+                state.LookVelocity.Y
+                (Math.Clamp(pitch, -config.MaxHeadPitch, config.MaxHeadPitch))
+                damping
+                dt
 
-        if abs nextBank > 1e-4f || abs totalPitch > 1e-4f || abs torsoYaw > 1e-4f then
-            let torso = local[rig.Torso]
+        { Lean = lean
+          LeanVelocity = leanVelocity
+          Look = Vector3(headYaw, headPitch, torsoYaw)
+          LookVelocity = Vector3(headVelocity, pitchVelocity, torsoVelocity) }
 
-            local[rig.Torso] <-
-                { torso with
-                    Rotation =
-                        Quaternion.Normalize(
-                            torso.Rotation
-                            * Quaternion.CreateFromYawPitchRoll(torsoYaw, totalPitch, nextBank)
+    let private smooth (dt: float32) (a: Vector3) (va: Vector3) (b: Vector3) (vb: Vector3) (u: float32) =
+        let u2 = u * u
+        let u3 = u2 * u
+
+        a * (2.0f * u3 - 3.0f * u2 + 1.0f)
+        + va * (dt * (u3 - 2.0f * u2 + u))
+        + b * (3.0f * u2 - 2.0f * u3)
+        + vb * (dt * (u3 - u2))
+
+    /// The posture between two ticks. Each tick's speed belongs to both spans it joins: a head a metre and a half up
+    /// shows the corner a straight line would leave at every tick.
+    let between dt (a: PostureState) (b: PostureState) u =
+        { b with
+            Lean = smooth dt a.Lean a.LeanVelocity b.Lean b.LeanVelocity u
+            Look = smooth dt a.Look a.LookVelocity b.Look b.LookVelocity u }
+
+    let private turnBefore (local: RigLocalPose[]) node (rotation: Quaternion) =
+        local[node] <-
+            { local[node] with
+                Rotation = Quaternion.Normalize(rotation * local[node].Rotation) }
+
+    let private turnAfter (local: RigLocalPose[]) node (rotation: Quaternion) =
+        local[node] <-
+            { local[node] with
+                Rotation = Quaternion.Normalize(local[node].Rotation * rotation) }
+
+    // Height (m at standard stature) of standing hips, the arm the lean carries them on.
+    let private hipHeight = 0.93f
+
+    /// How far a lean takes the hips and the feet from where the capture has them, in the world. A body in balance turns
+    /// about its middle: the feet go out as far as the rest goes in, and Core's root stays under its weight.
+    let hips (config: PostureConfig) (stature: float32) (posture: PostureState) =
+        posture.Lean * (hipHeight * stature * (1.0f - config.FeetShare))
+
+    let counter (config: PostureConfig) (stature: float32) (posture: PostureState) =
+        posture.Lean * (-hipHeight * stature * config.FeetShare)
+
+    /// Layers a posture onto a captured pose. `share` is how much of it applies: a body falling, diving or in the air
+    /// belongs to that motion.
+    let apply
+        (config: PostureConfig)
+        (rig: RigDefinition)
+        (condition: float32)
+        (facing: float32)
+        (share: float32)
+        (posture: PostureState)
+        (local: RigLocalPose[])
+        =
+        let look = posture.Look
+
+        let lean =
+            Vector3.TransformNormal(posture.Lean, Matrix4x4.CreateRotationY -facing) * share
+
+        let angle = lean.Length()
+
+        // The whole body tilts about the ground under it, as weight against a push does; the leg solve keeps the feet.
+        if angle > 1e-4f then
+            let axis = Vector3(lean.Z, 0.0f, -lean.X) / angle
+            let tilt = Quaternion.CreateFromAxisAngle(axis, angle)
+
+            let hips = local[rig.Pelvis].Translation
+            let tilted = Vector3.Transform(hips, tilt)
+
+            local[rig.Pelvis] <-
+                { local[rig.Pelvis] with
+                    Translation =
+                        Vector3(
+                            tilted.X - (tilted.X - hips.X) * config.FeetShare,
+                            tilted.Y - config.LeanDrop * hips.Y * angle * angle,
+                            tilted.Z - (tilted.Z - hips.Z) * config.FeetShare
                         ) }
 
-        // Arm counterbalance during hard banking turns + subtle shoulder droop on fatigue.
-        let armCounter = nextBank * 0.45f + fatigue * 0.05f
+            turnBefore local rig.Pelvis tilt
+            turnBefore local rig.Neck (Quaternion.CreateFromAxisAngle(axis, -angle * config.HeadLevel))
 
-        if abs armCounter > 1e-4f then
-            let leftArm = local[rig.LeftArm.Upper]
-            let rightArm = local[rig.RightArm.Upper]
+        let slump =
+            share
+            * config.TiredSlump
+            * Math.Clamp((config.TiredCondition - condition) / config.TiredCondition, 0.0f, 1.0f)
 
-            local[rig.LeftArm.Upper] <-
-                { leftArm with
-                    Rotation =
-                        Quaternion.Normalize(
-                            leftArm.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, armCounter)
-                        ) }
+        turnAfter local rig.Torso (Quaternion.CreateFromYawPitchRoll(look.Z * share, slump, 0.0f))
 
-            local[rig.RightArm.Upper] <-
-                { rightArm with
-                    Rotation =
-                        Quaternion.Normalize(
-                            rightArm.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -armCounter)
-                        ) }
-
-        // Critically damped inertial gaze (neck takes NeckShare, head takes the remainder).
-        let targetYaw = Math.Clamp(gazeX - torsoYaw, -config.MaxGazeYaw, config.MaxGazeYaw)
-
-        let targetPitchGaze =
-            Math.Clamp(gazeY - totalPitch, -config.MaxGazePitch, config.MaxGazePitch)
-
-        let struct (gazeYaw, gazeYawVel) =
-            if dt > 1e-5f then
-                SpringDamper.trackScalar state.GazeYaw state.GazeYawVel targetYaw gazeDamping dt
-            else
-                struct (targetYaw, 0.0f)
-
-        let struct (gazePitch, gazePitchVel) =
-            if dt > 1e-5f then
-                SpringDamper.trackScalar state.GazePitch state.GazePitchVel targetPitchGaze gazeDamping dt
-            else
-                struct (targetPitchGaze, 0.0f)
-
-        let neckYaw =
-            Math.Clamp(gazeYaw * config.NeckShare, -config.MaxNeckYaw, config.MaxNeckYaw)
-
-        let neckPitch =
-            Math.Clamp(gazePitch * config.NeckShare, -config.MaxNeckPitch, config.MaxNeckPitch)
-
-        let neck = local[rig.Neck]
-
-        local[rig.Neck] <-
-            { neck with
-                Rotation =
-                    Quaternion.Normalize(neck.Rotation * Quaternion.CreateFromYawPitchRoll(neckYaw, neckPitch, 0.0f)) }
-
-        let head = local[rig.Head]
-
-        local[rig.Head] <-
-            { head with
-                Rotation =
-                    Quaternion.Normalize(
-                        head.Rotation
-                        * Quaternion.CreateFromYawPitchRoll(gazeYaw - neckYaw, gazePitch - neckPitch, 0.0f)
-                    ) }
-
-        state <-
-            { LastTime = time
-              SmoothedAccel = nextAccel
-              AccelVel = nextAccelVel
-              GazeYaw = gazeYaw
-              GazeYawVel = gazeYawVel
-              GazePitch = gazePitch
-              GazePitchVel = gazePitchVel
-              BankRoll = nextBank
-              BankRollVel = nextBankVel }
+        let pitch = look.Y - slump
+        let neckYaw = look.X * config.NeckShare
+        let neckPitch = pitch * config.NeckShare
+        turnAfter local rig.Neck (Quaternion.CreateFromYawPitchRoll(neckYaw, neckPitch, 0.0f))
+        turnAfter local rig.Head (Quaternion.CreateFromYawPitchRoll(look.X - neckYaw, pitch - neckPitch, 0.0f))
