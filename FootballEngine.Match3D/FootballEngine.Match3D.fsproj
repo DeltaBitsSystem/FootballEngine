@@ -26,6 +26,7 @@
         <Compile Include="ViewerQuality.fs"/>
         <Compile Include="MatchSky.fs"/>
         <Compile Include="Scene\GroundContact.fs"/>
+        <Compile Include="Scene\HairSwing.fs"/>
         <Compile Include="Scene\SceneBuilder.fs"/>
         <Compile Include="Scene\CameraUniform.fs"/>
         <Compile Include="Scene\DrawList.fs"/>

@@ -70,6 +70,10 @@ Read once before starting, and append new entries when a session loses time to s
   LODs need a renderer change.
 - **Crowd:** `crowd.bin` samples the player atlas. `promote.py` authors it again with every pack it installs, because a crowd
   left behind wears scraps of the wrong tiles. The note alone did not prevent it. Check with `shots/crowd.json`.
+- **Reduced garments:** the kit's cloth has two walls a few millimetres apart. Reduced to a few hundred triangles they break
+  through each other, and loosening the shirt along its normals pushes the lining into the neck. Take the lining out first.
+- **Hair that hangs:** a lock group's `swing` in `appearance.json` lets it trail the head (`HairSwing.fs`). Check with
+  `shots/hair.json`; a still taken right after a seek shows it at rest.
 - **Players:** `player-hair.glb` is not loaded; hair comes from `FE Hair` in `player.glb`.
 - **Rig:** thigh 0.4402556 and shin 0.4352585 are fixed by contract. Boots must keep the sole and toe-edge contacts.
 - **Net:** the runtime simulates the goal net from `goal_net` LOD1 and returns it to its authored rest shape, so both

@@ -212,15 +212,16 @@ def add_clumps(bm, style, inside_l):
     bm.normal_update()
 
 
-def add_locks(bm, style, shell, inside_l, rigid, card, uv):
+def add_locks(bm, style, shell, inside_l, rigid, card, swinging, uv):
     """The style's combed locks (hair_groom.py), sharing the shell's mesh so a haircut stays one part."""
     head = G.Head(CENTRE, DIRS, shell)
-    verts, normals, uvs, faces, free = G.groom(head, style['locks'], lambda p: inside_of(style, Vector(p)), SEED)
+    verts, normals, uvs, faces, free, swing = G.groom(head, style['locks'], lambda p: inside_of(style, Vector(p)), SEED)
     made = []
-    for co, loose in zip(verts, free):
+    for co, loose, sway in zip(verts, free, swing):
         v = bm.verts.new(co)
         v[inside_l], v[card] = 1.0, 1.0
         v[rigid] = 1.0 if loose else 0.0
+        v[swinging] = sway
         made.append(v)
     for quad in faces:
         f = bm.faces.new([made[i] for i in quad])
@@ -234,6 +235,8 @@ def build_hair(style):
     inside_l = bm.verts.layers.float.new('fe_hair_inside')
     rigid = bm.verts.layers.float.new('fe_head_rigid')
     card = bm.verts.layers.float.new('fe_hair_card')
+    # Exported with the pack (leading underscore): how far the match lets each vertex trail the head (HairSwing.fs).
+    swinging = bm.verts.layers.float.new('_SWING')
     uv = bm.loops.layers.uv.new('Locks')
     radii = R_PLAIN
     fringe = CAT['fringeWidth']
@@ -253,7 +256,7 @@ def build_hair(style):
     if 'clumps' in style:
         add_clumps(bm, style, inside_l)
     bm.normal_update()
-    locks = add_locks(bm, style, shell, inside_l, rigid, card, uv) if 'locks' in style else {}
+    locks = add_locks(bm, style, shell, inside_l, rigid, card, swinging, uv) if 'locks' in style else {}
     # New vertices take the slots of deleted ones, so the order of creation is not the order of the mesh.
     normals = [tuple(locks.get(v, v.normal)) for v in bm.verts]
     obj = new_object(f"FE Hair {style['id']}", bm, 'FE hair')

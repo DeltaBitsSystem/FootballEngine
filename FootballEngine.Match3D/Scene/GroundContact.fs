@@ -24,12 +24,6 @@ module GroundContact =
                        { Joint = joint
                          Rest = Vector3.Transform(point, rest) } |]
 
-    let private rootOf slot =
-        if slot < SceneRoot.officialPalette then
-            slot
-        else
-            SceneRoot.officialFirst + slot - SceneRoot.officialPalette
-
     let packInto
         (contacts: Vector4[])
         (soles: SolePoint[])
@@ -39,7 +33,7 @@ module GroundContact =
         =
         if soles.Length = pointsPerActor then
             for slot = 0 to SceneRoot.paletteSlots - 1 do
-                let root = roots[rootOf slot]
+                let root = roots[SceneRoot.ofPalette slot]
 
                 for index = 0 to pointsPerActor - 1 do
                     let sole = soles[index]

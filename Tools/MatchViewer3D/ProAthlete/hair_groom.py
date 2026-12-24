@@ -181,9 +181,10 @@ def knot_locks(group, rng):
 
 
 def groom(head, groups, inside, seed):
-    """All the locks of a style as one mesh: vertices, normals, strip coordinates, quads and which hang free."""
+    """All the locks of a style as one mesh: vertices, normals, strip coordinates, quads, which hang free of the scalp and
+    how far each vertex may swing (0 to 1, growing from the root to the tip)."""
     rng = np.random.default_rng(seed)
-    verts, normals, uvs, faces, free = [], [], [], [], []
+    verts, normals, uvs, faces, free, swing = [], [], [], [], [], []
 
     def add(path, outward, group):
         v, n, uv, f = strip(path, outward, group['width'] * rng.uniform(0.75, 1.25), group.get('tip', 0.45),
@@ -192,6 +193,7 @@ def groom(head, groups, inside, seed):
         verts.extend(v); normals.extend(n); uvs.extend(uv)
         faces.extend(tuple(base + i for i in quad) for quad in f)
         free.extend([group.get('free', False)] * len(v))
+        swing.extend(group.get('swing', 0.0) * t ** 1.5 for _, t in uv)
 
     for group in groups:
         if group['kind'] == 'knot':
@@ -214,7 +216,7 @@ def groom(head, groups, inside, seed):
                 path, outward = lock(head, group, direction, rng)
                 if len(path) > 2:
                     add(path, outward, group)
-    return np.array(verts), np.array(normals), np.array(uvs), faces, free
+    return np.array(verts), np.array(normals), np.array(uvs), faces, free, swing
 
 
 def paint_strips(width, height, seed, coil=None):

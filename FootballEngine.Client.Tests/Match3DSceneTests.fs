@@ -75,6 +75,7 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
             Matrix4x4.CreateTranslation(float32 index, 0.0f, 0.0f))
       JointCount = jointCount
       Soles = Array.empty
+      Hair = Array.create HairSwing.count Vector4.Zero
       BallMeshRadius = 0.11f
       BoardPerimeter = Vector4.Zero
       BoardFascia = Vector4.Zero
@@ -124,7 +125,8 @@ let tests =
               Expect.equal CameraUniform.boardPerimeter 528 "boardPerimeter at byte 2112"
               Expect.equal CameraUniform.boardFascia 532 "boardFascia at byte 2128"
               Expect.equal CameraUniform.contacts 536 "contacts at byte 2144"
-              Expect.equal CameraUniform.elementCount 936 "four boot points for each of 25 actors end at byte 3744")
+              Expect.equal CameraUniform.hair 936 "four boot points for each of 25 actors end at byte 3744"
+              Expect.equal CameraUniform.elementCount 1036 "one hair offset for each of 25 actors ends at byte 4144")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
               let camera: CameraState =
@@ -164,6 +166,7 @@ let tests =
                       Array.init SceneRoot.count (fun root -> Matrix4x4.CreateTranslation(float32 root, 0.0f, 0.0f))
                     JointPalettes = [||]
                     Contacts = Array.init GroundContact.count (fun index -> Vector4(float32 index, 0.0f, 0.0f, 0.0f))
+                    Hair = Array.init HairSwing.count (fun index -> Vector4(0.0f, float32 index, 0.0f, 0.0f))
                     ShowGrassDetail = false
                     BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
                     BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
@@ -183,6 +186,7 @@ let tests =
               Expect.equal data[CameraUniform.lightViewProjection] 2.0f "light matrix M11"
               Expect.equal data[CameraUniform.movingLightViewProjection] 3.0f "moving casters' light matrix M11"
               Expect.equal data[CameraUniform.contacts + 99 * 4] 99.0f "the last boot"
+              Expect.equal data[CameraUniform.hair + 24 * 4 + 1] 24.0f "the last official's hair"
               Expect.equal data[CameraUniform.inverseViewProjection + 5] 0.5f "inverse matrix M22"
               Expect.equal data[CameraUniform.boardPerimeter + 2] 0.75f "perimeter slide progress"
               Expect.equal data[CameraUniform.boardFascia + 2] 0.5f "fascia slide progress")

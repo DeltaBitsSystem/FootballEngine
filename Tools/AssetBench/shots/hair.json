@@ -1,0 +1,4 @@
+{ "shots": [
+  { "name": "runner", "second": 95, "subject": "runner", "eye": [-2.2, 1.9, -2.2], "target": [0.0, 1.55, 0.0], "fov": 24 },
+  { "name": "stander", "second": 95, "subject": "stander", "eye": [-2.2, 1.9, -2.2], "target": [0.0, 1.55, 0.0], "fov": 24 }
+] }

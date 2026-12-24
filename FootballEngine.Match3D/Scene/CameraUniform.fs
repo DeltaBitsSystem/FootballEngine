@@ -21,7 +21,8 @@ module CameraUniform =
                   "inverseViewProjection", Fenix.Gpu.UniformType.Mat4
                   "boardPerimeter", Fenix.Gpu.UniformType.Vec4
                   "boardFascia", Fenix.Gpu.UniformType.Vec4
-                  "contacts", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, GroundContact.count) ]
+                  "contacts", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, GroundContact.count)
+                  "hair", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, HairSwing.count) ]
         with
         | Ok layout -> layout
         // The description is a constant; an error here is a programming mistake caught by the first test run.
@@ -40,6 +41,7 @@ module CameraUniform =
     let boardPerimeter = layout.ElementOffset "boardPerimeter"
     let boardFascia = layout.ElementOffset "boardFascia"
     let contacts = layout.ElementOffset "contacts"
+    let hair = layout.ElementOffset "hair"
     let elementCount = layout.ElementCount
     let private matrixElements = 16
 
@@ -77,3 +79,7 @@ module CameraUniform =
         for index = 0 to scene.Contacts.Length - 1 do
             let contact = scene.Contacts[index]
             writeVector data (contacts + index * 4) contact.X contact.Y contact.Z contact.W
+
+        for index = 0 to scene.Hair.Length - 1 do
+            let offset = scene.Hair[index]
+            writeVector data (hair + index * 4) offset.X offset.Y offset.Z offset.W

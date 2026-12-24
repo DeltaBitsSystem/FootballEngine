@@ -19,6 +19,13 @@ module SceneRoot =
     /// between them, which carry no skeleton.
     let paletteSlots = playerCount + officialCount
     let officialPalette = playerCount
+
+    let ofPalette slot =
+        if slot < officialPalette then
+            slot
+        else
+            officialFirst + slot - officialPalette
+
     /// Kit vertices carry this instead of a slot: their transform comes from the instance storage buffer.
     let instanced = System.UInt32.MaxValue
 
@@ -59,6 +66,8 @@ type SceneFrame =
         JointPalettes: Matrix4x4[]
         /// `GroundContact`: heel and ball of every boot, borrowed like the root transforms.
         Contacts: Vector4[]
+        /// `HairSwing`: how far each palette slot's loose hair trails his head, borrowed like the root transforms.
+        Hair: Vector4[]
         ShowGrassDetail: bool
         /// BoardSchedule.pack: per ring (current layer, next layer, slide, unused).
         BoardPerimeter: Vector4

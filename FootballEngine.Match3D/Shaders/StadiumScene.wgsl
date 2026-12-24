@@ -60,6 +60,9 @@ const SHOP_HALF: vec2<f32> = vec2<f32>(0.44, 0.40);
 const LEAF_CLUMP: f32 = 2.1;
 const LEAF_FINE: f32 = 6.5;
 const CROWD_FLOOR_LIGHT: f32 = 0.30;
+// The relief is painted for the player's full mesh. On a reduced neck the hollow over a collarbone faced away from all
+// light and read as a grey hole.
+const CROWD_RELIEF: f32 = 0.3;
 const FOLD_OCCLUSION: f32 = 8.0;
 const RIB_FADE_START = 0.11;
 const RIB_FADE_END = 0.20;
@@ -275,6 +278,7 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
         return crowdVertex(input, instance);
     }
     var output: VertexOutput;
+    var swing = vec3<f32>(0.0);
     let root = input.rootIndex + instance;
     let model = camera.rootTransforms[root];
     var localPosition = vec4<f32>(input.position, 1.0);
@@ -296,6 +300,9 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
         if input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS {
             output.bend = bendUnder(input, base);
         }
+        if input.surface == ATHLETE_HAIR {
+            swing = camera.hair[palette].xyz * input.color.z;
+        }
         if input.surface == ATHLETE_SKIN {
             // Only skin sinks: the two walls of a cloth face opposite ways and would cross.
             localPosition = vec4<f32>(localPosition.xyz - normalize(localNormal.xyz) * (coverOf(input, root) * TUCK_SINK), 1.0);
@@ -307,7 +314,7 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
         localPosition.x *= markerScale;
         localPosition.y = 2.08 + (localPosition.y - 2.08) * markerScale;
     }
-    let world = model * localPosition;
+    let world = model * localPosition + vec4<f32>(swing, 0.0);
     output.clipPosition = camera.viewProjection * world;
     output.normal = normalize((model * localNormal).xyz);
     output.color = input.color;
@@ -922,6 +929,9 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         if skin {
             // The relief is painted for an average professional; a lean, strong one shows more of it.
             mapped = vec3<f32>(mapped.xy * dressValue(dressSlot(input.official), 5u).w, mapped.z);
+        }
+        if input.textured == 2u {
+            mapped = vec3<f32>(mapped.xy * CROWD_RELIEF, mapped.z);
         }
         let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
         var hollow = 0.0;

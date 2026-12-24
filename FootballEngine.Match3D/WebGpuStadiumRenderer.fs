@@ -276,6 +276,7 @@ type WebGpuStadiumRenderer
 
     let sceneScratch = SceneBuilder.SceneScratch()
     let soles = GroundContact.soles character.Rig
+    let hair = HairSwing.Hair character.Rig
 
     // The role is resolved once per sequence, so the lens stays on the same man after he loses the ball or slows down.
     let mutable reviewed: struct (string * FootballEngine.PlayerId) voption = ValueNone
@@ -339,6 +340,7 @@ type WebGpuStadiumRenderer
               JointPalettes = palettes
               JointCount = character.JointCount
               Soles = soles
+              Hair = hair.Offsets
               BallMeshRadius = MatchBallMesh.radius
               Sun = sun
               LightViewProjection = lightViewProjection
@@ -346,7 +348,9 @@ type WebGpuStadiumRenderer
               BoardFascia = fascia }
 
         match SceneBuilder.buildInto sceneScratch input with
-        | Ok built -> built
+        | Ok built ->
+            hair.Advance(built.RootTransforms, palettes, character.JointCount, frame.TimeSeconds)
+            built
         | Error(InvalidPalettes message) -> invalidArg "palettes" message
         | Error(InvalidFrame message) -> invalidArg "frame" message
         | Error SingularCamera -> invalidOp "The viewer camera produced a singular projection."

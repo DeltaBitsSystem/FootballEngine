@@ -24,6 +24,8 @@ type SceneInput =
         JointPalettes: Matrix4x4[]
         JointCount: int
         Soles: SolePoint[]
+        /// Loose hair's offsets, which the caller keeps because they depend on the frames before.
+        Hair: Vector4[]
         BallMeshRadius: float32
         Sun: SunState
         LightViewProjection: Matrix4x4
@@ -290,6 +292,7 @@ module SceneBuilder =
                           RootTransforms = scratch.Transforms
                           JointPalettes = input.JointPalettes
                           Contacts = scratch.Contacts
+                          Hair = input.Hair
                           ShowGrassDetail = grassDetailVisible camera.Position.Y
                           BoardPerimeter = input.BoardPerimeter
                           BoardFascia = input.BoardFascia }

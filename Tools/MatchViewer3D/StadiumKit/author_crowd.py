@@ -21,6 +21,7 @@ import sys
 
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.interpolate import poly_3d_calc
@@ -173,6 +174,44 @@ def relax(bm, rounds):
     bm.normal_update()
 
 
+def unline(cloth, garment, skin):
+    """Takes the lining out of a posed garment. Loosened along its own normals the lining went into the neck, and reducing
+    two walls a few millimetres apart let one break through the other.
+
+    The walls meet only in the sharp turn at each opening, so cutting there parts them; the athlete's body, unposed and
+    with its arms clear of the chest, tells which is which."""
+    rest = bmesh.new()
+    rest.from_mesh(garment.data)
+    bmesh.ops.remove_doubles(rest, verts=rest.verts, dist=0.0002)
+    rest.normal_update()
+    # The posed copy went through the same steps, so its faces come in the same order.
+    assert len(rest.faces) == len(cloth.faces)
+    body = BVHTree.FromPolygons([v.co for v in skin.data.vertices], [p.vertices for p in skin.data.polygons])
+    rest.faces.index_update()
+    waiting, lining = set(rest.faces), []
+    while waiting:
+        wall, frontier = [], [waiting.pop()]
+        while frontier:
+            face = frontier.pop()
+            wall.append(face)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other in waiting and face.normal.dot(other.normal) > 0.5:
+                        waiting.discard(other)
+                        frontier.append(other)
+        inward = sum(f.calc_area() * (1 if f.normal.dot(body.find_nearest(f.calc_center_median())[1]) < 0 else -1)
+                     for f in wall)
+        # The rim leaves crumbs of a few faces, which stay as the hem's edge.
+        if inward > 0 and len(wall) > len(rest.faces) / 4:
+            lining += [f.index for f in wall]
+    assert lining, garment.name
+    rest.free()
+    cloth.faces.ensure_lookup_table()
+    bmesh.ops.delete(cloth, geom=[cloth.faces[i] for i in lining], context="FACES")
+    drop(cloth, lambda v: not v.link_faces)
+    cloth.normal_update()
+
+
 def flat_cloth(bm, faces):
     """Texture coordinates on one flat place of the shorts' cloth, for surfaces the athlete does not have."""
     uv = bm.loops.layers.uv.active
@@ -215,6 +254,29 @@ def is_lock(face, uv):
     return (sum(loop[uv].uv.x for loop in face.loops) / len(face.loops) * 8) % 1.0 > 0.625
 
 
+def shave(hair, atlas):
+    """Drops the hem of a haircut or beard that the atlas paints clear. Players' hair is cut out there; the crowd's is
+    solid, and the hem stood out from the neck and jaw as flaps of skin."""
+    uv = hair.loops.layers.uv.active
+    size = atlas.shape[0]
+
+    def grown(loop):
+        u, v = loop[uv].uv
+        return atlas[min(size - 1, max(0, int(v * size))), min(size - 1, max(0, int(u * size)))]
+
+    bare = [f for f in hair.faces if max(grown(loop) for loop in f.loops) < 0.12]
+    bmesh.ops.delete(hair, geom=bare, context="FACES")
+    drop(hair, lambda v: not v.link_faces)
+
+
+def hair_cover(path):
+    """The atlas's alpha, bottom row first as texture coordinates count."""
+    image = bpy.data.images.load(str(path))
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(image.size[1], image.size[0], 4)[..., 3]
+
+
 def build(glb_path, person):
     """One spectator at three levels of detail, in glTF space facing -Z."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -223,6 +285,7 @@ def build(glb_path, person):
     armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     armature.animation_data_clear()
     pose(armature, person)
+    cover = hair_cover(glb_path.with_name("player-albedo.png"))
     female = person.get("female", False)
     parts = []
 
@@ -231,16 +294,19 @@ def build(glb_path, person):
     legs = (b"thigh", b"shin", b"knee", b"foot", b"toe", b"hip", b"pelvis", b"spine")
     wrists = [FLIP @ armature.matrix_world @ armature.pose.bones[f"hand.{side}"].head for side in "LR"]
     head, rest_z, owner, tucked = posed(objects["FE Skin"])
-    drop(head, lambda v: v[owner].startswith(arms + legs) or (v[tucked] > 0.5 and v[rest_z] < 1.44))
+    # The collarbones stay with the head down to where any collar covers them; without them the neck had two holes.
+    drop(head, lambda v: v[owner].startswith(arms[1:] + legs) or (v[tucked] > 0.5 and v[rest_z] < 1.40))
     parts.append(("head", SKIN, head))
     parts.append((TROUSERS, TROUSERS, trousers(armature, objects["FE Shorts"])))
     hands, _, owner, tucked = posed(objects["FE Skin"])
-    drop(hands, lambda v: not v[owner].startswith(arms) or v[tucked] > 0.5 or (
+    # Only what lies deep in the sleeve goes: folding the arms draws the cuff up and bares the rest.
+    drop(hands, lambda v: not v[owner].startswith(arms[1:]) or v[tucked] > 0.98 or (
         # A long sleeve leaves the hand and the end of the wrist that goes into the cuff.
         sleeves and not v[owner].startswith(arms[5:]) and min((v.co - w).length for w in wrists) > 0.055))
     parts.append(("arms", SKIN, hands))
 
     shirt, rest_z, owner, _ = posed(objects["FE Jersey"])
+    unline(shirt, objects["FE Jersey"], objects["FE Skin"])
     relax(shirt, 4)
     for v in shirt.verts:
         waist = smooth(1.42, 1.12, v[rest_z])
@@ -257,6 +323,8 @@ def build(glb_path, person):
         relax(arm, 2)
         for v in arm.verts:
             v.co += v.normal * 0.012
+        # The painted cuff of a match sleeve breaks into scraps on two hundred triangles.
+        flat_cloth(arm, arm.faces)
         parts.append(("sleeve", SHIRT, arm))
 
     hair, rest_z, _, _ = posed(objects[f"FE Hair {person['hair']}"])
@@ -265,6 +333,7 @@ def build(glb_path, person):
         # A clipped cut has no locks, and its undercoat fills the whole quarter tile.
         bmesh.ops.delete(hair, geom=[f for f in hair.faces if is_lock(f, uv)], context="FACES")
     drop(hair, lambda v: not v.link_faces)
+    shave(hair, cover)
     for v in hair.verts:
         # Without its locks a cut is only the undercoat, so it gets their thickness back.
         v.co += v.normal * (0.012 * smooth(1.70, 1.77, v[rest_z]) if person["hair"] != "buzz" else 0.003)
@@ -279,6 +348,7 @@ def build(glb_path, person):
     parts.append((HAIR, HAIR, hair))
     if "beard" in person:
         beard, *_ = posed(objects[f"FE Beard {person['beard']}"])
+        shave(beard, cover)
         parts.append(("beard", HAIR, beard))
 
     # A football boot reduced to a hundred triangles falls to pieces; its hull is a plain shoe.

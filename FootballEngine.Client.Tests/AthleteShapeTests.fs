@@ -65,7 +65,58 @@ let private waist (body: AthleteBody) =
 let tests =
     testList
         "AthleteShape"
-        [ testCase "a body holds the litres its weight calls for, whatever the player's own proportions"
+        [ testCase "loose hair streams behind a runner, hangs on a standing man, and starts afresh after a seek"
+          <| fun _ ->
+              let rig = character.Value.Rig
+              let joints = character.Value.JointCount
+              let palettes = Array.create (SceneRoot.paletteSlots * joints) Matrix4x4.Identity
+              let hair = HairSwing.Hair rig
+              let speed = 7.0f
+
+              // Slot 0 runs the way he faces (+z on the unposed body); slot 1 stands.
+              let advance seconds along =
+                  let roots = Array.create SceneRoot.count Matrix4x4.Identity
+                  roots[0] <- Matrix4x4.CreateTranslation(0.0f, 0.0f, along)
+                  hair.Advance(roots, palettes, joints, seconds)
+
+              for frame in 0..180 do
+                  let seconds = float frame / 60.0
+                  advance seconds (speed * float32 seconds)
+
+              let running = hair.Offsets[0]
+              Expect.isLessThan running.Z -0.04f "the runner's hair trails him"
+              Expect.isLessThan (Vector3(running.X, running.Y, running.Z).Length()) 0.121f "and stays on his head"
+              Expect.isLessThan (hair.Offsets[1].Length()) 1e-3f "the standing man's hangs"
+
+              let held = hair.Offsets[0]
+              advance 3.0 (speed * 3.0f)
+              Expect.equal hair.Offsets[0] held "a paused match does not move it"
+
+              for frame in 1..240 do
+                  advance (3.0 + float frame / 60.0) (speed * 3.0f)
+                  Expect.isLessThan hair.Offsets[0].Z 0.0161f "it never swings into the neck"
+
+              Expect.isLessThan (hair.Offsets[0].Length()) 5e-3f "it settles after he stops"
+
+              advance 7.1 (speed * 3.0f + 0.7f)
+              Expect.isGreaterThan (hair.Offsets[0].Length()) 0.01f "a start moves it again"
+              advance 60.0 40.0f
+              Expect.equal hair.Offsets[0] Vector4.Zero "a seek starts from rest"
+
+          testCase "the pack lets a ponytail swing and keeps cropped hair still"
+          <| fun _ ->
+              let swing node =
+                  let first, count = vertexRange node
+
+                  Array.sub character.Value.Batches[0].Vertices first count
+                  |> Array.map _.Color.Z
+                  |> Array.max
+
+              Expect.isGreaterThan (swing "FE Hair ponytail") 0.9f "the tip of the tail is free"
+              Expect.isGreaterThan (swing "FE Hair medium") 0.1f "long hair gives a little"
+              Expect.equal (swing "FE Hair short") 0.0f "a crop does not move"
+
+          testCase "a body holds the litres its weight calls for, whatever the player's own proportions"
           <| fun _ ->
               // The pack states what the base body holds and what each side of an axis adds; the drawn skin is cut away
               // under the kit, so its own volume says nothing. build_shapes.py holds those numbers to the full mesh.

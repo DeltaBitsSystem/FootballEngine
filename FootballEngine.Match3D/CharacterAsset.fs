@@ -510,12 +510,13 @@ module CharacterAsset =
                         | accessor -> accessor.AsScalarArray() |> Seq.toArray
 
                     let tuck, underSleeve = cover "_TUCK", cover "_SLEEVE"
+                    let swing = cover "_SWING"
 
                     if
-                        Seq.append tuck underSleeve
+                        Seq.concat [ tuck; underSleeve; swing ]
                         |> Seq.exists (fun value -> not (value >= 0.0f && value <= 1.0f))
                     then
-                        invalidData "Character contains an invalid cover under its clothes."
+                        invalidData "Character contains a cover or a swing outside 0 to 1."
 
                     let offset = uint32 vertices.Count
                     blocks.Add(struct (node.Name, primitive.LogicalIndex, positions.Count))
@@ -563,8 +564,8 @@ module CharacterAsset =
                             { Position = positions[i]
                               Normal = normals[i]
                               // Athletes take their colours from the atlas and the dress, so this carries the cover: of every kit,
-                              // then of long sleeves alone.
-                              Color = Vector4(tuck[i], underSleeve[i], 0.0f, 1.0f)
+                              // then of long sleeves alone, then how far loose hair swings.
+                              Color = Vector4(tuck[i], underSleeve[i], swing[i], 1.0f)
                               Uv = uv
                               RootIndex = 0u
                               Joints = j
