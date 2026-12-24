@@ -124,7 +124,11 @@ type WebGpuStadiumRenderer
     let configureSurface (width: uint32) (height: uint32) =
         surfaceWidth <- width
         surfaceHeight <- height
-        targets.Value.Resize(int width, int height) |> ignore
+
+        let struct (sceneWidth, sceneHeight) =
+            ViewerQuality.sceneSize quality (int width) (int height)
+
+        targets.Value.Resize(sceneWidth, sceneHeight) |> ignore
         hdrOutput.Value.Bind(targets.Value.Output, targets.Value.Depth.Value)
         unwrap (hud.Value.Resize(width, height))
 
@@ -448,8 +452,10 @@ type WebGpuStadiumRenderer
         surfaceWidth <- width
         surfaceHeight <- height
 
-        let spec =
-            SceneTargets.spec "match3d" (int width) (int height) (int multisampleCount)
+        let struct (sceneWidth, sceneHeight) =
+            ViewerQuality.sceneSize quality (int width) (int height)
+
+        let spec = SceneTargets.spec "match3d" sceneWidth sceneHeight (int multisampleCount)
 
         targets <- Some(owner.Own(RenderTargets.Create(gpu, spec)))
 
@@ -507,13 +513,14 @@ type WebGpuStadiumRenderer
         builtDress <- None
         Array.fill wearers 0 wearers.Length None
 
-        // Order is submission order: stadium, dynamic goal nets, ball, players, then overlays.
+        // Order is submission order, from what hides the most to what is hidden: a pixel already covered is never lit.
         systems <-
-            (stadiumSystem :> IViewerSystem) :: goalNetSystem
-            @ [ owner.Own(unwrap (ViewerSystems.ball gpu))
-                players :> IViewerSystem
-                officials :> IViewerSystem
-                owner.Own(unwrap (ViewerSystems.carrierMarker gpu)) ]
+            [ players :> IViewerSystem
+              officials :> IViewerSystem
+              owner.Own(unwrap (ViewerSystems.ball gpu))
+              stadiumSystem :> IViewerSystem ]
+            @ goalNetSystem
+            @ [ owner.Own(unwrap (ViewerSystems.carrierMarker gpu)) ]
 
         Diagnostics.Trace.WriteLine(
             $"WebGPU stadium ready: {targetFormat} scene target, {multisampleCount}x MSAA, {(draws ()).Count} draws."

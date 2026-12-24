@@ -22,6 +22,9 @@ const POISSON = array<vec2<f32>, 16>(
     vec2<f32>(-0.24188840, 0.99706507), vec2<f32>(-0.81409955, 0.91437590),
     vec2<f32>(0.19984126, 0.78641367), vec2<f32>(0.14383161, -0.14100790));
 
+// The taps nearest the rim of the disk, one to each side, ask first whether a shadow's edge is near at all.
+const PROBES = array<i32, 4>(1, 5, 7, 13);
+
 // Penumbra radius in shadow texels: softens the stadium roof edge into a realistic daylight penumbra while keeping foot contact crisp.
 const PCF_RADIUS_TEXELS = 3.4;
 
@@ -31,9 +34,15 @@ const MOVING_PENUMBRA_METRES = 0.02;
 // Below a texel and a half the filter shows the map's own steps.
 const MOVING_MIN_RADIUS_TEXELS = 1.5;
 const MOVING_DEPTH_BIAS_METRES = 0.006;
+// A man's shadow is some two metres long and he plays inside the lines, so none gets past the boards. Only a ball
+// high above them loses its speck on the stands.
+const MOVING_REACH: vec2<f32> = vec2<f32>(61.0, 43.0);
 
 // The shadows of players and ball, from the map fitted to the view.
 fn movingVisibility(world: vec3<f32>, normal: vec3<f32>, rotation: mat2x2<f32>) -> f32 {
+    if any(abs(world.xz) > MOVING_REACH) {
+        return 1.0;
+    }
     let light = camera.movingLightViewProjection;
     let resolution = vec2<f32>(textureDimensions(movingShadow));
     // Rows of an orthographic matrix are clip units per metre, so they give the size of a texel on the ground.
@@ -63,7 +72,17 @@ fn shadowPcf(map: texture_depth_2d, ndc: vec2<f32>, depth: f32, rotation: mat2x2
     let texel = 1.0 / vec2<f32>(textureDimensions(map));
     // A function-local copy: WGSL implementations reject runtime indexing into a module-scope const array.
     var taps = POISSON;
+    var probes = PROBES;
     var visibility = 0.0;
+    for (var i = 0; i < 4; i += 1) {
+        let offset = rotation * taps[probes[i]] * PCF_RADIUS_TEXELS * texel;
+        visibility += textureSampleCompareLevel(map, sunShadowSampler, uv + offset, depth);
+    }
+    // Each tap already averages four texels: when the disk's four sides agree, no edge crosses it.
+    if visibility < 0.001 || visibility > 3.999 {
+        return visibility * 0.25;
+    }
+    visibility = 0.0;
     for (var i = 0; i < 16; i += 1) {
         let offset = rotation * taps[i] * PCF_RADIUS_TEXELS * texel;
         visibility += textureSampleCompareLevel(map, sunShadowSampler, uv + offset, depth);

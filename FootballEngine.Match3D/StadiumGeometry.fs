@@ -38,7 +38,9 @@ type StadiumBuild =
         Layout: StadiumLayout.Layout
         /// Stands, roofs, runoff and pitch in renderer space, transformed by the identity stadium root.
         Vertices: GpuVertex[]
+        /// The leaves of the town's trees come last, from `Leaves` on: they are drawn apart from the solid scene.
         Indices: uint32[]
+        Leaves: int
         /// First vertex of the town around the ground, which the shadow maps do not have to cover.
         Scenery: int
         /// Three vec4 per instance in layout space: (x, y, z, yaw degrees), (sx, sy, sz, board run metres), (r, g, b, board panel metres).
@@ -573,10 +575,19 @@ module StadiumGeometry =
                 Error
                     $"The stadium places {instances.Count / instanceVectors} kit instances; the viewer holds {instanceCapacity}."
             else
+                let vertices = out.Vertices.ToArray()
+
+                let leaves, solid =
+                    out.Indices.ToArray()
+                    |> Array.chunkBySize 3
+                    |> Array.partition (fun triangle ->
+                        vertices[int triangle[0]].Surface = uint32 StadiumSurface.Foliage)
+
                 Ok
                     { Layout = layout
-                      Vertices = out.Vertices.ToArray()
-                      Indices = out.Indices.ToArray()
+                      Vertices = vertices
+                      Indices = Array.append (Array.concat solid) (Array.concat leaves)
+                      Leaves = 3 * solid.Length
                       Scenery = scenery
                       Instances = instances.ToArray()
                       Clusters = clusters.ToArray()

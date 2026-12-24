@@ -421,6 +421,16 @@ let tests =
               let build = built giant
               Expect.equal (build.Indices.Length % 3) 0 "triangles"
 
+              let isLeaf at =
+                  build.Vertices[int build.Indices[at]].Surface = uint32 StadiumSurface.Foliage
+
+              Expect.isLessThan build.Leaves build.Indices.Length "the town has trees"
+
+              Expect.isTrue
+                  (Seq.forall (fun at -> isLeaf at = (at >= build.Leaves)) (seq { 0 .. build.Indices.Length - 1 }))
+                  "the leaves, and only they, are drawn as cutouts"
+
+
               Expect.isTrue
                   (build.Indices |> Array.forall (fun index -> int index < build.Vertices.Length))
                   "indices in range"

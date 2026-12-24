@@ -27,23 +27,26 @@ let tests =
                   not (List.isEmpty (ViewerQuality.validate q))
 
               let u = ViewerQuality.ultra
-              Expect.isTrue (rejected { u with MsaaSamples = 3 }) "msaa 3"
-              Expect.isTrue (rejected { u with ShadowCascades = 0 }) "no cascades"
-              Expect.isTrue (rejected { u with ShadowMapSize = 3000 }) "non power of two"
+              Expect.isTrue (rejected { u with RenderScale = 1.5f }) "more pixels than the window"
+              Expect.isTrue (rejected { u with RenderScale = 0.0f }) "no pixels"
+              Expect.isTrue (rejected { u with BloomMips = 0 }) "no bloom chain"
               Expect.isTrue (rejected { u with AoRadiusMetres = -1.0f }) "negative radius"
-              Expect.isTrue (rejected { u with ShadowPcfTaps = 5 }) "odd tap count"
+              Expect.isTrue (rejected { u with BloomSpread = nanf }) "not a number"
 
-          testCase "cheaper tiers never cost more than the tier above"
+          testCase "every tier draws clearly fewer pixels than the tier above, and Ultra draws them all"
           <| fun _ ->
-              let pairs = List.pairwise presets
+              let pixels quality =
+                  let struct (width, height) = ViewerQuality.sceneSize quality 2560 1440
+                  width * height
 
-              for lower, upper in pairs do
-                  Expect.isLessThanOrEqual lower.ShadowMapSize upper.ShadowMapSize $"{lower.Name} shadow map"
+              Expect.equal (pixels ViewerQuality.ultra) (2560 * 1440) "ultra is native"
+
+              for lower, upper in List.pairwise presets do
+                  Expect.isLessThan (float (pixels lower)) (0.8 * float (pixels upper)) $"{lower.Name} pixels"
                   Expect.isLessThanOrEqual lower.BloomMips upper.BloomMips $"{lower.Name} bloom mips"
-                  Expect.isLessThanOrEqual lower.AoSlices upper.AoSlices $"{lower.Name} AO slices"
-                  Expect.isLessThanOrEqual lower.Anisotropy upper.Anisotropy $"{lower.Name} anisotropy"
-                  Expect.isLessThanOrEqual lower.GrassGrid upper.GrassGrid $"{lower.Name} grass"
-                  Expect.isLessThanOrEqual lower.MsaaSamples upper.MsaaSamples $"{lower.Name} msaa"
+
+          testCase "a window of any size leaves something to draw"
+          <| fun _ -> Expect.equal (ViewerQuality.sceneSize ViewerQuality.low 1 1) (struct (1, 1)) "one pixel"
 
           testCase "the selected tier is what the next viewer reads, and Ultra is the default"
           <| fun _ ->

@@ -26,6 +26,7 @@ type SceneResources
         jointBuffer: GpuBuffer,
         cameraGroup: GpuBindGroup,
         pipeline: GpuRenderPipeline,
+        cutoutPipeline: GpuRenderPipeline,
         blendedPipeline: GpuRenderPipeline,
         kitInstances: GpuBuffer,
         dress: GpuBuffer,
@@ -427,13 +428,13 @@ type SceneResources
                 )
             )
 
-        let sceneSpec =
+        let opaqueSpec name fragment =
             RenderPipelineSpec.create
-                "the stadium render pipeline"
+                name
                 pipelineLayout
                 shader
                 "vs"
-                "fs"
+                fragment
                 Fenix.Engine.Render.WebGPU.SceneTargets.hdrFormat
             |> RenderPipelineSpec.withVertexBuffers [| GpuVertexLayout.full |]
             |> RenderPipelineSpec.withDepth (
@@ -441,7 +442,11 @@ type SceneResources
             )
             |> RenderPipelineSpec.withSamples (int inputs.Samples)
 
-        let pipeline = cache.GetOrAdd(sceneSpec, gpu.CreateRenderPipeline)
+        let pipeline =
+            cache.GetOrAdd(opaqueSpec "the stadium render pipeline" "fs", gpu.CreateRenderPipeline)
+
+        let cutoutPipeline =
+            cache.GetOrAdd(opaqueSpec "the stadium cutout pipeline" "fsCutout", gpu.CreateRenderPipeline)
 
         // Glazing and nets blend over the finished opaque scene; writing depth would hide players behind glass.
         let blendedSpec =
@@ -475,6 +480,7 @@ type SceneResources
             jointBuffer,
             cameraGroup,
             pipeline,
+            cutoutPipeline,
             blendedPipeline,
             kitInstances,
             dress,
@@ -504,6 +510,7 @@ type SceneResources
 
     member _.CameraGroup = cameraGroup
     member _.Pipeline = pipeline
+    member _.CutoutPipeline = cutoutPipeline
     member _.BlendedPipeline = blendedPipeline
     member _.KitInstances = kitInstances
     member _.Shadows = shadows

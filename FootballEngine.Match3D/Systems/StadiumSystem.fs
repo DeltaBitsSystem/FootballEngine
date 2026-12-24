@@ -80,15 +80,20 @@ type StadiumSystem
 
             let ground =
                 mesh
-                |> Option.map (fun mesh ->
-                    { Mesh = mesh
-                      FirstIndex = 0u
-                      IndexCount = mesh.IndexCount
-                      FirstInstance = 0u
-                      InstanceCount = 1u
-                      Shadow = StaticCaster
-                      Layer = SceneLayer })
                 |> Option.toList
+                |> List.collect (fun mesh ->
+                    let leaves = uint32 next.Leaves
+
+                    [ for first, count, layer in
+                          [ 0u, leaves, SceneLayer; leaves, mesh.IndexCount - leaves, CutoutLayer ] do
+                          if count > 0u then
+                              { Mesh = mesh
+                                FirstIndex = first
+                                IndexCount = count
+                                FirstInstance = 0u
+                                InstanceCount = 1u
+                                Shadow = StaticCaster
+                                Layer = layer } ])
 
             let shadows =
                 StadiumGeometry.shadowBatches kit next seatPiece
@@ -122,20 +127,7 @@ type StadiumSystem
                 opaqueScratch.Clear()
                 blendedScratch.Clear()
 
-                for i = 0 to kitScratch.Count - 1 do
-                    let batch = kitScratch[i]
-
-                    if batch.Piece <> goalNetPiece then
-                        let lod = kit.Pieces[batch.Piece].Lods[batch.Lod]
-
-                        if lod.Opaque.Count > 0u then
-                            opaqueScratch.Add(kitDraw lod.Opaque batch NoShadow SceneLayer)
-
-                        // Blended batches are not depth-sorted: kit glazing rarely overlaps other glazing on screen,
-                        // and the premultiplied blend keeps any residual ordering error to a faint tint difference.
-                        if lod.Blended.Count > 0u then
-                            blendedScratch.Add(kitDraw lod.Blended batch NoShadow BlendedLayer)
-
+                // The people hide their seats and the seats their steps, so each pixel is lit once: people, seats, steps.
                 // Pre-partitioned occupied crowd draws: zero empty seats and zero mismatched variants reach the GPU.
                 for i = 0 to crowdScratch.Count - 1 do
                     let batch = crowdScratch[i]
@@ -156,11 +148,26 @@ type StadiumSystem
                               Shadow = NoShadow
                               Layer = SceneLayer }
 
+                for i = 0 to kitScratch.Count - 1 do
+                    let batch = kitScratch[i]
+
+                    if batch.Piece <> goalNetPiece then
+                        let lod = kit.Pieces[batch.Piece].Lods[batch.Lod]
+
+                        if lod.Opaque.Count > 0u then
+                            opaqueScratch.Add(kitDraw lod.Opaque batch NoShadow SceneLayer)
+
+                        // Blended batches are not depth-sorted: kit glazing rarely overlaps other glazing on screen,
+                        // and the premultiplied blend keeps any residual ordering error to a faint tint difference.
+                        if lod.Blended.Count > 0u then
+                            blendedScratch.Add(kitDraw lod.Blended batch NoShadow BlendedLayer)
+
         member _.Collect target =
+            target.AddRange opaqueScratch
+
             for draw in staticDraws do
                 target.Add draw
 
-            target.AddRange opaqueScratch
             target.AddRange blendedScratch
 
     interface IDisposable with

@@ -11,6 +11,9 @@ type ShadowCasting =
 /// (the carrier marker) follow them so grass blades never cover a presentation marker.
 type DrawLayer =
     | SceneLayer
+    /// Hair and leaves, whose edges are cut out sample by sample. A shader that chooses its samples has to run before the
+    /// depth test, so the solid scene keeps its own pipeline and what is hidden there is never lit.
+    | CutoutLayer
     /// Glass, polycarbonate and nets: composited over the finished opaque scene without writing depth.
     | BlendedLayer
     | OverlayLayer

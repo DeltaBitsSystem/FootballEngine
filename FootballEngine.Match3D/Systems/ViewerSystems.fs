@@ -56,19 +56,19 @@ type MeshSystem(meshes: GpuMesh list, instances: uint32, shadow: ShadowCasting, 
 /// not wear are never fetched, skinned or rasterised in any pass.
 [<Sealed>]
 type AthleteSystem(mesh: GpuMesh, ranges: CharacterPartRange[], roots: int) =
-    let range (part: CharacterPartRange) firstRoot rootCount =
+    let range layer (part: CharacterPartRange) firstRoot rootCount =
         { Mesh = mesh
           FirstIndex = part.FirstIndex
           IndexCount = part.IndexCount
           FirstInstance = uint32 firstRoot
           InstanceCount = uint32 rootCount
           Shadow = DynamicCaster
-          Layer = SceneLayer }
+          Layer = layer }
 
     let baseDraws =
         ranges
         |> Array.filter (fun part -> part.Part = 0)
-        |> Array.map (fun part -> range part 0 roots)
+        |> Array.map (fun part -> range SceneLayer part 0 roots)
         |> List.ofArray
 
     let mutable draws = baseDraws
@@ -90,7 +90,7 @@ type AthleteSystem(mesh: GpuMesh, ranges: CharacterPartRange[], roots: int) =
                           if worn && start < 0 then
                               start <- root
                           elif not worn && start >= 0 then
-                              yield range part start (root - start)
+                              yield range CutoutLayer part start (root - start)
                               start <- -1 ]
 
         draws <- baseDraws @ partDraws

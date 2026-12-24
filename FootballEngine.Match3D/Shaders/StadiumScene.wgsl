@@ -841,7 +841,8 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
 // of the country's own people. The seat hash never touches the sporting stream.
 fn crowdDress(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f32>, who: vec2<f32>) -> vec4<f32> {
     let colour = crowdColour(texel, material, seatId, clubPrimary, who);
-    return vec4<f32>(colour, select(1.0, texel.a, material == ATHLETE_HAIR));
+    // Nobody in the stands is close enough for the edge of his hair to need cutting out.
+    return vec4<f32>(colour, 1.0);
 }
 
 fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f32>, who: vec2<f32>) -> vec3<f32> {
@@ -984,7 +985,11 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
     return ((filled << cell) | (filled >> (4u - cell))) & 15u;
 }
 
-@fragment fn fs(input: VertexOutput) -> SceneFragment {
+@fragment fn fs(input: VertexOutput) -> @location(0) vec4<f32> {
+    return sceneColour(input);
+}
+
+@fragment fn fsCutout(input: VertexOutput) -> SceneFragment {
     let colour = sceneColour(input);
     var coverage = 0xffffffffu;
     if input.textured != 0u && input.surface == ATHLETE_HAIR {

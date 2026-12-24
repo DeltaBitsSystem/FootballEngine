@@ -32,9 +32,13 @@ fn weathered(day: vec3<f32>, up: f32) -> vec3<f32> {
 }
 
 fn environmentLight(direction: vec3<f32>, level: i32) -> vec3<f32> {
+    return environmentAt(environmentUv(direction), direction.y, level);
+}
+
+fn environmentAt(uv: vec2<f32>, up: f32, level: i32) -> vec3<f32> {
     // The sun and the clouds of the map must not show in a polished surface once they are gone from the sky.
     let softest = select(level, max(level, 4), camera.weather.x + camera.weather.y > 0.5);
-    return weathered(textureSampleLevel(environmentMap, environmentSampler, environmentUv(direction), softest, 0.0).rgb, direction.y);
+    return weathered(textureSampleLevel(environmentMap, environmentSampler, uv, softest, 0.0).rgb, up);
 }
 
 // The corner lamps besides the one that casts the sharp shadows (MatchSky.fs), as directions towards them.
@@ -115,7 +119,8 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let level = filteredRoughness * 5.0;
     let lower = i32(floor(level));
     let upper = min(lower + 1, 5);
-    let sampled = mix(environmentLight(reflection, lower), environmentLight(reflection, upper), fract(level));
+    let mirrored = environmentUv(reflection);
+    let sampled = mix(environmentAt(mirrored, reflection.y, lower), environmentAt(mirrored, reflection.y, upper), fract(level));
     let bounce = environmentLight(normal, 6);
     let irradianceOverPi = groundBounce(bounce, clamp(-normal.y, 0.0, 1.0), mix(OPEN_NEUTRAL, BOWL_NEUTRAL, bowl), mix(1.0, BOWL_GAIN, bowl));
     // A polished surface really does mirror the turf; a brushed one gathers the whole bowl.

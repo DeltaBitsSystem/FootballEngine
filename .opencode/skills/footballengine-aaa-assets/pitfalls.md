@@ -207,3 +207,7 @@ Read once before starting, and append new entries when a session loses time to s
   costs nothing for the rest.
 - **Judge a repeated wall from the pitch and from the roof.** Piers every two metres read as a barcode, and a band under
   the ceiling was hidden from both lenses. Four metres and one lit opening in two read as a concourse.
+- **A shader that chooses its samples lights what nobody sees.** Writing a sample mask, or discarding, makes the card
+  shade before the depth test. One soft hair edge in the shared shader doubled the cost of every stand. Cut edges go in
+  `CutoutLayer`; the solid scene is drawn from what hides the most to what is hidden. Measure with
+  `Tools/AssetBench/shots/cost.json`.

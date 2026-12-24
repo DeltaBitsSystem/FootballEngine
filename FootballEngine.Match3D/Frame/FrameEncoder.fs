@@ -74,6 +74,8 @@ module FrameEncoder =
                 renderPass.SetBindGroup(0, scene.CameraGroup)
 
                 drawLayer renderPass SceneLayer
+                renderPass.SetPipeline(scene.CutoutPipeline)
+                drawLayer renderPass CutoutLayer
                 // Procedural passes switch pipelines, so the scene pipeline is restored before the next mesh draws.
                 scene.Sky.Encode(renderPass)
                 renderPass.SetPipeline(scene.Pipeline)
