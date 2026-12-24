@@ -491,7 +491,11 @@ module SquadUpkeep =
             else
                 state
 
-        if MarketConfig.windowClosesOn market date then
+        // The last day's late talks sign players after its upkeep, so the clubs are trimmed again on the first day shut.
+        if
+            MarketConfig.windowClosesOn market date
+            || MarketConfig.windowClosesOn market (date.AddDays -1.0)
+        then
             releaseAtWindowClose ctx.Pulse market managed state
         else
             state

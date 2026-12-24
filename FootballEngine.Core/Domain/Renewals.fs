@@ -163,6 +163,8 @@ module Renewals =
                 let inDoubt =
                     old.ExpiryYear <= gs.Season || p.Mood.Unrest = Some UnrestReason.ContractStalled
 
+                let gs = TransferMarket.ownerPaysRaise player old.Salary terms.Salary gs
+
                 match applyContract engine.Market clubId player terms.Salary terms.ExpiryYear gs with
                 | None -> gs
                 | Some signed ->

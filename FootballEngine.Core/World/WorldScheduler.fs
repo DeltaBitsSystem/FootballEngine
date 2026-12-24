@@ -101,6 +101,8 @@ module WorldScheduler =
     let private runAgents (ctx: WorldContext) (state: GameState) (clock: WorldClock) =
         let step (work: WorldContext -> GameState -> GameState) (state: GameState) =
             work (WorldContext.refresh ctx state) state
+            // A club that lends, promotes or lets go of a lent player frees or fills wage room for whatever comes next.
+            |> Economy.refreshWageCommitments
 
         // National squads have no finances and no transfer market of their own: they are not agents of either.
         let professionalClubs =

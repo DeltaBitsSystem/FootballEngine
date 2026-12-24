@@ -460,6 +460,74 @@ module MarketMoneyTests =
 
                   Expect.isLessThanOrEqual (count weeksLater (fun _ -> true)) market.TargetSquadMax "and it stays there"
 
+              testCase "a club still over its ceiling the morning after the deadline is trimmed"
+              <| fun _ ->
+                  let squad =
+                      [ for i in 1 .. market.TargetSquadMax + 1 ->
+                            mkPlayer i (ClubId 1) (if i < 4 then GK else MC) 80 1_000m<eur> ]
+
+                  let sizeOn (date: DateTime) =
+                      let gs =
+                          { world [ mkClub (ClubId 1) 6000 50_000_000m<eur> (squad |> List.map _.Id) ] squad with
+                              CurrentDate = date }
+
+                      (SquadUpkeep.run (WorldTestContext.at gs) gs |> GameState.getSquad (ClubId 1)).Length
+
+                  Expect.equal (sizeOn (DateTime(2026, 9, 1))) market.TargetSquadMax "a late signing makes room"
+                  Expect.equal (sizeOn (DateTime(2026, 9, 2))) squad.Length "only on that day"
+
+              testCase "a wage bill follows a loan both ways and a raise in between stays with the owner"
+              <| fun _ ->
+                  let lent = mkPlayer 1 (ClubId 2) ST 100 1_000m<eur>
+                  let year = Finance.annualWage 1_000m<eur>
+
+                  let start =
+                      world
+                          [ mkClub (ClubId 1) 5000 50_000_000m<eur> []
+                            mkClub (ClubId 2) 7000 50_000_000m<eur> [ lent.Id ] ]
+                          [ lent ]
+                      |> Economy.refreshWageCommitments
+
+                  let bills (gs: GameState) =
+                      gs.Clubs[ClubId 1].Finance.WageCommitment, gs.Clubs[ClubId 2].Finance.WageCommitment
+
+                  let isTrue (gs: GameState) message =
+                      Expect.equal (bills gs) (bills (Economy.refreshWageCommitments gs)) message
+
+                  let half = year * decimal market.LoanDestinationWageShare
+
+                  let away =
+                      match Loans.send market (ClubId 2) (ClubId 1) lent.Id start with
+                      | Ok gs -> gs
+                      | Error reason -> failtestf "the loan failed: %A" reason
+
+                  Expect.equal (bills away) (half, year - half) "the borrower pays its share from the first day"
+
+                  let raised =
+                      { away with
+                          Players =
+                              away.Players
+                              |> Map.add
+                                  lent.Id
+                                  { lent with
+                                      Affiliation =
+                                          match lent.Affiliation with
+                                          | Contracted(club, contract) ->
+                                              Contracted(club, { contract with Salary = 2_000m<eur> })
+                                          | other -> other } }
+                      |> TransferMarket.ownerPaysRaise lent.Id 1_000m<eur> 2_000m<eur>
+                      |> Economy.refreshWageCommitments
+
+                  Expect.equal (bills raised) (half, 2m * year - half) "the owner pays all of the raise"
+
+                  let ends = raised.Market.Loans[lent.Id].Ends
+
+                  match TransferMarket.endLoanInGame ends lent.Id raised with
+                  | Ok home ->
+                      Expect.equal (bills home) (Money.zero, 2m * year) "and the whole wage once he is home"
+                      isTrue home "with nothing left to correct on Monday"
+                  | Error reason -> failtestf "the loan did not end: %A" reason
+
               testCase "a borrower over its ceiling lets its own players go, never the one it has on loan"
               <| fun _ ->
                   // The borrowed player is the weakest of all, the first to leave if the club could give him up.

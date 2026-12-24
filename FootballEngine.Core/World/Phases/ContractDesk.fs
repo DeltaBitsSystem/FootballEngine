@@ -73,6 +73,7 @@ module ContractDesk =
                                                             situations.WageRaiseMorale
                                                             q.Mood })
                                             state
+                                        |> TransferMarket.ownerPaysRaise p.Id contract.Salary salary
 
                                     // The commitment grows with the raise at once, so the next answer sees the room left.
                                     { paid with

@@ -160,22 +160,6 @@ module Prospects =
         promote gs.UserClubId pid gs
         |> Result.map (fun promoted ->
             { promoted with
-                // Counted at once, so the budget that pays for one promotion is not spent twice before the month ends.
-                Clubs =
-                    promoted.Clubs
-                    |> Map.change
-                        gs.UserClubId
-                        (Option.map (fun club ->
-                            let wage =
-                                promoted.Players[pid]
-                                |> Player.contractOf
-                                |> Option.map (fun c -> Finance.annualWage c.Salary)
-                                |> Option.defaultValue Money.zero
-
-                            { club with
-                                Finance =
-                                    { club.Finance with
-                                        WageCommitment = club.Finance.WageCommitment + wage } }))
                 Players =
                     promoted.Players
                     |> Map.change

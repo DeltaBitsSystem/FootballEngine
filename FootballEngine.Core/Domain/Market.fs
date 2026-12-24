@@ -27,6 +27,48 @@ module TransferMarket =
         | Some _ -> fail (InvalidOperation "Renewal terms are invalid")
         | None -> fail (InvalidOperation "Contract not found")
 
+    /// Moves `annual` wages onto the club's bill, or off it when negative. The bill is read by every signing of the week, so
+    /// it changes with the contract and not at Monday's accounts: the room that pays for one is not spent twice.
+    let private billWages (clubId: ClubId) (annual: Money) (game: GameState) : GameState =
+        { game with
+            Clubs =
+                game.Clubs
+                |> Map.change
+                    clubId
+                    (Option.map (fun club ->
+                        { club with
+                            Finance =
+                                { club.Finance with
+                                    WageCommitment = club.Finance.WageCommitment + annual } })) }
+
+    /// What the borrower pays a year of the wage of a player on loan.
+    let private borrowed (loan: LoanAgreement) (game: GameState) : Money =
+        game.Players
+        |> Map.tryFind loan.Player
+        |> Option.bind Player.contractOf
+        |> Option.map (fun contract -> Finance.annualWage contract.Salary * loan.WageShareDestination)
+        |> Option.defaultValue Money.zero
+
+    /// A raise the owner gives a player he has lent is his own to pay: the borrower agreed to a wage, and a share of a
+    /// larger one would take it over a budget it never decided on.
+    let ownerPaysRaise (playerId: PlayerId) (before: Money) (after: Money) (game: GameState) : GameState =
+        match game.Market.Loans.TryFind playerId with
+        | Some loan when after > before && before > Money.zero ->
+            let share =
+                loan.WageShareDestination * Money.toDecimal before / Money.toDecimal after
+
+            { game with
+                Market =
+                    { game.Market with
+                        Loans =
+                            game.Market.Loans.Add(
+                                playerId,
+                                { loan with
+                                    WageShareOrigin = 1m - share
+                                    WageShareDestination = share }
+                            ) } }
+        | _ -> game
+
     let private promote
         (checkWages: bool)
         (now: DateTime)
@@ -83,7 +125,7 @@ module TransferMarket =
                             ExpiryYear = now.Year + years
                             Clauses = ContractClauses.none }
                           playerId
-                          game with
+                          (billWages clubId (Finance.annualWage salary) game) with
                         Market = market }
         | Some _, Some _ -> fail (InvalidOperation "Only a youth prospect of the club can be promoted")
         | _ -> fail (InvalidOperation "Player or club not found")
@@ -118,8 +160,12 @@ module TransferMarket =
             match startLoan loan game.Market with
             | Error reason -> Error reason
             | Ok market ->
+                let share = borrowed loan game
+
                 Ok
-                    { Roster.loanOut loan.Player loan.Destination game with
+                    { (Roster.loanOut loan.Player loan.Destination game
+                       |> billWages loan.Origin -share
+                       |> billWages loan.Destination share) with
                         Market = market }
         | _ -> Error(InvalidOperation "Loan player and clubs do not match the contract")
 
@@ -140,8 +186,12 @@ module TransferMarket =
                 endLoan now playerId game.Market, game.Clubs.TryFind loan.Origin, game.Clubs.TryFind loan.Destination
             with
             | Ok market, Some _, Some _ ->
+                let share = borrowed loan game
+
                 Ok
-                    { Roster.loanBack playerId game with
+                    { (Roster.loanBack playerId game
+                       |> billWages loan.Origin share
+                       |> billWages loan.Destination -share) with
                         Market = market }
             | Error reason, _, _ -> Error reason
             | _ -> Error(InvalidOperation "Loan club not found")

@@ -41,6 +41,10 @@ module WorldValidate =
     // A world where one idea holds more than two benches in five, or one has all but died, has found a winning recipe.
     let private styleShareBand = 0.05, 0.40
 
+    // Seasons in a row outside the band. A twentieth of sixty-odd benches is three coaches, so one dismissal takes a style
+    // under it and the next brings it back; a style that is dying stays there.
+    let private styleSeasons = 3
+
     // How far the median player and the best hundred may drift before a long career is played in another world than the
     // one it started in. A new world settles in its first seasons, while a snapshot of contracts turns into squads
     // somebody planned, so the drift is counted from the average of those.
@@ -412,10 +416,26 @@ module WorldValidate =
           if f.WageDrift < fst wageDriftBand || f.WageDrift > snd wageDriftBand then
               yield $"wage drift {100.0 * f.WageDrift:F1}%% outside the band"
           if f.Entropy < entropyMin then
-              yield $"points entropy {f.Entropy:F3} under {entropyMin}"
-          for KeyValue(style, share) in f.Styles do
-              if share < fst styleShareBand || share > snd styleShareBand then
-                  yield $"{Philosophy.code style} is played by {100.0 * share:F0}%% of the coaches" ]
+              yield $"points entropy {f.Entropy:F3} under {entropyMin}" ]
+
+    let private styleProblems (figures: SeasonFigures list) : string list =
+        [ for seasons in List.windowed styleSeasons figures do
+              for style in Philosophy.all do
+                  let shares = seasons |> List.map (fun f -> f.Styles[style])
+
+                  if
+                      shares |> List.forall (fun share -> share < fst styleShareBand)
+                      || shares |> List.forall (fun share -> share > snd styleShareBand)
+                  then
+                      yield
+                          sprintf
+                              "season %d: %s is played by %.0f%% of the coaches, %d seasons outside %.0f..%.0f%%"
+                              (List.last seasons).Season
+                              (Philosophy.code style)
+                              (100.0 * List.last shares)
+                              styleSeasons
+                              (100.0 * fst styleShareBand)
+                              (100.0 * snd styleShareBand) ]
 
     let run (seasons: int) (seed: uint64) (countries: string list) : int =
         let config = WorldEngineConfig.defaults
@@ -558,7 +578,7 @@ module WorldValidate =
                         (figures |> List.averageBy _.Megabytes)
                         figures.Length
 
-                    match failures @ marketDead with
+                    match failures @ styleProblems figures @ marketDead with
                     | [] ->
                         printfn "PASS world-validate"
                         0
