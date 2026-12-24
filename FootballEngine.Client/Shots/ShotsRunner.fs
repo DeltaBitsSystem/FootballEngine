@@ -641,6 +641,8 @@ module ShotsRunner =
                             | None, None -> standardScenes
                             |> List.sortBy _.Second
 
+                        ViewerDiagnostics.markCarrier (not (Array.contains "--viewer-unmarked" opts.Args))
+
                         match opts.Args |> Array.tryFindIndex ((=) "--viewer-stadium") with
                         | Some index when index + 1 < opts.Args.Length ->
                             let value = opts.Args[index + 1]

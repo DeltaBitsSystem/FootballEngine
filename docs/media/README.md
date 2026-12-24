@@ -11,6 +11,7 @@ All captures run inside a headless KWin (`kwin_wayland --virtual`), so they neve
 | Top video and "How a goal is built" | `user-attachments` links in README.md | `goals`, then `upload` | about 2 minutes per take |
 | The ground (stadium and goal net) | `docs/media/match/stadium.webp`, `detail.webp` | `ground` | about 2 minutes |
 | The match for the shop page, 1920x1080 | `artifacts/media/store` (not committed) | `store` | about 2 minutes |
+| Covers, library pictures and icons for the shop page | `artifacts/media/capsules` (not committed); `FootballEngine.Client/Assets/icon.png` and `icon.ico` | `capsules` | about 2 minutes |
 | A week at the club | `docs/media/ui/*.webp` | `shots` | a few minutes |
 | Goal list with seeds | `docs/media/CATALOG.md`, `docs/media/clips/*.webp` | written by `goals` and `doc` | seconds |
 

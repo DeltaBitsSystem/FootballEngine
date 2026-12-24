@@ -5,6 +5,7 @@
         <TargetFramework>net11.0</TargetFramework>
         <OtherFlags>--warnon:1182</OtherFlags>
         <UseFenixPackages Condition="'$(UseFenixPackages)' == ''">false</UseFenixPackages>
+        <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     </PropertyGroup>
 
     <ItemGroup>
@@ -12,6 +13,7 @@
         <Compile Include="Shots\PeopleDemo.fs"/>
         <Compile Include="Shots\MarketDemo.fs"/>
         <Compile Include="Shots\Shots.fs"/>
+        <Compile Include="Brand.fs"/>
         <Compile Include="Views\Ui\Palette.fs"/>
         <Compile Include="Views\Ui\Icons.fs"/>
         <Compile Include="Views\Ui\Components.fs"/>
@@ -85,6 +87,10 @@
         <Content Include="..\external\Fenix\THIRD-PARTY-NOTICES.md" Link="licenses\Fenix-THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\external\Fenix\src\Fenix.Icons\LICENSE-TABLER.txt" Link="licenses\TablerIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\external\Fenix\assets\fonts\*-LICENSE.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="Assets\icon.png">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Link>Assets\icon.png</Link>
+        </Content>
         <Content Include="Assets\Fonts\*.ttf">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Assets\Fonts\%(Filename)%(Extension)</Link>

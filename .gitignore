@@ -93,6 +93,8 @@
 !/FootballEngine.Client/Assets/MatchViewer/pitch-floodlit.blend
 !/FootballEngine.Client/Assets/MatchViewer/stadium.environment.json
 # UI fonts (SIL OFL; licence travels with the files)
+!/FootballEngine.Client/Assets/icon.png
+!/FootballEngine.Client/Assets/icon.ico
 !/FootballEngine.Client/Assets/Fonts/*.ttf
 !/FootballEngine.Client/Assets/Fonts/OFL-*.txt
 !/FootballEngine.Client/Assets/MatchViewer/OriginalSky/*.exr

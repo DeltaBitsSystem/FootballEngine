@@ -12,6 +12,9 @@
 //                                                         docs/media/match/cameras.json, rendered at 5K and downscaled
 //   dotnet fsi scripts/media.fsx store                     the shop page's 1920x1080 stills of the match, from
 //                                                         docs/media/store/cameras.json, into artifacts/media/store
+//   dotnet fsi scripts/media.fsx capsules                  the shop's covers, library pictures and icons, from
+//                                                         docs/media/store/covers.json and the game's mark, into
+//                                                         artifacts/media/capsules; also the window icon in Assets
 //   dotnet fsi scripts/media.fsx upload <name>...          attach artifacts/media/publish/<name>.mp4 to the media issue
 //                                                         with gh and print each file's user-attachments link
 //
@@ -468,7 +471,7 @@ let writeCatalogDoc (goals: (string * Row) list) =
 
 // Photographs of the match from a list of fixed cameras, one client run per match seed; the client takes a shot list in
 // the same format, without the seed. Rendered at 5K and downscaled: at native size the crowd and the net alias.
-let photographs (name: string) (cameraFile: string) (publish: string -> string -> string list) =
+let photographs (name: string) (extra: string list) (cameraFile: string) (publish: string -> string -> string list) =
   let dir = Path.Combine(work, name)
 
   if Directory.Exists dir then
@@ -493,16 +496,17 @@ let photographs (name: string) (cameraFile: string) (publish: string -> string -
       $"{name}{seed}"
       "5600x3200"
       1
-      [ "--viewer-scenes"
-        out
-        "--shots-size"
-        "5120x2880"
-        "--match-seed"
-        string seed
-        "--viewer-quality"
-        "ultra"
-        "--viewer-inspect"
-        list ]
+      ([ "--viewer-scenes"
+         out
+         "--shots-size"
+         "5120x2880"
+         "--match-seed"
+         string seed
+         "--viewer-quality"
+         "ultra"
+         "--viewer-inspect"
+         list ]
+       @ extra)
 
     for png in Directory.GetFiles(out, "scene*.png") do
       // scene<n>-<name>.png, the whole presented frame: the runner hides the side panel for scenes.
@@ -635,7 +639,7 @@ match positional with
 | "ground" :: _ ->
   build ()
 
-  photographs "ground" (Path.Combine(matchDir, "cameras.json")) (fun _ shot ->
+  photographs "ground" [] (Path.Combine(matchDir, "cameras.json")) (fun _ shot ->
     [ "-vf"
       "scale=2560:1440:flags=lanczos"
       "-c:v"
@@ -646,8 +650,102 @@ match positional with
 | "store" :: _ ->
   build ()
 
-  photographs "store" (Path.Combine(root, "docs", "media", "store", "cameras.json")) (fun dir shot ->
+  photographs "store" [] (Path.Combine(root, "docs", "media", "store", "cameras.json")) (fun dir shot ->
     [ "-vf"; "scale=1920:1080:flags=lanczos"; Path.Combine(dir, shot + ".png") ])
+| "capsules" :: _ ->
+  build ()
+  let raw = Path.Combine(work, "covers")
+  let out = Path.Combine(work, "capsules")
+  Directory.CreateDirectory out |> ignore
+
+  photographs
+    "covers"
+    [ "--viewer-unmarked" ]
+    (Path.Combine(root, "docs", "media", "store", "covers.json"))
+    (fun dir shot -> [ Path.Combine(dir, shot + ".png") ])
+
+  // The sizes Steam asks for, with the photograph each one is cut from. The hero carries no name: Steam lays the logo
+  // over it.
+  let pictures =
+    [ "header", 920, 430, "cover", true
+      "small", 462, 174, "cover", true
+      "main", 1232, 706, "cover", true
+      "vertical", 748, 896, "cover-tall", true
+      "library", 600, 900, "cover-tall", true
+      "library-header", 920, 430, "cover", true
+      "library-hero", 3840, 1240, "hero", false ]
+
+  let brand (directory: string) (requests: string list) =
+    if
+      run
+        "dotnet"
+        ([ "run"
+           "--project"
+           client
+           "-c"
+           "Release"
+           "--no-build"
+           "--"
+           "--brand"
+           directory ]
+         @ requests)
+      <> 0
+    then
+      fail "the client could not draw the name and the icons"
+
+  brand raw [ for name, width, height, _, _ in pictures -> $"title:{name}-title.png:{width}x{height}" ]
+
+  brand
+    out
+    [ "logo:library-logo.png:1280x720"
+      "icon:shortcut.png:256x256"
+      "icon:community.png:184x184" ]
+  // The game's own window and executable use the same mark.
+  brand (Path.Combine(root, "FootballEngine.Client", "Assets")) [ "icon:icon.png:256x256"; "ico:icon.ico:256x256" ]
+
+  for name, width, height, photograph, named in pictures do
+    let cut =
+      $"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height}"
+
+    let file = Path.Combine(out, name + ".png")
+
+    let arguments =
+      [ "-y"; "-hide_banner"; "-i"; Path.Combine(raw, photograph + ".png") ]
+      @ (if named then
+           [ "-i"
+             Path.Combine(raw, name + "-title.png")
+             "-filter_complex"
+             cut + "[p];[p][1:v]overlay=format=rgb" ]
+         else
+           [ "-filter_complex"; cut ])
+      @ [ "-frames:v"; "1"; "-pix_fmt"; "rgb24"; file ]
+
+    match runQuiet "ffmpeg" arguments with
+    | 0, _ -> printfn "  %s" file
+    | _, errors -> fail $"{name} failed: {errors}"
+
+  // Steam takes the community icon as a JPEG, which has no transparency: the corners go on the mark's own dark green.
+  match
+    runQuiet
+      "ffmpeg"
+      [ "-y"
+        "-hide_banner"
+        "-f"
+        "lavfi"
+        "-i"
+        "color=0x11301C:s=184x184"
+        "-i"
+        Path.Combine(out, "community.png")
+        "-filter_complex"
+        "overlay=format=rgb"
+        "-frames:v"
+        "1"
+        "-q:v"
+        "2"
+        Path.Combine(out, "community.jpg") ]
+  with
+  | 0, _ -> File.Delete(Path.Combine(out, "community.png"))
+  | _, errors -> fail $"the community icon failed: {errors}"
 | "upload" :: names when not names.IsEmpty ->
   let files = names |> List.map (fun n -> Path.Combine(publishDir, n + ".mp4"))
 

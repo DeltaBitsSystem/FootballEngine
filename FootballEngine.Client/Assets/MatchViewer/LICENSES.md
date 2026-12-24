@@ -81,6 +81,11 @@ replace it through the same pipeline.
   in `Tools/MatchViewer3D/Mocap/authored/` are original FootballEngine motion, not capture.
   `Tools/MatchViewer3D/Mocap/author_steps.py` keys them in the same Blender pipeline.
 
+## Icon and name
+
+`Assets/icon.png`, `Assets/icon.ico` and the lettering of the shop pictures are drawn by `FootballEngine.Client/Brand.fs`.
+The mark is original; the letters are Barlow Condensed ExtraBold (SIL Open Font License 1.1).
+
 ## Match sounds
 
 Every sound of a match is made when it opens by `FootballEngine.App/Audio/SoundBank.fs`, from noise and vibrating

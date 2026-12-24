@@ -84,8 +84,20 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
     scene.SetHudInsets insets
     scene.SetVolume(state.Settings.Sound.Volume, state.Settings.Sound.Crowd)
 
+/// A missing picture only costs the icon, so it never stops the game.
+let private withWindowIcon app =
+    match Fenix.Render.Png.decodeFile (Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png")) with
+    | Ok icon -> App.withIcon icon app
+    | Error _ -> app
+
 [<EntryPoint>]
 let main args =
+    match args |> Array.tryFindIndex ((=) "--brand") with
+    | Some index when index + 1 < args.Length ->
+        FootballEngine.Client.Brand.write args[index + 1] (List.ofArray args[index + 2 ..])
+        exit 0
+    | _ -> ()
+
     let settings = SettingsStorage.load ()
     let resolved = loadResolved settings
     let mutable shotsContext: Shots.Context option = None
@@ -293,6 +305,7 @@ let main args =
         program
         |> App.create "Football Engine"
         |> App.withSize 1600f 1000f
+        |> withWindowIcon
         |> App.withTheme (fun _ ->
             Palette.sync ()
             Palette.theme ())
