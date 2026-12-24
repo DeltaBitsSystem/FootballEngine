@@ -33,6 +33,13 @@ into the repository). Built by `Tools/MatchViewer3D/ProAthlete/build_body.py` (b
 | 6 | Long sleeves for some players | a separate sleeve part over the arm, hidden unless selected | matched: a ribbed wrist cuff in the club's trim colour |
 | 7 | Boots in the player's own colourway | per-player boot and accent colours over the neutral boot tile | matched |
 
+## Light on the face
+
+The game's lights know nothing of a socket or a nostril, so `build_uv.py` casts rays from every vertex of the head and
+`paint_atlas.py` darkens what the head hides from the sky, with a little blood in the folds. Lashes are a millimetre
+along the open eye, found from the gap between the lids. Judge both on `dotnet fsi scripts/dev.fsx faces`: half of its
+men walk the catalogue, half are drawn from real country profiles.
+
 ## Known limits
 
 - With the hands on the hips the upper arm turns by about a right angle. The rig has no twist bones, so shoulder and
@@ -41,8 +48,8 @@ into the repository). Built by `Tools/MatchViewer3D/ProAthlete/build_body.py` (b
   map's resolution, not a texture fault (checked with a material debug capture).
 - There is no distance LOD: every athlete submits his full base body. Collapsing all athletes left the frame rate
   unchanged, so the frame cost lies elsewhere (crowd, stadium); an LOD earns its place only once that changes.
-- The eye whites are now painted darker and warmer, with the upper lid's shadow, a socket shadow at the corners and a wet cornea highlight, and still read slightly bright on the darkest tones in close shots.
-- The lips' outline comes mostly from the base mesh's shape: the painted flush and gloss are now light, but the lips still read as a defined shape in sunlit close shots.
+- Eyes take one of three iris colours mixed by skin and hair, so two men of the same colouring share theirs.
+- The combed fringe ends in single strands whose tips break into dots within a head's length of the lens.
 - The curly and afro shells cost about 3,200 and 3,400 triangles, against about 1,000 before.
 - Stature scales stride and limbs with the body; ball contact sockets stay authored at 180 cm, so a very short or
   very tall player can touch the ball a few centimetres off.

@@ -13,7 +13,7 @@
     {
       "id": "shaved",
       "part": 1,
-      "density": 0.14,
+      "density": 0.3,
       "base": 0.0011,
       "crown": 0.0,
       "side": 0.0,
@@ -100,7 +100,7 @@
           0.006
         ]
       },
-      "fadeDensity": 0.22,
+      "fadeDensity": 0.5,
       "locks": [
         {
           "kind": "locks",
@@ -215,7 +215,7 @@
           0.01
         ]
       },
-      "fadeDensity": 0.62,
+      "fadeDensity": 0.78,
       "sideFade": [
         0.02,
         0.06
@@ -375,7 +375,7 @@
           0.01
         ]
       },
-      "fadeDensity": 0.5,
+      "fadeDensity": 0.7,
       "sideFade": [
         0.02,
         0.06
@@ -540,7 +540,7 @@
           0.008
         ]
       },
-      "fadeDensity": 0.3,
+      "fadeDensity": 0.55,
       "curl": true,
       "clumps": {
         "subdivide": 0,
@@ -1085,7 +1085,7 @@
       },
       {
         "id": "stubble",
-        "threshold": 0.02,
+        "threshold": 0.05,
         "shadow": 0.55
       },
       {
@@ -1112,7 +1112,7 @@
     "shellInset": 0.05,
     "shellEdge": 0.15,
     "shellDensity": 0.88,
-    "patchFrequency": 300,
+    "follicleDepth": 0.65, "patchFrequency": 300,
     "shellEdgeDensity": 0.55
   },
   "sleeve": {

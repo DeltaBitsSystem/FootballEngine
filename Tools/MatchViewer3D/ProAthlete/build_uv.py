@@ -183,6 +183,45 @@ for k, part in enumerate(p for p in STYLES['parts'] if p['kind'] == 'beard'):
 for part in (p for p in STYLES['parts'] if p['kind'] == 'sleeve'):
     layout({by_name[part['object']]: lambda o, f: True}, TILE['sleeve'])
 
+def head_openness():
+    """How much of the sky each vertex of the head sees past the head itself, 0 to 1, and 1 below the neck. The game
+    has no such light of its own for a face: without it the eye sockets, the nostrils and the corners of the mouth were
+    lit like a cheek, and every face looked flat and pale."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    verts, faces = [], []
+    for name in ('FE Skin', 'FE Eyes'):
+        me, first = by_name[name].data, len(verts)
+        verts += [v.co.copy() for v in me.vertices]
+        faces += [[first + i for i in f.vertices] for f in me.polygons]
+    tree = BVHTree.FromPolygons(verts, faces)
+    count, golden = 160, math.pi * (3 - math.sqrt(5))
+    # Cosine spread about +Z, so every ray weighs the same.
+    rays = [Vector((math.sqrt(k) * math.cos(i * golden), math.sqrt(k) * math.sin(i * golden), math.sqrt(1 - k)))
+            for i in range(count) for k in ((i + .5) / count,)]
+    me = by_name['FE Skin'].data
+    out = np.ones(len(me.vertices), np.float32)
+    for i, v in enumerate(me.vertices):
+        if v.co.z < HEAD_FROM:
+            continue
+        turn = v.normal.to_track_quat('Z', 'Y')
+        start = v.co + v.normal * .0006
+        hits = 0.
+        for ray in rays:
+            distance = tree.ray_cast(start, turn @ ray, HEAD_REACH)[3]
+            # A wall far off shades less than one close by, so nothing ends in a line at the reach.
+            hits += 0 if distance is None else 1 - distance / HEAD_REACH
+        out[i] = 1 - hits / count
+    attribute = me.attributes.new('fe_open', 'FLOAT', 'POINT')
+    attribute.data.foreach_set('value', out)
+    return out
+
+
+# From the collar up, in metres; and how far away a wall still shades: about an eye socket's width.
+HEAD_FROM, HEAD_REACH = 1.40, .05
+openness = head_openness()
+print(f'head openness {openness.min():.2f} to 1', flush=True)
+
 # Surface sample: triangles in glTF UV space with rest positions, normals and authored attributes.
 landmarks = json.loads((C.OUT / 'body-report.json').read_text())['landmarks']
 sample, report = {}, {'skinTriangles': {n: list(SKIN_TILES.values()).count(n) for n in ('skin', 'face', 'arm', 'leg')}}

@@ -806,6 +806,9 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     if material == ATHLETE_HAIR {
         return vec4<f32>(hairOnSkin(texel, skinTone, hairColour), texel.a);
     }
+    if material == ATHLETE_EYES {
+        return vec4<f32>(eyeColour(texel, skinTone, hairColour), 1.0);
+    }
     if material == ATHLETE_BOOTS {
         let colour = mix(dressValue(slot, 7u).rgb, dressValue(slot, 8u).rgb, texel.g) * shade;
         return vec4<f32>(mix(colour, vec3<f32>(shade), texel.b), 1.0);
@@ -868,7 +871,7 @@ fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f
         return mix(skin * shade, hair, texel.b * dressHeader(5u).w);
     }
     if material == ATHLETE_HAIR {
-        return mix(skin, hair, texel.g) * shade;
+        return hairOnSkin(texel, skin, hair);
     }
     return texel.rgb;
 }

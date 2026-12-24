@@ -48,6 +48,8 @@ fn unfolded(packed: vec2<f32>) -> vec3<f32> {
 // A photographer's room: a warm window high on one side, its bounce on the other, and a lamp behind that draws the
 // outline of dark hair against a dark page.
 const KEY = vec3<f32>(-0.48, 0.52, 0.71);
+// Where a sitter's eyes find the window: nearer the lens than its light falls from, or the lid would hide it.
+const EYE_WINDOW = vec3<f32>(-0.137, 0.183, 0.973);
 const KEY_LIGHT = vec3<f32>(1.22, 1.14, 1.04);
 const FILL = vec3<f32>(0.80, 0.10, 0.59);
 const FILL_LIGHT = vec3<f32>(0.10, 0.12, 0.15);
@@ -95,6 +97,7 @@ struct PortraitPixel {
     var wrap = vec3<f32>(0.0);
     var shine = 0.0;
     var samples = 0xFu;
+    var catching = 0.0;
     if input.surface == ATHLETE_SKIN {
         let who = Complexion(sitting.skin.rgb, sitting.hair.rgb, sitting.flush.rgb, sitting.hair.w, sitting.rules.x,
             sitting.flush.w, sitting.rules.y, sitting.rules.z);
@@ -109,7 +112,10 @@ struct PortraitPixel {
         let covered = u32(clamp(texel.a * 4.0 + 0.5, 0.0, 4.0));
         samples = (1u << covered) - 1u;
     } else if input.surface == ATHLETE_EYES {
-        shine = 0.05;
+        base = eyeColour(texel, sitting.skin.rgb, sitting.hair.rgb);
+        // The window itself, mirrored where the lid leaves the globe wet and open.
+        let mirrored = dot(reflect(-view, normalize(input.normal)), EYE_WINDOW);
+        catching = smoothstep(0.955, 0.975, mirrored) * texel.a;
     } else {
         base = mix(sitting.shirt.rgb, sitting.trim.rgb, texel.g) * texel.r * 2.0;
         if input.surface == ATHLETE_TRIM {
@@ -128,7 +134,7 @@ struct PortraitPixel {
     let edge = pow(1.0 - max(dot(normal, view), 0.0), 4.0);
     let film = (glint(normal, view, KEY, roughness) * KEY_LIGHT + glint(normal, view, RIM, roughness) * RIM_LIGHT) * shine
         + room * edge * 0.10;
-    let lit = base * light + film * open;
+    let lit = base * light + film * open + catching * 0.55;
     var output: PortraitPixel;
     // A soft shoulder keeps the lit side of a pale face from burning out.
     output.colour = vec4<f32>(lit / (1.0 + 0.22 * lit), 1.0);

@@ -198,3 +198,7 @@ Read once before starting, and append new entries when a session loses time to s
 - **Feet that seem to float may be planted.** Check the sole heights with the motion audit before touching the animation:
   the culprit was a shadow map whose texels were as wide as a boot. Players and ball have a map fitted to the view, and
   `GroundContact` darkens the grass at their feet, which is all that holds them down in the shade.
+- **A clipped scalp cannot be a plain mix.** Half hair and half skin, averaged in linear light, looks like pale skin with
+  a tint, so black fades read as bald patches. The scalp between hairs lies in their shade: square its share.
+- **Check the speed before calling a hovering man a bug.** Above about 3 m/s both boots really leave the grass for a few
+  frames. The motion audit gives his speed and the height of both soles at that tick; a still picture does not.

@@ -259,6 +259,10 @@ flush *= 1 - SK['vein'] * blood
 shade *= (1 - .045 * blood) * (1 - SK['fold'] * fold)
 flush = np.clip(flush + .25 * fold, 0, 1)
 shade *= 1 - LOOK['lipShade'] * lw
+# What the head hides from the sky, painted because no light in the game knows it; blood shows through in the folds.
+closed = 1 - attrs['fe_open'][m]
+shade *= 1 - SK['closed'] * closed
+flush = np.clip(flush + SK['closedFlush'] * closed, 0, 1)
 
 
 def beard_rank(p, lips):
@@ -281,11 +285,11 @@ def beard_rank(p, lips):
 
 # Follicle noise breaks the rank up, so a style's threshold cuts a ragged, hair-like edge instead of a clean line.
 follicle = smooth(.15, .6, vnoise(p, 2600, 5))
-rank = beard_rank(p, lips_w) * (.7 + .3 * follicle)
+rank = beard_rank(p, lips_w) * (1 - CAT['beard']['follicleDepth'] + CAT['beard']['follicleDepth'] * follicle)
 # Growth thins in patches a few millimetres across where the beard meets the cheek; the dense chin is untouched, so
 # every style's threshold cuts a broken edge that fades instead of a stencilled outline.
 patches = vnoise(p, CAT['beard']['patchFrequency'], 6)
-rank = rank * (.55 + .45 * smooth(-.5, .5, patches + 2.2 * (rank - .35)))
+rank = rank * (.8 + .2 * smooth(-.5, .5, patches + 2.2 * (rank - .35)))
 # Eyebrows are analytic in head space: thick medial head, arched body, tapering lateral tail.
 brow = np.zeros(len(p), np.float32)
 for eye, sx in ((eyeL, 1), (eyeR, -1)):
@@ -294,15 +298,34 @@ for eye, sx in ((eyeL, 1), (eyeR, -1)):
     s = np.clip((d + .022) / .052, 0, 1)
     centre = LOOK['browHeight'] + .004 * np.sin(np.pi * np.clip(s * 1.15, 0, 1)) - .002 * s
     half = .0052 * (1 - s) + .0022 * s
-    band = smooth(half, half * .45, np.abs(h - centre)) * smooth(-.024, -.019, d) * smooth(.032, .025, d)
+    band = smooth(half, half * .45, np.abs(h - centre)) * smooth(-.024, -.019, d) * smooth(.029, .016, d)
     hairs = smooth(-.1, .5, vnoise(np.stack([d * 1.0, h * 4.0, p[:, 1]], 1), 1400, 11 + (sx > 0)))
-    brow = np.maximum(brow, band * (.55 + .45 * hairs) * (n[:, 1] < -.25))
-# Lash line: skin that wraps the eyeball, darkest along the upper lid.
+    brow = np.maximum(brow, band * (.75 + .25 * hairs) * (n[:, 1] < -.25))
+# Lash line: a millimetre or so of each lid along the open eye, darkest above. Taking all the skin that lies on the globe
+# painted the whole lid, which read as make-up.
 lash = np.zeros(len(p), np.float32)
 for eye in (eyeL, eyeR):
-    r = np.linalg.norm(p - eye, axis=1)
-    lash = np.maximum(lash, smooth(EYE_R + .0028, EYE_R + .0003, r) * (.35 + .65 * smooth(eye[2] - .002, eye[2] + .003, p[:, 2])))
-shade *= 1 - .75 * lash
+    on_globe = np.linalg.norm(p - eye, axis=1) < EYE_R + .0025
+    q = p[on_globe]
+    column = np.clip(((q[:, 0] - eye[0]) / .001 + 16).astype(int), 0, 32)
+    shut = np.full((2, 33), np.nan)
+    for k in range(33):
+        z = np.sort(q[column == k, 2])
+        if len(z) > 8:
+            # The opening is the widest step in height with no skin in it.
+            step = int(np.argmax(np.diff(z)))
+            if z[step + 1] - z[step] > LOOK['lashWidth']:
+                shut[:, k] = z[step + 1], z[step]
+    known = np.flatnonzero(~np.isnan(shut[0]))
+    if len(known) < 12:
+        raise ValueError(f'The open eye was found across {len(known)} mm only')
+    x = (q[:, 0] - eye[0]) / .001 + 15.5
+    upper, lower = (np.interp(x, known, side[known]) for side in shut)
+    reach = smooth(known[0] - 1.5, known[0] + 1, x) * smooth(known[-1] + 1.5, known[-1] - 1, x)
+    above = smooth(LOOK['lashWidth'], .2 * LOOK['lashWidth'], q[:, 2] - upper) * (q[:, 2] > (upper + lower) / 2)
+    below = .4 * smooth(.7 * LOOK['lashWidth'], 0, lower - q[:, 2]) * (q[:, 2] <= (upper + lower) / 2)
+    lash[on_globe] = np.maximum(lash[on_globe], (above + below) * reach)
+shade *= 1 - .8 * lash
 # The scalp deep inside the classic hairline takes the hair colour, so a gap in a style's coverage reads as hair
 # roots rather than bare skin. It stays clear of every style's own hairline, which the hair's fringe draws.
 HL = STYLES['hairline']

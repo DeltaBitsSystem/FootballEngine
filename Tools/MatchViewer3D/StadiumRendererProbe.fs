@@ -740,7 +740,7 @@ module Program =
         Diagnostics.Trace.Listeners.Remove(validation)
         if validation.ErrorCount = 0 then exitCode else 1
 
-    /// One face per haircut, then more by skin and beard: a page to judge the portraits on before a screen shows them.
+    /// Half the page walks every haircut, beard and skin; the other half is men as countries of four regions make them.
     let private portraits (path: string) (side: int) =
         let sitters =
             Array.init (PortraitStudio.SheetSize * 2) (fun index ->
@@ -751,14 +751,20 @@ module Program =
                       Strength = 6 + index % 12
                       Age = 17 + index * 5 % 20 }
                   Look =
-                    { HairStyle = PlayerLook.hairStyles[index % PlayerLook.hairStyles.Length]
-                      HairColour = PlayerLook.hairColours[index * 2 % PlayerLook.hairColours.Length]
-                      BeardStyle = PlayerLook.beardStyles[index % PlayerLook.beardStyles.Length]
-                      SkinTone = 1 + index * 3 % PlayerLook.DarkestSkin
-                      BootColour = "#202020"
-                      BootAccent = "#F0F0F0"
-                      Sleeves = ShortSleeves
-                      ShirtNumber = None }
+                    let regions = [| "southernCone"; "northernEurope"; "westAfrica"; "eastAsia" |]
+
+                    match LookProfile.tryPreset regions[index % regions.Length] with
+                    | Some region when index >= PortraitStudio.SheetSize ->
+                        PlayerLook.derive region (PlayerId(1000 + index * 37))
+                    | _ ->
+                        { HairStyle = PlayerLook.hairStyles[index % PlayerLook.hairStyles.Length]
+                          HairColour = PlayerLook.hairColours[index * 2 % PlayerLook.hairColours.Length]
+                          BeardStyle = PlayerLook.beardStyles[index % PlayerLook.beardStyles.Length]
+                          SkinTone = 1 + index * 3 % PlayerLook.DarkestSkin
+                          BootColour = "#202020"
+                          BootAccent = "#F0F0F0"
+                          Sleeves = ShortSleeves
+                          ShirtNumber = None }
                   Shirt = AthleteDress.linear ([| "#C8102E"; "#1D428A"; "#F2F2EE"; "#0B6E3B" |][index % 4])
                   Trim = AthleteDress.linear ([| "#FFFFFF"; "#FFD100"; "#16181C"; "#FFFFFF" |][index % 4]) })
 

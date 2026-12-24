@@ -275,6 +275,7 @@
       38
     ],
     "browHeight": 0.0095,
+    "lashWidth": 0.0014,
     "torsoAxisY": 0.027,
     "panelTop": 1.27,
     "panelMaxX": 0.17,
@@ -309,8 +310,8 @@
       1.0
     ],
     "cheekFlush": 0.35,
-    "lipFlush": 0.22,
-    "lipShade": 0.035,
+    "lipFlush": 0.42,
+    "lipShade": 0.16,
     "lipGloss": 0.0,
     "scalpTint": [
       0.012,
@@ -357,7 +358,8 @@
       "freckle": 0.13,
       "mole": 0.55,
       "hair": 0.09,
-      "definition": 1.9,
+      "closed": 0.75, "closedFlush": 0.25,
+"definition": 1.9,
       "definitionArm": 2.6,
       "hollow": 0.17,
       "hollowM": 0.0035,
