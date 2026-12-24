@@ -742,6 +742,10 @@ module Program =
     [<EntryPoint>]
     let main args =
         match args with
-        | [| "--motion-audit"; directory; from; seconds; seed |] ->
+        | [| "--motion-audit"; directory; from; seconds; seed |] when int from >= 1 ->
             MotionAudit.run directory (int from) (int seconds) (uint64 seed)
-        | _ -> runNative ()
+        | [||] -> runNative ()
+        | _ ->
+            // An argument it does not know once opened the window instead, and an unattended run waited on it for ever.
+            eprintfn "usage: StadiumRendererProbe [--motion-audit <folder> <from second, 1 or later> <seconds> <seed>]"
+            2

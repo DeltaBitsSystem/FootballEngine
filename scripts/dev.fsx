@@ -23,6 +23,11 @@
 //                                                 builds the client, captures the pages in both languages at the smallest
 //                                                 and the usual window, and joins each run in one sheet under
 //                                                 artifacts/look; further flags go to the capture (--shots-days 60)
+//   dotnet fsi scripts/dev.fsx viewer scenes,stadium [before]
+//                                                 builds the client and captures the match at 2560x1440 without a window:
+//                                                 'scenes' is the fixed set, any other name a shot list of
+//                                                 Tools/AssetBench/shots. Given the folder of an earlier run, each sheet
+//                                                 pairs its images with the new ones, before on the left
 //   dotnet fsi scripts/dev.fsx package [runtime] [version]
 //                                                 the single-file game a release ships, under artifacts/package; on
 //                                                 Linux it also starts a career and plays a match with it, from
@@ -307,6 +312,85 @@ let look (pages: string) (flags: string list) =
                @ [ "-tile"; "2x"; "-geometry"; "960x+4+4"; "-background"; "#555"; sheet ]) ]
     |> sequence
 
+// The match as the player sees it. Needs gamescope, which gives the client a screen of its own: a capture must not depend
+// on the monitor, nor take it over.
+let viewer (sets: string) (before: string option) =
+  let client = "FootballEngine.Client/FootballEngine.Client.fsproj"
+  let built = run "dotnet" [ "build"; client; "-c"; "Release"; "-v"; "q"; "--nologo" ]
+
+  let recipe set =
+    Path.Combine(root, "Tools", "AssetBench", "shots", $"{set}.json")
+
+  let names = sets.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray
+
+  let missing =
+    names
+    |> List.filter (fun set -> set <> "scenes" && not (File.Exists(recipe set)))
+
+  if built <> 0 then
+    built
+  elif not missing.IsEmpty then
+    let known =
+      Directory.GetFiles(Path.GetDirectoryName(recipe "x"), "*.json")
+      |> Array.map Path.GetFileNameWithoutExtension
+      |> Array.sort
+
+    eprintfn "no shot list named %s; there are: scenes, %s" (String.concat ", " missing) (String.concat ", " known)
+    1
+  else
+    let dir =
+      Path.Combine(root, "artifacts", "viewer", DateTime.Now.ToString "yyyyMMdd-HHmmss")
+
+    Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(dir, "data"))
+
+    [ for set in names ->
+        fun () ->
+          let shots = Path.Combine(dir, set)
+
+          let captured =
+            run
+              "timeout"
+              ([ "400"; "gamescope"; "--backend"; "headless" ]
+               @ [ "-W"; "2560"; "-H"; "1440"; "-w"; "2560"; "-h"; "1440"; "--" ]
+               @ [ Path.Combine(root, "FootballEngine.Client/bin/Release/net11.0/FootballEngine.Client")
+                   "--viewer-scenes"
+                   shots ]
+               @ (if set = "scenes" then
+                    []
+                  else
+                    [ "--viewer-inspect"; recipe set ])
+               @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440"; "--match-seed"; "7" ])
+
+          let images =
+            if Directory.Exists shots then
+              Directory.GetFiles(shots, "*.png") |> Array.sort |> List.ofArray
+            else
+              []
+
+          if captured <> 0 || images.IsEmpty then
+            eprintfn "%s: no images (exit %d)" set captured
+            max 1 captured
+          else
+            let paired =
+              images
+              |> List.collect (fun image ->
+                let old =
+                  before
+                  |> Option.map (fun folder -> Path.Combine(folder, set, Path.GetFileName image))
+                  |> Option.filter File.Exists
+
+                Option.toList old @ [ image ])
+
+            let sheet = Path.Combine(dir, $"{set}.png")
+            printfn "%s" sheet
+
+            run
+              "magick"
+              ([ "montage" ]
+               @ paired
+               @ [ "-tile"; "2x"; "-geometry"; "1280x+4+4"; "-background"; "#555"; sheet ]) ]
+    |> sequence
+
 // The game as a player downloads it. A build in the repository finds its native libraries beside the packages it was
 // built from, so only the package itself, started elsewhere and with no saves or settings, shows that nothing is missing.
 let package (runtime: string) (version: string option) =
@@ -369,6 +453,8 @@ let code =
   | "par" :: (_ :: _ as commands) -> par commands
   | "versus" :: commit :: (_ :: _ as commands) -> versus commit commands
   | "look" :: pages :: flags -> look pages flags
+  | [ "viewer"; sets ] -> viewer sets None
+  | [ "viewer"; sets; before ] -> viewer sets (Some before)
   | [ "package" ] -> package Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier None
   | [ "package"; runtime ] -> package runtime None
   | [ "package"; runtime; version ] -> package runtime (Some version)
