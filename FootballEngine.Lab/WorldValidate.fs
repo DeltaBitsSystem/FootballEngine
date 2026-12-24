@@ -28,15 +28,13 @@ module WorldValidate =
     // leagues sit near 0.97; under 0.90 one club takes everything.
     let private entropyMin = 0.90
 
-    // Share of league minutes played by under-21 players eligible for the league country's national team, the
-    // measure of the CIES Football Observatory (Weekly Post 522, 50 top divisions, 1 January to 19 November 2025).
-    // The page states A-League Men 17.7%, Serbia 15.8%, Denmark 11.7%, Ligue 1 7.8%, Premier League 2.4% and Serie A
-    // 1.9%; its full table is an image. Argentina, Colombia and Brazil are given as minutes only (112,455; 88,706;
-    // 73,325), read here as shares of the league minutes their 2025 calendars held to that date, estimated from the
-    // matches played (about 980,000, 890,000 and 673,000): 11.5%, 10.0% and 10.9%. The nine average 10.0% with a standard deviation of 5.3 points; a world
-    // outside one deviation of that mean plays its youth less, or more, than real leagues do.
-    let private u21MinutesBaseline = 0.100
-    let private u21MinutesBand = 0.047, 0.153
+    // Share of the minutes of a country's own players that its under-21 players take. The CIES Football Observatory gives
+    // under-21 nationals as a share of every minute (Weekly Post 522, 2025: Serbia 15.8%, Ligue 1 7.8%, Premier League
+    // 2.4%), but foreigners play much of those leagues and almost none of a world generated from one country, so the two
+    // are only comparable without them. With the foreigners' minutes CIES published for the same leagues (15.0%, 36.3%
+    // and 61.2%, from earlier seasons, the nearest found) the shares are 18.6%, 12.2% and 6.2%: the band is the range of
+    // the leagues known, from one that buys its players to one that raises them.
+    let private u21MinutesBand = 0.062, 0.186
     // CIES counts a player as under 21 by his age on the day of the match; the season's midpoint stands in for it.
     let private u21MaxAge = 20
 
@@ -298,8 +296,8 @@ module WorldValidate =
 
             let withMinutes = promoted |> List.filter (fun p -> seasonMatches p.Id > 0)
 
-            // The share of the season's minutes played by under-21 players of the country their club plays in, the
-            // CIES measure; national teams' minutes are left out, as CIES reads only league football.
+            // Only players of the country their club plays in; national teams' minutes are left out, as CIES reads only
+            // league football.
             let u21MinutesShare =
                 let minutesOf (state: GameState) (id: PlayerId) =
                     state.PlayerExperiences
@@ -314,19 +312,18 @@ module WorldValidate =
                     gs.Players.Values
                     |> Seq.choose (fun p ->
                         match Player.clubOf p |> Option.bind gs.Clubs.TryFind with
-                        | Some club when club.Kind = ClubKind.Professional ->
+                        | Some club when club.Kind = ClubKind.Professional && p.Nationality = club.Nationality ->
                             let minutes = minutesOf gs p.Id - minutesOf start p.Id
-                            if minutes > 0 then Some(p, club, minutes) else None
+                            if minutes > 0 then Some(p, minutes) else None
                         | _ -> None)
                     |> List.ofSeq
 
-                let total = played |> List.sumBy (fun (_, _, m) -> m)
+                let total = played |> List.sumBy snd
 
                 let young =
                     played
-                    |> List.filter (fun (p, club, _) ->
-                        Player.age midpoint p <= u21MaxAge && p.Nationality = club.Nationality)
-                    |> List.sumBy (fun (_, _, m) -> m)
+                    |> List.filter (fun (p, _) -> Player.age midpoint p <= u21MaxAge)
+                    |> List.sumBy snd
 
                 if total = 0 then 0.0 else float young / float total
 
@@ -403,9 +400,13 @@ module WorldValidate =
               yield $"{f.Violations.Length} invariant violations"
           if f.MeanAge < fst ageBand || f.MeanAge > snd ageBand then
               yield $"mean age {f.MeanAge:F1} outside {fst ageBand}..{snd ageBand}"
-          if f.U21MinutesShare < fst u21MinutesBand || f.U21MinutesShare > snd u21MinutesBand then
+          // No academy has promoted anybody before the first roll, so the season a world is born in says nothing of youth.
+          if
+              f.Promoted > 0
+              && (f.U21MinutesShare < fst u21MinutesBand || f.U21MinutesShare > snd u21MinutesBand)
+          then
               yield
-                  $"under-21 minutes {100.0 * f.U21MinutesShare:F1}%% outside {100.0 * fst u21MinutesBand:F1}..{100.0 * snd u21MinutesBand:F1}%% (real leagues average {100.0 * u21MinutesBaseline:F1}%%)"
+                  $"under-21 minutes {100.0 * f.U21MinutesShare:F1}%% outside {100.0 * fst u21MinutesBand:F1}..{100.0 * snd u21MinutesBand:F1}%%"
           if f.CrisisShare > crisisMax then
               yield $"{100.0 * f.CrisisShare:F1}%% of clubs under a wage cap or worse (max {100.0 * crisisMax}%%)"
           if f.WageDrift < fst wageDriftBand || f.WageDrift > snd wageDriftBand then
