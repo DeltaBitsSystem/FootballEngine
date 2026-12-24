@@ -123,6 +123,11 @@ module ContractDesk =
             position, players |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id) |> List.ofSeq)
         |> Map.ofSeq
 
+    let private promisedTo (clubId: ClubId) (gs: GameState) : (PlayerId * PreContract) list =
+        gs.Market.PreContracts
+        |> Map.toList
+        |> List.filter (fun (_, agreed) -> agreed.Club = clubId)
+
     /// On each Monday of the pre-contract months, every AI club with a need looks at the players whose contracts end at
     /// the roll and agrees a free move with the best one at a needed position who wants it, if the wage fits. Bigger
     /// clubs ask first, as the best players hear from them first. A player already agreed counts as part of the squad,
@@ -147,10 +152,9 @@ module ContractDesk =
             |> Seq.fold
                 (fun (state: GameState) buyer ->
                     let incoming =
-                        state.Market.PreContracts
-                        |> Map.toList
-                        |> List.filter (fun (_, agreed) -> agreed.Club = buyer.Id)
+                        promisedTo buyer.Id state
                         |> List.choose (fun (id, _) -> state.Players |> Map.tryFind id)
+
 
                     let squad = contracted buyer.Id state @ incoming
 
@@ -176,6 +180,13 @@ module ContractDesk =
                             if signed >= market.PreContractsPerClubPerWeek || signed >= room then
                                 state, signed
                             else
+                                // The wages already promised take their part of the room, or every spring signing would
+                                // be measured against the same money and the club would start July over its budget.
+                                let room =
+                                    wageRoom buyer
+                                    - (promisedTo buyer.Id state
+                                       |> List.sumBy (fun (_, agreed) -> Finance.annualWage agreed.Salary))
+
                                 let pick =
                                     expiring
                                     |> Map.tryFind position
@@ -200,10 +211,7 @@ module ContractDesk =
                                                   // Free moves are agreed by AI clubs only.
                                                   Rapport = 0.0 }
 
-                                            let affordable =
-                                                state.Clubs
-                                                |> Map.tryFind buyer.Id
-                                                |> Option.exists (fun c -> wageRoom c >= Finance.annualWage salary)
+                                            let affordable = room >= Finance.annualWage salary
 
                                             match TransferNegotiation.playerResponse market people move p salary with
                                             | ContractOffered(agreed, years) when affordable ->

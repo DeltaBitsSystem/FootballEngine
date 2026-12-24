@@ -521,6 +521,45 @@ module LiveMarketTests =
                   // No striker is a missing position, one is thin depth, two cover the position.
                   Expect.equal weeks [ 1; 2; 2 ] "a third striker answers no need"
 
+              testCase "wages promised in the spring leave less room for the next free move"
+              <| fun _ ->
+                  let gs, first = scenario february
+                  let second = mkPlayer 50 (ClubId 1) ST 105 10_000m<eur> |> withExpiry 2026
+
+                  let withRoom (room: Money) =
+                      { gs with
+                          Players = gs.Players |> Map.add second.Id second
+                          Clubs =
+                              gs.Clubs
+                              |> Map.change (ClubId 1) (Option.map (fun c -> { c with Squad = second.Id :: c.Squad }))
+                              |> Map.change
+                                  (ClubId 2)
+                                  (Option.map (fun c ->
+                                      { c with
+                                          Finance =
+                                              { c.Finance with
+                                                  WageBudget = c.Finance.WageCommitment + room } })) }
+
+                  let twoWeeks (state: GameState) =
+                      [ february; february.AddDays 7.0 ]
+                      |> List.fold
+                          (fun (state: GameState) date ->
+                              ContractDesk.signPreContracts market people None { state with CurrentDate = date })
+                          state
+
+                  let plenty = (twoWeeks (withRoom 1_000_000_000m<eur>)).Market.PreContracts
+                  Expect.equal plenty.Count 2 "with money both strikers sign"
+
+                  let wage id = Finance.annualWage plenty[id].Salary
+
+                  let oneAndAHalf = wage first + wage second.Id / 2m
+                  let tight = (twoWeeks (withRoom oneAndAHalf)).Market.PreContracts
+
+                  Expect.equal
+                      (tight |> Map.toList |> List.map fst)
+                      [ first ]
+                      "the second fits the room alone, not beside the first"
+
               testCase "a club whose staying players fill its target size agrees no free move"
               <| fun _ ->
                   let gs, pid = scenario february
