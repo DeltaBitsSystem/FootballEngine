@@ -107,6 +107,13 @@ type MatchingConfig =
         StanceFlatPitch: float32
         /// Seconds of capture the pelvis lift that stands planted soles on the grass is averaged over.
         GroundLiftSeconds: float32
+        /// Speed (m/s) up to which one foot is always down, and the speed at which the captured flight is a run's own.
+        FlightFreeSpeed: float32
+        FlightRunSpeed: float32
+        /// Clearance (m at standard stature) left at any speed, so the correction eases in as a sole leaves the grass.
+        FlightEase: float32
+        /// Height difference (m at standard stature) over which the two soles share the part of the lower one.
+        FlightBlend: float32
         /// Most the pelvis drops (m at standard stature) so a planted foot reaches the grass within its soft reach.
         StanceMaxDrop: float32
         /// Reach (m) a planted leg keeps in hand before the hips give way, and the half life they do it with.
@@ -257,6 +264,13 @@ module MatchingConfig =
           // About one stride: CMU leaves one foot's floor a centimetre or two off the other's, and a shorter window
           // would bob the body at every step to follow it; the leg solve plants each foot exactly.
           GroundLiftSeconds = 0.5f
+          // People break from a walk into a run at about 2 m/s; below that both feet never leave the ground.
+          // Past 3 m/s lowering the body between strides jolts the hips more than the flight it removes shows.
+          FlightFreeSpeed = 1.8f
+          FlightRunSpeed = 3.0f
+          FlightEase = 0.006f
+          // The soles cross at a relative 3 m/s, so a centimetre of blend spans the crossing's two or three frames.
+          FlightBlend = 0.01f
           // What a cut's outside leg lacks at full lean. Past it the foot rolls onto its ball or heel (HeelRiseMax).
           StanceMaxDrop = 0.06f
           // The last centimetre before a leg is straight, where the solve is soft.
@@ -394,6 +408,10 @@ module MatchingConfig =
                        config.StrikeFollowSeconds
                        config.ReceptionMaxSpeedMismatch
                        config.GroundLiftSeconds
+                       config.FlightFreeSpeed
+                       config.FlightRunSpeed - config.FlightFreeSpeed
+                       config.FlightEase
+                       config.FlightBlend
                        config.StanceFlatPitch
                        config.StanceMaxDrop
                        config.StanceSlack

@@ -416,6 +416,29 @@ module FootGroundingTests =
                                     $"{heightCm} {name}: {lifted.Length} of {lows.Length} planted samples above 4 mm, highest {highest * 1000.0f:F0} mm" ]
                   |> failures
 
+              testCase "a walking player always has a sole within three centimetres of the grass"
+              <| fun _ ->
+                  // Walking has no flight. The matcher blends captures whose steps are out of phase, and between two of
+                  // them both feet once hung in the air on turns and changes of pace.
+                  let walks =
+                      [ for speed in [ 0.6f; 1.0f; 1.5f; 1.8f ] do
+                            for turn in [ 0.0f; 1.5f; -2.5f ] do
+                                yield $"{speed:F1} m/s turning {turn:F1}", (fun (_: float32) -> speed), turn
+                        yield "a walk that keeps changing pace", (fun t -> 1.1f + 0.7f * MathF.Sin(2.0f * t)), 0.8f ]
+
+                  failures
+                      [ for name, speed, turn in walks do
+                            let path = Path(morphology 180, 400, speed, (fun _ -> turn))
+
+                            for sample in run path 60.0 380.0 0.5 do
+                                let clearance =
+                                    legs
+                                    |> List.map (fun (_, leg, _) -> lowestPoint sample.World leg 1.0f)
+                                    |> List.min
+
+                                if clearance > 0.03f then
+                                    yield $"{name} tick {sample.Time:F1}: both soles {clearance * 100.0f:F1} cm up" ]
+
               testCase "planting the feet never bobs the pelvis"
               <| fun _ ->
                   let character, _ = loaded.Force()

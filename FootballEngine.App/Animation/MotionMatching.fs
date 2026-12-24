@@ -1553,6 +1553,41 @@ type MotionMatcher
             let goal (leg: RigLimb) (target: Vector3) =
                 Vector3(target.X, target.Y + max 0.0f (standing leg - target.Y) * upright, target.Z)
 
+            // A clip played slower than it was captured, or a turn between two of them, hangs in the air longer than
+            // a walk has any flight: the whole body comes down until the lower sole brushes the grass. A run keeps its
+            // captured flight, and a foot on the ball the height the ball asks for.
+            let hover =
+                let clearance leg (target: Vector3) = (goal leg target).Y - standing leg
+
+                // A smooth minimum: the body would jolt where one sole takes over from the other as the lower.
+                let lower =
+                    let blend = config.FlightBlend * stature
+                    let left = MathF.Exp(-(clearance leftLeg leftTarget) / blend)
+                    let right = MathF.Exp(-(clearance rightLeg rightTarget) / blend)
+                    max 0.0f (-blend * MathF.Log(left + right))
+
+                let flight = lower * upright * (1.0f - air) * (1.0f - max leftTask rightTask)
+
+                match rootAt source plan.Root.Actor now with
+                | ValueSome root when flight > 0.0f && root.Position.Y < 0.02f ->
+                    let speed = Vector2(root.Velocity.X, root.Velocity.Z).Length()
+
+                    let run =
+                        Math.Clamp(
+                            (speed - config.FlightFreeSpeed)
+                            / (config.FlightRunSpeed - config.FlightFreeSpeed),
+                            0.0f,
+                            1.0f
+                        )
+
+                    let walking = 1.0f - run * run * (3.0f - 2.0f * run)
+                    let allowed = config.FlightEase * stature
+                    walking * (flight - allowed * (1.0f - MathF.Exp(-flight / allowed)))
+                | _ -> 0.0f
+
+            let leftTarget = leftTarget - Vector3.UnitY * hover
+            let rightTarget = rightTarget - Vector3.UnitY * hover
+
             // The grounded capture already carries the right pelvis height for its gait. A ball task reaching below
             // the captured hip lowers it, as far as that task owns the foot; so does a planted foot out of reach (the
             // foot rolls for the rest, in the solve below).
@@ -1583,6 +1618,8 @@ type MotionMatcher
                         ((BodyFall.crouchDrop animation now plan.Body + brace.Weight * animation.BraceDrop)
                          * stature)
                         (BodyFall.slideDrop animation now plan.Body rig world leftTarget rightTarget stature))
+
+            let drop = drop + hover
 
             if drop > 0.0f then
                 let lowered = Matrix4x4.CreateTranslation(0.0f, -drop, 0.0f)
