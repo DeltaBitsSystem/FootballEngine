@@ -118,6 +118,24 @@ let tests =
                                   catalogue.ClashDistance
                                   $"{first} against {second}: {one} {a} and {other} {b}"
 
+          testCase "a keeper does not wear the second colour of a striped shirt"
+          <| fun _ ->
+              let catalogue = catalogue.Value
+              let home = kit "#E2B448" "#1B2430"
+
+              for stripe in [ "#5B2A86"; "#2BB34A"; "#F27A1A" ] do
+                  let away =
+                      { kit "#F2EFE9" stripe with
+                          Pattern = Stripes }
+
+                  let others = MatchDress.otherKits catalogue home away
+
+                  for keeper in [ others.HomeKeeper; others.AwayKeeper ] do
+                      Expect.isGreaterThanOrEqual
+                          (AthleteDress.distance keeper.Primary stripe)
+                          catalogue.ClashDistance
+                          $"a keeper in {keeper.Primary} beside {stripe} stripes"
+
           testCase "the two sides have colours a small dot can tell apart, their shirts where those serve"
           <| fun _ ->
               let colours home away =

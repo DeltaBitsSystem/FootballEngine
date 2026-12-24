@@ -135,14 +135,24 @@ module MatchDress =
           Officials: ClubKit }
 
     let otherKits (catalogue: DressCatalogue) (home: ClubKit) (away: ClubKit) : OtherKits =
-        // With no kit far enough from every colour worn, the one whose nearest is farthest confuses least.
-        let pick (taken: string list) (choices: (string * string)[]) =
-            let nearest (primary, _) =
-                taken |> List.map (AthleteDress.distance primary) |> List.min
+        // Half the cloth of a patterned shirt is its second colour.
+        let patterned =
+            [ home; away ]
+            |> List.filter (fun kit -> kit.Pattern <> Plain)
+            |> List.map _.Secondary
 
-            choices
-            |> Array.tryFind (fun choice -> nearest choice >= catalogue.ClashDistance)
-            |> Option.defaultWith (fun () -> Array.maxBy nearest choices)
+        // Apart from the second colours too where the choices allow it. With no kit far enough from every first colour
+        // worn, the one whose nearest is farthest confuses least.
+        let pick (taken: string list) (choices: (string * string)[]) =
+            let nearest worn (primary, _) =
+                worn |> List.map (AthleteDress.distance primary) |> List.min
+
+            let apart worn =
+                Array.tryFind (fun choice -> nearest worn choice >= catalogue.ClashDistance) choices
+
+            apart (patterned @ taken)
+            |> Option.orElseWith (fun () -> apart taken)
+            |> Option.defaultWith (fun () -> Array.maxBy (nearest taken) choices)
 
         let teams = [ home.Primary; away.Primary ]
 
