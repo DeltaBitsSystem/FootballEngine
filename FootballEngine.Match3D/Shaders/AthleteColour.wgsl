@@ -17,6 +17,11 @@ struct Complexion {
     brow: f32,
 };
 
+// A bleached haircut on dark skin is dyed; brows and beard keep the dark they grew with.
+fn grownColour(skin: vec3<f32>, hair: vec3<f32>) -> vec3<f32> {
+    return mix(min(skin * 0.3, hair), hair, smoothstep(0.08, 0.26, dot(skin, SKIN_LUMINANCE)));
+}
+
 fn skinColour(texel: vec4<f32>, who: Complexion) -> vec3<f32> {
     let shade = texel.r * 2.0;
     let blood = (texel.a - SKIN_BLOOD) / (1.0 - SKIN_BLOOD);
@@ -28,8 +33,7 @@ fn skinColour(texel: vec4<f32>, who: Complexion) -> vec3<f32> {
     let beard = who.beardShadow * smoothstep(who.beardThreshold, who.beardThreshold + edge, texel.g);
     // Hair between the skin's own pores, not a coat of paint: the cover leaves skin showing, and the growth keeps
     // the skin's shading instead of darkening toward black.
-    // A bleached haircut on dark skin is dyed; brows and beard keep the dark they grew with.
-    let grown = mix(who.skin * 0.3, who.hair, smoothstep(0.08, 0.26, dot(who.skin, SKIN_LUMINANCE)));
+    let grown = grownColour(who.skin, who.hair);
     // Hair cut to the skin is seen end on and shows its root, darker than the same hair grown out.
     let root = grown * mix(STUBBLE_ROOT, 1.0, grownOut);
     return mix(mix(bare, root * mix(0.85, 1.05, shade), beard * who.beardCover), grown, texel.b * who.brow);
@@ -39,7 +43,8 @@ fn skinColour(texel: vec4<f32>, who: Complexion) -> vec3<f32> {
 // lies in their shade, so the scalp left over counts twice; mixed evenly, black hair clipped short looked bald.
 fn hairOnSkin(texel: vec4<f32>, skin: vec3<f32>, hair: vec3<f32>) -> vec3<f32> {
     let bare = 1.0 - texel.g;
-    return mix(hair, skin, bare * bare) * texel.r * 2.0;
+    let strand = mix(hair, grownColour(skin, hair), texel.b);
+    return mix(strand, skin, bare * bare) * texel.r * 2.0;
 }
 
 // The atlas paints one brown iris; its redness over blue tells it from the white and the pupil. A man's own colour

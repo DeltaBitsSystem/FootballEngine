@@ -211,3 +211,5 @@ Read once before starting, and append new entries when a session loses time to s
   shade before the depth test. One soft hair edge in the shared shader doubled the cost of every stand. Cut edges go in
   `CutoutLayer`; the solid scene is drawn from what hides the most to what is hidden. Measure with
   `Tools/AssetBench/shots/cost.json`.
+- **Long locks need short ones beside them.** Where the top's locks ended against clipped sides, the edge read as a bite
+  out of the hair. A group of mid-length locks across the border makes it a fade.

@@ -11,7 +11,7 @@ linear values; the PNG stores them sRGB-encoded because the runtime samples the 
   textiles (jersey, shorts, socks, sleeve)  R shade/2   G trim mask        B 0               A 1
   trim                                      R shade/2   G 1                B boot sole       A 1
   skin (body, face, arm, leg)               R shade/2   G beard rank       B brow/scalp mask A blood under the skin
-  hair, beard                               R shade/2   G hair density     B 0               A coverage
+  hair, beard                               R shade/2   G hair density     B beard          A coverage
   boots                                     R shade/2   G accent zone      B neutral part    A 1
   eyes                                      colour                                           A lid openness
   numerals                                  0           G outline          0                 A glyph
@@ -417,6 +417,8 @@ for part in STYLES['parts']:
             azimuth = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - HAIRLINE['centreY']))))
             clipped = smooth(*CAT['fadeFromDeg'], azimuth) * (1 - smooth(*style['sideFade'], inside))
             density = style['density'] + (style['fadeDensity'] - style['density']) * clipped
+        else:
+            clipped = np.zeros(len(p), np.float32)
         # A real hairline thins over a centimetre or two: the scalp tints the first rows, so the edge is not a cap's.
         thin_floor, thin_depth = LOCKS['hairlineThin']
         density *= thin_floor + (1 - thin_floor) * smooth(-fringe, thin_depth * fringe, inside + .6 * fringe * fine)
@@ -443,12 +445,16 @@ for part in STYLES['parts']:
         # Toward its edge the shell's hair thins over the skin, which the shader mixes in where density falls.
         dense, edge_density = CAT['beard']['shellDensity'], CAT['beard']['shellEdgeDensity']
         density = edge_density + (dense - edge_density) * smooth(start, start + 2 * CAT['beard']['shellEdge'], rank_b)
-    # A clipped head has no locks to shade each other: the same relief on it read as blotches on the scalp.
-    depth = CAT['clippedRelief'] if part['kind'] == 'hair' and 'locks' not in style else 1
+    # Relief belongs to beards and coils. On a clipped head it read as blotches, and between combed locks, as worms
+    # along the parting.
+    depth = CAT['clippedRelief'] if part['kind'] == 'hair' and not style.get('curl') else 1
     shade = (1 + .45 * strands + .25 * depth * clumps) * (1 + .25 * smooth(.2, 1, fine)) * (1 + depth * LOCKS['contrast'] * locks)
+    if part['kind'] == 'hair' and 'locks' in style and not style.get('curl'):
+        # What shows between combed locks lies in their shade; clipped sides have nothing above them.
+        shade = shade * (LOCKS['underLocks'] + (1 - LOCKS['underLocks']) * clipped)
     channels[m, 0] = np.clip(shade, 0, 2) / 2
     channels[m, 1] = density
-    channels[m, 2] = 0
+    channels[m, 2] = part['kind'] == 'beard'
     channels[m, 3] = cover
     # Hair is a matte fibre mass at match distance; low roughness made the shell read as a helmet.
     rough[m] = .76 + .04 * clumps

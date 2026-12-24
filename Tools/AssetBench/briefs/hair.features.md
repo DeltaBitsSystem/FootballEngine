@@ -14,7 +14,9 @@ described in `appearance.json` (`hair`).
 | 5 | Curls are ringlets, not bumps on a cap | strands wound along the strip in the texture (`coil`), strips turned every way | matched at match distance |
 | 6 | Long hair hangs straight once it leaves the head | `hangsBelow` | close: it follows the head and does not swing |
 | 7 | A shaved head is an even shadow | `clippedRelief` drops the lock relief on cuts without locks | matched |
-| 8 | Dyed hair does not dye the brows | the scene shader darkens brows and beard on dark skin | matched |
+| 8 | Dyed hair does not dye the brows or the beard | `grownColour` in the athlete shader, for painted and shell beards | matched |
+| 9 | A quiff rises at the hairline and lies back over the crown | locks lifted 50 degrees that settle within half their length | matched |
+| 10 | Hair thins at its root and at the parting; no lock starts with a cut edge | strands taper at both ends, `nearPart` locks close the parting | matched |
 
 ## Known limits
 

@@ -413,7 +413,7 @@
   },
   "file": {
     "path": "player.glb",
-    "sha256": "6ebd21b2757f88dbec818d1b75e8a07baaf0861be332c4a2b4ff966d911a4d17"
+    "sha256": "c104849749e9335dd5b5826e16be110cc1f4921544c627f323dde4c1627c78db"
   },
   "joints": 60,
   "mipFiltering": "linear-light albedo; normalized tangent normals; GGX alpha-squared roughness with accumulated normal variance",
@@ -422,49 +422,49 @@
       {
         "height": 2048,
         "path": "player-albedo-mip-01.png",
-        "sha256": "c5488656f6e9a2d44f154aa0a03824920547665ad7cd4593515a9c5bee44057e",
+        "sha256": "7dac2d695498a589977255d6d4879966968e64836349179d860b4d8c134f2e47",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-albedo-mip-02.png",
-        "sha256": "40b8c2ef3d7c74e943a8ca38cb04a7ae0a27d561323fc2e1a3fdc53ca8aee1d8",
+        "sha256": "f4b2c0e0e60d8e40bf6c3804a222ffb38d72d461e45f931f1e23f913a33b0800",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-albedo-mip-03.png",
-        "sha256": "426c4cf1da6ed028deb163f3bb8d568abe2ce81b3cf2872b4a9a50c6405a9d4a",
+        "sha256": "d721365dafa2383b11b100e4eb9ebfc85709bbb8bd58fe282d8f93a5b731ee90",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-albedo-mip-04.png",
-        "sha256": "9bf987bdf793ba80763d2d8686663c30c175c861ec994fdef477982f2529509c",
+        "sha256": "886c9bec3a50b5e177ab3f41a255b26a8d2ed120bb80b9a76cd3024f283d71c8",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-albedo-mip-05.png",
-        "sha256": "59b49c44d71419fb43d8e9d82f2c48be3f96b8e9c5df58a7b3b3b2ee4ed47660",
+        "sha256": "cbca6281959ce6fb7429a42579cc47790a3f3aa3aa1756e92bf7531292d5185e",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-albedo-mip-06.png",
-        "sha256": "3ca4bf23229311d16a0b92e4adacbf89dd88421d54c0855399fe681febf0105c",
+        "sha256": "43d8c3584cc969f3a83eedb0b178a379f02ed62763d71cf0161bd1944aabb8b3",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-albedo-mip-07.png",
-        "sha256": "4eb43aef2e5b2b33c53b4528b9a667935cb6fc58fd8a2c90e555d4d09f915d3f",
+        "sha256": "96f17b8df6f286fd7e4282596d2c257afe393a4a2969ea88b3e8d6bd4f626137",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-albedo-mip-08.png",
-        "sha256": "32546d22b6d62fcaeef5041e6108bac67fc52b9d38e7a36b35489c4cb23793af",
+        "sha256": "3933e7a96bc5af7a1047763ee9425858266f1180aa66cd33b9ea0f855e4f754d",
         "width": 16
       }
     ],
@@ -472,49 +472,49 @@
       {
         "height": 2048,
         "path": "player-normal-roughness-mip-01.png",
-        "sha256": "0ef3f47d69a71322ff0a263ad404dbe46eadb7e6545ba1a7cce009b2b505f7e8",
+        "sha256": "92d90f52c447acf24aa5a99072f7ec07140acf0aca4c142729cb846a9af0fe99",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-normal-roughness-mip-02.png",
-        "sha256": "0e12ebcbf5d9e7971036d88dd7a2d1490f93649f4a551ba314f4a309fd8b7203",
+        "sha256": "21ecaef51da9b320c842c82190a2f9ceb0f4d66a191b005e4533b8940ff30af8",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-normal-roughness-mip-03.png",
-        "sha256": "e0a71a7e92fdc1acde4f2fb958a87ea6a7f817e950e014affd9613e64ff58700",
+        "sha256": "69b0bcfb3d30826ca2515f0a00c118e026f7a802f2d4faeaf166b3beac886808",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-normal-roughness-mip-04.png",
-        "sha256": "12009930a7e493b20043c4e9b08c13e2a0b8d6483757383aa965cb0aeeecd43a",
+        "sha256": "feb87d1bdf2c0c0178092e3756a130278b746ad6884c1d72ddb7569cbf4c0124",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-normal-roughness-mip-05.png",
-        "sha256": "8d7429c72c63cdfa0ddf153c53fca0186f8f43e467d7b27b4524d578cdffc9d0",
+        "sha256": "ad2ca95a0cd1539e0903effcf6cb072b510dca8787374c996d903e1805cb64a8",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-normal-roughness-mip-06.png",
-        "sha256": "bc36aff304aaf8c279b0093259f8415511b62fc6c5595932e9f083874d112ad6",
+        "sha256": "8ee978a7395afc5adc41017d303525d6fd24c104e418eaea6487ea5d22ef96fb",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-normal-roughness-mip-07.png",
-        "sha256": "112e139a4da8ba2917bf457376d08c8d1e8d9423bfe90206de06a9f0c8d84574",
+        "sha256": "83ff5bed1ad78a9a062c40d709d0ebd77cfb50f975d69763a5d51f2fc0be6536",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-normal-roughness-mip-08.png",
-        "sha256": "f4095a648c85c3db6b94ec78b8473b278d2b9965e85fa4b62bc72256f3e88b03",
+        "sha256": "43e83e52f51c32c1b30c9396aed985f5f0e603aed35688b0ef9f046bf8d211c4",
         "width": 16
       }
     ]
@@ -601,7 +601,7 @@
   ],
   "qualityStatus": "ProAthlete semi-realistic base; native acceptance in progress",
   "rigGeometry": {
-    "glbSha256": "6ebd21b2757f88dbec818d1b75e8a07baaf0861be332c4a2b4ff966d911a4d17",
+    "glbSha256": "c104849749e9335dd5b5826e16be110cc1f4921544c627f323dde4c1627c78db",
     "sockets": {
       "L": {
         "ballWorldBind": [
@@ -679,7 +679,7 @@
       {
         "id": "weight",
         "minus": {
-          "count": 58328,
+          "count": 63232,
           "joints": [
             [
               0.0,
@@ -987,7 +987,7 @@
           "scale": 4.912100043443477e-07
         },
         "plus": {
-          "count": 47356,
+          "count": 51419,
           "joints": [
             [
               0.0,
@@ -1291,7 +1291,7 @@
             ]
           ],
           "litres": 12.6521,
-          "offset": 466624,
+          "offset": 505856,
           "scale": 7.796651731429441e-07
         },
         "variation": 0
@@ -1299,7 +1299,7 @@
       {
         "id": "muscle",
         "minus": {
-          "count": 24902,
+          "count": 25747,
           "joints": [
             [
               0.0,
@@ -1603,11 +1603,11 @@
             ]
           ],
           "litres": 1.3375,
-          "offset": 845472,
+          "offset": 917208,
           "scale": 5.598315241079768e-07
         },
         "plus": {
-          "count": 36168,
+          "count": 37506,
           "joints": [
             [
               0.0,
@@ -1911,7 +1911,7 @@
             ]
           ],
           "litres": 1.8618,
-          "offset": 1044688,
+          "offset": 1123184,
           "scale": 3.4140038052069114e-07
         },
         "variation": 0.12
@@ -2223,7 +2223,7 @@
             ]
           ],
           "litres": -1.889,
-          "offset": 1334032,
+          "offset": 1423232,
           "scale": 5.094130658977925e-07
         },
         "plus": {
@@ -2531,7 +2531,7 @@
             ]
           ],
           "litres": 1.2542,
-          "offset": 1363616,
+          "offset": 1452816,
           "scale": 3.8132155975840225e-07
         },
         "variation": 0.14
@@ -2843,7 +2843,7 @@
             ]
           ],
           "litres": -1.708,
-          "offset": 1388000,
+          "offset": 1477200,
           "scale": 5.262347543055481e-07
         },
         "plus": {
@@ -3151,7 +3151,7 @@
             ]
           ],
           "litres": 1.468,
-          "offset": 1403472,
+          "offset": 1492672,
           "scale": 3.546612263777644e-07
         },
         "variation": 0.2
@@ -3463,7 +3463,7 @@
             ]
           ],
           "litres": -2.9403,
-          "offset": 1418608,
+          "offset": 1507808,
           "scale": 3.589961965883939e-07
         },
         "plus": {
@@ -3771,7 +3771,7 @@
             ]
           ],
           "litres": 2.1747,
-          "offset": 1443600,
+          "offset": 1532800,
           "scale": 3.562291264007259e-07
         },
         "variation": 0.18
@@ -3779,7 +3779,7 @@
       {
         "id": "neck",
         "minus": {
-          "count": 8838,
+          "count": 9426,
           "joints": [
             [
               0.0,
@@ -4083,11 +4083,11 @@
             ]
           ],
           "litres": -0.2733,
-          "offset": 1467640,
+          "offset": 1556840,
           "scale": 3.3891609424587046e-07
         },
         "plus": {
-          "count": 7639,
+          "count": 8160,
           "joints": [
             [
               0.0,
@@ -4391,7 +4391,7 @@
             ]
           ],
           "litres": 0.1525,
-          "offset": 1538344,
+          "offset": 1632248,
           "scale": 1.3559210542067108e-07
         },
         "variation": 0.18
@@ -4703,7 +4703,7 @@
             ]
           ],
           "litres": -1.7225,
-          "offset": 1599456,
+          "offset": 1697528,
           "scale": 6.34475607016834e-07
         },
         "plus": {
@@ -5011,7 +5011,7 @@
             ]
           ],
           "litres": 1.7059,
-          "offset": 1681288,
+          "offset": 1779360,
           "scale": 6.803374247531698e-07
         },
         "variation": 0.22
@@ -5019,7 +5019,7 @@
       {
         "id": "chest",
         "minus": {
-          "count": 12749,
+          "count": 12852,
           "joints": [
             [
               0.0,
@@ -5323,11 +5323,11 @@
             ]
           ],
           "litres": -2.7218,
-          "offset": 1764176,
+          "offset": 1862248,
           "scale": 2.6082734717341443e-07
         },
         "plus": {
-          "count": 11497,
+          "count": 11527,
           "joints": [
             [
               0.0,
@@ -5631,7 +5631,7 @@
             ]
           ],
           "litres": 3.6681,
-          "offset": 1866168,
+          "offset": 1965064,
           "scale": 4.817179832724432e-07
         },
         "variation": 0.2
@@ -5943,7 +5943,7 @@
             ]
           ],
           "litres": -1.6985,
-          "offset": 1958144,
+          "offset": 2057280,
           "scale": 4.705610202710167e-07
         },
         "plus": {
@@ -6251,7 +6251,7 @@
             ]
           ],
           "litres": 1.736,
-          "offset": 1990144,
+          "offset": 2089280,
           "scale": 4.789484761561921e-07
         },
         "variation": 0.16
@@ -6563,7 +6563,7 @@
             ]
           ],
           "litres": -5.0622,
-          "offset": 2017328,
+          "offset": 2116464,
           "scale": 1.173456193964046e-06
         },
         "plus": {
@@ -6871,7 +6871,7 @@
             ]
           ],
           "litres": 2.7013,
-          "offset": 2056744,
+          "offset": 2155880,
           "scale": 6.019963171793659e-07
         },
         "variation": 0.18
@@ -7183,7 +7183,7 @@
             ]
           ],
           "litres": -0.5393,
-          "offset": 2085192,
+          "offset": 2184328,
           "scale": 1.0976407422654166e-06
         },
         "plus": {
@@ -7491,7 +7491,7 @@
             ]
           ],
           "litres": 0.7656,
-          "offset": 2140080,
+          "offset": 2239216,
           "scale": 1.5622594218237153e-06
         },
         "variation": 0.28
@@ -7499,7 +7499,7 @@
       {
         "id": "headSize",
         "minus": {
-          "count": 58275,
+          "count": 63179,
           "joints": [
             [
               0.0,
@@ -7803,11 +7803,11 @@
             ]
           ],
           "litres": 0.4803,
-          "offset": 2193992,
+          "offset": 2293128,
           "scale": 6.03842132836655e-07
         },
         "plus": {
-          "count": 58281,
+          "count": 63185,
           "joints": [
             [
               0.0,
@@ -8111,7 +8111,7 @@
             ]
           ],
           "litres": -0.2774,
-          "offset": 2660192,
+          "offset": 2798560,
           "scale": 6.001908543853163e-07
         },
         "variation": 0.2
@@ -8119,7 +8119,7 @@
       {
         "id": "faceWidth",
         "minus": {
-          "count": 58009,
+          "count": 62913,
           "joints": [
             [
               0.0,
@@ -8423,11 +8423,11 @@
             ]
           ],
           "litres": -0.0227,
-          "offset": 3126440,
+          "offset": 3304040,
           "scale": 1.9345224809816122e-07
         },
         "plus": {
-          "count": 58129,
+          "count": 63033,
           "joints": [
             [
               0.0,
@@ -8731,7 +8731,7 @@
             ]
           ],
           "litres": 0.5605,
-          "offset": 3590512,
+          "offset": 3807344,
           "scale": 2.868745636768021e-07
         },
         "variation": 0.4
@@ -8739,7 +8739,7 @@
       {
         "id": "faceShape",
         "minus": {
-          "count": 58248,
+          "count": 63152,
           "joints": [
             [
               0.0,
@@ -9043,11 +9043,11 @@
             ]
           ],
           "litres": -0.2902,
-          "offset": 4055544,
+          "offset": 4311608,
           "scale": 1.9757068152148435e-07
         },
         "plus": {
-          "count": 58248,
+          "count": 63152,
           "joints": [
             [
               0.0,
@@ -9351,7 +9351,7 @@
             ]
           ],
           "litres": 0.7291,
-          "offset": 4521528,
+          "offset": 4816824,
           "scale": 2.527156309063372e-07
         },
         "variation": 0.45
@@ -9359,7 +9359,7 @@
       {
         "id": "skullDepth",
         "minus": {
-          "count": 53680,
+          "count": 58584,
           "joints": [
             [
               0.0,
@@ -9663,11 +9663,11 @@
             ]
           ],
           "litres": -0.2356,
-          "offset": 4987512,
+          "offset": 5322040,
           "scale": 4.794641411247422e-07
         },
         "plus": {
-          "count": 56513,
+          "count": 61417,
           "joints": [
             [
               0.0,
@@ -9971,7 +9971,7 @@
             ]
           ],
           "litres": 0.2647,
-          "offset": 5416952,
+          "offset": 5790712,
           "scale": 5.406286275831434e-07
         },
         "variation": 0.4
@@ -9979,7 +9979,7 @@
       {
         "id": "faceFat",
         "minus": {
-          "count": 9810,
+          "count": 10443,
           "joints": [
             [
               0.0,
@@ -10283,11 +10283,11 @@
             ]
           ],
           "litres": -0.0514,
-          "offset": 5869056,
+          "offset": 6282048,
           "scale": 2.0205859973024349e-07
         },
         "plus": {
-          "count": 8225,
+          "count": 8808,
           "joints": [
             [
               0.0,
@@ -10591,7 +10591,7 @@
             ]
           ],
           "litres": 0.0969,
-          "offset": 5947536,
+          "offset": 6365592,
           "scale": 2.1901801856051635e-07
         },
         "variation": 0.35
@@ -10599,7 +10599,7 @@
       {
         "id": "faceAge",
         "minus": {
-          "count": 55158,
+          "count": 60067,
           "joints": [
             [
               0.0,
@@ -10903,11 +10903,11 @@
             ]
           ],
           "litres": 0.0071,
-          "offset": 6013336,
+          "offset": 6436056,
           "scale": 9.620029311337306e-08
         },
         "plus": {
-          "count": 12344,
+          "count": 13478,
           "joints": [
             [
               0.0,
@@ -11211,7 +11211,7 @@
             ]
           ],
           "litres": 0.0054,
-          "offset": 6454600,
+          "offset": 6916592,
           "scale": 7.576735203779981e-08
         },
         "variation": 0.15
@@ -11219,7 +11219,7 @@
       {
         "id": "jaw",
         "minus": {
-          "count": 2122,
+          "count": 2121,
           "joints": [
             [
               0.0,
@@ -11523,7 +11523,7 @@
             ]
           ],
           "litres": -0.01,
-          "offset": 6553352,
+          "offset": 7024416,
           "scale": 1.208348894569113e-07
         },
         "plus": {
@@ -11831,7 +11831,7 @@
             ]
           ],
           "litres": 0.0295,
-          "offset": 6570328,
+          "offset": 7041384,
           "scale": 2.422603291183863e-07
         },
         "variation": 0.5
@@ -12143,11 +12143,11 @@
             ]
           ],
           "litres": -0.0307,
-          "offset": 6595760,
+          "offset": 7066816,
           "scale": 1.6812207574513037e-07
         },
         "plus": {
-          "count": 3973,
+          "count": 3992,
           "joints": [
             [
               0.0,
@@ -12451,7 +12451,7 @@
             ]
           ],
           "litres": 0.0305,
-          "offset": 6606520,
+          "offset": 7077576,
           "scale": 3.4918100884860966e-07
         },
         "variation": 0.45
@@ -12459,7 +12459,7 @@
       {
         "id": "cheekbones",
         "minus": {
-          "count": 619,
+          "count": 623,
           "joints": [
             [
               0.0,
@@ -12763,11 +12763,11 @@
             ]
           ],
           "litres": -0.0056,
-          "offset": 6638304,
+          "offset": 7109512,
           "scale": 5.147585498788726e-08
         },
         "plus": {
-          "count": 704,
+          "count": 705,
           "joints": [
             [
               0.0,
@@ -13071,7 +13071,7 @@
             ]
           ],
           "litres": 0.0121,
-          "offset": 6643256,
+          "offset": 7114496,
           "scale": 1.9070888194783546e-07
         },
         "variation": 0.5
@@ -13383,7 +13383,7 @@
             ]
           ],
           "litres": -0.0022,
-          "offset": 6648888,
+          "offset": 7120136,
           "scale": 8.090832150297356e-08
         },
         "plus": {
@@ -13691,7 +13691,7 @@
             ]
           ],
           "litres": 0.0039,
-          "offset": 6655152,
+          "offset": 7126400,
           "scale": 1.4479588945393564e-07
         },
         "variation": 0.5
@@ -13699,7 +13699,7 @@
       {
         "id": "noseLength",
         "minus": {
-          "count": 921,
+          "count": 923,
           "joints": [
             [
               0.0,
@@ -14003,11 +14003,11 @@
             ]
           ],
           "litres": -0.0023,
-          "offset": 6663848,
+          "offset": 7135096,
           "scale": 1.3847211040790208e-07
         },
         "plus": {
-          "count": 954,
+          "count": 957,
           "joints": [
             [
               0.0,
@@ -14311,7 +14311,7 @@
             ]
           ],
           "litres": 0.0056,
-          "offset": 6671216,
+          "offset": 7142480,
           "scale": 1.2678785322344174e-07
         },
         "variation": 0.5
@@ -14319,7 +14319,7 @@
       {
         "id": "noseBridge",
         "minus": {
-          "count": 194,
+          "count": 216,
           "joints": [
             [
               0.0,
@@ -14623,11 +14623,11 @@
             ]
           ],
           "litres": -0.0013,
-          "offset": 6678848,
+          "offset": 7150136,
           "scale": 8.940719675641089e-08
         },
         "plus": {
-          "count": 1016,
+          "count": 1038,
           "joints": [
             [
               0.0,
@@ -14931,7 +14931,7 @@
             ]
           ],
           "litres": 0.0007,
-          "offset": 6680400,
+          "offset": 7151864,
           "scale": 2.3011147223395834e-07
         },
         "variation": 0.45
@@ -15243,7 +15243,7 @@
             ]
           ],
           "litres": -0.0009,
-          "offset": 6688528,
+          "offset": 7160168,
           "scale": 8.069953479721212e-08
         },
         "plus": {
@@ -15551,7 +15551,7 @@
             ]
           ],
           "litres": -0.0001,
-          "offset": 6706104,
+          "offset": 7177744,
           "scale": 8.05472126780844e-08
         },
         "variation": 0.5
@@ -15863,7 +15863,7 @@
             ]
           ],
           "litres": -0.0006,
-          "offset": 6724944,
+          "offset": 7196584,
           "scale": 5.5760299969691984e-08
         },
         "plus": {
@@ -16171,7 +16171,7 @@
             ]
           ],
           "litres": 0.0028,
-          "offset": 6732528,
+          "offset": 7204168,
           "scale": 1.311361845968059e-07
         },
         "variation": 0.5
@@ -16483,7 +16483,7 @@
             ]
           ],
           "litres": 0.0014,
-          "offset": 6743544,
+          "offset": 7215184,
           "scale": 1.3308696274970365e-07
         },
         "plus": {
@@ -16791,7 +16791,7 @@
             ]
           ],
           "litres": -0.0003,
-          "offset": 6760928,
+          "offset": 7232568,
           "scale": 9.435735270855498e-08
         },
         "variation": 0.4
@@ -16799,7 +16799,7 @@
       {
         "id": "eyeSpacing",
         "minus": {
-          "count": 2090,
+          "count": 2311,
           "joints": [
             [
               0.0,
@@ -17103,11 +17103,11 @@
             ]
           ],
           "litres": -0.0009,
-          "offset": 6776896,
+          "offset": 7248536,
           "scale": 4.511276868773099e-08
         },
         "plus": {
-          "count": 1682,
+          "count": 1754,
           "joints": [
             [
               0.0,
@@ -17411,7 +17411,7 @@
             ]
           ],
           "litres": 0.0018,
-          "offset": 6793616,
+          "offset": 7267024,
           "scale": 6.103498253121048e-08
         },
         "variation": 0.5
@@ -17419,7 +17419,7 @@
       {
         "id": "eyeShape",
         "minus": {
-          "count": 1050,
+          "count": 1061,
           "joints": [
             [
               0.0,
@@ -17723,11 +17723,11 @@
             ]
           ],
           "litres": -0.0002,
-          "offset": 6807072,
+          "offset": 7281056,
           "scale": 3.9622311467250716e-08
         },
         "plus": {
-          "count": 1044,
+          "count": 1100,
           "joints": [
             [
               0.0,
@@ -18031,7 +18031,7 @@
             ]
           ],
           "litres": 0.0,
-          "offset": 6815472,
+          "offset": 7289544,
           "scale": 4.6697255030378985e-08
         },
         "variation": 0.45
@@ -18039,7 +18039,7 @@
       {
         "id": "brow",
         "minus": {
-          "count": 6650,
+          "count": 8457,
           "joints": [
             [
               0.0,
@@ -18343,11 +18343,11 @@
             ]
           ],
           "litres": 0.0004,
-          "offset": 6823824,
+          "offset": 7298344,
           "scale": 1.1985082441510528e-07
         },
         "plus": {
-          "count": 2859,
+          "count": 3561,
           "joints": [
             [
               0.0,
@@ -18651,7 +18651,7 @@
             ]
           ],
           "litres": 0.0236,
-          "offset": 6877024,
+          "offset": 7366000,
           "scale": 3.368166268759171e-07
         },
         "variation": 0.3
@@ -18659,7 +18659,7 @@
       {
         "id": "forehead",
         "minus": {
-          "count": 58275,
+          "count": 63179,
           "joints": [
             [
               0.0,
@@ -18963,11 +18963,11 @@
             ]
           ],
           "litres": 1.3988,
-          "offset": 6899896,
+          "offset": 7394488,
           "scale": 3.813434614462817e-07
         },
         "plus": {
-          "count": 58310,
+          "count": 63214,
           "joints": [
             [
               0.0,
@@ -19271,7 +19271,7 @@
             ]
           ],
           "litres": -2.3662,
-          "offset": 7366096,
+          "offset": 7899920,
           "scale": 6.51710795822137e-07
         },
         "variation": 0.25
@@ -19279,7 +19279,7 @@
       {
         "id": "ears",
         "minus": {
-          "count": 20946,
+          "count": 23097,
           "joints": [
             [
               0.0,
@@ -19583,11 +19583,11 @@
             ]
           ],
           "litres": -0.0057,
-          "offset": 7832576,
+          "offset": 8405632,
           "scale": 2.0338259350009036e-07
         },
         "plus": {
-          "count": 12730,
+          "count": 13705,
           "joints": [
             [
               0.0,
@@ -19891,7 +19891,7 @@
             ]
           ],
           "litres": 0.0107,
-          "offset": 8000144,
+          "offset": 8590408,
           "scale": 2.5999194749680087e-07
         },
         "variation": 0.45
@@ -19947,86 +19947,86 @@
         "primitive": 0
       },
       {
-        "count": 3596,
+        "count": 5680,
         "first": 23843,
         "node": "FE Hair fade",
         "primitive": 0
       },
       {
-        "count": 7057,
-        "first": 27439,
+        "count": 8137,
+        "first": 29523,
         "node": "FE Hair medium",
         "primitive": 0
       },
       {
         "count": 3897,
-        "first": 34496,
+        "first": 37660,
         "node": "FE Hair ponytail",
         "primitive": 0
       },
       {
-        "count": 4411,
-        "first": 38393,
+        "count": 5849,
+        "first": 41557,
         "node": "FE Hair quiff",
         "primitive": 0
       },
       {
         "count": 501,
-        "first": 42804,
+        "first": 47406,
         "node": "FE Hair shaved",
         "primitive": 0
       },
       {
-        "count": 3969,
-        "first": 43305,
+        "count": 4271,
+        "first": 47907,
         "node": "FE Hair short",
         "primitive": 0
       },
       {
         "count": 5156,
-        "first": 47274,
+        "first": 52178,
         "node": "FE Jersey",
         "primitive": 0
       },
       {
         "count": 416,
-        "first": 52430,
+        "first": 57334,
         "node": "FE Jersey",
         "primitive": 1
       },
       {
         "count": 1835,
-        "first": 52846,
+        "first": 57750,
         "node": "FE Shorts",
         "primitive": 0
       },
       {
         "count": 176,
-        "first": 54681,
+        "first": 59585,
         "node": "FE Shorts",
         "primitive": 1
       },
       {
         "count": 10341,
-        "first": 54857,
+        "first": 59761,
         "node": "FE Skin",
         "primitive": 0
       },
       {
         "count": 818,
-        "first": 65198,
+        "first": 70102,
         "node": "FE Sleeve long",
         "primitive": 0
       },
       {
         "count": 1738,
-        "first": 66016,
+        "first": 70920,
         "node": "FE Socks",
         "primitive": 0
       },
       {
         "count": 272,
-        "first": 67754,
+        "first": 72658,
         "node": "FE Socks",
         "primitive": 1
       }
@@ -20511,17 +20511,17 @@
       "toe.R"
     ],
     "litres": 71.194,
-    "sha256": "0d4b41f248adf3cf9275ab4a2062b3207131aeea55f8d816b93cecccf3063fdb",
-    "vertices": 68026
+    "sha256": "e3005189583f51368484beb0dbab60cc31bddbe8d2e93480cc162e07a8e902da",
+    "vertices": 72930
   },
   "textures": [
     {
       "path": "player-albedo.png",
-      "sha256": "7443d9605d5e8cbc0ca9a530d736f9494ffb0ae534eba2013b60489504cbd0ea"
+      "sha256": "a6b0a5f84288d04a36d49e331fe645c2fd9fe30b62efa897cd5ac63695793508"
     },
     {
       "path": "player-normal-roughness.png",
-      "sha256": "0e6157c43065283a7f7cf056b7542f92d6da19d1417e695a6df6fe64074c8c18"
+      "sha256": "e25d95b5b491432ecf19e3b2c848c8ad1f795614c9244010505803424a689877"
     }
   ]
 }

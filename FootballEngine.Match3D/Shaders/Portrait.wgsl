@@ -108,6 +108,8 @@ struct PortraitPixel {
     } else if input.surface == ATHLETE_HAIR {
         base = hairOnSkin(texel, sitting.skin.rgb, sitting.hair.rgb);
         shine = 0.022;
+        // Light passes through thin locks, so one that faces away from the window is dim and not black.
+        wrap = vec3<f32>(0.5);
         // Coverage by sample: a strand thinner than a pixel leaves part of it to what is behind.
         let covered = u32(clamp(texel.a * 4.0 + 0.5, 0.0, 4.0));
         samples = (1u << covered) - 1u;

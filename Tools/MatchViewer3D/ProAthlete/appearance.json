@@ -72,15 +72,15 @@
       "id": "fade",
       "part": 3,
       "density": 1.0,
-      "base": 0.0012,
+      "base": 0.003,
       "crown": 0.008,
       "side": -0.016,
       "front": 0.0,
       "noise": 0.0008,
       "noiseScale": 45,
       "sideFade": [
-        0.03,
-        0.075
+        0.02,
+        0.05
       ],
       "below": {
         "azimuthDeg": [
@@ -118,8 +118,8 @@
             "metres": [
               0.004,
               0.008,
-              0.055,
-              0.055
+              0.045,
+              0.045
             ]
           },
           "comb": [
@@ -148,7 +148,7 @@
           "kind": "locks",
           "azimuthDeg": [
             0,
-            50
+            58
           ],
           "inside": {
             "azimuthDeg": [
@@ -158,10 +158,10 @@
               180
             ],
             "metres": [
-              -0.002,
-              0.002,
-              0.05,
-              0.05
+              -0.003,
+              0.0,
+              0.03,
+              0.03
             ]
           },
           "comb": [
@@ -169,7 +169,7 @@
             -1,
             0
           ],
-          "count": 60,
+          "count": 130,
           "length": [
             0.026,
             0.038
@@ -184,6 +184,48 @@
             0.01
           ],
           "fall": 0.35
+        },
+        {
+          "kind": "locks",
+          "azimuthDeg": [
+            42,
+            180
+          ],
+          "inside": {
+            "azimuthDeg": [
+              0,
+              35,
+              65,
+              180
+            ],
+            "metres": [
+              0.03,
+              0.022,
+              0.026,
+              0.026
+            ]
+          },
+          "comb": [
+            0,
+            -0.5,
+            -1
+          ],
+          "count": 170,
+          "length": [
+            0.014,
+            0.024
+          ],
+          "width": 0.0105,
+          "segments": 3,
+          "liftDeg": 10,
+          "settle": 1.0,
+          "jitterDeg": 18,
+          "layer": [
+            0.001,
+            0.005
+          ],
+          "fall": 0.1,
+          "cling": 0.6
         }
       ]
     },
@@ -217,8 +259,8 @@
       },
       "fadeDensity": 0.78,
       "sideFade": [
-        0.02,
-        0.06
+        0.015,
+        0.045
       ],
       "locks": [
         {
@@ -237,8 +279,8 @@
             "metres": [
               0.004,
               0.008,
-              0.05,
-              0.05
+              0.04,
+              0.04
             ]
           },
           "comb": [
@@ -308,7 +350,7 @@
           "kind": "locks",
           "azimuthDeg": [
             0,
-            50
+            56
           ],
           "inside": {
             "azimuthDeg": [
@@ -329,7 +371,7 @@
             -0.45,
             0.2
           ],
-          "count": 60,
+          "count": 90,
           "length": [
             0.028,
             0.04
@@ -354,7 +396,7 @@
       "base": 0.003,
       "crown": 0.008,
       "side": -0.002,
-      "front": 0.004,
+      "front": 0.006,
       "noise": 0.0006,
       "noiseScale": 30,
       "below": {
@@ -397,30 +439,73 @@
             "metres": [
               -0.001,
               0.003,
-              0.045,
-              0.045
+              0.04,
+              0.04
             ]
           },
           "comb": [
-            0.12,
+            0.2,
             1,
             0
           ],
-          "count": 130,
+          "count": 150,
           "length": [
-            0.058,
-            0.078
+            0.05,
+            0.068
           ],
-          "width": 0.014,
-          "segments": 5,
-          "liftDeg": 66,
-          "settle": 1.3,
-          "jitterDeg": 13,
+          "width": 0.0135,
+          "segments": 6,
+          "liftDeg": 50,
+          "settle": 1.5,
+          "jitterDeg": 9,
           "layer": [
             0.012,
-            0.026
+            0.024
           ],
-          "fall": 0.1
+          "fall": 0.05,
+          "cling": 0.3
+        },
+        {
+          "kind": "locks",
+          "azimuthDeg": [
+            0,
+            60
+          ],
+          "inside": {
+            "azimuthDeg": [
+              0,
+              35,
+              65,
+              180
+            ],
+            "metres": [
+              -0.006,
+              -0.004,
+              0.012,
+              0.012
+            ]
+          },
+          "comb": [
+            0.2,
+            1,
+            0
+          ],
+          "count": 90,
+          "length": [
+            0.016,
+            0.028
+          ],
+          "width": 0.009,
+          "segments": 4,
+          "liftDeg": 30,
+          "settle": 1.0,
+          "jitterDeg": 14,
+          "layer": [
+            0.003,
+            0.009
+          ],
+          "fall": 0.0,
+          "cling": 0.4
         },
         {
           "kind": "locks",
@@ -454,7 +539,7 @@
           ],
           "width": 0.014,
           "segments": 4,
-          "liftDeg": 24,
+          "liftDeg": 16,
           "settle": 1.0,
           "jitterDeg": 14,
           "layer": [
@@ -805,6 +890,52 @@
           "fall": 0.4,
           "cling": 0.8,
           "hangsBelow": 1.7
+        },
+        {
+          "kind": "locks",
+          "azimuthDeg": [
+            0,
+            180
+          ],
+          "inside": {
+            "azimuthDeg": [
+              0,
+              35,
+              65,
+              180
+            ],
+            "metres": [
+              -0.002,
+              0,
+              0.008,
+              0.01
+            ]
+          },
+          "comb": "part",
+          "count": 90,
+          "length": [
+            0.05,
+            0.08
+          ],
+          "width": 0.011,
+          "segments": 5,
+          "liftDeg": 6,
+          "settle": 1.0,
+          "jitterDeg": 11,
+          "layer": [
+            0.004,
+            0.013
+          ],
+          "fall": 0.9,
+          "partX": 0.012,
+          "away": [
+            1,
+            0.3,
+            -0.35
+          ],
+          "cling": 0.75,
+          "hangsBelow": 1.715,
+          "nearPart": 0.016
         }
       ]
     },
@@ -1112,7 +1243,8 @@
     "shellInset": 0.05,
     "shellEdge": 0.15,
     "shellDensity": 0.88,
-    "follicleDepth": 0.65, "patchFrequency": 300,
+    "follicleDepth": 0.65,
+    "patchFrequency": 300,
     "shellEdgeDensity": 0.55
   },
   "sleeve": {
@@ -1231,11 +1363,12 @@
     "beardCover": 0.82
   },
   "locks": {
-    "comment": "Hair texture shared by every cut. Width is a lock's width in metres; stretch elongates it along the growth (curly cuts keep it round); depth is its relief in the normal map and contrast its shade swing. hairlineThin is the density at the hairline and how many fringe widths inside it the hair reaches full density.",
+    "comment": "Hair texture shared by every cut. Width is a lock's width in metres; stretch elongates it along the growth (curly cuts keep it round); depth is its relief in the normal map and contrast its shade swing. underLocks is the share of light left on the undercoat between combed locks. hairlineThin is the density at the hairline and how many fringe widths inside it the hair reaches full density.",
     "width": 0.0025,
     "stretch": 8,
     "depth": 0.0008,
     "contrast": 0.46,
+    "underLocks": 0.7,
     "hairlineThin": [
       0.55,
       1.0

@@ -58,7 +58,10 @@ def roots(head, group, inside, rng):
             d = unit(rng.normal(size=3))
             azimuth, elevation = angles(d)
             if low <= elevation <= high and side_low <= abs(azimuth) <= side_high:
-                if inside(head.centre + d * head.radius(d)) >= np.interp(abs(azimuth), within['azimuthDeg'], within['metres']):
+                root = head.centre + d * head.radius(d)
+                if abs(root[0] - group.get('partX', 0.0)) > group.get('nearPart', math.inf):
+                    continue
+                if inside(root) >= np.interp(abs(azimuth), within['azimuthDeg'], within['metres']):
                     candidates.append(d)
         if not candidates:
             break
@@ -239,6 +242,8 @@ def paint_strips(width, height, seed, coil=None):
                 turn = 2 * np.pi * coil['turns'] * rows + 2.4 * c + rng.normal(0, 0.9)
                 centre = column * (c + 0.5 + (place - 0.5) * 0.5) + np.sin(turn) * column * coil['width']
             half = thick * np.clip((ends - rows) / 0.3, 0, 1) ** 0.6
+            # A strand leaves the skin thin and at its own height: full width at the root showed the strip's cut end.
+            half = half * np.clip((rows - rng.uniform(0.0, 0.07)) / 0.1, 0, 1) ** 0.5
             distance = np.abs(x[None, :] - centre[:, None])
             cover = np.clip(half[:, None] - distance + 0.5, 0, 1)
             inside = (x >= column * c + 0.6) & (x <= column * (c + 1) - 0.6)
