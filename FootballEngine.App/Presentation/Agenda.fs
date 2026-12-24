@@ -113,9 +113,7 @@ module Agenda =
         | [] -> []
         | first :: others ->
             [ { Stakes = Stakes.APlayer
-                Due =
-                  Player.contractOf first
-                  |> Option.map (fun c -> DateTime(c.ExpiryYear + 1, 6, 30))
+                Due = Player.contractOf first |> Option.map (fun c -> ContractEnd.date c.ExpiryYear)
                 Title =
                   match others.Length with
                   | 0 -> es' $"{first.Name} termina contrato" $"{first.Name}'s contract is ending"

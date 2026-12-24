@@ -177,7 +177,11 @@ module TransfersView =
                         (levelColor (PlayerSight.middle sight.Skill))
                         [ widthFill; height 4f ] ]
               cell (PlayerEye.potential sight)
-              cell (contract |> Option.map (_.ExpiryYear >> string) |> Option.defaultValue "—")
+              cell (
+                  contract
+                  |> Option.map (_.ExpiryYear >> ContractEnd.year >> string)
+                  |> Option.defaultValue "—"
+              )
               cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—")
               cell (PlayerEye.worth sight)
               iconButton
@@ -390,7 +394,7 @@ module TransfersView =
                   infoRow (tr TranslationKey.TransferSalary) (Formatters.salary salary) Palette.textSub
                   infoRow
                       (tr TranslationKey.TransferContract)
-                      (trWith TranslationKey.TransferYears [ "years", string years ])
+                      (trWith TranslationKey.TransferUntil [ "until", string (ContractEnd.year (gs.Season + years)) ])
                       Palette.textSub ]
 
             | NegotiationStage.Collapsed reason ->
@@ -525,7 +529,7 @@ module TransfersView =
                       Palette.textSub
                       (trWith
                           TranslationKey.FreeAgentTerms
-                          [ "until", string (gs.CurrentDate.Year + terms.Years)
+                          [ "until", string (ContractEnd.year (gs.Season + terms.Years))
                             "wage", Formatters.salary terms.Salary
                             "fee", Formatters.money terms.SigningFee ])
                       [ textWrap true; widthFill ]
@@ -739,8 +743,8 @@ module TransfersView =
                   | Ok terms ->
                       line (
                           es'
-                              $"Se queda por {Formatters.salary terms.Salary} hasta {terms.ExpiryYear}."
-                              $"He stays for {Formatters.salary terms.Salary} until {terms.ExpiryYear}."
+                              $"Se queda por {Formatters.salary terms.Salary} hasta junio de {ContractEnd.year terms.ExpiryYear}."
+                              $"He stays for {Formatters.salary terms.Salary} until June {ContractEnd.year terms.ExpiryYear}."
                       )
 
                       Button.primary

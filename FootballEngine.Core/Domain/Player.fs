@@ -46,6 +46,13 @@ type ContractInfo =
       ExpiryYear: int
       Clauses: ContractClauses }
 
+/// A contract names the last season it covers by the year that season starts, and runs to the June after it.
+module ContractEnd =
+
+    let year (expiryYear: int) : int = expiryYear + 1
+
+    let date (expiryYear: int) : DateTime = DateTime(year expiryYear, 6, 30)
+
 type PlayerAffiliation =
     | Contracted of clubId: ClubId * contract: ContractInfo
     | FreeAgent

@@ -868,7 +868,7 @@ module EntityProfiles =
                             cName
                             (Formatters.salary info.Salary)
                             (tr "Hasta" "Until")
-                            info.ExpiryYear
+                            (ContractEnd.year info.ExpiryYear)
                             release)
                         []
                 | FreeAgent -> Ui.label (Palette.bodyBold 12f Palette.warning) (tr "Agente libre" "Free Agent") []

@@ -145,7 +145,7 @@ module SquadView =
         // A deal inside its last year is the one a manager has to act on.
         let expiryColor =
             match contract with
-            | Some c when c.ExpiryYear <= currentDate.Year + 1 -> Palette.warning
+            | Some c when ContractEnd.date c.ExpiryYear <= currentDate.AddYears 1 -> Palette.warning
             | _ -> Palette.textSub
 
         Ui.tableRow
@@ -173,7 +173,11 @@ module SquadView =
                         (Palette.body 11.5f Palette.textMuted)
                         $"{player.Fitness.Condition}%%"
                         [ width 36f; shrink 0f ] ]
-              cell (contract |> Option.map (_.ExpiryYear >> string) |> Option.defaultValue "—") expiryColor
+              cell
+                  (contract
+                   |> Option.map (_.ExpiryYear >> ContractEnd.year >> string)
+                   |> Option.defaultValue "—")
+                  expiryColor
               cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—") Palette.textSub
               cell (Formatters.money (Player.playerValue player.CurrentSkill)) Palette.textSub
               Label.title (string player.CurrentSkill) [ fontSize 21f; foreground Palette.textMain ] ]
@@ -417,7 +421,7 @@ module SquadView =
                               figure
                                   TranslationKey.PlayerContract
                                   (Player.contractOf p
-                                   |> Option.map (_.ExpiryYear >> string)
+                                   |> Option.map (_.ExpiryYear >> ContractEnd.year >> string)
                                    |> Option.defaultValue "—")
                                   Palette.textMain ] ]
                   vstack

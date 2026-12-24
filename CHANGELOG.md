@@ -21,6 +21,7 @@ First public snapshot after months of private development.
 * Every club has its own stadium, drawn from architectural rules, in a town of its own. The board can extend or roof a stand, close the corners or move to a new ground.
 * Winning a title moves the board and the fans. Before, only the points of the last match did.
 * A club signing free moves in the spring counts the wages it has already promised. Before, each one was measured against the same money.
+* Every screen shows the June a player's contract really ends. They showed the year before.
 * The manager's contract ends. The board offers another in the last spring if it trusts him; otherwise he leaves in July and looks for a job.
 * A national coach has a year of work: monthly reports, clubs that ask him to spare a tired star, players who want their place back and youngsters the country asks for.
 * Clubs appear as knitted scarves in the pattern of their shirt, in the sidebar, before and after a match, and on the front page. What needs an answer shows its last day on a calendar leaf.

@@ -84,8 +84,8 @@ module PeopleCards =
                       13f
                       Palette.textMain
                       (tr
-                          $"Pide {Formatters.salary terms.Salary} hasta junio de {terms.ExpiryYear}."
-                          $"He asks for {Formatters.salary terms.Salary} until June {terms.ExpiryYear}.")
+                          $"Pide {Formatters.salary terms.Salary} hasta junio de {ContractEnd.year terms.ExpiryYear}."
+                          $"He asks for {Formatters.salary terms.Salary} until June {ContractEnd.year terms.ExpiryYear}.")
                       [ textWrap true ]
                   Button.secondary
                       (tr "Renovarle" "Renew his contract")

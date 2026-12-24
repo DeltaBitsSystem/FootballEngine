@@ -328,7 +328,7 @@ module UpdateTransfer =
                          | Some contract ->
                              Localization.resolve
                                  TranslationKey.FreeAgentSignedBody
-                                 [ "until", string contract.ExpiryYear
+                                 [ "until", string (ContractEnd.year contract.ExpiryYear)
                                    "wage", Formatters.salary contract.Salary ]
                          | None -> ""),
                     save newGs state

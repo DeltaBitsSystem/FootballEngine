@@ -857,7 +857,7 @@ type TranslationKey =
     | TransferImproveSalary
     | TransferAgreed
     | TransferContract
-    | TransferYears
+    | TransferUntil
     | TransferCollapsed
     | TransferDismiss
     | TransferPreparing
@@ -1492,8 +1492,8 @@ module Localization =
           "Confianza de su directiva en el técnico actual: {value}",
           "Their board's confidence in the current manager: {value}"
           TranslationKey.JobsTerms,
-          "{salary} por año · contrato de {years} años",
-          "{salary} a year · {years}-year contract"
+          "{salary} por año · contrato hasta junio de {until}",
+          "{salary} a year · contract to June {until}"
           TranslationKey.JobsExpires, "La oferta vence en {days} días", "The offer expires in {days} days"
           TranslationKey.JobsNationalSquad,
           "Selección nacional · solo juega en las ventanas internacionales",
@@ -2430,12 +2430,12 @@ module Localization =
           TranslationKey.TransferMakeOffer, "Hacer oferta", "Make Offer"
           TranslationKey.FreeAgentSign, "Fichar libre", "Sign free agent"
           TranslationKey.FreeAgentTerms,
-          "Firma ya hasta {until} por {wage}. Pide una prima de {fee}, que sale del presupuesto de fichajes.",
-          "He signs now until {until} on {wage}. He asks a signing fee of {fee}, out of the transfer budget."
+          "Firma ya hasta junio de {until} por {wage}. Pide una prima de {fee}, que sale del presupuesto de fichajes.",
+          "He signs now until June {until} on {wage}. He asks a signing fee of {fee}, out of the transfer budget."
           TranslationKey.FreeAgentSignedTitle, "Llegó {player}", "{player} has joined"
           TranslationKey.FreeAgentSignedBody,
-          "Firmó hasta {until} y cobra {wage}.",
-          "He signed until {until} on {wage}."
+          "Firmó hasta junio de {until} y cobra {wage}.",
+          "He signed until June {until} on {wage}."
           TranslationKey.TransferNegotiationTitle, "Negociación de traspaso", "Transfer Negotiation"
           TranslationKey.TransferOfferedFee, "Traspaso ofrecido", "Offered Fee"
           TranslationKey.TransferMarketValue, "Valor de mercado", "Market Value"
@@ -2465,7 +2465,7 @@ module Localization =
           TranslationKey.TransferImproveSalary, "Mejorar salario", "Improve Salary"
           TranslationKey.TransferAgreed, "Traspaso acordado, procesando...", "Transfer agreed, processing..."
           TranslationKey.TransferContract, "Contrato", "Contract"
-          TranslationKey.TransferYears, "{years} años", "{years} years"
+          TranslationKey.TransferUntil, "Hasta junio de {until}", "Until June {until}"
           TranslationKey.TransferCollapsed, "Negociación rota: {reason}", "Negotiation collapsed: {reason}"
           TranslationKey.TransferDismiss, "Cerrar", "Dismiss"
           TranslationKey.TransferPreparing, "Preparando la negociación...", "Preparing negotiation..."

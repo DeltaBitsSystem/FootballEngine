@@ -173,6 +173,12 @@ let tests =
 
               Expect.isNonEmpty next.Notifications "the signing is announced"
 
+              // Players leave at the roll after the season their contract names, so its June is in the next year.
+              Expect.stringContains
+                  next.Notifications.Head.Body
+                  (string (game.Season + shown.Years + 1))
+                  "with the June he is really free"
+
           testCase "a free agent the club may not sign stays where he is, and the reason is told"
           <| fun _ ->
               let state, game, pid = withFreeAgent ()

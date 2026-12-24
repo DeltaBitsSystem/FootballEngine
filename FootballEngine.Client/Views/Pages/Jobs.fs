@@ -56,7 +56,8 @@ module JobsView =
                               (Palette.bodyBold 14f Palette.textMain)
                               (Localization.resolve
                                   TranslationKey.JobsTerms
-                                  [ "salary", Formatters.money offer.Salary; "years", string offer.ContractYears ])
+                                  [ "salary", Formatters.money offer.Salary
+                                    "until", string (ContractEnd.year (gs.CurrentDate.Year + offer.ContractYears)) ])
                               []
                           Label.muted
                               (Localization.resolve TranslationKey.JobsBoardMood [ "value", string confidence ])

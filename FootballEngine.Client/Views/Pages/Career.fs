@@ -397,7 +397,7 @@ module CareerView =
 
                     match ManagerContract.current gs with
                     | Some contract ->
-                        let year = contract.ExpiryYear + 1
+                        let year = ContractEnd.year contract.ExpiryYear
                         es' $"{name}, contrato hasta junio de {year}" $"{name}, contract to June {year}"
                     | None -> name
                 | None -> es' "Sin club" "Without a club"
