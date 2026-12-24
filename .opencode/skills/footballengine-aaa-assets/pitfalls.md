@@ -228,3 +228,6 @@ Read once before starting, and append new entries when a session loses time to s
 - **The film camera sells the match, the broadcast one explains it.** From the gantry every goal looks the same. The same
   goal from knee height, with a lens that follows the ball a third of a second late, reads as filmed football, and a
   player crossing in front of it is a gift, not a fault. Film the shop's pictures with `follow` and `watch`.
+- **Hair strips need a clear end.** A strip whose tip reaches the edge of its tile samples the tile below, and every lock
+  ends in a dash that floats on the skin. `PAINTED` in `hair_groom.py` leaves a margin. Look at a fringe over a pale
+  forehead, enlarged without smoothing: at normal size the dashes pass for stray hairs.

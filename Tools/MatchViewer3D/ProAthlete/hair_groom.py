@@ -12,6 +12,9 @@ import numpy as np
 # Every style's quarter of the atlas: the shell takes the left part, the locks share painted strips on the right.
 CARD_FROM = 0.625
 STRIPS = 4
+# The share of a strip's length that carries hair. What is past it stays clear, or the tip of every lock samples the
+# tile below and draws it as a dash floating on the skin; the margin still holds four mips down.
+PAINTED = 0.93
 
 
 def unit(v):
@@ -159,7 +162,7 @@ def strip(path, outward, width, tip, roll, rng):
             # The strip bows, so its edges turn away from the light like the round of a lock.
             normals.append(unit(shade + across * 0.35 * side))
             u = (side + 1) / 2
-            uvs.append(((column + (1 - u if flip else u)) / STRIPS, t))
+            uvs.append(((column + (1 - u if flip else u)) / STRIPS, t * PAINTED))
     faces = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(count - 1)]
     return verts, normals, uvs, faces
 
@@ -193,7 +196,7 @@ def groom(head, groups, inside, seed):
         verts.extend(v); normals.extend(n); uvs.extend(uv)
         faces.extend(tuple(base + i for i in quad) for quad in f)
         free.extend([group.get('free', False)] * len(v))
-        swing.extend(group.get('swing', 0.0) * t ** 1.5 for _, t in uv)
+        swing.extend(group.get('swing', 0.0) * (v / PAINTED) ** 1.5 for _, v in uv)
 
     for group in groups:
         if group['kind'] == 'knot':
@@ -234,7 +237,7 @@ def paint_strips(width, height, seed, coil=None):
             # The middle of a lock is its fullest and longest part; the outer strands leave it early.
             place = (order + rng.uniform(0.2, 0.8)) / strands
             edge = abs(place - 0.5) * 2
-            ends = 1.0 - 0.42 * edge ** 1.5 - rng.uniform(0.0, 0.16)
+            ends = PAINTED * (1.0 - 0.42 * edge ** 1.5 - rng.uniform(0.0, 0.16))
             thick = column * rng.uniform(0.055, 0.1)
             wander = np.sin(rows * rng.uniform(2, 6) + rng.uniform(0, 6)) * column * 0.035
             # Strands gather toward the tip, which ends in points and not in a cut edge.
@@ -249,7 +252,7 @@ def paint_strips(width, height, seed, coil=None):
             distance = np.abs(x[None, :] - centre[:, None])
             cover = np.clip(half[:, None] - distance + 0.5, 0, 1)
             inside = (x >= column * c + 0.6) & (x <= column * (c + 1) - 0.6)
-            cover = cover * inside[None, :]
+            cover = cover * inside[None, :] * (rows < ends)[:, None]
             tone = rng.uniform(0.72, 1.28)
             crown = np.clip(1 - (distance / np.maximum(half[:, None], 1e-3)) ** 2, 0, 1)
             body = tone * (0.82 + 0.26 * crown)
