@@ -40,7 +40,7 @@ module StartSmoke =
                 setup (SetupMsg.UpdateManagerName "Pablo Maidana") automation
                 setup (SetupMsg.SelectManagementStyle EmPossession) automation
                 setup (SetupMsg.GoToStep SetupStep.ClubSelection) automation
-                setup (SetupMsg.SelectClub "River Plate") automation
+                setup (SetupMsg.SelectClub "Atlético Núñez") automation
                 setup (SetupMsg.GoToStep SetupStep.Summary) automation
                 setup SetupMsg.StartNewGame automation
 

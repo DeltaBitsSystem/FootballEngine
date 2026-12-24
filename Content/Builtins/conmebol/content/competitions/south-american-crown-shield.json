@@ -1,11 +1,11 @@
 {
-  "id": "builtin.uefa:competition/european-super-cup",
+  "id": "builtin.conmebol:competition/south-american-crown-shield",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.uefa:competition/european-super-cup.name",
+  "nameKey": "builtin.conmebol:competition/south-american-crown-shield.name",
   "domain": {
-    "Name": "European Super Cup",
-    "Confederation": "UEFA",
+    "Name": "Escudo Sudamericano",
+    "Confederation": "CONMEBOL",
     "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
     "Qualification": [
       {
@@ -13,7 +13,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Champions League",
+        "CompetitionName": "Corona Sudamericana",
         "Slots": null
       },
       {
@@ -21,7 +21,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Europa League",
+        "CompetitionName": "Copa Meridional",
         "Slots": null
       }
     ]

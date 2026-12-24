@@ -1,23 +1,23 @@
 {
-  "id": "builtin.conmebol:competition/copa-libertadores",
+  "id": "builtin.afc:competition/asian-crown",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.conmebol:competition/copa-libertadores.name",
+  "nameKey": "builtin.afc:competition/asian-crown.name",
   "domain": {
-    "Name": "Copa Libertadores",
-    "Confederation": "CONMEBOL",
-    "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Name": "Asian Crown",
+    "Confederation": "AFC",
+    "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
         "Kind": "LeaguePosition",
         "Level": 0,
         "FromPos": 1,
-        "ToPos": 4,
+        "ToPos": 3,
         "CompetitionName": null,
         "Slots": null
       },
       {
-        "Kind": "NationalCupWinners",
+        "Kind": "TitleHolder",
         "Level": null,
         "FromPos": null,
         "ToPos": null,

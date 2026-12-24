@@ -188,7 +188,7 @@
     ],
     "Clubs": [
       {
-        "Name": "Roma Calcio",
+        "Name": "Unione Roma",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -228,7 +228,7 @@
         }
       },
       {
-        "Name": "Palermo Calcio",
+        "Name": "Unione Palermo",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -298,7 +298,7 @@
         }
       },
       {
-        "Name": "Virtus Verona",
+        "Name": "Unione Verona",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -308,7 +308,7 @@
         }
       },
       {
-        "Name": "Messina Calcio",
+        "Name": "Atletico Messina",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -378,7 +378,7 @@
         }
       },
       {
-        "Name": "Modena Calcio",
+        "Name": "Virtus Modena",
         "LeagueLevel": 1,
         "Reputation": null,
         "Kit": {
@@ -558,7 +558,7 @@
         }
       },
       {
-        "Name": "Trento Calcio",
+        "Name": "Unione Trento",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -668,7 +668,7 @@
         }
       },
       {
-        "Name": "Lecce Calcio",
+        "Name": "Virtus Lecce",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {

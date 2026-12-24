@@ -1,11 +1,11 @@
 {
-  "id": "builtin.uefa:competition/uefa-champions-league",
+  "id": "builtin.conmebol:competition/south-american-crown",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.uefa:competition/uefa-champions-league.name",
+  "nameKey": "builtin.conmebol:competition/south-american-crown.name",
   "domain": {
-    "Name": "UEFA Champions League",
-    "Confederation": "UEFA",
+    "Name": "Corona Sudamericana",
+    "Confederation": "CONMEBOL",
     "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
@@ -17,7 +17,7 @@
         "Slots": null
       },
       {
-        "Kind": "TitleHolder",
+        "Kind": "NationalCupWinners",
         "Level": null,
         "FromPos": null,
         "ToPos": null,

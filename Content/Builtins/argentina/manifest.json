@@ -19,7 +19,7 @@
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in Argentina: Liga Profesional \u002B Primera Nacional",
+  "description": "Built-in Argentina: Primera Argentina \u002B Segunda Argentina",
   "dependencies": [],
   "precedence": {
     "layer": 100,
@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/arg.json",
-      "sha256": "4514ed86b54127f4700be841e8e17dff7e0b34aaa712d43811d081c1d5b41a21"
+      "sha256": "2d8158fae8abc775c1fe3bd019c3b16f8305ae3a9a2e45e4d1c39fc09c1a1ebb"
     }
   ],
   "signature": null,
-  "packageSha256": "36daa5378b6d8bc4df36f887767328452143ad7ffac0b8c505af8fc8191f2e3e"
+  "packageSha256": "6f75e9f634bd31a635304b8a843596972890c242ede833010fc19d15b8b2ae9b"
 }

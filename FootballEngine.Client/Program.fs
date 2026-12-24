@@ -257,7 +257,7 @@ let main args =
                 setupMessage (SetupMsg.GoToStep SetupStep.ManagerNaming)
                 setupMessage (SetupMsg.UpdateManagerName "Pablo Maidana")
                 setupMessage (SetupMsg.GoToStep SetupStep.ClubSelection)
-                setupMessage (SetupMsg.SelectClub "River Plate") ]
+                setupMessage (SetupMsg.SelectClub "Atlético Núñez") ]
           Scene.afterMessages
               "setup-summary"
               [ Navigate Route.Setup
@@ -267,7 +267,7 @@ let main args =
                 setupMessage (SetupMsg.UpdateManagerName "Pablo Maidana")
                 setupMessage (SetupMsg.SelectManagementStyle EmPossession)
                 setupMessage (SetupMsg.GoToStep SetupStep.ClubSelection)
-                setupMessage (SetupMsg.SelectClub "River Plate")
+                setupMessage (SetupMsg.SelectClub "Atlético Núñez")
                 setupMessage (SetupMsg.GoToStep SetupStep.Summary) ]
           Scene.afterMessages "home" [ Navigate Route.Home ]
           Scene.withSize 1280f 800f (Scene.afterMessages "home-1280" [ Navigate Route.Home ])

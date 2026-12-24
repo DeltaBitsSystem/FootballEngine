@@ -236,7 +236,7 @@
         }
       },
       {
-        "Name": "Club Guadalajara",
+        "Name": "Atlético Guadalajara",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -276,7 +276,7 @@
         }
       },
       {
-        "Name": "Club Deportivo León",
+        "Name": "Unión León",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -336,7 +336,7 @@
         }
       },
       {
-        "Name": "Mérida FC",
+        "Name": "Unión Mérida",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -416,7 +416,7 @@
         }
       },
       {
-        "Name": "Morelia FC",
+        "Name": "Deportivo Morelia",
         "LeagueLevel": 1,
         "Reputation": null,
         "Kit": {
@@ -436,7 +436,7 @@
         }
       },
       {
-        "Name": "Club Toluca",
+        "Name": "Unión Toluca",
         "LeagueLevel": 1,
         "Reputation": null,
         "Kit": {
@@ -556,7 +556,7 @@
         }
       },
       {
-        "Name": "Irapuato FC",
+        "Name": "Unión Irapuato",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {

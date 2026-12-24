@@ -265,7 +265,13 @@ module SetupView =
                              IconKind.ChevronRight)
                         16f
                         Palette.textMuted
-                    label (Palette.display 18f Palette.textMain) (confederation.ToUpperInvariant()) []
+                    label
+                        (Palette.display 18f Palette.textMain)
+                        (confederation
+                         |> DomainEncoders.parseConfederation
+                         |> Result.map Formatters.confederationName
+                         |> Result.defaultValue confederation)
+                        []
                     label (Palette.body 12f Palette.textMuted) summary [ textMaxLines 1 ] ]
               if expanded then
                   countryRows state (countries |> List.sortBy (fun c -> Formatters.countryName c.Country.Name)) dispatch ]

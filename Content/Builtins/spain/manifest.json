@@ -19,7 +19,7 @@
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in Spain: LaLiga \u002B LaLiga Hypermotion",
+  "description": "Built-in Spain: Liga Nacional Primera \u002B Liga Nacional Segunda",
   "dependencies": [],
   "precedence": {
     "layer": 104,
@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/esp.json",
-      "sha256": "9c1dfe14b08681838511de63f11e652415ed72f98d0f07476dd266483ae8b17c"
+      "sha256": "28d44ca9d5f24c04ff3e19d3f1088ccdb9abd272b42646e4fedfbb091c28f9cf"
     }
   ],
   "signature": null,
-  "packageSha256": "f42fbb812fc89f66078c73639ad74962ab038d16e061d3e7defbef21e66fa195"
+  "packageSha256": "5705e90ac2561ea98b426844f9630d55cb05d409841f6d8c7b5612b1e10987e3"
 }

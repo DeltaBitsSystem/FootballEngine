@@ -190,7 +190,7 @@
     ],
     "Clubs": [
       {
-        "Name": "Seoul FC",
+        "Name": "Seoul Sports Club",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -440,7 +440,7 @@
         }
       },
       {
-        "Name": "Gimpo City FC",
+        "Name": "Gimpo United",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {

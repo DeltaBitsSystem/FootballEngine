@@ -73,8 +73,8 @@
       ]
     },
     "LeagueNames": [
-      "Premier League",
-      "Championship",
+      "National Crown League",
+      "Crown Championship",
       "English Regional Third Division"
     ],
     "LeagueRules": [
@@ -123,214 +123,424 @@
     ],
     "Clubs": [
       {
-        "Name": "Man City",
+        "Name": "East Manchester",
         "LeagueLevel": 0,
-        "Reputation": 9800
+        "Reputation": 9800,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Arsenal",
+        "Name": "Islington Park",
         "LeagueLevel": 0,
-        "Reputation": 9600
+        "Reputation": 9600,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Liverpool",
+        "Name": "Merseyport",
         "LeagueLevel": 0,
-        "Reputation": 9700
+        "Reputation": 9700,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Aston Villa",
+        "Name": "Birmingham Forge",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Tottenham",
+        "Name": "Haringey Town",
         "LeagueLevel": 0,
-        "Reputation": 9200
+        "Reputation": 9200,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Chelsea",
+        "Name": "West End London",
         "LeagueLevel": 0,
-        "Reputation": 9300
+        "Reputation": 9300,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Newcastle",
+        "Name": "Tyneport",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Man Utd",
+        "Name": "Salford Quays",
         "LeagueLevel": 0,
-        "Reputation": 9500
+        "Reputation": 9500,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "West Ham",
+        "Name": "Docklands London",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Brighton",
+        "Name": "Channel Brighton",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Bournemouth",
+        "Name": "Dorset Bay",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Wolves",
+        "Name": "Black Country Town",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Fulham",
+        "Name": "Thames Bank",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Crystal Palace",
+        "Name": "Croydon Heights",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Everton",
+        "Name": "Stanley Dock",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Brentford",
+        "Name": "Kew Bridge",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Nottm Forest",
+        "Name": "Sherwood Nottingham",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Leicester",
+        "Name": "Soar Valley",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Ipswich",
+        "Name": "Orwell Town",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Southampton",
+        "Name": "Solent City",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#E2B448",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Burnley",
+        "Name": "Pendle Town",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#D9527A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Luton",
+        "Name": "Chiltern Town",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F4D35E",
+          "Secondary": "#23345C",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Sheffield Utd",
+        "Name": "Don Valley",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Leeds",
+        "Name": "Aire Leeds",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "West Brom",
+        "Name": "Sandwell Park",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Norwich",
+        "Name": "Wensum City",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Hull City",
+        "Name": "Humber Port",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Middlesbrough",
+        "Name": "Teesbridge",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Coventry",
+        "Name": "Spires Coventry",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Preston",
+        "Name": "Ribble Preston",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Bristol City",
+        "Name": "Avon Harbour",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Cardiff",
+        "Name": "Taff Cardiff",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Swansea",
+        "Name": "Gower Bay",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Watford",
+        "Name": "Colne Valley",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Sunderland",
+        "Name": "Wearside Harbour",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Millwall",
+        "Name": "Bermondsey Wharf",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "QPR",
+        "Name": "White City London",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Stoke City",
+        "Name": "Potteries Town",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Blackburn",
+        "Name": "Darwen Vale",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Portsmouth",
+        "Name": "Spithead Town",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Derby County",
+        "Name": "Derwent Vale",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Oxford Utd",
+        "Name": "Cherwell Oxford",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Stripes"
+        }
       },
       {
         "Name": "Bradford Town",
@@ -373,7 +583,7 @@
         }
       },
       {
-        "Name": "Northampton Town",
+        "Name": "Nene Northampton",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -483,7 +693,7 @@
         }
       },
       {
-        "Name": "Blackpool FC",
+        "Name": "Blackpool Sands",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -523,7 +733,7 @@
         }
       },
       {
-        "Name": "Doncaster Rovers",
+        "Name": "Doncaster Vale",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -575,11 +785,11 @@
     ],
     "Cups": [
       {
-        "Name": "FA Cup",
+        "Name": "Albion Cup",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       },
       {
-        "Name": "League Cup",
+        "Name": "Floodlight Cup",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
     ],

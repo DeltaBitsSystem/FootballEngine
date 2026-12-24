@@ -56,7 +56,7 @@ let setupDraftTests =
         let selected, _ = AppState.update (SetupMsg(SelectPrimaryCountry "ARG")) country
         let named, _ = AppState.update (SetupMsg(UpdateManagerName "Ada Manager")) selected
         let styled, _ = AppState.update (SetupMsg(SelectManagementStyle EmPossession)) named
-        let club, _ = AppState.update (SetupMsg(SelectClub "River Plate")) styled
+        let club, _ = AppState.update (SetupMsg(SelectClub "Atlético Núñez")) styled
         let summary, _ = AppState.update (SetupMsg(GoToStep Summary)) club
         let canceled, _ = AppState.update (SetupMsg CancelSetup) summary
 
@@ -65,7 +65,7 @@ let setupDraftTests =
         Expect.equal summary.Setup.SelectedCountry (Some "ARG") "country is retained"
         Expect.equal summary.Setup.ManagerName "Ada Manager" "manager is retained"
         Expect.equal summary.Setup.ManagementStyle (Some EmPossession) "style is retained"
-        Expect.equal summary.Setup.SelectedClubName (Some "River Plate") "club is retained"
+        Expect.equal summary.Setup.SelectedClubName (Some "Atlético Núñez") "club is retained"
         Expect.equal canceled.Setup initSetupState "cancel clears the draft"
         Expect.equal canceled.ActiveSlot None "cancel leaves no active save"
 

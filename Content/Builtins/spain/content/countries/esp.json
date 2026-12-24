@@ -73,8 +73,8 @@
       ]
     },
     "LeagueNames": [
-      "LaLiga",
-      "LaLiga Hypermotion",
+      "Liga Nacional Primera",
+      "Liga Nacional Segunda",
       "Liga Regional de Tercer Nivel"
     ],
     "LeagueRules": [
@@ -124,204 +124,404 @@
     ],
     "Clubs": [
       {
-        "Name": "Real Madrid",
+        "Name": "Castellana Madrid",
         "LeagueLevel": 0,
-        "Reputation": 9999
+        "Reputation": 9999,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Barcelona",
+        "Name": "Mediterrani Barcelona",
         "LeagueLevel": 0,
-        "Reputation": 9900
+        "Reputation": 9900,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Atletico Madrid",
+        "Name": "Manzanares Madrid",
         "LeagueLevel": 0,
-        "Reputation": 9500
+        "Reputation": 9500,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Girona",
+        "Name": "Onyar Girona",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Athletic Club",
+        "Name": "Ría de Bilbao",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Real Sociedad",
+        "Name": "Bahía Donostia",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Real Betis",
+        "Name": "Guadalquivir Sevilla",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Valencia",
+        "Name": "Turia Valencia",
         "LeagueLevel": 0,
-        "Reputation": 8800
+        "Reputation": 8800,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Villarreal",
+        "Name": "La Plana",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Getafe",
+        "Name": "Sur de Madrid",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Las Palmas",
+        "Name": "Atlántico Canarias",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Osasuna",
+        "Name": "Arga Pamplona",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Alaves",
+        "Name": "Vitoria Llanada",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Sevilla",
+        "Name": "Giralda Sevilla",
         "LeagueLevel": 0,
-        "Reputation": 9000
+        "Reputation": 9000,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Mallorca",
+        "Name": "Tramuntana Palma",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Rayo Vallecano",
+        "Name": "Puente de Vallecas",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Celta Vigo",
+        "Name": "Rías Vigo",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Leganes",
+        "Name": "Vega Leganés",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Valladolid",
+        "Name": "Pisuerga Valladolid",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Espanyol",
+        "Name": "Collserola Barcelona",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#E2B448",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Cadiz",
+        "Name": "Caleta Cádiz",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#D9527A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Almeria",
+        "Name": "Cabo de Gata",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F4D35E",
+          "Secondary": "#23345C",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Granada",
+        "Name": "Nevada Granada",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Eibar",
+        "Name": "Valle de Eibar",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Sporting Gijon",
+        "Name": "Cantábrico Gijón",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Real Oviedo",
+        "Name": "Naranco Oviedo",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Elche",
+        "Name": "Palmeral Elche",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Levante",
+        "Name": "Huerta Valencia",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Burgos",
+        "Name": "Arlanzón Burgos",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Racing Santander",
+        "Name": "Peña Cabarga",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Tenerife",
+        "Name": "Teide Tenerife",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Albacete",
+        "Name": "La Mancha Albacete",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Cartagena",
+        "Name": "Puerto Cartagena",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Zaragoza",
+        "Name": "Cierzo Zaragoza",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Huesca",
+        "Name": "Pirineo Huesca",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Mirandes",
+        "Name": "Ebro Miranda",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Castellon",
+        "Name": "Azahar Castellón",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Deportivo",
+        "Name": "Torre Coruña",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Malaga",
+        "Name": "Costa Málaga",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Cordoba",
+        "Name": "Califal Córdoba",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
       },
       {
         "Name": "Deportivo Murcia",
@@ -374,7 +574,7 @@
         }
       },
       {
-        "Name": "CD Sabadell",
+        "Name": "UD Sabadell",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -394,7 +594,7 @@
         }
       },
       {
-        "Name": "Club Deportivo Móstoles",
+        "Name": "Atlético Móstoles",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -424,7 +624,7 @@
         }
       },
       {
-        "Name": "UD Alcorcón",
+        "Name": "Deportivo Alcorcón",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -484,7 +684,7 @@
         }
       },
       {
-        "Name": "León FC",
+        "Name": "UD León",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -514,7 +714,7 @@
         }
       },
       {
-        "Name": "Reus FC",
+        "Name": "Atlético Reus",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -526,7 +726,7 @@
     ],
     "Cups": [
       {
-        "Name": "Copa del Rey",
+        "Name": "Copa de las Regiones",
         "Format": "SK:TwoLegs:ExtraTimeThenPenalties"
       }
     ],

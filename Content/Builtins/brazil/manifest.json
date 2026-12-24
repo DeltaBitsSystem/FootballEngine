@@ -19,7 +19,7 @@
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in Brazil: Serie A \u002B Serie B",
+  "description": "Built-in Brazil: Liga Nacional Brasileira \u002B Liga de Acesso",
   "dependencies": [],
   "precedence": {
     "layer": 101,
@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/bra.json",
-      "sha256": "2c5ad47b03ee42cf0cc54bd8dfe42ca8ea79de85e59d5a6cd5cd66b4972af034"
+      "sha256": "5b18af0a519e775bd083f4ddea670ece716247a1bbf0fb1a50375c53c89dd850"
     }
   ],
   "signature": null,
-  "packageSha256": "7042476d829136706222e4d427c5d9b9a14bf67237bf8fbb24c55d7cebf9ba93"
+  "packageSha256": "664d7f15dbf7a760e1a852cb6a0fbf675ffcebddfef77b736e267617e2662fd4"
 }

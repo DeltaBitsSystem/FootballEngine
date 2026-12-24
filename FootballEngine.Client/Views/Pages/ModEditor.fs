@@ -66,7 +66,11 @@ module ModEditorView =
           "ReplayAtNeutral", tr TranslationKey.ModEditorTieReplay
           "AwayGoals", tr TranslationKey.ModEditorTieAwayGoals ]
 
-    let private confederations = [ "UEFA"; "CONMEBOL"; "CONCACAF"; "CAF"; "AFC"; "OFC" ]
+    /// The code a mod stores, beside the continent a reader knows it by.
+    let private confederations () =
+        [ UEFA; CONMEBOL; CONCACAF; CAF; AFC; OFC ]
+        |> List.map (fun confederation ->
+            DomainEncoders.confederationToString confederation, Formatters.confederationName confederation)
 
     // Quick picks cover the colours most real kits use; the hex field stays for anything else.
     let private swatches =
@@ -952,7 +956,7 @@ module ModEditorView =
                               1f
                               (field
                                   (tr TranslationKey.ModEditorConfederation)
-                                  (plainSelect confederations country.Country.Confederation (fun value ->
+                                  (select (confederations ()) country.Country.Confederation (fun value ->
                                       edit "confederation" (fun c ->
                                           { c with
                                               Country = { c.Country with Confederation = value } })))) ] ]
@@ -1829,8 +1833,8 @@ module ModEditorView =
                                             1f
                                             (field
                                                 (tr TranslationKey.ModEditorConfederation)
-                                                (plainSelect
-                                                    confederations
+                                                (select
+                                                    (confederations ())
                                                     (comp.Confederation |> Option.defaultValue "UEFA")
                                                     (fun value -> edit (fun c -> { c with Confederation = Some value }))))
                                         flexCell

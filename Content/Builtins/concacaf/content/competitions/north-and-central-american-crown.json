@@ -1,11 +1,11 @@
 {
-  "id": "builtin.caf:competition/african-champions-cup",
+  "id": "builtin.concacaf:competition/north-and-central-american-crown",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.caf:competition/african-champions-cup.name",
+  "nameKey": "builtin.concacaf:competition/north-and-central-american-crown.name",
   "domain": {
-    "Name": "African Champions Cup",
-    "Confederation": "CAF",
+    "Name": "North and Central American Crown",
+    "Confederation": "CONCACAF",
     "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {

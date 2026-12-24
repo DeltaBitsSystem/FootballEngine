@@ -1,18 +1,18 @@
 {
-  "id": "builtin.uefa:competition/uefa-europa-league",
+  "id": "builtin.afc:competition/asian-contenders-cup",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.uefa:competition/uefa-europa-league.name",
+  "nameKey": "builtin.afc:competition/asian-contenders-cup.name",
   "domain": {
-    "Name": "UEFA Europa League",
-    "Confederation": "UEFA",
-    "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Name": "Asian Contenders Cup",
+    "Confederation": "AFC",
+    "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
         "Kind": "LeaguePosition",
         "Level": 0,
-        "FromPos": 5,
-        "ToPos": 6,
+        "FromPos": 4,
+        "ToPos": 5,
         "CompetitionName": null,
         "Slots": null
       },
@@ -29,7 +29,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Champions League",
+        "CompetitionName": "Asian Crown",
         "Slots": null
       }
     ]

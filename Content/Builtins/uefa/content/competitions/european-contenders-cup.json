@@ -1,18 +1,18 @@
 {
-  "id": "builtin.caf:competition/african-confederation-cup",
+  "id": "builtin.uefa:competition/european-contenders-cup",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.caf:competition/african-confederation-cup.name",
+  "nameKey": "builtin.uefa:competition/european-contenders-cup.name",
   "domain": {
-    "Name": "African Confederation Cup",
-    "Confederation": "CAF",
-    "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Name": "European Contenders Cup",
+    "Confederation": "UEFA",
+    "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
         "Kind": "LeaguePosition",
         "Level": 0,
-        "FromPos": 4,
-        "ToPos": 5,
+        "FromPos": 5,
+        "ToPos": 6,
         "CompetitionName": null,
         "Slots": null
       },
@@ -29,7 +29,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "African Champions Cup",
+        "CompetitionName": "European Crown",
         "Slots": null
       }
     ]

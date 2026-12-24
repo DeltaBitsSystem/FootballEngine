@@ -12,14 +12,14 @@
     "scripts": 0
   },
   "namespace": "builtin.concacaf",
-  "title": "CONCACAF",
+  "title": "North and Central America",
   "authors": [
     {
       "id": "football-engine.builtin",
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in CONCACAF: North and Central American Champions Cup",
+  "description": "Continental competitions of North and Central America",
   "dependencies": [],
   "precedence": {
     "layer": 112,
@@ -28,18 +28,18 @@
   },
   "files": [
     {
-      "path": "content/competitions/central-american-cup.json",
-      "sha256": "d5c4606998e6926184e9c95284f7ebb46777f532a630d4f01d99f6bfe98291bf"
+      "path": "content/competitions/central-american-crown.json",
+      "sha256": "6951a943865596a85bd7f168cd91d4e16392679a2c536104da95880c3dcb690a"
     },
     {
-      "path": "content/competitions/north-american-league-cup.json",
-      "sha256": "ff15dd00cc1414c23cba77f74e8e2dfba518079cf91ae00200b9f3a19c423d21"
+      "path": "content/competitions/north-american-contenders-cup.json",
+      "sha256": "35eff9ee2ce7f1937753a50f44f09944a2a9205cbd405933be381b0f56f39b0c"
     },
     {
-      "path": "content/competitions/north-and-central-american-champions-cup.json",
-      "sha256": "179b15400149a4abefc26efdd6499fe47c668bb275a64447ff3f298f1161acd9"
+      "path": "content/competitions/north-and-central-american-crown.json",
+      "sha256": "a4a397b19d8ef35c8db43f901ae288c620bb2f18d58c8a1226b63760813e537d"
     }
   ],
   "signature": null,
-  "packageSha256": "cda1737161e29a5922a642ffc800989ca67a76a45f299b3a88ca3d03452665b5"
+  "packageSha256": "8166e439aa666c5d9e5438ea3397c5e7e65132518689fd0d8d6b797a3db63489"
 }

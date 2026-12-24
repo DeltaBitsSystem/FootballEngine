@@ -188,7 +188,7 @@
     ],
     "Clubs": [
       {
-        "Name": "SC Paris",
+        "Name": "US Paris",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -238,7 +238,7 @@
         }
       },
       {
-        "Name": "AC Nantes",
+        "Name": "US Nantes",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -288,7 +288,7 @@
         }
       },
       {
-        "Name": "Stade Rennes",
+        "Name": "AC Rennes",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -308,7 +308,7 @@
         }
       },
       {
-        "Name": "AC Le Havre",
+        "Name": "Olympique Le Havre",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -618,7 +618,7 @@
         }
       },
       {
-        "Name": "US Dunkerque",
+        "Name": "AS Dunkerque",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {

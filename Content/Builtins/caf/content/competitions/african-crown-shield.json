@@ -1,11 +1,11 @@
 {
-  "id": "builtin.world:competition/intercontinental-cup",
+  "id": "builtin.caf:competition/african-crown-shield",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.world:competition/intercontinental-cup.name",
+  "nameKey": "builtin.caf:competition/african-crown-shield.name",
   "domain": {
-    "Name": "Intercontinental Cup",
-    "Confederation": null,
+    "Name": "African Crown Shield",
+    "Confederation": "CAF",
     "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
     "Qualification": [
       {
@@ -13,7 +13,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Champions League",
+        "CompetitionName": "African Crown",
         "Slots": null
       },
       {
@@ -21,7 +21,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Copa Libertadores",
+        "CompetitionName": "African Contenders Cup",
         "Slots": null
       }
     ]

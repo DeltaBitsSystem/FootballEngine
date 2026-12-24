@@ -478,8 +478,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
           AttackingClubId = None
           Momentum = 0.0
           Situation = MatchSituation.Live
-          HomeName = "River Plate"
-          AwayName = "Boca Juniors"
+          HomeName = "Atlético Núñez"
+          AwayName = "Puerto del Sur"
           CompetitionName = Some "LIGA PROFESIONAL" }
 
     let camera =
@@ -542,8 +542,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                         FootballEngine.LiveMatch.MatchPeriod.FirstHalf
                   HomeColor = 0xD71920u
                   AwayColor = 0x00529Fu
-                  HomeKit = FootballEngine.ClubIdentity.generatedKit "River Plate"
-                  AwayKit = FootballEngine.ClubIdentity.generatedKit "Boca Juniors"
+                  HomeKit = FootballEngine.ClubIdentity.generatedKit "Atlético Núñez"
+                  AwayKit = FootballEngine.ClubIdentity.generatedKit "Puerto del Sur"
                   Clock =
                     FootballEngine.LiveMatch.BroadcastClock.Regulation(
                         int (frame.TimeSeconds / 60.0),

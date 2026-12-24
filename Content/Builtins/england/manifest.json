@@ -19,7 +19,7 @@
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in England: Premier League \u002B Championship",
+  "description": "Built-in England: National Crown League \u002B Crown Championship",
   "dependencies": [],
   "precedence": {
     "layer": 103,
@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/eng.json",
-      "sha256": "68cf48cd417bbf7958330a0a8a82843c0cde40f101c88f41688cdcbcf2f4cccc"
+      "sha256": "b074b1bdc9d4e13cb041337cf88b5c03ffd06b229a2362058cc3788b2c7a19ae"
     }
   ],
   "signature": null,
-  "packageSha256": "d4fd2563b278316deee527deb6d42515079c558301a6f2d6f2e5daced8370f6d"
+  "packageSha256": "46976e9b3add10edd0e7a475e8a65abdaa686b24b339ea4e9628c32afa82e7c1"
 }

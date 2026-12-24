@@ -12,14 +12,14 @@
     "scripts": 0
   },
   "namespace": "builtin.ofc",
-  "title": "OFC",
+  "title": "Oceania",
   "authors": [
     {
       "id": "football-engine.builtin",
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in OFC: Oceania Champions Cup",
+  "description": "Continental competitions of Oceania",
   "dependencies": [],
   "precedence": {
     "layer": 127,
@@ -28,10 +28,10 @@
   },
   "files": [
     {
-      "path": "content/competitions/oceania-champions-cup.json",
-      "sha256": "9c86f5eb4109ce8c5035b71d7dec176462d62198c487cda119ee057bbfbb07d3"
+      "path": "content/competitions/oceania-crown.json",
+      "sha256": "8b3240899fd7623b6571b663dad0903ac1d61342d6e69748dc6804c524ce3a98"
     }
   ],
   "signature": null,
-  "packageSha256": "68310c78be44a73576f3b36427ccb65968fc494b8524bfafb5c2917485f20b5b"
+  "packageSha256": "28443aa47b1481098dc536e750046e4c6da005545f35e22e33e4309bfa12f7cc"
 }

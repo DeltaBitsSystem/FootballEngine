@@ -19,7 +19,7 @@
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in World Club Cup, Intercontinental Cup",
+  "description": "Built-in World Crown, World Crown Shield",
   "dependencies": [],
   "precedence": {
     "layer": 137,
@@ -28,14 +28,14 @@
   },
   "files": [
     {
-      "path": "content/competitions/intercontinental-cup.json",
-      "sha256": "a3d050809987a2ba73dd968cd5fc05a98fd9eb66270ea1ae4e66f6c1614941ea"
+      "path": "content/competitions/world-crown-shield.json",
+      "sha256": "fcb09181a0769619870c613deab2d6243a3b4a0fbf176282cbc03a3d24660d79"
     },
     {
-      "path": "content/competitions/world-club-cup.json",
-      "sha256": "14c2812db937158285bfc2913718402e7a04b8783134aa658917b49caf87ef65"
+      "path": "content/competitions/world-crown.json",
+      "sha256": "d7324925fa1aeeedaecb2a0ecff1c28c7cd07b213fdf455f25b437ce49df0298"
     }
   ],
   "signature": null,
-  "packageSha256": "5adc09d558b4c04bb4ec79542edcbc201fadd63bc6d4e63e45d30b11088f7162"
+  "packageSha256": "4f68b4e6f1c786f26186d97f029504d6dafa23a457ebb4285bc9401532e6b82e"
 }

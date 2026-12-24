@@ -1,10 +1,10 @@
 {
-  "id": "builtin.world:competition/world-club-cup",
+  "id": "builtin.world:competition/world-crown",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.world:competition/world-club-cup.name",
+  "nameKey": "builtin.world:competition/world-crown.name",
   "domain": {
-    "Name": "World Club Cup",
+    "Name": "World Crown",
     "Confederation": null,
     "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
     "Qualification": [
@@ -13,7 +13,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Champions League",
+        "CompetitionName": "European Crown",
         "Slots": null
       },
       {
@@ -21,7 +21,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Copa Libertadores",
+        "CompetitionName": "Corona Sudamericana",
         "Slots": null
       },
       {
@@ -29,7 +29,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "North and Central American Champions Cup",
+        "CompetitionName": "North and Central American Crown",
         "Slots": null
       },
       {
@@ -37,7 +37,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "African Champions Cup",
+        "CompetitionName": "African Crown",
         "Slots": null
       },
       {
@@ -45,7 +45,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Asian Champions Cup",
+        "CompetitionName": "Asian Crown",
         "Slots": null
       },
       {
@@ -53,7 +53,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Oceania Champions Cup",
+        "CompetitionName": "Oceania Crown",
         "Slots": null
       },
       {
@@ -61,7 +61,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "UEFA Champions League",
+        "CompetitionName": "European Crown",
         "Slots": null
       },
       {
@@ -69,7 +69,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Copa Libertadores",
+        "CompetitionName": "Corona Sudamericana",
         "Slots": null
       }
     ]

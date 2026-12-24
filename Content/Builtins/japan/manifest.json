@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/jpn.json",
-      "sha256": "42406e4f98903f37a8f4e26ae9714d4b344fab83902d7612491259b51275a6ce"
+      "sha256": "cd7f859bde5d6fb7eb144c06afdeed2fe44c552ad38f187a91b6bf64e11a6598"
     }
   ],
   "signature": null,
-  "packageSha256": "53b901639959fb50a3e731692df5d8a79e301c57568a21122fc7f18accfb5c48"
+  "packageSha256": "799f08641880c529fd718435073d24d42b5db86f7814a37cf965f008eb960fde"
 }

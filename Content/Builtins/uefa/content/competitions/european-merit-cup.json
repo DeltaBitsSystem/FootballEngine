@@ -1,26 +1,18 @@
 {
-  "id": "builtin.afc:competition/asian-challenge-cup",
+  "id": "builtin.uefa:competition/european-merit-cup",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.afc:competition/asian-challenge-cup.name",
+  "nameKey": "builtin.uefa:competition/european-merit-cup.name",
   "domain": {
-    "Name": "Asian Challenge Cup",
-    "Confederation": "AFC",
+    "Name": "European Merit Cup",
+    "Confederation": "UEFA",
     "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
         "Kind": "LeaguePosition",
         "Level": 0,
-        "FromPos": 4,
-        "ToPos": 5,
-        "CompetitionName": null,
-        "Slots": null
-      },
-      {
-        "Kind": "NationalCupWinners",
-        "Level": null,
-        "FromPos": null,
-        "ToPos": null,
+        "FromPos": 7,
+        "ToPos": 8,
         "CompetitionName": null,
         "Slots": null
       },
@@ -29,7 +21,15 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Asian Champions Cup",
+        "CompetitionName": "European Crown",
+        "Slots": null
+      },
+      {
+        "Kind": "NotQualifiedFor",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "European Contenders Cup",
         "Slots": null
       }
     ]

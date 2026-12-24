@@ -134,8 +134,8 @@
       ]
     },
     "LeagueNames": [
-      "Liga Profesional",
-      "Primera Nacional",
+      "Primera Argentina",
+      "Segunda Argentina",
       "Liga Regional de Ascenso"
     ],
     "LeagueRules": [
@@ -184,463 +184,463 @@
     ],
     "Clubs": [
       {
-        "Name": "River Plate",
+        "Name": "Atlético Núñez",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#E2353B",
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Puerto del Sur",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Avenida Mitre",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Alsina",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Porvenir Boedo",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
           "Pattern": "Sash"
         }
       },
       {
-        "Name": "Boca Juniors",
+        "Name": "Sierras de Córdoba",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#0B3B8C",
-          "Secondary": "#FFD100",
-          "Pattern": "Band"
-        }
-      },
-      {
-        "Name": "Racing Club",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#6CB4EE",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Independiente",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
           "Pattern": "Plain"
         }
       },
       {
-        "Name": "San Lorenzo",
+        "Name": "Diagonales La Plata",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#1A2A6C",
-          "Secondary": "#D7182A",
-          "Pattern": "Stripes"
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
         }
       },
       {
-        "Name": "Talleres",
+        "Name": "Juventud Varela",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Estudiantes LP",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Defensa y Justicia",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFD100",
-          "Secondary": "#00843D",
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
           "Pattern": "Halves"
         }
       },
       {
-        "Name": "Lanus",
+        "Name": "Unidos de Remedios",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#7A1F3D",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Newell's",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#111111",
-          "Pattern": "Halves"
-        }
-      },
-      {
-        "Name": "Rosario Central",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0B3B8C",
-          "Secondary": "#FFD100",
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
           "Pattern": "Stripes"
         }
       },
       {
-        "Name": "Argentinos Jrs",
+        "Name": "Parque Rosario",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Huracan",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#D7182A",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Godoy Cruz",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Belgrano",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#6CB4EE",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Union SF",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Platense",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#5B3A1E",
-          "Pattern": "Band"
-        }
-      },
-      {
-        "Name": "Velez Sarsfield",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#1C3F94",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Instituto",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Banfield",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Gimnasia LP",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#0B1E5B",
-          "Pattern": "Band"
-        }
-      },
-      {
-        "Name": "Barracas Central",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Tigre",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#D7182A",
-          "Pattern": "Band"
-        }
-      },
-      {
-        "Name": "Atl. Tucuman",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#6CB4EE",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Sarmiento",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Ind. Rivadavia",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Dep. Riestra",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#111111",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Central Cordoba",
-        "LeagueLevel": 0,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#111111",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Quilmes",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#0B1E5B",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Ferro",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Chacarita",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#111111",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Colon",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#111111",
-          "Pattern": "Halves"
-        }
-      },
-      {
-        "Name": "San Martin T",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "San Martin SJ",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#111111",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Nueva Chicago",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#111111",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "All Boys",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#111111",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Aldosivi",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#00843D",
-          "Secondary": "#FFD100",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Atlanta",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#FFD100",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Almagro",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#0D2B66",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Temperley",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#6CB4EE",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Plain"
-        }
-      },
-      {
-        "Name": "Gimnasia M",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#111111",
-          "Secondary": "#FFFFFF",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Def. de Belgrano",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#D7182A",
-          "Secondary": "#111111",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Almirante Brown",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFD100",
-          "Secondary": "#111111",
-          "Pattern": "Stripes"
-        }
-      },
-      {
-        "Name": "Dep. Moron",
-        "LeagueLevel": 1,
-        "Reputation": null,
-        "Kit": {
-          "Primary": "#FFFFFF",
-          "Secondary": "#D7182A",
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
           "Pattern": "Sash"
         }
       },
       {
-        "Name": "Chaco For Ever",
-        "LeagueLevel": 1,
+        "Name": "Barranca Rosario",
+        "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
-          "Primary": "#111111",
-          "Secondary": "#FFFFFF",
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Paternal Unidos",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Parque Patria",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Vendimia Mendoza",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Docta Córdoba",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Litoral Santa Fe",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Ribera Norte",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
           "Pattern": "Stripes"
         }
       },
       {
-        "Name": "Rafaela",
+        "Name": "Oeste Liniers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#E2B448",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Alta Córdoba FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#D9527A",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Lomas Unidos",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F4D35E",
+          "Secondary": "#23345C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Bosque La Plata",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Riachuelo",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Delta Victoria",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Jardín Tucumán",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Junín Sporting",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Andes Mendoza",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Bajo Flores Unido",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Estrella Santiagueña",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Costa Quilmeña",
         "LeagueLevel": 1,
         "Reputation": null,
         "Kit": {
-          "Primary": "#6CB4EE",
-          "Secondary": "#FFFFFF",
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Caballito Norte",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Estrella de Ballester",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Costanera Santa Fe",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Azahar Tucumán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Zonda San Juan",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Mataderos Unido",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
           "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Floresta Central",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#E2B448",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Puerto Mar del Plata",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#D9527A",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Villa Crespo Norte",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F4D35E",
+          "Secondary": "#23345C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Tres de Febrero FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Turdera Sporting",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Cuyo Mendoza",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Bajo Núñez",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Casanova Unidos",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Oeste Morón",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Quebracho Resistencia",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Perla Rafaela",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
         }
       },
       {
@@ -744,7 +744,7 @@
         }
       },
       {
-        "Name": "Atlético San Luis",
+        "Name": "Juventud San Luis",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -826,7 +826,7 @@
     ],
     "Cups": [
       {
-        "Name": "Copa Argentina",
+        "Name": "Copa de las Provincias",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
     ],

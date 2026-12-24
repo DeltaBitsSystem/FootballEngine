@@ -1,18 +1,18 @@
 {
-  "id": "builtin.ofc:competition/oceania-champions-cup",
+  "id": "builtin.caf:competition/african-crown",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.ofc:competition/oceania-champions-cup.name",
+  "nameKey": "builtin.caf:competition/african-crown.name",
   "domain": {
-    "Name": "Oceania Champions Cup",
-    "Confederation": "OFC",
-    "Format": "GTK:2;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Name": "African Crown",
+    "Confederation": "CAF",
+    "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
     "Qualification": [
       {
         "Kind": "LeaguePosition",
         "Level": 0,
         "FromPos": 1,
-        "ToPos": 2,
+        "ToPos": 3,
         "CompetitionName": null,
         "Slots": null
       },

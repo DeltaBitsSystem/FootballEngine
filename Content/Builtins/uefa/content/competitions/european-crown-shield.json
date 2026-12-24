@@ -1,11 +1,11 @@
 {
-  "id": "builtin.conmebol:competition/south-american-super-cup",
+  "id": "builtin.uefa:competition/european-crown-shield",
   "kind": "competition",
   "schema": 1,
-  "nameKey": "builtin.conmebol:competition/south-american-super-cup.name",
+  "nameKey": "builtin.uefa:competition/european-crown-shield.name",
   "domain": {
-    "Name": "Recopa Sudamericana",
-    "Confederation": "CONMEBOL",
+    "Name": "European Crown Shield",
+    "Confederation": "UEFA",
     "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
     "Qualification": [
       {
@@ -13,7 +13,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Copa Libertadores",
+        "CompetitionName": "European Crown",
         "Slots": null
       },
       {
@@ -21,7 +21,7 @@
         "Level": null,
         "FromPos": null,
         "ToPos": null,
-        "CompetitionName": "Copa Sudamericana",
+        "CompetitionName": "European Contenders Cup",
         "Slots": null
       }
     ]

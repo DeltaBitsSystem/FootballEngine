@@ -25,12 +25,6 @@ jobs:
           - runtime: linux-x64
             artifact: FootballEngine-linux-x64
             archive: tar.gz
-          - runtime: osx-x64
-            artifact: FootballEngine-osx-x64
-            archive: tar.gz
-          - runtime: osx-arm64
-            artifact: FootballEngine-osx-arm64
-            archive: tar.gz
 
     steps:
       - name: Checkout
@@ -91,5 +85,3 @@ jobs:
           files: |
             ./artifacts/FootballEngine-win-x64.zip
             ./artifacts/FootballEngine-linux-x64.tar.gz
-            ./artifacts/FootballEngine-osx-x64.tar.gz
-            ./artifacts/FootballEngine-osx-arm64.tar.gz

@@ -106,6 +106,20 @@ module Formatters =
         else
             name
 
+    /// The continent stands in for its governing body: their acronyms are trademarks, so they stay in the data as codes
+    /// and never on screen.
+    let confederationName (confederation: Confederation) : string =
+        let key =
+            match confederation with
+            | UEFA -> TranslationKey.ContinentEurope
+            | CONMEBOL -> TranslationKey.ContinentSouthAmerica
+            | CONCACAF -> TranslationKey.ContinentNorthAmerica
+            | CAF -> TranslationKey.ContinentAfrica
+            | AFC -> TranslationKey.ContinentAsia
+            | OFC -> TranslationKey.ContinentOceania
+
+        Localization.resolve key []
+
     let clubName (gs: GameState) (clubId: ClubId) =
         match gs.Clubs |> Map.tryFind clubId with
         | Some club when Club.isNationalTeam club -> countryName club.Name

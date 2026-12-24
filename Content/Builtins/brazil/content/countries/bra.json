@@ -73,8 +73,8 @@
       ]
     },
     "LeagueNames": [
-      "Série A",
-      "Série B",
+      "Liga Nacional Brasileira",
+      "Liga de Acesso",
       "Campeonato Nacional de Acesso"
     ],
     "LeagueRules": [
@@ -122,197 +122,387 @@
     ],
     "Clubs": [
       {
-        "Name": "Palmeiras",
+        "Name": "Alvorada Paulista",
         "LeagueLevel": 0,
-        "Reputation": 9500
+        "Reputation": 9500,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Flamengo",
+        "Name": "Lagoa Carioca",
         "LeagueLevel": 0,
-        "Reputation": 9600
+        "Reputation": 9600,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Botafogo",
+        "Name": "Enseada do Rio",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Atletico Mineiro",
+        "Name": "Serra Mineira",
         "LeagueLevel": 0,
-        "Reputation": 9000
+        "Reputation": 9000,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Sao Paulo",
+        "Name": "Capital Paulista",
         "LeagueLevel": 0,
-        "Reputation": 9200
+        "Reputation": 9200,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Gremio",
+        "Name": "Pampa Porto Alegre",
         "LeagueLevel": 0,
-        "Reputation": 9000
+        "Reputation": 9000,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Internacional",
+        "Name": "Lago Porto Alegre",
         "LeagueLevel": 0,
-        "Reputation": 9000
+        "Reputation": 9000,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Fluminense",
+        "Name": "Floresta da Tijuca",
         "LeagueLevel": 0,
-        "Reputation": 8800
+        "Reputation": 8800,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Red Bull Bragantino",
+        "Name": "Vale Bragança",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Athletico Paranaense",
+        "Name": "Araucária Curitiba",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Fortaleza",
+        "Name": "Jangada Fortaleza",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Cuiaba",
+        "Name": "Pantanal Cuiabá",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Corinthians",
+        "Name": "Leste Paulistano",
         "LeagueLevel": 0,
-        "Reputation": 9300
+        "Reputation": 9300,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Cruzeiro",
+        "Name": "Horizonte Mineiro",
         "LeagueLevel": 0,
-        "Reputation": 8900
+        "Reputation": 8900,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Vasco da Gama",
+        "Name": "Porto Carioca",
         "LeagueLevel": 0,
-        "Reputation": 8700
+        "Reputation": 8700,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Bahia",
+        "Name": "Farol Salvador",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#D9527A",
+          "Secondary": "#16181C",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Vitoria",
+        "Name": "Ladeira Salvador",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Juventude",
+        "Name": "Vinhedo Caxias",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#C8342E",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Atletico Goianiense",
+        "Name": "Cerrado Goiânia",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#B5651D",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Criciuma",
+        "Name": "Mina Criciúma",
         "LeagueLevel": 0,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#E2B448",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Santos",
+        "Name": "Cais de Santos",
         "LeagueLevel": 1,
-        "Reputation": 8500
+        "Reputation": 8500,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#D9527A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "America Mineiro",
+        "Name": "Colina Mineira",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F4D35E",
+          "Secondary": "#23345C",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Coritiba",
+        "Name": "Pinheiral Curitiba",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#9CC9B8",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Goias",
+        "Name": "Planalto Goiano",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E2B448",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Sport Recife",
+        "Name": "Mangue Recife",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#127C8A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Ceara",
+        "Name": "Dunas do Ceará",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F2B",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Vila Nova",
+        "Name": "Buriti Goiânia",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#0F5C4A",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Mirassol",
+        "Name": "Girassol Paulista",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#23345C",
+          "Secondary": "#E87A3E",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Novorizontino",
+        "Name": "Novo Vale Paulista",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E87A3E",
+          "Secondary": "#16181C",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Avai",
+        "Name": "Ilha Florianópolis",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#4B2E83",
+          "Secondary": "#E2B448",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Ponte Preta",
+        "Name": "Ferrovia Campinas",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#9CC9B8",
+          "Secondary": "#1B2430",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "Botafogo-SP",
+        "Name": "Cafezal Ribeirão",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#16181C",
+          "Secondary": "#E2B448",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Ituano",
+        "Name": "Cachoeira Itu",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8342E",
+          "Secondary": "#1B2430",
+          "Pattern": "Halves"
+        }
       },
       {
-        "Name": "Brusque",
+        "Name": "Tecelões de Brusque",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F2EFE9",
+          "Secondary": "#4B2E83",
+          "Pattern": "Stripes"
+        }
       },
       {
-        "Name": "Paysandu",
+        "Name": "Mangueiral Belém",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0F5C4A",
+          "Secondary": "#E9D8A6",
+          "Pattern": "Sash"
+        }
       },
       {
-        "Name": "Guarani",
+        "Name": "Andorinhas Campinas",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5C8FD6",
+          "Secondary": "#1B2430",
+          "Pattern": "Band"
+        }
       },
       {
-        "Name": "Chapecoense",
+        "Name": "Oeste Chapecó",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E9D8A6",
+          "Secondary": "#7A1F2B",
+          "Pattern": "Plain"
+        }
       },
       {
-        "Name": "CRB",
+        "Name": "Lagunas Maceió",
         "LeagueLevel": 1,
-        "Reputation": null
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#3B7D3A",
+          "Secondary": "#F2EFE9",
+          "Pattern": "Hoops"
+        }
       },
       {
-        "Name": "Manaus Futebol Clube",
+        "Name": "Atlético Manaus",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -332,7 +522,7 @@
         }
       },
       {
-        "Name": "Campo Grande Futebol Clube",
+        "Name": "Atlético Campo Grande",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -442,7 +632,7 @@
         }
       },
       {
-        "Name": "Londrina FC",
+        "Name": "Atlético Londrina",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -482,7 +672,7 @@
         }
       },
       {
-        "Name": "Montes Claros FC",
+        "Name": "Atlético Montes Claros",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -492,7 +682,7 @@
         }
       },
       {
-        "Name": "Maringá Esporte Clube",
+        "Name": "Associação Atlética Maringá",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {
@@ -514,7 +704,7 @@
     ],
     "Cups": [
       {
-        "Name": "Copa do Brasil",
+        "Name": "Taça dos Estados",
         "Format": "SK:TwoLegs:ExtraTimeThenPenalties"
       }
     ],

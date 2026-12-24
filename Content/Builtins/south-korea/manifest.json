@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/kor.json",
-      "sha256": "dde91fe99316d6febf352caccef23ffbb7ce19e6d7d97fad38e9cfca8ab3e4d8"
+      "sha256": "2b180577f00536eca984babfc9de352e05e8419e96d27acd578d3e1a9e0d197b"
     }
   ],
   "signature": null,
-  "packageSha256": "f97cf820ccdacd8729c8e159af3aa06ef3d4ed5a4577032d4b31bf9f810d2506"
+  "packageSha256": "82e043422b6cd0ad636c4904eb6cc8ec6f9dfcee66913672c9ad3376b4bbbfff"
 }

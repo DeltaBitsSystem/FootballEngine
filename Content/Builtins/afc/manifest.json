@@ -12,14 +12,14 @@
     "scripts": 0
   },
   "namespace": "builtin.afc",
-  "title": "AFC",
+  "title": "Asia",
   "authors": [
     {
       "id": "football-engine.builtin",
       "displayName": "FootballEngine Team"
     }
   ],
-  "description": "Built-in AFC: Asian Champions Cup",
+  "description": "Continental competitions of Asia",
   "dependencies": [],
   "precedence": {
     "layer": 106,
@@ -28,14 +28,14 @@
   },
   "files": [
     {
-      "path": "content/competitions/asian-challenge-cup.json",
-      "sha256": "74145e2cfb7223d97f8b8147b014c603790194c54353733bd37bb80b9b16c4e0"
+      "path": "content/competitions/asian-contenders-cup.json",
+      "sha256": "24a6680383c39ceef8c4fa556027ee2f1e4b707fdd84226c9adb41062d962a25"
     },
     {
-      "path": "content/competitions/asian-champions-cup.json",
-      "sha256": "3487a29a5329570b09ad681be5672ae140f286eb8a1efda94e7a6fff9be53c8f"
+      "path": "content/competitions/asian-crown.json",
+      "sha256": "8651f31f14e6f5a28344c73bd23f320af5c8794e1cef06c99249935e7a5a44e0"
     }
   ],
   "signature": null,
-  "packageSha256": "cf20f283d23021230988a2e3456a15f2d3eb816efd5a2a8e845ce435459a7b0a"
+  "packageSha256": "f25e288dc99187bc8c1902e62e7be0ffc348e8aaa369c00d7f5e4e168d4bf674"
 }

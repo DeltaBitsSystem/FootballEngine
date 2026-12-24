@@ -49,15 +49,6 @@ module EntityProfiles =
     let private squadTracks =
         [ Dim.Px 54f; Dim.Fr 2.4f; Dim.Fr 0.6f; Dim.Fr 1.2f; Dim.Fr 1.2f; Dim.Fr 0.9f ]
 
-    let private confederationName (conf: Confederation) =
-        match conf with
-        | UEFA -> "UEFA"
-        | CONMEBOL -> "CONMEBOL"
-        | CONCACAF -> "CONCACAF"
-        | CAF -> "CAF"
-        | AFC -> "AFC"
-        | OFC -> "OFC"
-
     let private competitionTypeLabel (compType: CompetitionType) =
         match compType with
         | NationalLeague(LeagueLevel level, _) -> tr $"Liga · Nivel {level + 1}" $"League · Tier {level + 1}"
@@ -326,7 +317,7 @@ module EntityProfiles =
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] (Formatters.countryName cd.Country.Name) dispatch
                   PageHeader.create
                       (Formatters.countryName cd.Country.Name)
-                      (Some $"{confederationName cd.Country.Confederation} · {cd.Country.Code}")
+                      (Some $"{Formatters.confederationName cd.Country.Confederation} · {cd.Country.Code}")
                       [ Ui.flag cd.Country 48f ]
                       []
                   Ui.cards

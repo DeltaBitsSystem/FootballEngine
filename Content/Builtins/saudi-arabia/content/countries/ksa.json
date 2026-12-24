@@ -189,7 +189,7 @@
     ],
     "Clubs": [
       {
-        "Name": "Al Riyadh Club",
+        "Name": "Najm Riyadh",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -199,7 +199,7 @@
         }
       },
       {
-        "Name": "Jeddah FC",
+        "Name": "Bahr Jeddah",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -349,7 +349,7 @@
         }
       },
       {
-        "Name": "Jubail Club",
+        "Name": "Bahr Jubail",
         "LeagueLevel": 0,
         "Reputation": null,
         "Kit": {
@@ -419,7 +419,7 @@
         }
       },
       {
-        "Name": "Arar FC",
+        "Name": "Najm Arar",
         "LeagueLevel": 1,
         "Reputation": null,
         "Kit": {
@@ -589,7 +589,7 @@
         }
       },
       {
-        "Name": "Al Zulfi",
+        "Name": "Najm Zulfi",
         "LeagueLevel": 2,
         "Reputation": null,
         "Kit": {

@@ -1183,6 +1183,12 @@ type TranslationKey =
     | SetupNoCountryMatch
     | SetupNoCountryMatchSub
     | SetupConfederationSummary
+    | ContinentEurope
+    | ContinentSouthAmerica
+    | ContinentNorthAmerica
+    | ContinentAfrica
+    | ContinentAsia
+    | ContinentOceania
     | SetupClubCount
     | SetupPrimaryLeague
     | SetupSimulated
@@ -1476,7 +1482,7 @@ module Localization =
           TranslationKey.ObjectiveWinLeague, "Ganar la liga", "Win the league"
           TranslationKey.ObjectiveDomesticCup, "Ganar la copa nacional", "Win the domestic cup"
           TranslationKey.ObjectiveContinentalCup, "Ganar la copa continental", "Win the continental cup"
-          TranslationKey.ObjectiveChampionsLeague, "Ganar la Champions League", "Win the Champions League"
+          TranslationKey.ObjectiveChampionsLeague, "Ganar la copa mayor del continente", "Win the continent's top cup"
           TranslationKey.ObjectivePromotion, "Conseguir el ascenso", "Win promotion"
           TranslationKey.ObjectiveRelegation, "Evitar el descenso de categoría", "Avoid dropping a division"
           TranslationKey.JobsTitle, "Sin club", "Out of work"
@@ -2908,6 +2914,12 @@ module Localization =
           TranslationKey.SetupCountrySearch, "Buscar país o código (ej. ARG)", "Search country or code (e.g. ARG)"
           TranslationKey.SetupNoCountryMatch, "Ningún país coincide", "No country matches"
           TranslationKey.SetupNoCountryMatchSub, "Probá con otro nombre o código.", "Try another name or code."
+          TranslationKey.ContinentEurope, "Europa", "Europe"
+          TranslationKey.ContinentSouthAmerica, "Sudamérica", "South America"
+          TranslationKey.ContinentNorthAmerica, "Norte y Centroamérica", "North and Central America"
+          TranslationKey.ContinentAfrica, "África", "Africa"
+          TranslationKey.ContinentAsia, "Asia", "Asia"
+          TranslationKey.ContinentOceania, "Oceanía", "Oceania"
           TranslationKey.SetupConfederationSummary,
           "{countries} países · {clubs} clubes",
           "{countries} countries · {clubs} clubs"
