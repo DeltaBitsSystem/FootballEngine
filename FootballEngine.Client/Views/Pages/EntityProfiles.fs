@@ -124,7 +124,7 @@ module EntityProfiles =
         let inCareer, elsewhere =
             gs.Countries.Values
             |> List.ofSeq
-            |> List.sortBy _.Country.Name
+            |> List.sortBy (fun cd -> Formatters.countryName cd.Country.Name)
             |> List.partition (fun cd -> leaguesOf cd.Country.Code > 0)
 
         let internationalComps =
@@ -197,7 +197,7 @@ module EntityProfiles =
                                                 [ gap 6f; align Align.Center ]
                                                 [ Badge.create Tone.Accent (code.ToUpperInvariant()) []
                                                   Ui.countryLink
-                                                      cd.Country.Name
+                                                      (Formatters.countryName cd.Country.Name)
                                                       code
                                                       (Palette.bodyBold 13f Palette.textMain)
                                                       dispatch
@@ -243,7 +243,7 @@ module EntityProfiles =
                                     [ widthFill; gap 14f; wrap Wrap ]
                                     [ for cd in elsewhere ->
                                           Ui.countryLink
-                                              cd.Country.Name
+                                              (Formatters.countryName cd.Country.Name)
                                               cd.Country.Code
                                               (Palette.body 12.5f Palette.textSub)
                                               dispatch
@@ -323,9 +323,9 @@ module EntityProfiles =
                 |> List.sortByDescending _.Reputation
 
             Ui.scrollPage
-                [ breadcrumb [ tr "Mundo" "World", Route.World ] cd.Country.Name dispatch
+                [ breadcrumb [ tr "Mundo" "World", Route.World ] (Formatters.countryName cd.Country.Name) dispatch
                   PageHeader.create
-                      cd.Country.Name
+                      (Formatters.countryName cd.Country.Name)
                       (Some $"{confederationName cd.Country.Confederation} · {cd.Country.Code}")
                       [ Ui.flag cd.Country 48f ]
                       []
@@ -395,7 +395,7 @@ module EntityProfiles =
                                       1.5f
                                       26f
                                   Ui.clubLink
-                                      club.Name
+                                      (Formatters.clubName gs club.Id)
                                       club.Id
                                       (Palette.bodyBold
                                           13f
@@ -434,7 +434,7 @@ module EntityProfiles =
                       let countryName =
                           gs.Countries
                           |> Map.tryFind code
-                          |> Option.map (fun cd -> cd.Country.Name)
+                          |> Option.map (fun cd -> Formatters.countryName cd.Country.Name)
                           |> Option.defaultValue code
 
                       countryName, Route.Country code
@@ -637,7 +637,7 @@ module EntityProfiles =
             let countryName =
                 gs.Countries
                 |> Map.tryFind club.Nationality
-                |> Option.map (fun cd -> cd.Country.Name)
+                |> Option.map (fun cd -> Formatters.countryName cd.Country.Name)
                 |> Option.defaultValue club.Nationality
 
             let squad =
@@ -659,7 +659,7 @@ module EntityProfiles =
             Ui.scrollPage
                 [ breadcrumb
                       [ tr "Mundo" "World", Route.World; countryName, Route.Country club.Nationality ]
-                      club.Name
+                      (Formatters.clubName gs club.Id)
                       dispatch
                   hstack
                       [ widthFill; gap 14f; align Align.Center ]
@@ -673,7 +673,7 @@ module EntityProfiles =
                             48f
                         vstack
                             [ flex 1f; gap 4f ]
-                            [ Label.title club.Name [ fontSize 24f; foreground Palette.textMain ]
+                            [ Label.title (Formatters.clubName gs club.Id) [ fontSize 24f; foreground Palette.textMain ]
                               hstack
                                   [ gap 6f; align Align.Center ]
                                   [ Ui.countryLink
@@ -842,7 +842,7 @@ module EntityProfiles =
             let countryName =
                 gs.Countries
                 |> Map.tryFind p.Nationality
-                |> Option.map (fun cd -> cd.Country.Name)
+                |> Option.map (fun cd -> Formatters.countryName cd.Country.Name)
                 |> Option.defaultValue p.Nationality
 
             let crumbs =
@@ -1028,7 +1028,7 @@ module EntityProfiles =
             let countryName =
                 gs.Countries
                 |> Map.tryFind s.Nationality
-                |> Option.map (fun cd -> cd.Country.Name)
+                |> Option.map (fun cd -> Formatters.countryName cd.Country.Name)
                 |> Option.defaultValue s.Nationality
 
             let crumbs =

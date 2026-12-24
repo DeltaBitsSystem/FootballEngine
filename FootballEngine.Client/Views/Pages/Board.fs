@@ -93,6 +93,9 @@ module BoardView =
                 let recent = club.RecentResults |> List.truncate 8
                 let news = pressureNews gs
 
+                // A federation judges by results alone: it sets no league target and owns no ground.
+                let national = Club.isNationalTeam club
+
                 Ui.scrollPage
                     [ PageHeader.create (tr TranslationKey.Board) (Some(tr TranslationKey.BoardSubtitle)) [] []
                       hstack
@@ -105,26 +108,27 @@ module BoardView =
                             gauge TranslationKey.BoardFansTitle club.FansMood fansKey (fansColor fansKey) ]
                       Ui.cards
                           230f
-                          [ Panel.create
-                                (tr TranslationKey.BoardObjectiveTitle)
-                                [ padding 22f ]
-                                [ vstack
-                                      [ gap 6f ]
-                                      [ label
-                                            (Palette.bodyBold 20f Palette.textMain)
-                                            (tr (objectiveKey club.BoardObjective))
-                                            []
-                                        if club.ObjectiveExpectedRank > 0 then
-                                            Label.muted
-                                                (Localization.resolve
-                                                    TranslationKey.BoardExpectedFinish
-                                                    [ "rank", string club.ObjectiveExpectedRank ])
+                          [ if not national then
+                                Panel.create
+                                    (tr TranslationKey.BoardObjectiveTitle)
+                                    [ padding 22f ]
+                                    [ vstack
+                                          [ gap 6f ]
+                                          [ label
+                                                (Palette.bodyBold 20f Palette.textMain)
+                                                (tr (objectiveKey club.BoardObjective))
                                                 []
-                                        Label.muted
-                                            (tr TranslationKey.BoardPatienceTitle
-                                             + ": "
-                                             + tr (patienceKey club.Board.Patience))
-                                            [] ] ]
+                                            if club.ObjectiveExpectedRank > 0 then
+                                                Label.muted
+                                                    (Localization.resolve
+                                                        TranslationKey.BoardExpectedFinish
+                                                        [ "rank", string club.ObjectiveExpectedRank ])
+                                                    []
+                                            Label.muted
+                                                (tr TranslationKey.BoardPatienceTitle
+                                                 + ": "
+                                                 + tr (patienceKey club.Board.Patience))
+                                                [] ] ]
                             Panel.create
                                 (tr TranslationKey.BoardRecentForm)
                                 [ padding 22f ]
@@ -144,6 +148,7 @@ module BoardView =
                               (tr TranslationKey.BoardPressureNews)
                               [ padding 22f ]
                               [ Ui.cards 460f (news |> List.map (NewsView.card gs)) ]
-                      yield! StadiumView.sections world.Engine state.StadiumWork dispatch gs club
+                      if not national then
+                          yield! StadiumView.sections world.Engine state.StadiumWork dispatch gs club
                       yield! ClubHistoryView.sections dispatch gs ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

@@ -2,46 +2,75 @@ namespace FootballEngine.Domain
 
 open FootballEngine
 
-open System
+/// The squad a country names for a window or a tournament. A coach's own word on a player (in or out) comes first, and
+/// the places he leaves open go to the best fit players.
+module NationalSquad =
 
-type NationalCallUp =
-    { PlayerId: PlayerId
-      Country: CountryCode
-      ReleasedOn: DateTime
-      Reason: string }
+    /// The national team the user coaches, when that is his job.
+    let managed (gs: GameState) : (Club * CountryCode) option =
+        GameState.managedClub gs
+        |> Option.bind (fun id -> gs.Clubs |> Map.tryFind id)
+        |> Option.bind (fun club ->
+            match club.Kind with
+            | ClubKind.NationalTeam code -> Some(club, code)
+            | ClubKind.Professional -> None)
 
-module Selection =
+    /// Whether a national team has anybody to play: in a world with one country of its confederation it never does, and a
+    /// post there would be years of waiting.
+    let plays (gs: GameState) (team: Club) : bool =
+        gs.Competitions.Values
+        |> Seq.exists (fun comp ->
+            match comp.Type with
+            | NationalTeamSeries _
+            | NationsCup _ -> List.contains team.Id comp.ClubIds
+            | _ -> false)
 
-    let private positionOrder = [ GK; DC; DL; DR; DM; MC; ML; MR; AMC; AML; AMR; ST ]
+    let private available (player: Player) =
+        match player.Status with
+        | PlayerStatus.Injured _ -> false
+        | PlayerStatus.Available
+        | PlayerStatus.Suspended _ -> true
 
-    let private eligible (country: CountryCode) (p: Player) =
-        p.Nationality = country
-        && Player.clubOf p |> Option.isSome
-        && p.Status = Available
-        && p.Affiliation <> Retired
+    let private inForm (player: Player) =
+        float player.CurrentSkill * float player.Fitness.Condition / 100.0
 
-    /// Selects one best available player per position before filling the squad.
-    /// The result is pure, deterministic and does not alter the player's club.
-    let select (country: CountryCode) (releasedOn: DateTime) (maximum: int) (state: GameState) : NationalCallUp list =
-        let candidates =
-            state.Players
-            |> Map.values
-            |> Seq.filter (eligible country)
-            |> Seq.sortByDescending (fun p -> p.CurrentSkill, p.Reputation, -(int p.Id))
-            |> List.ofSeq
+    /// Every player of the nationality who can answer a call today, the best fit first: a tired star is not the first
+    /// choice.
+    let candidates (code: CountryCode) (gs: GameState) : Player list =
+        gs.Players.Values
+        |> Seq.filter (fun player -> player.Nationality = code && player.Affiliation <> Retired && available player)
+        |> Seq.sortBy (fun player -> -(inForm player), player.Id)
+        |> List.ofSeq
 
-        let starters =
-            positionOrder
-            |> List.choose (fun position -> candidates |> List.tryFind (fun p -> p.Position = position))
+    /// `word` holds what the coach has said of each player: true is named, false is left at home. Goalkeepers are taken
+    /// first up to the minimum, so a squad always has keepers to spare.
+    let select
+        (config: NationalTeamConfig)
+        (word: Map<PlayerId, bool>)
+        (code: CountryCode)
+        (gs: GameState)
+        : PlayerId list =
+        let ranked =
+            candidates code gs
+            |> List.filter (fun p -> word |> Map.tryFind p.Id <> Some false)
+            |> List.sortBy (fun p -> not (word.ContainsKey p.Id))
 
-        (starters @ candidates)
-        |> List.distinctBy _.Id
-        |> List.truncate (max 1 maximum)
-        |> List.map (fun p ->
-            { PlayerId = p.Id
-              Country = country
-              ReleasedOn = releasedOn
-              Reason = $"available:{p.CurrentSkill}:club:{int (Player.clubOf p |> Option.get)}" })
+        let keepers =
+            ranked
+            |> List.filter (fun p -> p.Position = GK)
+            |> List.truncate config.MinGoalkeepers
 
-    let toWorldEvents (callUps: NationalCallUp list) : WorldEventPayload list =
-        callUps |> List.map (fun c -> PlayerCalledUp(c.PlayerId, c.Country))
+        let taken = keepers |> List.map _.Id |> Set.ofList
+
+        let others =
+            ranked
+            |> List.filter (fun p -> not (taken.Contains p.Id))
+            |> List.truncate (max 0 (config.SquadSize - keepers.Length))
+
+        keepers @ others |> List.sortBy (fun p -> -(inForm p), p.Id) |> List.map _.Id
+
+    /// The word that counts for `club`: only the user leaves one; every other coach goes by the ranking.
+    let wordFor (club: ClubId) (gs: GameState) : Map<PlayerId, bool> =
+        match managed gs with
+        | Some(team, _) when team.Id = club -> gs.CallUpWord
+        | _ -> Map.empty

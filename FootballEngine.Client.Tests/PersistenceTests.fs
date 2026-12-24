@@ -116,6 +116,7 @@ let state date dataLock =
       PulseQueues = PulseQueues.empty
       JobOffers = []
       UserStudy = []
+      CallUpWord = Map.empty
       FormerPlayers = Map.empty
       Market = MarketState.empty }
 
@@ -961,6 +962,7 @@ let fullStateTests =
                 PendingNegotiations = Map.ofList [ negotiation.Id, negotiation ]
                 PlayerExperiences = Map.ofList [ (PlayerId 3), experience ]
                 FormerPlayers = Map.ofList [ retiree.Id, retiree ]
+                CallUpWord = Map.ofList [ PlayerId 7, true; PlayerId 8, false ]
                 CareerHistory = [ ManagerHired(date, (ClubId 1)) ] }
 
         save root slot first (clock 1UL)
@@ -994,6 +996,11 @@ let fullStateTests =
             Expect.equal result.State.PulseQueues queues "unconsumed pulse facts survive"
 
             Expect.equal result.State.FormerPlayers[(PlayerId 40)] retiree "the retirement archive survives"
+
+            Expect.equal
+                (Map.toList result.State.CallUpWord)
+                [ PlayerId 7, true; PlayerId 8, false ]
+                "the national coach's word on each player survives"
 
             Expect.equal
                 (GameState.playerName result.State (PlayerId 40))

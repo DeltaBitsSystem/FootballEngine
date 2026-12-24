@@ -153,6 +153,7 @@ module WorldCostTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     /// Runs the finance phase once per day for `days` days, starting on the current date of `gs`.

@@ -69,6 +69,47 @@ module NationalTeamGen =
 
         if best.IsEmpty then 0 else List.sum best / best.Length
 
+    /// The colours each country is known by. One that is not here wears what its name derives, like any club without a kit.
+    let private colours: Map<CountryCode, ClubKit> =
+        let kit code primary secondary trim pattern =
+            code,
+            { Primary = primary
+              Secondary = secondary
+              Trim = trim
+              Pattern = pattern }
+
+        Map.ofList
+            [ kit "ARG" "#75AADB" "#FFFFFF" "#1B1B1B" Stripes
+              kit "AUS" "#F5C400" "#0B5D3B" "#0B5D3B" Plain
+              kit "BRA" "#F7D417" "#1D3FA6" "#0B8A3C" Plain
+              kit "CHI" "#D52B1E" "#1D3C8C" "#FFFFFF" Plain
+              kit "CHN" "#D9231C" "#F2C500" "#F2C500" Plain
+              kit "COL" "#F8D21C" "#14306E" "#C8102E" Plain
+              kit "CRC" "#C8102E" "#12307A" "#FFFFFF" Plain
+              kit "EGY" "#C8102E" "#FFFFFF" "#1B1B1B" Plain
+              kit "ENG" "#FFFFFF" "#1B2A5C" "#C8102E" Plain
+              kit "ESP" "#C60B1E" "#1C2C5B" "#F2C500" Plain
+              kit "FIJ" "#FFFFFF" "#1B1B1B" "#62A8DB" Plain
+              kit "FRA" "#1F3A8A" "#FFFFFF" "#D9231C" Plain
+              kit "GER" "#FFFFFF" "#1B1B1B" "#C8102E" Plain
+              kit "GHA" "#FFFFFF" "#C8102E" "#0B6B3A" Plain
+              kit "GUA" "#FFFFFF" "#4997D0" "#4997D0" Sash
+              kit "HON" "#FFFFFF" "#1C6FB8" "#1C6FB8" Plain
+              kit "ITA" "#1B5FAA" "#FFFFFF" "#FFFFFF" Plain
+              kit "JPN" "#1A2E7A" "#FFFFFF" "#C8102E" Plain
+              kit "KOR" "#D9231C" "#1B1B1B" "#FFFFFF" Plain
+              kit "KSA" "#FFFFFF" "#0B6B3A" "#0B6B3A" Plain
+              kit "MAR" "#B5121B" "#0B6B3A" "#0B6B3A" Plain
+              kit "MEX" "#0B6847" "#FFFFFF" "#C8102E" Plain
+              kit "NGA" "#0B8A4B" "#FFFFFF" "#FFFFFF" Plain
+              kit "NZL" "#FFFFFF" "#1B1B1B" "#1B1B1B" Plain
+              kit "PNG" "#C8102E" "#1B1B1B" "#F2C500" Halves
+              kit "RSA" "#F5B800" "#0B6B3A" "#0B6B3A" Plain
+              kit "SOL" "#1257A8" "#F2C500" "#0B6B3A" Halves
+              kit "URU" "#5CBFEB" "#1B1B1B" "#FFFFFF" Plain
+              kit "USA" "#FFFFFF" "#1B2A5C" "#C8102E" Plain
+              kit "VAN" "#F2C500" "#1B1B1B" "#0B6B3A" Plain ]
+
     /// A squad with a head coach and no players yet: the call-up list fills it in each window.
     let create
         (config: NationalTeamConfig)
@@ -83,7 +124,7 @@ module NationalTeamGen =
 
         let club =
             { Id = clubId
-              Name = $"{country.Country.Name} National Team"
+              Name = country.Country.Name
               Kind = ClubKind.NationalTeam code
               Nationality = code
               Reputation = reputationOf config code players
@@ -95,7 +136,7 @@ module NationalTeamGen =
               BoardObjective = BoardObjective.LeagueObjective LeagueObjective.MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory
               ScoutingMemory = Map.empty
-              Kit = None
+              Kit = colours |> Map.tryFind code
               BoardConfidence = WorldPulseConfig.defaults.InitialBoardConfidence
               FansMood = WorldPulseConfig.defaults.InitialFansMood
               RecentResults = []

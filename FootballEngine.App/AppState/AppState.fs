@@ -361,8 +361,8 @@ module AppState =
             | InGame(gs, _) -> f gs
             | _ -> state, Cmd.none
 
-        /// An order about the academy: it is done and saved, or the player it was about is named with the reason.
-        let academyOrder (command: ManagerCommand) (player: PlayerId option) =
+        /// An order about the players to come or the country's squad: it is done and saved, or the player it was about is named with the reason.
+        let peopleOrder (command: ManagerCommand) (player: PlayerId option) =
             withGame (fun gs ->
                 let state = { state with ProspectToRelease = None }
 
@@ -671,13 +671,13 @@ module AppState =
                 ProspectToRelease = player },
             Cmd.none
 
-        | AcademyMsg(AcademyMsg.ChooseSchool school) -> academyOrder (SetAcademySchool school) None
+        | AcademyMsg(AcademyMsg.ChooseSchool school) -> peopleOrder (SetAcademySchool school) None
 
-        | AcademyMsg(AcademyMsg.Promote player) -> academyOrder (PromoteProspect player) (Some player)
+        | AcademyMsg(AcademyMsg.Promote player) -> peopleOrder (PromoteProspect player) (Some player)
 
-        | AcademyMsg(AcademyMsg.Release player) -> academyOrder (ReleaseProspect player) (Some player)
+        | AcademyMsg(AcademyMsg.Release player) -> peopleOrder (ReleaseProspect player) (Some player)
 
-        | AcademyMsg(AcademyMsg.Lend player) -> academyOrder (LendPlayer player) (Some player)
+        | AcademyMsg(AcademyMsg.Lend player) -> peopleOrder (LendPlayer player) (Some player)
 
         | CalendarMsg m ->
             { state with
@@ -688,6 +688,8 @@ module AppState =
             { state with
                 News = { Filter = filter } },
             Cmd.none
+
+        | CareerMsg(NameForCountry(player, word)) -> peopleOrder (SetCallUp(player, word)) (Some player)
 
         | CareerMsg msg ->
             match state.Mode, msg with

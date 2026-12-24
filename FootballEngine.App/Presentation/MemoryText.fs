@@ -68,6 +68,14 @@ module MemoryText =
             struct ("lo ayudaste a adaptarse", "lo ayudó a adaptarse", "helped him settle")
         | ManagerMemoryKind.SecondChance ->
             struct ("le diste otra oportunidad", "le dio otra oportunidad", "gave him a second chance")
+        | ManagerMemoryKind.FirstCallUp ->
+            struct ("lo convocaste por primera vez a la selección",
+                    "lo convocó por primera vez a la selección",
+                    "gave him his first call-up")
+        | ManagerMemoryKind.MissedTournament ->
+            struct ("lo dejaste afuera de un torneo con la selección",
+                    "lo dejó afuera de un torneo con la selección",
+                    "left him out of a tournament squad")
 
     /// "Le prometiste algo y no cumpliste." / "You broke a promise to him."
     let said (kind: ManagerMemoryKind) : string =

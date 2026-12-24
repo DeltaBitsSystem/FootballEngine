@@ -97,7 +97,7 @@ module InboxView =
                     | Some reason -> Ui.body 12f Palette.warning reason [ textWrap true ]
                     | None -> () ] ]
 
-    let private areaOf (category: InboxMessageCategory) : TranslationKey * Route =
+    let private areaOfCategory (category: InboxMessageCategory) : TranslationKey * Route =
         match category with
         | Transfer -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.Market
         | InjuryMessage
@@ -106,6 +106,12 @@ module InboxView =
         | MatchReport -> TranslationKey.Calendar, Route.Calendar
         | BoardUpdate
         | Situation -> TranslationKey.Today, Route.Home
+
+    let private areaOf (message: InboxMessage) : TranslationKey * Route =
+        match message.Content with
+        | InboxContent.NationalSquad _
+        | InboxContent.CallUpListCloses _ -> TranslationKey.NationalSquad, Route.NationalSquad
+        | _ -> areaOfCategory message.Category
 
     let private hasOpenAction (message: InboxMessage) =
         message.RequiresAction && message.ActionTaken <> Some true
@@ -203,7 +209,7 @@ module InboxView =
 
         let struct (sender, subject, body) = InboxText.text game message
 
-        let areaKey, areaRoute = areaOf message.Category
+        let areaKey, areaRoute = areaOf message
 
         Card.create
             [ flex 1.7f; heightFill; padding 10f; overflow Overflow.Hidden ]

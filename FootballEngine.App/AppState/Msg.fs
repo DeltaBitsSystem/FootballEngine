@@ -124,6 +124,8 @@ module AppMsgs =
     type CareerMsg =
         | AcceptJobOffer of offerId: JobOfferId
         | DeclineJobOffer of offerId: JobOfferId
+        /// The national coach's word on a player; None leaves him to his form.
+        | NameForCountry of PlayerId * bool option
 
     type SquadMsg =
         | SetSort of SortField

@@ -46,6 +46,7 @@ module WorldKernelTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     let worldKernelTests =

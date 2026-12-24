@@ -47,6 +47,7 @@ module FlowBench =
           "tactics", Route.Tactics TacticsRoute.Overview
           "training", Route.Training TrainingRoute.Overview
           "academy", Route.Academy
+          "national-squad", Route.NationalSquad
           "scouting", Route.Scouting ScoutingRoute.Overview
           "transfers", Route.Transfers TransferRoute.Market
           "finances", Route.Finances FinanceRoute.Overview

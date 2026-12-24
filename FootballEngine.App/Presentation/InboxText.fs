@@ -194,8 +194,16 @@ module InboxText =
             struct (club id,
                     es' $"Nombrado: {club id}" $"Appointed: {club id}",
                     es'
-                        "Una selección solo juega en las fechas internacionales. Entre ellas no hay partidos, y el plantel se convoca cuando se abre una ventana."
-                        "A national squad plays only in the international windows. Between them there are no matches, and the squad is called up when a window opens.")
+                        "Una selección solo juega en las fechas internacionales. La lista de convocados la hacés vos, en Convocatoria, y se cierra cuando el plantel se junta. Los lugares que dejes libres los llenan los que mejor llegan."
+                        "A national squad plays only in the international windows. The call-up list is yours to make, in Call-ups, and it closes when the squad gathers. The places you leave open go to whoever is in the best shape.")
+        | InboxContent.CallUpListCloses(id, gathers) ->
+            let day = Formatters.dayDate gathers
+
+            struct (club id,
+                    es' $"La lista se cierra el {day}" $"The list closes on {day}",
+                    es'
+                        $"El plantel de {club id} se junta el {day}. Hasta ese día podés citar y dejar afuera a quien quieras. Los jugadores se acuerdan de quién los llamó por primera vez y de quién los dejó sin torneo."
+                        $"The {club id} squad gathers on {day}. Until then you can call up or leave out whoever you want. Players remember who called them first and who left them out of a tournament.")
         | InboxContent.IncomingBid(buyer, id, fee) ->
             let growth =
                 match gs.Chronicle.Project, gs.Players |> Map.tryFind id with

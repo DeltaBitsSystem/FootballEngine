@@ -26,6 +26,8 @@ type ManagerMemoryKind =
     | TurnedOnHim
     | HelpedSettle
     | SecondChance
+    | FirstCallUp
+    | MissedTournament
 
 /// One memory a player keeps of the user's manager. It belongs to the person: it follows him from club to club.
 type ManagerMemory =
@@ -65,6 +67,8 @@ module ManagerMemory =
         | ManagerMemoryKind.TurnedOnHim -> config.TurnedOnHim
         | ManagerMemoryKind.HelpedSettle -> config.HelpedSettle
         | ManagerMemoryKind.SecondChance -> config.SecondChance
+        | ManagerMemoryKind.FirstCallUp -> config.FirstCallUp
+        | ManagerMemoryKind.MissedTournament -> config.MissedTournament
 
     /// What a memory is still worth on `date`: its weight halved once per half life, bad ones over the longer one.
     let strength (config: ManagerMemoryConfig) (date: DateTime) (memory: ManagerMemory) : float =

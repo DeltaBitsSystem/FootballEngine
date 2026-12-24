@@ -136,6 +136,19 @@ module LineupOps =
               Instructions = Philosophy.instructions philosophy
               Slots = buildSlots formation players }
 
+    /// The same plan with the players who can still play it: the rest leave their place to the best of the squad.
+    let private repaired (players: Player list) (lineup: Lineup) : Lineup =
+        let ready = availablePlayers players
+        let ids = ready |> List.map _.Id |> Set.ofList
+
+        { lineup with
+            Slots =
+                lineup.Slots
+                |> List.map (fun slot ->
+                    { slot with
+                        PlayerId = slot.PlayerId |> Option.filter ids.Contains })
+                |> fillOpen ready }
+
     let ensureForClub (clubId: ClubId) (gs: GameState) : GameState =
         match gs.Clubs |> Map.tryFind clubId, GameState.headCoach clubId gs with
         | Some club, Some coach ->
@@ -158,7 +171,10 @@ module LineupOps =
                 gs
             else
                 let teamSheet =
-                    autoLineup coach.Mind.Philosophy club.TeamSheet squad (bestFormation squad)
+                    match club.TeamSheet with
+                    // The user's plan is his: only the places nobody can fill change hands.
+                    | Some sheet when GameState.managedClub gs = Some clubId -> repaired squad sheet
+                    | current -> autoLineup coach.Mind.Philosophy current squad (bestFormation squad)
 
                 { gs with
                     Clubs = gs.Clubs |> Map.add clubId { club with TeamSheet = Some teamSheet } }

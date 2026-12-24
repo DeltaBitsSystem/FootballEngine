@@ -18,6 +18,7 @@ module Navigation =
         | Tactics
         | Training
         | Academy
+        | CallUps
         | Fixtures
         | LastMatch
         | Transfers
@@ -54,7 +55,8 @@ module Navigation =
               [ entry Squad TranslationKey.Squad IconName.squad
                 entry Tactics TranslationKey.Tactics IconName.tactics
                 entry Training TranslationKey.Training PlayerIcon.stamina
-                entry Academy TranslationKey.Academy IconKind.School ] }
+                entry Academy TranslationKey.Academy IconKind.School
+                entry CallUps TranslationKey.NationalSquad IconName.squad ] }
           { Title = TranslationKey.Play
             Items =
               [ entry Fixtures TranslationKey.Calendar IconName.calendar
@@ -83,6 +85,7 @@ module Navigation =
         | Route.Tactics _ -> Some Tactics
         | Route.Training _ -> Some Training
         | Route.Academy -> Some Academy
+        | Route.NationalSquad -> Some CallUps
         | Route.Calendar -> Some Fixtures
         | Route.Match(_, MatchPhase.Postmatch) -> Some LastMatch
         | Route.Match _ -> Some Fixtures
@@ -101,9 +104,19 @@ module Navigation =
         | Route.Setup
         | Route.ModEditor -> None
 
-    /// Where an entry leads. Only the last match depends on the career: it is hidden until one is played.
+    /// Where an entry leads, when it leads anywhere: the last match is hidden until one is played, and a national team has
+    /// no players, academy, market or accounts of its own, but a list of players to call.
     let target (gs: GameState) (destination: Destination) : Route option =
+        let national = (NationalSquad.managed gs).IsSome
+
         match destination with
+        | Squad
+        | Training
+        | Academy
+        | Transfers
+        | Scouting
+        | Finances when national -> None
+        | CallUps -> if national then Some Route.NationalSquad else None
         | Today -> Some Route.Home
         | Inbox -> Some(Route.Inbox(InboxRoute None))
         | News -> Some Route.News

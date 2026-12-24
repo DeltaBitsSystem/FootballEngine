@@ -31,6 +31,9 @@ module CareerFlow =
             && not this.HasDuplicates
 
     let lineupReadiness (gs: GameState) =
+        // A national squad borrows its players, so who plays for the user is not always who has a contract with him.
+        let squad = gs.Clubs[gs.UserClubId].Squad |> Set.ofList
+
         let slots =
             GameState.getLineup gs.UserClubId gs
             |> Option.map _.Slots
@@ -45,7 +48,7 @@ module CareerFlow =
             ids
             |> List.choose (fun id ->
                 match Map.tryFind id gs.Players with
-                | Some player when Player.clubOf player = Some gs.UserClubId && player.Status = Available -> None
+                | Some player when squad.Contains player.Id && player.Status = Available -> None
                 | Some player -> Some player.Name
                 | None -> Some(GameState.playerName gs id |> Option.defaultValue (string (int id))))
           TiredStarters =

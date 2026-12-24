@@ -674,6 +674,7 @@ module WorldGen =
                               PulseQueues = PulseQueues.empty
                               JobOffers = []
                               UserStudy = []
+                              CallUpWord = Map.empty
                               FormerPlayers = Map.empty
                               ExecutionSeed = seed
                               MatchSeeds = Map.empty }

@@ -53,6 +53,8 @@ module Shots =
             FreeAgents: string option
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
             Unemployed: bool
+            /// Give the user the post of his club's country, so the national coach's pages are reviewable.
+            NationalJob: bool
             /// Give the career promises, players with a past and an open decision of this kind (see PeopleDemo).
             People: string option
             InspectMatch: bool
@@ -151,6 +153,7 @@ module Shots =
         | "tactics" -> Some(Route.Tactics TacticsRoute.Overview)
         | "training" -> Some(Route.Training TrainingRoute.Overview)
         | "academy" -> Some Route.Academy
+        | "national-squad" -> Some Route.NationalSquad
         | "scouting" -> Some(Route.Scouting ScoutingRoute.Overview)
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)
@@ -315,6 +318,7 @@ module Shots =
                   ScrollY = nonNegativeValue "--shots-scroll" 0
                   FreeAgents = getValue "--shots-free-agents"
                   Unemployed = args |> Array.contains "--shots-unemployed"
+                  NationalJob = args |> Array.contains "--shots-national"
                   InspectMatch = args |> Array.contains "--match-evidence"
                   SetupCountries = args |> Array.contains "--shots-setup-countries"
                   MatchSeed = matchSeed
@@ -374,6 +378,37 @@ module Shots =
         players
         |> List.sortByDescending (fun sight -> FootballEngine.World.Supervisors.PlayerSight.middle sight.Skill),
         clubNames
+
+    let private nationalCoach (gs: GameState) : GameState =
+        let country = gs.Clubs[gs.UserClubId].Nationality
+
+        let team =
+            gs.Clubs.Values |> Seq.tryFind (fun c -> c.Kind = ClubKind.NationalTeam country)
+
+        match team with
+        | None -> failwith $"{country} has no national team in this world"
+        | Some team ->
+            let free = Career.resign gs.CurrentDate gs.UserStaffId gs
+
+            let offer =
+                { Id = JobOfferId 1
+                  ClubId = team.Id
+                  Offered = gs.CurrentDate
+                  Expires = gs.CurrentDate.AddDays 1.0
+                  Salary = 60_000m<eur>
+                  ContractYears = 2
+                  Approach = false
+                  Because = None }
+
+            match
+                FootballEngine.World.Pulse.JobMarket.accept
+                    WorldPulseConfig.defaults
+                    gs.CurrentDate
+                    offer.Id
+                    { free with JobOffers = [ offer ] }
+            with
+            | Ok hired -> hired
+            | Error error -> failwith error
 
     let buildDemoState (opts: Options) (globalSettings: GlobalSettings) (resolved: ResolvedDataSet) : State =
         // generateNewGame needs a primary country with a level-0 league; ARG is the
@@ -452,6 +487,8 @@ module Shots =
                     gs.CurrentDate
             else
                 gs
+
+        let gs = if opts.NationalJob then nationalCoach gs else gs
 
         // An advanced world already sits on its own date; jumping to a fixture would hide the days just simulated.
         let gs =

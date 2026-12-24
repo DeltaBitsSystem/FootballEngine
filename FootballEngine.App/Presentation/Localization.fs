@@ -33,6 +33,7 @@ type TranslationKey =
     | Tactics
     | Training
     | Academy
+    | NationalSquad
     | Prepare
     | Play
     | Market
@@ -1340,6 +1341,7 @@ module Localization =
           TranslationKey.Tactics, "Táctica", "Tactics"
           TranslationKey.Training, "Entrenamiento", "Training"
           TranslationKey.Academy, "Cantera", "Academy"
+          TranslationKey.NationalSquad, "Convocatoria", "Call-ups"
           TranslationKey.Prepare, "Preparar", "Prepare"
           TranslationKey.Play, "Jugar", "Play"
           TranslationKey.Market, "Mercado", "Market"

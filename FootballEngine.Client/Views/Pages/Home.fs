@@ -98,8 +98,13 @@ module Home =
         let actions: Element =
             hstack
                 [ gap 10f; wrap Wrap ]
-                [ actionButton (tr TranslationKey.ReviewLineup) (not state.IsProcessing) (fun () ->
-                      dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
+                [ match NationalSquad.managed gs with
+                  | Some(team, _) when team.Squad.IsEmpty ->
+                      actionButton (tr TranslationKey.NationalSquad) true (fun () ->
+                          dispatch (Navigate Route.NationalSquad))
+                  | _ ->
+                      actionButton (tr TranslationKey.ReviewLineup) (not state.IsProcessing) (fun () ->
+                          dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
                   if pending > 0 then
                       actionButton
                           (Localization.resolve TranslationKey.PendingDecisions [ "count", string pending ])
@@ -428,6 +433,34 @@ module Home =
                       Detail = (if moraleSub <> "" then Some moraleSub else None)
                       ValueSize = Some 26f }
                   [] ]
+
+    /// What a national coach checks first: he has no money and no league, but a federation, a run and a people behind him.
+    let private nationalBar (team: Club) =
+        let count outcome =
+            team.RecentResults |> List.filter ((=) outcome) |> List.length |> string
+
+        let form =
+            if team.RecentResults.IsEmpty then
+                "—"
+            else
+                Localization.resolve
+                    TranslationKey.HomeStatFormRecord
+                    [ "won", count MatchOutcomeTag.Won
+                      "drawn", count MatchOutcomeTag.Drawn
+                      "lost", count MatchOutcomeTag.Lost ]
+
+        let tile title value icon =
+            Stat.tile
+                { Stat.spec title value with
+                    Icon = Some(UiIcons.glyph icon)
+                    ValueSize = Some 26f }
+                []
+
+        Ui.cards
+            180f
+            [ tile (tr TranslationKey.BoardConfidenceTitle) $"{team.BoardConfidence}%%" IconKind.Briefcase
+              tile (tr TranslationKey.StatForm) form IconKind.BallFootball
+              tile (tr TranslationKey.BoardFansTitle) $"{team.FansMood}%%" IconKind.MoodSmile ]
 
     /// The league's standings, with the user's row marked and the position badges coloured by what they mean.
     type private TableRow =
@@ -935,7 +968,9 @@ module Home =
 
             Ui.scrollPage
                 [ careerJourney state gs dispatch
-                  summaryBar gs pos total standing
+                  match NationalSquad.managed gs with
+                  | Some(team, _) -> nationalBar team
+                  | None -> summaryBar gs pos total standing
                   Ui.columns
                       460f
                       [ [ inboxPreview gs dispatch

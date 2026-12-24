@@ -57,6 +57,7 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.ScoutingReport(player, (60, 70), (70, 85), 64, true)
       InboxContent.JobOffer club
       InboxContent.NationalSquad club
+      InboxContent.CallUpListCloses(club, DateTime(2026, 9, 1))
       InboxContent.IncomingBid(club, player, Money.ofDecimal 1_200_000m)
       InboxContent.ContractRunningOut player
       InboxContent.TransferRequest player

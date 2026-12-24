@@ -34,6 +34,8 @@ type InboxContent =
     | JobOffer of club: ClubId
     /// The user took charge of a national squad, which only plays inside the international windows.
     | NationalSquad of club: ClubId
+    /// The user's national squad gathers soon: until then the list is his to change.
+    | CallUpListCloses of club: ClubId * gathers: DateTime
     | IncomingBid of buyer: ClubId * player: PlayerId * fee: Money
     | ContractRunningOut of player: PlayerId
     | TransferRequest of player: PlayerId

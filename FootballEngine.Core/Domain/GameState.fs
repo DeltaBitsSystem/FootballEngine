@@ -123,6 +123,8 @@ type GameState =
         Rivalries: Map<int64, Rivalry>
         /// Caps and goals by player. Only players who have represented a national team are kept.
         InternationalRecords: Map<PlayerId, InternationalRecord>
+        /// What the user has said of each player as a national coach: true is named, false is left at home.
+        CallUpWord: Map<PlayerId, bool>
         /// Decisions put to the user, newest first. Resolved ones are kept for a season, then dropped.
         Situations: Situation list
         /// The user's manager as a person: abilities, traits, standing by country and goals.

@@ -287,6 +287,7 @@ module TrainingTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     let private makeOutcome (homeId: ClubId) (awayId: ClubId) : MatchOutcome.FixtureOutcome =

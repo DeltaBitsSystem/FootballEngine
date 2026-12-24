@@ -29,38 +29,6 @@ module NationalTeams =
         | ClubKind.NationalTeam code -> Some code
         | ClubKind.Professional -> None
 
-    /// The squad a country picks from its players: the best fit ones by skill weighted by condition, so a tired star is
-    /// not the first choice. Goalkeepers are taken first up to the minimum, so a squad always has keepers to spare.
-    let selectSquad (config: NationalTeamConfig) (code: CountryCode) (gs: GameState) : PlayerId list =
-        let ranked =
-            gs.Players.Values
-            |> Seq.filter (fun player ->
-                player.Nationality = code
-                && player.Affiliation <> Retired
-                && (match player.Status with
-                    | PlayerStatus.Injured _ -> false
-                    | PlayerStatus.Available
-                    | PlayerStatus.Suspended _ -> true))
-            |> Seq.map (fun player -> player, float player.CurrentSkill * float player.Fitness.Condition / 100.0)
-            |> Seq.sortBy (fun (player, score) -> -score, player.Id)
-            |> List.ofSeq
-
-        let keepers =
-            ranked
-            |> List.filter (fun (player, _) -> player.Position = Position.GK)
-            |> List.truncate config.MinGoalkeepers
-
-        let keeperIds = keepers |> List.map (fun (player, _) -> player.Id) |> Set.ofList
-
-        let outfield =
-            ranked
-            |> List.filter (fun (player, _) -> not (keeperIds.Contains player.Id))
-            |> List.truncate (max 0 (config.SquadSize - keepers.Length))
-
-        (keepers @ outfield)
-        |> List.sortBy (fun (player, score) -> -score, player.Id)
-        |> List.map (fun (player, _) -> player.Id)
-
     let private publish
         (world: WorldConfig)
         (date: DateTime)
@@ -78,14 +46,80 @@ module NationalTeams =
         |> List.ofSeq
         |> List.fold (fun state clubId -> Roster.dissolveCallUp clubId state) gs
 
+    [<RequireQualifiedAccess>]
+    type private Occasion =
+        | Window
+        | Tournament
+
+    /// What a list of the user's leaves in the players: the first call of a career, and the tournament watched from home
+    /// by somebody who had played his way to it.
+    let private remembered
+        (engine: WorldEngineConfig)
+        (date: DateTime)
+        (occasion: Occasion)
+        (team: ClubId)
+        (code: CountryCode)
+        (squad: PlayerId list)
+        (gs: GameState)
+        : GameState =
+        if GameState.managedClub gs <> Some team then
+            gs
+        else
+            let caps pid =
+                gs.InternationalRecords
+                |> Map.tryFind pid
+                |> Option.map _.InternationalCaps
+                |> Option.defaultValue 0
+
+            let toldBefore pid =
+                ManagerTrust.memoriesOf gs pid
+                |> List.exists (fun m -> m.Kind = ManagerMemoryKind.FirstCallUp)
+
+            let first = squad |> List.filter (fun pid -> caps pid = 0 && not (toldBefore pid))
+
+            let missed =
+                match occasion with
+                | Occasion.Window -> []
+                | Occasion.Tournament ->
+                    let named = Set.ofList squad
+
+                    NationalSquad.candidates code gs
+                    |> List.map _.Id
+                    |> List.filter (fun pid ->
+                        not (named.Contains pid) && caps pid >= engine.Memory.TogetherAppearances)
+
+            // The list is closed: a notice nobody opened must not keep asking for it.
+            let settled =
+                { gs with
+                    Inbox =
+                        gs.Inbox
+                        |> List.map (fun message ->
+                            match message.Content with
+                            | InboxContent.CallUpListCloses _ -> { message with ActionTaken = Some true }
+                            | _ -> message) }
+
+            settled
+            |> ManagerTrust.rememberAll engine.Memory date ManagerMemoryKind.FirstCallUp first
+            |> ManagerTrust.rememberAll engine.Memory date ManagerMemoryKind.MissedTournament missed
+
     /// One squad's call-up list. Players of the user's club are news; the squad's lineup is rebuilt for them.
-    let private callUpClub (world: WorldConfig) (date: DateTime) (club: Club) (state: GameState) : GameState =
+    let private callUpClub
+        (world: WorldConfig)
+        (occasion: Occasion)
+        (date: DateTime)
+        (club: Club)
+        (state: GameState)
+        : GameState =
         match nationOf club with
         | None -> state
         | Some code ->
-            let squad = selectSquad world.Engine.NationalTeams code state
+            let squad =
+                NationalSquad.select world.Engine.NationalTeams (NationalSquad.wordFor club.Id state) code state
 
-            let state = Roster.callUp club.Id squad state |> LineupOps.ensureForClub club.Id
+            let state =
+                Roster.callUp club.Id squad state
+                |> LineupOps.ensureForClub club.Id
+                |> remembered world.Engine date occasion club.Id code squad
 
             let news: NewsCandidate list =
                 squad
@@ -104,27 +138,64 @@ module NationalTeams =
 
             publish world date news state
 
-    /// Every squad that plays a series match in the window that opens today gets its call-up list. A squad with no
-    /// opponent in the series stays at home, so nobody is named for a match that will not be played.
-    let callUp (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
-        let playing =
-            SeasonCalendar.internationalWindows world.Engine gs.Season
-            |> List.tryFind (fun (first, _) -> first = date)
-            |> Option.map (fun (_, last) ->
+    /// The squads with a series match in the window that opens on `date`; none when no window does.
+    let private playingFrom (world: WorldConfig) (date: DateTime) (gs: GameState) : Set<ClubId> =
+        SeasonCalendar.internationalWindows world.Engine gs.Season
+        |> List.tryFind (fun (first, _) -> first = date)
+        |> Option.map (fun (_, last) ->
+            gs.Competitions.Values
+            |> Seq.filter (fun comp ->
+                match comp.Type with
+                | NationalTeamSeries _ -> true
+                | _ -> false)
+            |> Seq.collect (fun comp -> comp.Fixtures.Values)
+            |> Seq.filter (fun fixture -> fixture.ScheduledDate.Date >= date && fixture.ScheduledDate.Date <= last)
+            |> Seq.collect (fun fixture -> [ fixture.HomeClubId; fixture.AwayClubId ])
+            |> Set.ofSeq)
+        |> Option.defaultValue Set.empty
+
+    /// Tells the user, some days ahead, that his squad gathers. It asks for an action so that an advance stops while the
+    /// list can still be changed.
+    let private listNotice (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
+        match NationalSquad.managed gs with
+        | Some(team, _) when team.Squad.IsEmpty ->
+            let gathers = date.AddDays(float world.Engine.NationalTeams.ListNoticeDays)
+
+            let tournamentStarts =
                 gs.Competitions.Values
                 |> Seq.filter (fun comp ->
                     match comp.Type with
-                    | NationalTeamSeries _ -> true
+                    | NationsCup _ -> comp.Season = gs.Season
                     | _ -> false)
                 |> Seq.collect (fun comp -> comp.Fixtures.Values)
-                |> Seq.filter (fun fixture -> fixture.ScheduledDate.Date >= date && fixture.ScheduledDate.Date <= last)
-                |> Seq.collect (fun fixture -> [ fixture.HomeClubId; fixture.AwayClubId ])
-                |> Set.ofSeq)
-            |> Option.defaultValue Set.empty
+                |> Seq.filter (MatchFixture.involves team.Id)
+                |> Seq.map _.ScheduledDate.Date
+                |> Seq.sort
+                |> Seq.tryHead
+
+            if
+                (playingFrom world gathers gs).Contains team.Id
+                || tournamentStarts = Some gathers
+            then
+                GameState.addInboxMessage
+                    (Inbox.create
+                        date
+                        (InboxContent.CallUpListCloses(team.Id, gathers))
+                        InboxMessageCategory.BoardUpdate
+                        true)
+                    gs
+            else
+                gs
+        | _ -> gs
+
+    /// Every squad that plays a series match in the window that opens today gets its call-up list. A squad with no
+    /// opponent in the series stays at home, so nobody is named for a match that will not be played.
+    let callUp (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
+        let playing = playingFrom world date gs
 
         nationalTeams gs
         |> List.filter (fun club -> playing.Contains club.Id)
-        |> List.fold (fun (state: GameState) club -> callUpClub world date club state) gs
+        |> List.fold (fun (state: GameState) club -> callUpClub world Occasion.Window date club state) gs
 
     /// The Nations Cup has no window: a squad is called up on the first day it has a tournament match, and it is
     /// released when the season rolls and the tournament's caps are counted.
@@ -142,7 +213,7 @@ module NationalTeams =
 
         nationalTeams gs
         |> List.filter (fun club -> playingToday.Contains club.Id && club.Squad.IsEmpty)
-        |> List.fold (fun (state: GameState) club -> callUpClub world date club state) gs
+        |> List.fold (fun (state: GameState) club -> callUpClub world Occasion.Tournament date club state) gs
 
     /// The window's matches are read from the fixtures the match phase settled. A cap goes to each player of a side's
     /// lineup, and each goal goes to the scorer the match recorded.
@@ -258,7 +329,7 @@ module NationalTeams =
             else
                 released
 
-        tournamentCallUps world date called
+        called |> tournamentCallUps world date |> listNotice world date
 
     /// Counts the tournament's matches of the season that just ended and publishes its champion. Runs before the roll
     /// replaces the tournament's fixtures.

@@ -1470,6 +1470,8 @@ type ManagerMemoryConfig =
         TurnedOnHim: int
         HelpedSettle: int
         SecondChance: int
+        FirstCallUp: int
+        MissedTournament: int
         /// Years until a good memory is worth half.
         GoodHalfLifeYears: float
         /// Years until a bad memory is worth half; longer than the good one, since an offence outlives a favour.
@@ -1530,6 +1532,9 @@ module ManagerMemoryConfig =
           HelpedSettle = 16
           // He was out of football and the manager opened the door.
           SecondChance = 28
+          // The shirt every boy dreams of: nobody forgets who gave it to him, or who kept him from a tournament.
+          FirstCallUp = 26
+          MissedTournament = -26
           // Two seasons on, a favour is worth half; five seasons on, an offence is.
           GoodHalfLifeYears = 2.5
           BadHalfLifeYears = 5.0
@@ -1568,7 +1573,8 @@ module ManagerMemoryConfig =
               "GoodFarewell", config.GoodFarewell
               "StoodByHim", config.StoodByHim
               "HelpedSettle", config.HelpedSettle
-              "SecondChance", config.SecondChance ]
+              "SecondChance", config.SecondChance
+              "FirstCallUp", config.FirstCallUp ]
 
         let bad =
             [ "PromiseBroken", config.PromiseBroken
@@ -1578,6 +1584,7 @@ module ManagerMemoryConfig =
               "RefusedLeave", config.RefusedLeave
               "LeftOut", config.LeftOut
               "BlockedMove", config.BlockedMove
+              "MissedTournament", config.MissedTournament
               "DeniedFarewell", config.DeniedFarewell
               "TurnedOnHim", config.TurnedOnHim ]
 
@@ -2740,6 +2747,8 @@ type NationalTeamConfig =
         /// The tournament is played in June, inside the season, so its rounds cannot spill into the next one.
         NationsCupStartMonth: int
         NationsCupStartDay: int
+        /// Days before a squad gathers on which the user, when he coaches it, is told that his list closes.
+        ListNoticeDays: int
     }
 
 module NationalTeamConfig =
@@ -2773,7 +2782,9 @@ module NationalTeamConfig =
           // Eight teams make a tournament of three rounds, which fits in June.
           NationsCupTeams = 8
           NationsCupStartMonth = 6
-          NationsCupStartDay = 1 }
+          NationsCupStartDay = 1
+          // Late enough to know who arrives fit after the last club round, early enough to change the list calmly.
+          ListNoticeDays = 4 }
 
     let validate (config: NationalTeamConfig) : string list =
         let longest m =
@@ -2806,7 +2817,9 @@ module NationalTeamConfig =
           if config.NationsCupTeams < 2 then
               yield "WorldEngine.NationalTeams.NationsCupTeams must be >= 2"
           if config.NationsCupStartMonth < 1 || config.NationsCupStartMonth > 12 then
-              yield "WorldEngine.NationalTeams.NationsCupStartMonth must be in [1, 12]" ]
+              yield "WorldEngine.NationalTeams.NationsCupStartMonth must be in [1, 12]"
+          if config.ListNoticeDays < 1 then
+              yield "WorldEngine.NationalTeams.ListNoticeDays must be >= 1" ]
 
 /// How a scouting assignment becomes a report: how wide the ranges are, how judging and time narrow them, and where the
 /// age and form bands that the evidence lines name fall. The range formula is authored here so one number never hides in code.

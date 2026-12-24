@@ -34,7 +34,7 @@ module CareerView =
     let private countryName (gs: GameState) (code: CountryCode) =
         gs.Countries
         |> Map.tryFind code
-        |> Option.map _.Country.Name
+        |> Option.map (fun c -> Formatters.countryName c.Country.Name)
         |> Option.defaultValue code
 
     let private line (text: string) (props: Prop list) =

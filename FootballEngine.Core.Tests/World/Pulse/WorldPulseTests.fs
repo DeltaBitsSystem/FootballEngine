@@ -66,6 +66,7 @@ module WorldPulseTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     let private streak club length : NewsCandidate =

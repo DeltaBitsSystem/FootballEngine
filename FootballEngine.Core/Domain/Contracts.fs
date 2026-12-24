@@ -44,7 +44,6 @@ type WorldEventPayload =
     | ObjectiveReviewed of ClubId * bool
     | ManagerHired of StaffId * ClubId
     | ManagerDismissed of StaffId * ClubId
-    | PlayerCalledUp of PlayerId * CountryCode
 
 type WorldEvent =
     { Id: WorldEventId

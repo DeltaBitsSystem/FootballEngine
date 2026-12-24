@@ -715,8 +715,8 @@ module PlayerStoriesTests =
                   Expect.isNone (Player.clubOf after.Players[target.Id]) "no club"
 
                   Expect.isEmpty
-                      (Selection.select after.Players[target.Id].Nationality d 1000 after
-                       |> List.filter (fun c -> c.PlayerId = target.Id))
+                      (NationalSquad.candidates after.Players[target.Id].Nationality after
+                       |> List.filter (fun p -> p.Id = target.Id))
                       "not selectable for the national team" ]
 
     let private configTests =

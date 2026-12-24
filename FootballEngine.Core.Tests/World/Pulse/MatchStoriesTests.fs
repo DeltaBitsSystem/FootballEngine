@@ -132,6 +132,7 @@ module MatchStoriesTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     let private withResults (id: int) results (gs: GameState) =

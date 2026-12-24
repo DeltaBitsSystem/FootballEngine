@@ -78,8 +78,39 @@ module Formatters =
     let mult (v: float) : string =
         if v >= 1.0 then $"+{v:F2}x" else $"{v:F2}x"
 
+    // Keyed by the name the built in data writes, so a country a mod invents or renames is shown as its author wrote it.
+    let private spanishCountries =
+        Map.ofList
+            [ "Brazil", "Brasil"
+              "Egypt", "Egipto"
+              "England", "Inglaterra"
+              "Fiji", "Fiyi"
+              "France", "Francia"
+              "Germany", "Alemania"
+              "Italy", "Italia"
+              "Japan", "Japón"
+              "Mexico", "México"
+              "Morocco", "Marruecos"
+              "New Zealand", "Nueva Zelanda"
+              "Papua New Guinea", "Papúa Nueva Guinea"
+              "Saudi Arabia", "Arabia Saudita"
+              "Solomon Islands", "Islas Salomón"
+              "South Africa", "Sudáfrica"
+              "South Korea", "Corea del Sur"
+              "Spain", "España"
+              "United States", "Estados Unidos" ]
+
+    let countryName (name: string) =
+        if Localization.active () = Locale.Es then
+            spanishCountries |> Map.tryFind name |> Option.defaultValue name
+        else
+            name
+
     let clubName (gs: GameState) (clubId: ClubId) =
-        gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "—"
+        match gs.Clubs |> Map.tryFind clubId with
+        | Some club when Club.isNationalTeam club -> countryName club.Name
+        | Some club -> club.Name
+        | None -> "—"
 
     let formationLabel (formation: Formation) =
         let es = Localization.active () = Locale.Es

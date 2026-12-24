@@ -58,11 +58,6 @@ module SquadView =
             |> List.sortBy fst
             |> List.map (fun (line, group) -> Some(lineLabel line), group |> List.sortByDescending _.CurrentSkill)
 
-    let private conditionColor (value: int) : Color =
-        if value >= 75 then Palette.accent
-        elif value >= 55 then Palette.warning
-        else Palette.hot
-
     let private moraleColor (value: int) : Color =
         if value > 72 then Palette.success
         elif value > 45 then Palette.warning
@@ -175,7 +170,7 @@ module SquadView =
                   [ Ui.rangeBar
                         (player.Fitness.Condition, player.Fitness.Condition)
                         100
-                        (conditionColor player.Fitness.Condition)
+                        (Palette.condition player.Fitness.Condition)
                         [ flex 1f; height 6f ]
                     label
                         (Palette.body 11.5f Palette.textMuted)
@@ -420,7 +415,7 @@ module SquadView =
                               figure
                                   TranslationKey.PlayerCondition
                                   $"{p.Fitness.Condition}%%"
-                                  (conditionColor p.Fitness.Condition)
+                                  (Palette.condition p.Fitness.Condition)
                               figure TranslationKey.PlayerMatchFitness $"{p.Fitness.MatchFitness}%%" Palette.textMain
                               figure
                                   TranslationKey.PlayerContract

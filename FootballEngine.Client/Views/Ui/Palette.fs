@@ -184,3 +184,9 @@ module Palette =
             pitch <- color palette.Pitch
             pitchStripe <- color palette.PitchStripe
             disabledSurface <- current.Interactive.DisabledBackground
+
+    /// How much a player has in his legs, as every page colours it.
+    let condition (value: int) : Color =
+        if value >= 70 then success
+        elif value >= 45 then warning
+        else danger

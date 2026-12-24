@@ -42,6 +42,7 @@ let private everyCase () =
       Navigation.Tactics
       Navigation.Training
       Navigation.Academy
+      Navigation.CallUps
       Navigation.Fixtures
       Navigation.LastMatch
       Navigation.Transfers
@@ -50,6 +51,18 @@ let private everyCase () =
       Navigation.Board
       Navigation.World
       Navigation.Settings ]
+
+/// The same career with the user's post turned into a national team's.
+let private coachingACountry (gs: GameState) =
+    let club = gs.Clubs[gs.UserClubId]
+
+    { gs with
+        Clubs =
+            gs.Clubs
+            |> Map.add
+                club.Id
+                { club with
+                    Kind = ClubKind.NationalTeam "ARG" } }
 
 let private withLocale action =
     let before = Localization.active ()
@@ -64,27 +77,42 @@ let private withLocale action =
 let tests =
     testList
         "FootballEngine.Client.NavigationTests"
-        [ testCase "every sidebar entry leads to a route that lights up that same entry"
+        [ testCase "each job shows its own entries, and every one lights up when it is opened"
           <| fun _ ->
-              let _, _, gs = played (LiveMatchTests.scheduledCareer () |> snd)
+              let _, _, club = played (LiveMatchTests.scheduledCareer () |> snd)
 
-              for item in Navigation.menuItems do
-                  match Navigation.target gs item.Destination with
-                  | Some route ->
-                      Expect.equal (Navigation.destinationOf route) (Some item.Destination) $"{item.Destination}"
-                  | None -> failtestf "%A has no target in a career with a played match" item.Destination
+              let onlyClubs =
+                  [ Navigation.Squad
+                    Navigation.Training
+                    Navigation.Academy
+                    Navigation.Transfers
+                    Navigation.Scouting
+                    Navigation.Finances ]
 
-          testCase "the sidebar lists every entry once and no two entries lead to the same place"
+              for name, gs, hidden in
+                  [ "a club", club, [ Navigation.CallUps ]
+                    "a national team", coachingACountry club, onlyClubs ] do
+                  let shown =
+                      Navigation.menuItems
+                      |> List.choose (fun item ->
+                          Navigation.target gs item.Destination
+                          |> Option.map (fun route -> item.Destination, route))
+
+                  Expect.equal
+                      (shown |> List.map fst |> List.sort)
+                      (everyCase () |> List.except hidden |> List.sort)
+                      $"the entries of {name}"
+
+                  for destination, route in shown do
+                      Expect.equal (Navigation.destinationOf route) (Some destination) $"{name}: {destination}"
+
+                  let routes = shown |> List.map snd
+                  Expect.equal (List.distinct routes).Length routes.Length $"{name}: one way to reach each page"
+
+          testCase "the sidebar lists every entry once"
           <| fun _ ->
-              let _, _, gs = played (LiveMatchTests.scheduledCareer () |> snd)
               let destinations = Navigation.menuItems |> List.map _.Destination
               Expect.equal (List.sort destinations) (List.sort (everyCase ())) "each case is one entry"
-
-              let routes =
-                  Navigation.menuItems
-                  |> List.choose (fun item -> Navigation.target gs item.Destination)
-
-              Expect.equal (List.distinct routes).Length routes.Length "one way to reach each page"
 
           testCase "the last match entry opens the newest played match and is hidden before the first one"
           <| fun _ ->

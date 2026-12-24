@@ -864,8 +864,12 @@ module TacticsView =
                      [ widthFill; flex 1f ]
                      [ vstack
                            [ widthFill ]
-                           ([ for player in starters -> selectionRow gs player (Map.tryFind player.Id slotRoleOf)
-                              for player in benchPlayers -> selectionRow gs player None ]) ] ])
+                           ([ if starters.IsEmpty && benchPlayers.IsEmpty then
+                                  vstack [ widthFill; padding 16f ] (LineupStatus.lines gs)
+                              for player in starters do
+                                  selectionRow gs player (Map.tryFind player.Id slotRoleOf)
+                              for player in benchPlayers do
+                                  selectionRow gs player None ]) ] ])
 
     // ── Bottom: substitutes ───────────────────────────────────────────
 

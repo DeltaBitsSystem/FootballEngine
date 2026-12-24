@@ -449,9 +449,11 @@ module ProjectStories =
         else
             rolled.Clubs.Values
             |> Seq.filter (fun other ->
-                other.Kind = ClubKind.Professional
-                && other.Id <> project.Club
-                && other.Reputation >= club.Reputation + config.ApproachReputationGap
+                other.Id <> project.Club
+                && (other.Kind = ClubKind.Professional || NationalSquad.plays rolled other)
+                // His own country is a step up from any club; another one, like a club, only when it is bigger.
+                && (other.Reputation >= club.Reputation + config.ApproachReputationGap
+                    || (Club.isNationalTeam other && other.Nationality = club.Nationality))
                 && other.Reputation <= standing other + config.JobReputationReach
                 && (GameState.headCoach other.Id rolled).IsSome)
             |> Seq.map (fun other -> other, JobMarket.draw character config rolled other)

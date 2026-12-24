@@ -32,6 +32,7 @@
         <Compile Include="Views\Pages\Finances.fs"/>
         <Compile Include="Views\Pages\Training.fs"/>
         <Compile Include="Views\Pages\Academy.fs"/>
+        <Compile Include="Views\Pages\NationalSquad.fs"/>
         <Compile Include="Views\Pages\Scouting.fs"/>
         <Compile Include="Views\Pages\Settings.fs"/>
         <Compile Include="Views\Pages\Setup.fs"/>

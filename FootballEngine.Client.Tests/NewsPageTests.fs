@@ -42,6 +42,7 @@ let internal emptyState: GameState =
       PulseQueues = PulseQueues.empty
       JobOffers = []
       UserStudy = []
+      CallUpWord = Map.empty
       FormerPlayers = Map.empty
       Market = MarketState.empty }
 

@@ -25,6 +25,8 @@ type ManagerCommand =
     | ReleaseProspect of PlayerId
     /// To the best club that would play him; the manager decides that he goes, the market where.
     | LendPlayer of PlayerId
+    /// The national coach's word on a player: named, left at home, or None to go by form again.
+    | SetCallUp of PlayerId * bool option
     | MarkMessageRead of MessageId
     | MarkMessageActionTaken of MessageId
 
@@ -42,6 +44,10 @@ type ManagerError =
     | NotYourProspect
     | PromotionRefused of TransferReason
     | LoanRefused of LoanRefusal
+    | NoNationalTeam
+    | OtherNationality
+    | SquadAlreadyGathered
+    | CallUpListFull
     | UnknownMessage
     | ManagerNotFound
 
@@ -59,6 +65,7 @@ type ManagerEvent =
     | ProspectPromoted of PlayerId
     | ProspectReleased of PlayerId
     | PlayerLent of PlayerId * ClubId
+    | CallUpDecided of PlayerId * bool option
     | MessageRead of MessageId
     | MessageActionTaken of MessageId
 
@@ -210,6 +217,22 @@ module ManagerCommands =
             inSquad gs player
             |> Result.bind (Loans.destination config.Market gs >> Result.mapError LoanRefused)
             |> Result.map (fun club -> [ PlayerLent(player, club) ])
+        | SetCallUp(player, word) ->
+            match NationalSquad.managed gs, gs.Players |> Map.tryFind player with
+            | None, _ -> Error NoNationalTeam
+            | _, None -> Error UnknownPlayer
+            | Some(_, code), Some p when p.Nationality <> code -> Error OtherNationality
+            | Some(team, _), _ when not team.Squad.IsEmpty -> Error SquadAlreadyGathered
+            | Some _, Some _ ->
+                let named =
+                    gs.CallUpWord
+                    |> Map.filter (fun id isNamed -> isNamed && id <> player)
+                    |> Map.count
+
+                if word = Some true && named >= config.NationalTeams.SquadSize then
+                    Error CallUpListFull
+                else
+                    Ok [ CallUpDecided(player, word) ]
         | MarkMessageRead id ->
             if gs.Inbox |> List.exists (fun m -> m.Id = id) then
                 Ok [ MessageRead id ]
@@ -287,6 +310,9 @@ module ManagerCommands =
         | ProspectPromoted player -> Prospects.promoteByManager config player gs |> Result.defaultValue gs
         | ProspectReleased player -> Prospects.letGo config player gs
         | PlayerLent(player, club) -> Loans.send config.Market gs.UserClubId club player gs |> Result.defaultValue gs
+        | CallUpDecided(player, word) ->
+            { gs with
+                CallUpWord = gs.CallUpWord |> Map.change player (fun _ -> word) }
         | MessageRead id -> GameState.markMessageAsRead id gs
         | MessageActionTaken id -> GameState.markMessageActionTaken id gs
 

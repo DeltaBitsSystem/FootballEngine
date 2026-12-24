@@ -131,6 +131,7 @@ module C07LongRunTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           UserStudy = []
+          CallUpWord = Map.empty
           FormerPlayers = Map.empty }
 
     let private finishFixtures (gs: GameState) =
@@ -256,20 +257,6 @@ module C07LongRunTests =
                       "classification selects the playoff pair"
 
                   Expect.equal resolution.Promoted [ (ClubId 5) ] "higher ranked playoff candidate advances"
-
-              testCase "callup is eligible, deterministic and emits the causal event"
-              <| fun _ ->
-                  let gs =
-                      { state () with
-                          Players = Map.ofList [ testPlayer.Id, testPlayer ] }
-
-                  let callUps = Selection.select "ARG" (DateTime(2026, 10, 10)) 23 gs
-                  Expect.equal callUps.Length 1 "available contracted player is selected"
-
-                  Expect.equal
-                      (Selection.toWorldEvents callUps)
-                      [ PlayerCalledUp((PlayerId 900), "ARG") ]
-                      "selection is observable"
 
               testCase "ten season closures preserve history, places and continuity"
               <| fun _ ->

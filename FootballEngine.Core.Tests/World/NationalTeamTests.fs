@@ -114,6 +114,53 @@ module NationalTeamTests =
                       club
                       club ]
 
+    // ── The user as a national coach ─────────────────────────────────────────────────────────────────────────────
+
+    let private world = FootballEngine.Core.Match.BalanceConfig.defaultConfig.World
+
+    let private inCharge () =
+        let gs = generated.Force()
+        let team = nationalClub "TST" gs |> Option.get
+        let manager = gs.Staff[gs.UserStaffId]
+
+        let free =
+            { gs with
+                Staff =
+                    gs.Staff
+                    |> Map.add
+                        gs.UserStaffId
+                        { manager with
+                            Contract = None
+                            Status = StaffStatus.Unemployed }
+                JobOffers =
+                    [ { Id = JobOfferId 1
+                        ClubId = team.Id
+                        Offered = gs.CurrentDate
+                        Expires = gs.CurrentDate.AddDays 30.0
+                        Salary = 60_000m<eur>
+                        ContractYears = 2
+                        Approach = false
+                        Because = None } ]
+                Ids = { gs.Ids with JobOffer = 2 } }
+
+        match JobMarket.accept WorldPulseConfig.defaults gs.CurrentDate (JobOfferId 1) free with
+        | Ok hired -> hired
+        | Error error -> failtestf "the offer was not accepted: %s" error
+
+    let private ordered command gs =
+        match ManagerCommands.handle config gs command with
+        | Ok next -> next
+        | Error error -> failtestf "%A was refused: %A" command error
+
+    let private firstWindow (gs: GameState) =
+        SeasonCalendar.internationalWindows config gs.Season |> List.map fst |> List.min
+
+    /// The squad of the user's country on the first day of the season's first window.
+    let private gathered (gs: GameState) : Set<PlayerId> =
+        let day = firstWindow gs
+        let called = NationalTeams.callUp world day { gs with CurrentDate = day }
+        called.Clubs[gs.UserClubId].Squad |> Set.ofList
+
     let tests =
         testList
             "NationalTeams"
@@ -247,7 +294,7 @@ module NationalTeamTests =
               <| fun _ ->
                   let gs = generated.Force()
                   let squadConfig = config.NationalTeams
-                  let chosen = NationalTeams.selectSquad squadConfig "TST" gs |> Set.ofList
+                  let chosen = NationalSquad.select squadConfig Map.empty "TST" gs |> Set.ofList
 
                   Expect.equal chosen.Count squadConfig.SquadSize "a full squad is named"
 
@@ -418,4 +465,150 @@ module NationalTeamTests =
                   | Error error -> failtestf "the offer was not accepted: %s" error
                   | Ok after ->
                       Expect.equal (GameState.managedClub after) (Some squad.Id) "the squad is now managed"
-                      Expect.equal after.UserClubId squad.Id "the squad is the user's club" ]
+                      Expect.equal after.UserClubId squad.Id "the squad is the user's club"
+
+              testCase "the coach's word decides who travels, and form fills the places he leaves open"
+              <| fun _ ->
+                  let gs = inCharge ()
+                  let ranked = NationalSquad.candidates "TST" gs
+                  let best = ranked.Head
+                  let outsider = List.last ranked
+
+                  let said =
+                      gs
+                      |> ordered (SetCallUp(best.Id, Some false))
+                      |> ordered (SetCallUp(outsider.Id, Some true))
+
+                  let squad = gathered said
+                  Expect.equal squad.Count config.NationalTeams.SquadSize "the places are filled"
+                  Expect.isFalse (squad.Contains best.Id) "the best one stays at home"
+                  Expect.isTrue (squad.Contains outsider.Id) "the last one of the ranking travels"
+
+                  let byForm = said |> ordered (SetCallUp(best.Id, None)) |> gathered
+                  Expect.isTrue (byForm.Contains best.Id) "with no word on him he goes by form again"
+
+                  let hurt =
+                      said
+                      |> GameState.updatePlayer
+                          { said.Players[outsider.Id] with
+                              Status = PlayerStatus.Injured(Minor, said.CurrentDate.AddDays 90.0) }
+
+                  Expect.isFalse ((gathered hurt).Contains outsider.Id) "an injured player is not dragged along"
+
+              testCase "the list has its limits: nationality, 23 names and a squad that is already together"
+              <| fun _ ->
+                  let gs = inCharge ()
+
+                  let refused command state =
+                      match ManagerCommands.handle config state command with
+                      | Error error -> error
+                      | Ok _ -> failtestf "accepted %A" command
+
+                  let ranked = NationalSquad.candidates "TST" gs
+                  let foreigner = gs.Players.Values |> Seq.find (fun p -> p.Nationality <> "TST")
+                  Expect.equal (refused (SetCallUp(foreigner.Id, Some true)) gs) OtherNationality "a foreigner"
+
+                  let full =
+                      ranked
+                      |> List.truncate config.NationalTeams.SquadSize
+                      |> List.fold (fun state p -> ordered (SetCallUp(p.Id, Some true)) state) gs
+
+                  let next = ranked[config.NationalTeams.SquadSize]
+                  Expect.equal (refused (SetCallUp(next.Id, Some true)) full) CallUpListFull "one too many"
+                  let _ = ordered (SetCallUp(ranked.Head.Id, Some true)) full
+
+                  let together =
+                      NationalTeams.callUp world (firstWindow gs) { gs with CurrentDate = firstWindow gs }
+
+                  Expect.equal
+                      (refused (SetCallUp(next.Id, Some true)) together)
+                      SquadAlreadyGathered
+                      "the list is closed once they have travelled"
+
+                  Expect.equal
+                      (refused (SetCallUp(next.Id, Some true)) (generated.Force()))
+                      NoNationalTeam
+                      "a club manager names nobody"
+
+              testCase "a player remembers who called him first, once, and only when the user did it"
+              <| fun _ ->
+                  let calls state =
+                      state.ManagerMemories
+                      |> Map.toList
+                      |> List.collect snd
+                      |> List.filter (fun m -> m.Kind = ManagerMemoryKind.FirstCallUp)
+                      |> List.length
+
+                  let day = firstWindow (generated.Force())
+
+                  let call gs =
+                      NationalTeams.callUp world day { gs with CurrentDate = day }
+
+                  let once = call (inCharge ())
+                  Expect.equal (calls once) config.NationalTeams.SquadSize "everybody's first call"
+                  Expect.equal (calls (call once)) (calls once) "the second list is not a first call"
+                  Expect.equal (calls (call (generated.Force()))) 0 "another coach's list leaves nothing"
+
+              testCase "the coach is told once that the list closes, and the notice stops asking when it does"
+              <| fun _ ->
+                  let start = inCharge ()
+                  let day = firstWindow start
+
+                  let agenda gs on =
+                      let gs = { gs with CurrentDate = on }
+                      NationalTeams.onAgenda world (WorldAgenda.eventsOn config gs on) gs
+
+                  let notices gs =
+                      gs.Inbox
+                      |> List.filter (fun m ->
+                          match m.Content with
+                          | InboxContent.CallUpListCloses(_, gathers) -> gathers = day
+                          | _ -> false)
+
+                  let before =
+                      [ -8.0 .. -1.0 ] |> List.fold (fun gs d -> agenda gs (day.AddDays d)) start
+
+                  Expect.equal (notices before).Length 1 "one notice"
+                  Expect.isTrue ((notices before).Head.RequiresAction) "it stops an advance"
+                  Expect.equal (notices before).Head.ActionTaken None "still open"
+
+                  let after = agenda before day
+                  Expect.isNonEmpty after.Clubs[after.UserClubId].Squad "the squad has gathered"
+                  Expect.equal (notices after).Head.ActionTaken (Some true) "nothing left to decide"
+
+              testCase "the user's formation and instructions outlive an injured starter and a new squad"
+              <| fun _ ->
+                  let gs = NationalTeams.callUp world (firstWindow (inCharge ())) (inCharge ())
+                  let team = gs.Clubs[gs.UserClubId]
+                  let sheet = team.TeamSheet.Value
+
+                  let mine =
+                      { sheet with
+                          Formation = F352
+                          Slots =
+                              LineupOps.matchSlots
+                                  (fun p -> float p.CurrentSkill)
+                                  F352
+                                  (team.Squad |> List.map (fun id -> gs.Players[id])) }
+
+                  let hurt = mine.Slots |> List.pick _.PlayerId
+
+                  let repaired =
+                      { gs with
+                          Clubs = gs.Clubs |> Map.add team.Id { team with TeamSheet = Some mine } }
+                      |> GameState.updatePlayer
+                          { gs.Players[hurt] with
+                              Status = PlayerStatus.Injured(Minor, gs.CurrentDate.AddDays 90.0) }
+                      |> LineupOps.ensureForClub team.Id
+
+                  let after = repaired.Clubs[team.Id].TeamSheet.Value
+                  Expect.equal after.Formation F352 "the formation is his"
+                  Expect.equal after.Instructions mine.Instructions "so are the instructions"
+                  let ids (l: Lineup) = l.Slots |> List.choose _.PlayerId
+                  Expect.equal (ids after |> List.distinct).Length 11 "eleven different players"
+                  Expect.isFalse (ids after |> List.contains hurt) "the injured one is out"
+
+                  Expect.equal
+                      (List.zip mine.Slots after.Slots |> List.filter (fun (a, b) -> a <> b)).Length
+                      1
+                      "only his place changed" ]

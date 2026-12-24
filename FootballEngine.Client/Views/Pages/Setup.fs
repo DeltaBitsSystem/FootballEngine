@@ -207,7 +207,10 @@ module SetupView =
                   [ Ui.flag country.Country 36f
                     vstack
                         [ gap 3f; flex 1f ]
-                        [ label (Palette.bodyBold 16f Palette.textMain) country.Country.Name [ textMaxLines 1 ]
+                        [ label
+                              (Palette.bodyBold 16f Palette.textMain)
+                              (Formatters.countryName country.Country.Name)
+                              [ textMaxLines 1 ]
                           Label.overline (tr statusKey) [ foreground statusColor ] ]
                     vstack [ gap 6f; shrink 0f; width 150f ] [ mainButton; secondaryButton ] ] ]
 
@@ -265,7 +268,7 @@ module SetupView =
                     label (Palette.display 18f Palette.textMain) (confederation.ToUpperInvariant()) []
                     label (Palette.body 12f Palette.textMuted) summary [ textMaxLines 1 ] ]
               if expanded then
-                  countryRows state (countries |> List.sortBy _.Country.Name) dispatch ]
+                  countryRows state (countries |> List.sortBy (fun c -> Formatters.countryName c.Country.Name)) dispatch ]
 
     let private countryGroups (state: State) (dispatch: Msg -> unit) : Element =
         let query = state.Setup.CountrySearch.Trim().ToLowerInvariant()
@@ -275,7 +278,7 @@ module SetupView =
             materializedCountries state
             |> List.filter (fun country ->
                 query = ""
-                || country.Country.Name.ToLowerInvariant().Contains query
+                || (Formatters.countryName country.Country.Name).ToLowerInvariant().Contains query
                 || country.Country.Code.ToLowerInvariant().Contains query)
             |> List.groupBy (fun country -> DomainEncoders.confederationToString country.Country.Confederation)
             |> List.sortBy fst
@@ -666,7 +669,7 @@ module SetupView =
                                 (Palette.body 13f Palette.textMain)
                                 (Localization.resolve
                                     TranslationKey.SetupDataFacts
-                                    [ "country", country.Country.Name
+                                    [ "country", Formatters.countryName country.Country.Name
                                       "leagues", string country.LeagueNames.Length
                                       "clubs", string country.Clubs.Length
                                       "rules", string country.LeagueRules.Length ])
@@ -683,7 +686,7 @@ module SetupView =
         | Summary ->
             let countryName =
                 selectedCountryData state
-                |> Option.map (fun country -> country.Country.Name)
+                |> Option.map (fun country -> Formatters.countryName country.Country.Name)
                 |> Option.defaultValue (tr TranslationKey.SetupNotSelected)
 
             let leagueName =

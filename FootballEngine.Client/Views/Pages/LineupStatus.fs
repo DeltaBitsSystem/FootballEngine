@@ -12,7 +12,10 @@ module LineupStatus =
     // The rest of the names are one click away on the tactics board.
     let private namesShown = 4
 
-    let lines (gs: GameState) : Element list =
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
+    let private elevenLines (gs: GameState) : Element list =
         let tr key = Localization.resolve key []
         let readiness = CareerFlow.lineupReadiness gs
         let empty = max readiness.EmptySlots (11 - readiness.SlotCount)
@@ -62,3 +65,16 @@ module LineupStatus =
                       TranslationKey.LineupTired
                       [ "count", string readiness.TiredStarters.Length; "names", names ]
               ) ]
+
+    /// A national squad between windows has no eleven to review, so nothing is missing from it.
+    let lines (gs: GameState) : Element list =
+        match NationalSquad.managed gs with
+        | Some(team, _) when team.Squad.IsEmpty ->
+            [ Ui.body
+                  14f
+                  Palette.textSub
+                  (es'
+                      "Tu plantel se junta cuando abre la próxima fecha internacional. Mientras tanto, la lista es tuya."
+                      "Your squad gathers when the next international window opens. Until then, the list is yours.")
+                  [ textWrap true; widthFill ] ]
+        | _ -> elevenLines gs

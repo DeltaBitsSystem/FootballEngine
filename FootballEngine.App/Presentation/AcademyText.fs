@@ -111,4 +111,12 @@ module AcademyText =
         | LoanRefused reason -> loanRefusal reason
         | PromotionRefused WageCapacityExceeded ->
             es' "No entra en el presupuesto de sueldos." "The wage budget has no room for him."
+        | CallUpListFull ->
+            es'
+                "La lista ya tiene 23 nombres tuyos. Sacá a uno primero."
+                "Your list already has 23 names. Take one off first."
+        | SquadAlreadyGathered ->
+            es'
+                "El plantel ya está concentrado. La lista se abre cuando termine la fecha."
+                "The squad is already together. The list opens again when the window ends."
         | _ -> es' "Ya no es posible." "It is no longer possible."

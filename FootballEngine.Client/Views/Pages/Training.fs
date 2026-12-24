@@ -91,11 +91,6 @@ module TrainingView =
         | TrainingPhaseEngine.TargetRecovery -> tr TranslationKey.TrainingTargetRecovery
 
     // Thresholds mirror the match-day warnings: below 45 is a real risk, 70 and up is fine.
-    let private batteryColor (v: int) : Color =
-        if v >= 70 then Palette.success
-        elif v >= 45 then Palette.warning
-        else Palette.danger
-
     let private planChipText (p: Player) : string * Color =
         match TrainingPlans.effectivePlan p with
         | None -> tr TranslationKey.TrainingPlanRehab, Palette.warning
@@ -262,7 +257,7 @@ module TrainingView =
             match xiFresh with
             | Some value ->
                 [ label
-                      (Palette.bodyBold 11f (batteryColor value))
+                      (Palette.bodyBold 11f (Palette.condition value))
                       (Localization.resolve TranslationKey.TrainingXiFreshness [ "value", string value ])
                       [] ]
             | None -> []
@@ -336,8 +331,8 @@ module TrainingView =
 
     let private playerRow (ctx: RowCtx) (p: Player) (isSelected: bool) (dispatch: Msg -> unit) : Element =
         let chipText, chipColor = planChipText p
-        let condColor = batteryColor p.Fitness.Condition
-        let fitColor = batteryColor p.Fitness.MatchFitness
+        let condColor = Palette.condition p.Fitness.Condition
+        let fitColor = Palette.condition p.Fitness.MatchFitness
         // Growth still ahead of him, as far as the staff can tell.
         let potentialGap =
             (ctx.See p).Potential
@@ -460,7 +455,7 @@ module TrainingView =
               label (Palette.bodyBold 11f (if isSelected then color else Palette.textMain)) (groupName g) [] ]
 
     let private batteryRow (labelText: string) (value: int) : Element =
-        let color = batteryColor value
+        let color = Palette.condition value
 
         vstack
             [ widthFill; gap 4f; paddingBottom 10f ]
@@ -560,7 +555,7 @@ module TrainingView =
             let delta = prev.ConditionDelta
             let deltaText = if delta >= 0 then $"+{delta}" else string delta
             let resulting = max 0 (min 100 (player.Fitness.Condition + delta))
-            deltaText, batteryColor resulting
+            deltaText, Palette.condition resulting
 
         let conditionText, conditionColor = previewCondition
 

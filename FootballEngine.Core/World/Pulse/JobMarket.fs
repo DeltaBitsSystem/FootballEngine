@@ -107,7 +107,8 @@ module JobMarket =
 
         // National squads take offers on the same reputation rule as clubs; their reputation is the mean of their best players.
         let nationalSquads =
-            gs.Clubs.Values |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional)
+            gs.Clubs.Values
+            |> Seq.filter (fun club -> Club.isNationalTeam club && NationalSquad.plays gs club)
 
         let open' =
             Seq.append (leagueClubs gs |> Seq.choose gs.Clubs.TryFind) nationalSquads
@@ -306,6 +307,7 @@ module JobMarket =
                             Staff = GameState.addStaff coach hired.Staff
                             Clubs = hired.Clubs |> Map.add club.Id club
                             UserClubId = club.Id
+                            CallUpWord = Map.empty
                             JobOffers = [] }
 
                     // A squad plays only inside the windows, so the new coach is told when his matches fall.

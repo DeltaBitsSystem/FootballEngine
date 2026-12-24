@@ -100,6 +100,7 @@ module BoundaryTests =
                         PulseQueues = PulseQueues.empty
                         JobOffers = []
                         UserStudy = []
+                        CallUpWord = Map.empty
                         FormerPlayers = Map.empty }
 
                   let invalid: SaveEnvelope =
