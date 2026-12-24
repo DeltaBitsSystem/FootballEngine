@@ -44,7 +44,7 @@ The clips below were picked by the game itself. `scripts/media.fsx` plays the sa
 
 ![The same goal with the play reading on](docs/media/clips/goal-03-reading.webp)
 
-[docs/media/CATALOG.md](docs/media/CATALOG.md) lists the three goals with their seeds and the command that records each one again. Across the 173 goals of those 48 seeds the median move lasted 15 seconds, and the longest had 7 passes.
+[docs/media/CATALOG.md](docs/media/CATALOG.md) lists the three goals with their seeds and the command that records each one again. Across the 173 goals of those 48 seeds the median move lasted 15 seconds, and none had more than 7 passes.
 
 ### The ground
 

@@ -8,7 +8,7 @@ All captures run inside a headless KWin (`kwin_wayland --virtual`), so they neve
 
 | README content | Files | Command | Time on the author's machine |
 |---|---|---|---|
-| Top video and "How a goal is built" | `user-attachments` links in README.md | `goals`, then `upload` | about 2 minutes per take |
+| Top clip and "How a goal is built" | `docs/media/clips`, silent previews | `goals`; `upload` only to publish the full MP4s with sound | about 2 minutes per take |
 | The ground (stadium and goal net) | `docs/media/match/stadium.webp`, `detail.webp` | `ground` | about 2 minutes |
 | The match for the shop page, 1920x1080 | `artifacts/media/store` (not committed) | `store` | about 2 minutes |
 | The trailer for the shop page, 1080p60 with sound | `artifacts/media/publish/trailer.mp4` (not committed), from `docs/media/store/trailer.json` | `film`, then `shots` and `covers` if they are missing, then `trailer` | about 11 minutes to film, 1 to cut |
