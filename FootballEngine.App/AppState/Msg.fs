@@ -256,6 +256,7 @@ module AppMsgs =
         | SearchGlobal of string
         | ChangeLeague of CompetitionId
         | NoOp
+        | FacesDrawn
         | ReloadMods
 
         | SquadMsg of SquadMsg

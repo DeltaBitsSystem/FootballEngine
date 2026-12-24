@@ -56,6 +56,7 @@ module MatchHudRenderer =
         (frame: RenderFrame)
         (stats: MatchHudStats)
         (performance: (float * float) option)
+        (face: ImageHandle option)
         =
         canvas.Clear(Color.Transparent)
 
@@ -237,16 +238,23 @@ module MatchHudRenderer =
                 let cardHeight = 104.0f
                 panel cardX cardY cardWidth cardHeight panelColor
 
-                drawCircle (cardX + 47.0f) (cardY + 50.0f) 31.0f (Some { Color = border }) None
-                drawCircle (cardX + 47.0f) (cardY + 39.0f) 10.0f (Some { Color = muted }) None
+                let frameOf size : Rect =
+                    { X = px (cardX + 47.0f - size / 2.0f)
+                      Y = px (cardY + 52.0f - size / 2.0f)
+                      Width = px size
+                      Height = px size }
 
-                let torso: Rect =
-                    { X = px (cardX + 31.0f)
-                      Y = px (cardY + 49.0f)
-                      Width = px 32.0f
-                      Height = px 21.0f }
+                match face with
+                | Some image ->
+                    canvas.DrawRoundedRect(frameOf 76.0f, px 14.0f, Some { Color = border }, None)
 
-                canvas.DrawRoundedRect(torso, px 10.0f, Some { Color = muted }, None)
+                    canvas.DrawImage(
+                        image,
+                        frameOf 76.0f,
+                        { ImageOptions.Default with
+                            CornerRadius = px 14.0f }
+                    )
+                | None -> canvas.DrawRoundedRect(frameOf 76.0f, px 14.0f, Some { Color = border }, None)
 
                 text accent true 11.0f (cardX + 91.0f) (cardY + 23.0f) (localized TranslationKey.MatchBallCarrier)
                 fittedText white true 19.0f (cardX + 91.0f) (cardY + 49.0f) 240.0f carrier.ShortName
@@ -351,8 +359,9 @@ module MatchHudRenderer =
         (frame: RenderFrame)
         (stats: MatchHudStats)
         (performance: (float * float) option)
+        (face: ImageHandle option)
         =
-        drawRegions canvas width height MatchHudInsets.zero MatchHudDirty.all frame stats performance
+        drawRegions canvas width height MatchHudInsets.zero MatchHudDirty.all frame stats performance face
 
 
 [<Sealed>]
@@ -366,14 +375,22 @@ type RetainedMatchHud(width: int, height: int) =
     /// `overlay` draws over the whole picture after the widgets. It moves with the camera every frame, so while it is
     /// on, and on the frame it goes off, the whole HUD is redrawn instead of its dirty widgets.
     member _.Update
-        (canvas: ICanvas, frame, stats, performance, overlay: (ICanvas -> unit) option, ?insets: MatchHudInsets)
-        : HudRect[] =
+        (
+            canvas: ICanvas,
+            frame,
+            stats,
+            performance,
+            face: ImageHandle option,
+            overlay: (ICanvas -> unit) option,
+            ?insets: MatchHudInsets
+        ) : HudRect[] =
         let activeInsets = defaultArg insets MatchHudInsets.zero
 
         let current =
             { Frame = frame
               Stats = stats
-              Performance = performance }
+              Performance = performance
+              Face = face }
 
         let nextTokens = Theme.currentTokens.Value
         let nextLocale = Localization.active ()
@@ -394,7 +411,7 @@ type RetainedMatchHud(width: int, height: int) =
             MatchHudInvalidation.evaluate width height activeInsets previous current
 
         if regions.Length > 0 then
-            MatchHudRenderer.drawRegions canvas width height activeInsets MatchHudDirty.all frame stats performance
+            MatchHudRenderer.drawRegions canvas width height activeInsets MatchHudDirty.all frame stats performance face
             overlay |> Option.iter (fun draw -> draw canvas)
 
         tokens <- nextTokens

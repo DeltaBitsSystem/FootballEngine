@@ -47,6 +47,7 @@
         <Compile Include="MatchHudRenderer.fs"/>
         <Compile Include="PlayReadingOverlay.fs"/>
         <Compile Include="ViewerAssets.fs"/>
+        <Compile Include="Portraits.fs"/>
         <Compile Include="Systems\ViewerSystems.fs"/>
         <Compile Include="Systems\StadiumSystem.fs"/>
         <Compile Include="Systems\GoalNetPhysics.fs"/>

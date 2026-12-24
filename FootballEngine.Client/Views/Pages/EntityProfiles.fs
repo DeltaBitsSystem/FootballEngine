@@ -907,7 +907,8 @@ module EntityProfiles =
                 [ breadcrumb crumbs p.Name dispatch
                   hstack
                       [ widthFill; gap 14f; align Align.Center ]
-                      [ Ui.positionBadge p.Position
+                      [ Ui.portrait gs p 96f
+                        Ui.positionBadge p.Position
                         vstack
                             [ flex 1f; gap 4f ]
                             [ Label.title p.Name [ fontSize 24f; foreground Palette.textMain ]

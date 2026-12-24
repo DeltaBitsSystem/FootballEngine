@@ -291,6 +291,7 @@ type SceneResources
                 "ShadowLighting"
                 "AthleteConstants"
                 "DressConstants"
+                "AthleteColour"
                 "AthleteSurface"
                 "MatchBallSurface"
                 "PitchConstants"

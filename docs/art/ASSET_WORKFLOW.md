@@ -65,6 +65,9 @@ Export the asset (for the stadium kit: `blender -b --python Tools/MatchViewer3D/
 dotnet fsi scripts/dev.fsx viewer scenes <folder of the earlier run>
 ```
 
+A change to a face, a haircut or a beard also gets `dotnet fsi scripts/dev.fsx faces`, a page of portraits drawn by
+the code the squad list and the match card use.
+
 Compare with a capture taken before the change. The bench lighting is not the game's lighting: an asset that only
 looks right in Blender is not done.
 

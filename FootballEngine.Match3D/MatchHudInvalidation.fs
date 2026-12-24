@@ -1,6 +1,7 @@
 namespace FootballEngine.Client.Match3D
 
 open System
+open Fenix.Core
 open FootballEngine.Client.Views.Components
 
 [<Struct>]
@@ -28,9 +29,13 @@ module MatchHudDirty =
           All = true }
 
 type MatchHudSnapshot =
-    { Frame: RenderFrame
-      Stats: MatchHudStats
-      Performance: (float * float) option }
+    {
+        Frame: RenderFrame
+        Stats: MatchHudStats
+        Performance: (float * float) option
+        /// The face of whoever has the ball, once it is drawn.
+        Face: ImageHandle option
+    }
 
 [<Struct>]
 type HudRect =
@@ -147,7 +152,14 @@ module MatchHudInvalidation =
 
             let clockDirty = oldStats.Clock <> stats.Clock || oldStats.Period <> stats.Period
             let perfDirty = previous.Performance <> current.Performance
-            let carrierDirty = carrier left <> carrier right
+            // By identity: the pixels of one face are never rewritten, and comparing them would cost more than the card.
+            let sameFace =
+                match previous.Face, current.Face with
+                | Some(ImageHandle before), Some(ImageHandle now) -> obj.ReferenceEquals(before.Pixels, now.Pixels)
+                | None, None -> true
+                | _ -> false
+
+            let carrierDirty = carrier left <> carrier right || not sameFace
 
             let minimapDirty =
                 not (sameMinimap left right)

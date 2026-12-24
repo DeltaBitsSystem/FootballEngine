@@ -1393,6 +1393,10 @@ module AppState =
                 SelectedLeagueId = leagueId },
             Cmd.none
         | NoOp -> state, Cmd.none
+        | FacesDrawn ->
+            { state with
+                FacesDrawn = state.FacesDrawn + 1 },
+            Cmd.none
 
         | ReloadMods ->
             match state.Mode with

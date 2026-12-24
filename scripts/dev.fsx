@@ -28,6 +28,9 @@
 //                                                 'scenes' is the fixed set, any other name a shot list of
 //                                                 Tools/AssetBench/shots. Given the folder of an earlier run, each sheet
 //                                                 pairs its images with the new ones, before on the left
+//   dotnet fsi scripts/dev.fsx faces [pixels]
+//                                                 a page of thirty-two portraits, as the game draws them, over every
+//                                                 haircut, beard and skin, under artifacts/faces
 //   dotnet fsi scripts/dev.fsx package [runtime] [version]
 //                                                 the single-file game a release ships, under artifacts/package; on
 //                                                 Linux it also starts a career and plays a match with it, from
@@ -360,7 +363,7 @@ let viewer (sets: string) (before: string option) =
                   else
                     [ "--viewer-inspect"; recipe set ])
                @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440" ]
-               // The goal scene needs a moment that belongs to this seed: just before the first goal.
+               // Nobody scores with this seed, so the scene named goal is only one more moment of play, always the same.
                @ [ "--match-seed"; "7"; "--viewer-goal-at"; "1200" ])
 
           let images =
@@ -392,6 +395,18 @@ let viewer (sets: string) (before: string option) =
                @ paired
                @ [ "-tile"; "2x"; "-geometry"; "1280x+4+4"; "-background"; "#555"; sheet ]) ]
     |> sequence
+
+let faces (side: string) =
+  let dir = Path.Combine(root, "artifacts", "faces")
+  Directory.CreateDirectory dir |> ignore
+  let page = Path.Combine(dir, DateTime.Now.ToString "yyyyMMdd-HHmmss" + ".png")
+  let probe = "Tools/MatchViewer3D/StadiumRendererProbe.fsproj"
+
+  match run "dotnet" [ "run"; "--project"; probe; "-c"; "Release"; "--"; "--portraits"; page; side ] with
+  | 0 ->
+    printfn "%s" page
+    0
+  | failed -> failed
 
 // The game as a player downloads it. A build in the repository finds its native libraries beside the packages it was
 // built from, so only the package itself, started elsewhere and with no saves or settings, shows that nothing is missing.
@@ -455,6 +470,8 @@ let code =
   | "par" :: (_ :: _ as commands) -> par commands
   | "versus" :: commit :: (_ :: _ as commands) -> versus commit commands
   | "look" :: pages :: flags -> look pages flags
+  | [ "faces" ] -> faces "384"
+  | [ "faces"; side ] -> faces side
   | [ "viewer"; sets ] -> viewer sets None
   | [ "viewer"; sets; before ] -> viewer sets (Some before)
   | [ "package" ] -> package Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier None

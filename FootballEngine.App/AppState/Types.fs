@@ -226,41 +226,47 @@ module AppTypes =
         | InGame of GameState * ManagerEmployment
 
     type State =
-        { Mode: AppMode
-          Navigation: NavigationState
-          IsProcessing: bool
-          AdvanceTarget: System.DateTime option
+        {
+            Mode: AppMode
+            Navigation: NavigationState
+            IsProcessing: bool
+            AdvanceTarget: System.DateTime option
 
-          Setup: SetupState
-          Squad: SquadState
-          Tactics: TacticsState
-          Training: TrainingState
-          Finance: FinanceState
-          StadiumWork: StadiumWork option
-          ProspectToRelease: PlayerId option
-          Calendar: CalendarState
-          News: NewsState
-          Inbox: InboxState
-          Match: MatchState
-          Transfer: TransferState
-          ModEditor: ModEditorState
+            Setup: SetupState
+            Squad: SquadState
+            Tactics: TacticsState
+            Training: TrainingState
+            Finance: FinanceState
+            StadiumWork: StadiumWork option
+            ProspectToRelease: PlayerId option
+            Calendar: CalendarState
+            News: NewsState
+            Inbox: InboxState
+            Match: MatchState
+            Transfer: TransferState
+            ModEditor: ModEditorState
 
-          Notifications: Notification list
-          NextNotificationId: int
-          SelectedLeagueId: CompetitionId
-          SelectedTactics: Formation
-          WorldClock: WorldClock
-          ModLoadErrors: string list
-          ResolvedData: ResolvedDataSet option
-          SaveSettings: SaveSettings
-          Settings: GlobalSettings
-          ActiveSlot: string option
-          PersistenceRequestId: uint64
-          SaveStatus: SaveStatus
-          GlobalSearchQuery: string
+            Notifications: Notification list
+            NextNotificationId: int
+            SelectedLeagueId: CompetitionId
+            SelectedTactics: Formation
+            WorldClock: WorldClock
+            ModLoadErrors: string list
+            ResolvedData: ResolvedDataSet option
+            SaveSettings: SaveSettings
+            Settings: GlobalSettings
+            ActiveSlot: string option
+            PersistenceRequestId: uint64
+            SaveStatus: SaveStatus
+            GlobalSearchQuery: string
 
-          PrevUserClubSkills: Map<PlayerId, int> option
-          PrevUserClubStatus: Map<PlayerId, PlayerStatus> option }
+            PrevUserClubSkills: Map<PlayerId, int> option
+            PrevUserClubStatus: Map<PlayerId, PlayerStatus> option
+
+            /// How many batches of faces the studio has finished. Views read the faces elsewhere; a new count is what
+            /// draws the page again.
+            FacesDrawn: int
+        }
 
     let initSetupState =
         { Step = MainMenu
@@ -362,7 +368,8 @@ module AppTypes =
           SaveStatus = SaveIdle
           GlobalSearchQuery = ""
           PrevUserClubSkills = None
-          PrevUserClubStatus = None }
+          PrevUserClubStatus = None
+          FacesDrawn = 0 }
 
     let managerEmployment (gs: GameState) : ManagerEmployment =
         GameState.userManager gs

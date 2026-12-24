@@ -1,6 +1,7 @@
 namespace FootballEngine.MatchViewer3D.Probe
 
 open FootballEngine
+open FootballEngine.Domain
 
 open System
 open Fenix.Gpu
@@ -739,13 +740,82 @@ module Program =
         Diagnostics.Trace.Listeners.Remove(validation)
         if validation.ErrorCount = 0 then exitCode else 1
 
+    /// One face per haircut, then more by skin and beard: a page to judge the portraits on before a screen shows them.
+    let private portraits (path: string) (side: int) =
+        let sitters =
+            Array.init (PortraitStudio.SheetSize * 2) (fun index ->
+                { Id = PlayerId(1000 + index * 37)
+                  Physique =
+                    { HeightCm = 170 + index * 7 % 24
+                      WeightKg = 66 + index * 5 % 22
+                      Strength = 6 + index % 12
+                      Age = 17 + index * 5 % 20 }
+                  Look =
+                    { HairStyle = PlayerLook.hairStyles[index % PlayerLook.hairStyles.Length]
+                      HairColour = PlayerLook.hairColours[index * 2 % PlayerLook.hairColours.Length]
+                      BeardStyle = PlayerLook.beardStyles[index % PlayerLook.beardStyles.Length]
+                      SkinTone = 1 + index * 3 % PlayerLook.DarkestSkin
+                      BootColour = "#202020"
+                      BootAccent = "#F0F0F0"
+                      Sleeves = ShortSleeves
+                      ShirtNumber = None }
+                  Shirt = AthleteDress.linear ([| "#C8102E"; "#1D428A"; "#F2F2EE"; "#0B6E3B" |][index % 4])
+                  Trim = AthleteDress.linear ([| "#FFFFFF"; "#FFD100"; "#16181C"; "#FFFFFF" |][index % 4]) })
+
+        match
+            (ViewerAssets.character (IO.Path.GetFullPath "FootballEngine.Client/Assets/MatchViewer"))
+                .GetAwaiter()
+                .GetResult()
+        with
+        | Error message ->
+            eprintfn $"{message}"
+            1
+        | Ok character ->
+            use gpu = GpuDevice.Create()
+            use studio = new PortraitStudio(gpu, character, side)
+            let clock = Diagnostics.Stopwatch.StartNew()
+
+            let faces =
+                sitters
+                |> Array.chunkBySize PortraitStudio.SheetSize
+                |> Array.collect studio.Draw
+
+            gpu.ThrowIfValidationErrors()
+            eprintfn $"{faces.Length} portraits in {clock.ElapsedMilliseconds} ms"
+
+            let columns = 8
+            let width, height = columns * side, faces.Length / columns * side
+            let page = Array.zeroCreate<byte> (width * height * 4)
+            // The panel the game shows them on.
+            let paper = [| 24.0; 29.0; 38.0 |]
+
+            faces
+            |> Array.iteri (fun index face ->
+                for y = 0 to side - 1 do
+                    for x = 0 to side - 1 do
+                        let from = (y * side + x) * 4
+                        let into = ((index / columns * side + y) * width + index % columns * side + x) * 4
+                        let cover = float face.Pixels[from + 3] / 255.0
+
+                        for channel = 0 to 2 do
+                            page[into + channel] <-
+                                byte (float face.Pixels[from + channel] * cover + paper[channel] * (1.0 - cover))
+
+                        page[into + 3] <- 255uy)
+
+            IO.File.WriteAllBytes(path, Fenix.Render.Png.encode width height page)
+            0
+
     [<EntryPoint>]
     let main args =
         match args with
+        | [| "--portraits"; path; side |] -> portraits path (int side)
         | [| "--motion-audit"; directory; from; seconds; seed |] when int from >= 1 ->
             MotionAudit.run directory (int from) (int seconds) (uint64 seed)
         | [||] -> runNative ()
         | _ ->
             // An argument it does not know once opened the window instead, and an unattended run waited on it for ever.
-            eprintfn "usage: StadiumRendererProbe [--motion-audit <folder> <from second, 1 or later> <seconds> <seed>]"
+            eprintfn
+                "usage: StadiumRendererProbe [--portraits <page.png> <pixels a face>] [--motion-audit <folder> <from second, 1 or later> <seconds> <seed>]"
+
             2

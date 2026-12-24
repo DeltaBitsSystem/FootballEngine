@@ -78,6 +78,10 @@ type WebGpuStadiumRenderer
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
     let mutable requestedDress: FixtureDress option = None
+
+    let mutable carrierFace: struct (FootballEngine.PlayerId * Fenix.Core.ImageHandle) voption =
+        ValueNone
+
     let mutable builtDress: (FixtureDress * FootballEngine.PlayerId[]) option = None
     let mutable pendingDress: DressedAthlete voption[] option = None
     let pendingBodies = Collections.Generic.Dictionary<int, AthleteVertex[]>()
@@ -181,6 +185,24 @@ type WebGpuStadiumRenderer
                        && root < SceneRoot.officialFirst + SceneRoot.officialCount)
                then
                    struct (root, paletteOf root) |]
+
+    // Asked again only when the ball changes feet or while the face is still being drawn.
+    let faceOf (frame: RenderFrame) =
+        match frame.Players |> Array.tryFind _.HasBall, requestedDress, carrierFace with
+        | Some carrier, _, ValueSome(struct (id, face)) when carrier.Id = id -> Some face
+        | Some carrier, Some dress, _ ->
+            let face =
+                dress.Players
+                |> Map.tryFind carrier.Id
+                |> Option.bind (Portraits.ofAthlete >> Portraits.tryFind)
+
+            carrierFace <-
+                match face with
+                | Some face -> ValueSome(struct (carrier.Id, face))
+                | None -> ValueNone
+
+            face
+        | _ -> None
 
     // The dress and the bodies follow the fixture and who stands in each slot; substitutions rebuild one man, frames
     // build nobody. The skeletons are needed before the pose and the buffers after it, so the two halves are apart.
@@ -561,6 +583,7 @@ type WebGpuStadiumRenderer
                      frameRate.Reading
                  else
                      None),
+                faceOf frame,
                 overlay,
                 hudInsets
             )
@@ -646,8 +669,16 @@ type WebGpuStadiumRenderer
 
     /// Takes effect on the next rendered frame; an unchanged identity costs nothing.
     member _.SetStadium(identity: StadiumIdentity) = requestedStadium <- identity
+
     /// The fixture's kits and looks; the renderer packs them for whoever is on the pitch.
-    member _.SetDress(dress: FixtureDress) = requestedDress <- Some dress
+    member _.SetDress(dress: FixtureDress) =
+        requestedDress <- Some dress
+        carrierFace <- ValueNone
+
+        // Every man in the squads is asked for now, so the card has his face by his first touch.
+        for KeyValue(_, athlete) in dress.Players do
+            Portraits.tryFind (Portraits.ofAthlete athlete) |> ignore
+
     member _.Dress = character.Dress
 
     /// Builds the bodies of whoever just came on and gives the pose evaluator everybody's skeletons, before it poses them.

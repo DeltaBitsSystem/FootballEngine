@@ -131,13 +131,14 @@ module SquadView =
 
     /// A squad row: who he is, how he is and what he costs, spread over the whole width.
     let private rowView
+        (gs: GameState)
         (player: Player)
-        (currentDate: DateTime)
         (selected: bool)
         (dragged: bool)
         (onSelect: unit -> unit)
         : Element =
         let contract = Player.contractOf player
+        let currentDate = gs.CurrentDate
 
         let cell (text: string) (color: Color) =
             label (Palette.body 13f color) text [ textMaxLines 1 ]
@@ -157,8 +158,9 @@ module SquadView =
               onClick onSelect ]
             [ hstack [] [ Ui.positionBadge player.Position ]
               hstack
-                  [ gap 8f; align Align.Center ]
-                  (label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
+                  [ gap 10f; align Align.Center ]
+                  (Ui.portrait gs player 38f
+                   :: label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
                    :: statusBadges player)
               cell (string (Player.age currentDate player)) Palette.textSub
               cell $"{player.Mood.Morale}%%" (moraleColor player.Mood.Morale)
@@ -389,7 +391,7 @@ module SquadView =
                         borderBottom (stroke tint) ]
                       [ hstack
                             [ gap 16f; align Align.Center ]
-                            [ Ui.shirt kit p.Look.ShirtNumber 64f
+                            [ Ui.portrait gs p 92f
                               vstack
                                   [ gap 6f; flex 1f ]
                                   [ Ui.playerLink
@@ -400,14 +402,13 @@ module SquadView =
                                         [ textWrap true ]
                                     hstack
                                         [ gap 8f; align Align.Center ]
-                                        [ Ui.positionBadge p.Position
-                                          label
-                                              (Palette.body 13f Palette.textSub)
-                                              (Localization.resolve
-                                                  TranslationKey.PlayerAgeMorale
-                                                  [ "age", string (Player.age currentDate p)
-                                                    "morale", string p.Mood.Morale ])
-                                              [] ] ] ]
+                                        [ Ui.positionBadge p.Position; Ui.shirt kit p.Look.ShirtNumber 28f ]
+                                    label
+                                        (Palette.body 13f Palette.textSub)
+                                        (Localization.resolve
+                                            TranslationKey.PlayerAgeMorale
+                                            [ "age", string (Player.age currentDate p); "morale", string p.Mood.Morale ])
+                                        [ textMaxLines 1 ] ] ]
                         autoGrid
                             96f
                             [ widthFill; gap 10f ]
@@ -484,8 +485,8 @@ module SquadView =
                         players
                         |> List.map (fun player ->
                             rowView
+                                gs
                                 player
-                                gs.CurrentDate
                                 (selectedId = Some player.Id)
                                 (state.Squad.DraggedPlayer = Some player.Id)
                                 (fun () -> dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id))))

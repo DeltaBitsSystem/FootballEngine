@@ -4,6 +4,7 @@ namespace FootballEngine.Client.Match3D
 
 open System
 open System.Numerics
+open Fenix.Core
 open Fenix.Gpu
 open Fenix.Render
 open Fenix.Render.WebGPU
@@ -176,6 +177,7 @@ type HudOverlay
             frame: RenderFrame,
             stats: MatchHudStats,
             performance: (float * float) option,
+            face: ImageHandle option,
             overlay: (ICanvas -> unit) option,
             insets: MatchHudInsets
         ) =
@@ -184,7 +186,7 @@ type HudOverlay
             uiRenderer.BeginFrame(1.0f, hudWidth, hudHeight, NativePtr.nullPtr<TextureView>)
 
             let regions =
-                image.Update(uiRenderer :> ICanvas, frame, stats, performance, overlay, insets)
+                image.Update(uiRenderer :> ICanvas, frame, stats, performance, face, overlay, insets)
 
             if regions.Length > 0 then
                 uiRenderer.Finish(encoder, target.View)

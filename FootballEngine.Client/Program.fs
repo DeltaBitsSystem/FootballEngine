@@ -180,6 +180,19 @@ let main args =
                 Init = fun () -> model, Cmd.none }
         | None -> baseProgram
 
+    let viewerAssets = Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
+    FootballEngine.Client.Match3D.Portraits.start viewerAssets
+
+    let program =
+        program
+        |> Program.withSubscription (fun _ ->
+            Sub.create "faces" (fun dispatch ->
+                FootballEngine.Client.Match3D.Portraits.onReady (fun () -> dispatch AppMsgs.Msg.FacesDrawn)
+
+                { new IDisposable with
+                    member _.Dispose() =
+                        FootballEngine.Client.Match3D.Portraits.onReady ignore }))
+
     let prematchScenes =
         match initialModel with
         | Some model ->
@@ -287,11 +300,7 @@ let main args =
         |> App.withScene
             (fun gpu ->
                 let scene =
-                    new FootballEngine.Client.Match3D.StadiumScene(
-                        gpu,
-                        Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer"),
-                        matchSound ()
-                    )
+                    new FootballEngine.Client.Match3D.StadiumScene(gpu, viewerAssets, matchSound ())
 
                 stadium.Value <- Some scene
                 scene)

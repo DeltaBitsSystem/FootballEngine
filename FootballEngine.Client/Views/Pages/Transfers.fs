@@ -52,7 +52,7 @@ module TransfersView =
         | OutgoingOffers -> IconKind.ArrowsExchange
         | TransferHistory -> IconKind.FileText
 
-    // Mirrors the colours Ui.positionBadge uses, so the avatar and the badge agree.
+    // Mirrors the colours Ui.positionBadge uses, so the panel and the badge agree.
     let private positionColor (position: Position) : Color =
         match position with
         | GK -> Palette.warning
@@ -69,26 +69,6 @@ module TransfersView =
         | AML
         | AMR
         | ST -> Palette.hot
-
-    let private avatar (name: string) (position: Position) (size: float32) : Element =
-        let color = positionColor position
-
-        let initial =
-            if System.String.IsNullOrEmpty name then
-                "?"
-            else
-                name.Substring(0, 1).ToUpperInvariant()
-
-        hstack
-            [ width size
-              height size
-              cornerRadius (size / 2f)
-              align Align.Center
-              justify Justify.Center
-              shrink 0f
-              background (fill (color.WithOpacity 0.14f))
-              border (stroke (color.WithOpacity 0.4f)) ]
-            [ label (Palette.display (size * 0.4f) color) initial [] ]
 
     let private levelColor (level: int) : Color =
         if level >= 140 then Palette.accent
@@ -134,8 +114,8 @@ module TransfersView =
     /// One market row. The watch star stops at its own click in Fenix, so selecting a row
     /// stays the only action on the rest of the row.
     let private playerRow
+        (gs: GameState)
         (sight: PlayerSight)
-        (today: System.DateTime)
         (clubName: string)
         (isSelected: bool)
         (isWatched: bool)
@@ -161,13 +141,13 @@ module TransfersView =
                   )
               )
               onClick onSelect ]
-            [ avatar p.Name p.Position 36f
+            [ Ui.portrait gs p 42f
               vstack
                   [ gap 2f ]
                   [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1 ]
                     label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ]
               hstack [] [ Ui.positionBadge p.Position ]
-              cell (string (Player.age today p))
+              cell (string (Player.age gs.CurrentDate p))
               vstack
                   [ gap 4f ]
                   [ label (Palette.bodyBold 13f Palette.textMain) (PlayerEye.range sight.Skill) [ textMaxLines 1 ]
@@ -468,7 +448,7 @@ module TransfersView =
                   borderBottom (stroke Palette.border) ]
                 [ hstack
                       [ widthFill; gap 14f; align Align.Center ]
-                      [ avatar p.Name p.Position 52f
+                      [ Ui.portrait gs p 84f
                         vstack
                             [ flex 1f; gap 4f ]
                             [ Ui.playerLink p.Name p.Id (Palette.display 16f Palette.textMain) dispatch []
@@ -968,8 +948,8 @@ module TransfersView =
                                   [ widthFill ]
                                   [ for p in watched do
                                         playerRow
+                                            gs
                                             p
-                                            gs.CurrentDate
                                             (cachedClubName ts p.Player)
                                             (selected = Some p.Player.Id)
                                             true
@@ -1008,8 +988,8 @@ module TransfersView =
                           [ widthFill ]
                           [ for p in pagedPlayers do
                                 playerRow
+                                    gs
                                     p
-                                    gs.CurrentDate
                                     (cachedClubName ts p.Player)
                                     (effectiveSelectedId = Some p.Player.Id)
                                     (List.contains p.Player.Id shortlist)

@@ -762,9 +762,6 @@ fn dyed(colour: vec3<f32>) -> vec3<f32> {
     return mix(colour, vec3<f32>(dot(colour, LUMINANCE)), DYE_MUTE) * (1.0 - 2.0 * DYE_WHITE) + vec3<f32>(DYE_WHITE);
 }
 
-// The blood paint_atlas.py gives ordinary skin (athlete.json, skinTone.blood).
-const SKIN_BLOOD: f32 = 0.2;
-
 // Dress one player texel: masks to colours from his slot. Alpha is hair coverage; everything else is opaque.
 fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32>) -> vec4<f32> {
     let slot = dressSlot(root);
@@ -801,23 +798,13 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     }
     if material == ATHLETE_SKIN {
         let header = dressHeader(5u);
-        // Alpha is blood under the skin around an everyday share; below it, over a vein, the tint turns the other way.
-        let blood = (texel.a - SKIN_BLOOD) / (1.0 - SKIN_BLOOD);
-        var skin = skinTone * shade * mix(vec3<f32>(1.0), dressHeader(6u).rgb, blood);
-        // The beard style decides where the painted rank darkens the skin: from a faint shadow to a full growth.
-        let threshold = dressValue(slot, 6u).w;
-        let beard = dressValue(slot, 7u).w * smoothstep(threshold, threshold + header.z, texel.g);
-        // Hair between the skin's own pores, not a coat of paint: the cover leaves skin showing, and the growth keeps
-        // the skin's shading instead of darkening toward black.
-        // A bleached haircut on dark skin is dyed; brows and beard keep the dark they grew with.
-        let grown = mix(skinTone * 0.3, hairColour, smoothstep(0.08, 0.26, dot(skinTone, LUMINANCE)));
-        skin = mix(skin, grown * mix(0.85, 1.05, shade), beard * dressHeader(DRESS_HAIR).z);
-        skin = mix(skin, grown, texel.b * header.w);
-        return vec4<f32>(skin, 1.0);
+        let hair = dressValue(slot, 6u);
+        let who = Complexion(skinTone, hair.rgb, dressHeader(6u).rgb, hair.w, header.z, dressValue(slot, 7u).w,
+            dressHeader(DRESS_HAIR).z, header.w);
+        return vec4<f32>(skinColour(texel, who), 1.0);
     }
     if material == ATHLETE_HAIR {
-        // A short cut lets the scalp show through: density mixes the hair with the skin beneath it.
-        return vec4<f32>(mix(skinTone, hairColour, texel.g) * shade, texel.a);
+        return vec4<f32>(hairOnSkin(texel, skinTone, hairColour), texel.a);
     }
     if material == ATHLETE_BOOTS {
         let colour = mix(dressValue(slot, 7u).rgb, dressValue(slot, 8u).rgb, texel.g) * shade;

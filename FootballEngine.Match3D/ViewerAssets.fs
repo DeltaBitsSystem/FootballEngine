@@ -43,12 +43,29 @@ module ViewerAssets =
     let mutable private staticCache: (string * Task<Result<StaticAssets, string>>) option =
         None
 
+    let mutable private characterCache: (string * Task<Result<CharacterAssetData, string>>) option =
+        None
+
+    /// The athletes' own pack, shared by the match and the portraits, which need nothing else of the viewer's.
+    let character (assetDirectory: string) : Task<Result<CharacterAssetData, string>> =
+        let key = Path.GetFullPath assetDirectory
+
+        lock cacheGate (fun () ->
+            match characterCache with
+            | Some(cachedKey, task) when cachedKey = key -> task
+            | _ ->
+                let task =
+                    Task.Run(fun () ->
+                        timed "character" (fun () -> CharacterAsset.load (Path.Combine(key, "player.glb"))))
+
+                characterCache <- Some(key, task)
+                task)
+
     let private startStaticLoad (assetDirectory: string) : Task<Result<StaticAssets, string>> =
         let assetFile name = Path.Combine(assetDirectory, name)
 
         // Heavy CPU-only packages decode concurrently once per process and stay cached across matches.
-        let character =
-            Task.Run(fun () -> timed "character" (fun () -> CharacterAsset.load (assetFile "player.glb")))
+        let character = character assetDirectory
 
         let motion =
             Task.Run(fun () ->

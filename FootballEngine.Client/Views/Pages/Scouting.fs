@@ -107,10 +107,13 @@ module ScoutingView =
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (TransferMsg(SelectScoutingPlayer(Some player.Id)))) ]
             [ hstack [] [ Ui.positionBadge player.Position ]
-              label
-                  (Palette.bodyBold 13f (if selected then Palette.accent else Palette.textMain))
-                  player.Name
-                  [ textMaxLines 1 ]
+              hstack
+                  [ gap 8f; align Align.Center ]
+                  [ Ui.portrait gs player 30f
+                    label
+                        (Palette.bodyBold 13f (if selected then Palette.accent else Palette.textMain))
+                        player.Name
+                        [ textMaxLines 1; shrink 1f ] ]
               label (Palette.body 12f Palette.textSub) (clubNameOf gs player) [ textMaxLines 1 ]
               label (Palette.body 12f Palette.textMuted) (string (Player.age gs.CurrentDate player)) []
               label (Palette.body 12f Palette.textSub) (PlayerEye.range sight.Skill) [ textMaxLines 1 ] ]
@@ -260,7 +263,8 @@ module ScoutingView =
               gap 10f
               align Align.Center
               borderBottom (stroke Palette.border) ]
-            [ vstack
+            [ Ui.portrait gs player 34f
+              vstack
                   [ gap 3f; flex 1f ]
                   [ Ui.playerLink player.Name player.Id (Palette.bodyBold 12.5f Palette.textMain) dispatch []
                     label (Palette.body 10f Palette.textMuted) confidenceText [] ]

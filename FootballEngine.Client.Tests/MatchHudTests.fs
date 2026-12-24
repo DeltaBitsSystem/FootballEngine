@@ -2,6 +2,7 @@ module FootballEngine.Client.Tests.MatchHudTests
 
 open System
 open Expecto
+open Fenix.Core
 open Fenix.Render
 open Fenix.Render.Testing
 open FootballEngine
@@ -60,7 +61,8 @@ let private stats: MatchHudStats =
 let private snapshot =
     { Frame = frame
       Stats = stats
-      Performance = Some(120.0, 8.33) }
+      Performance = Some(120.0, 8.33)
+      Face = None }
 
 let private regions next =
     MatchHudInvalidation.regions 1160 698 (Some snapshot) next
@@ -99,6 +101,23 @@ let tests =
                   let dirty = regions next
                   Expect.equal dirty.Length 1 "one widget"
                   Expect.isLessThan (dirty[0].Width * dirty[0].Height) 15000 "not a full-frame upload")
+          testCase "a face that arrives late redraws the card, and the same face does not" (fun _ ->
+              let face shade =
+                  Some(
+                      ImageHandle
+                          { Width = 1
+                            Height = 1
+                            Pixels = [| shade; shade; shade; 255uy |] }
+                  )
+
+              let regionsFrom before after =
+                  MatchHudInvalidation.evaluate 1280 720 MatchHudInsets.zero (Some before) after
+                  |> snd
+
+              let shown = { snapshot with Face = face 90uy }
+              Expect.equal (regionsFrom snapshot shown).Length 1 "only the card, once its face is drawn"
+              Expect.isEmpty (regionsFrom shown shown) "nothing for the face already there"
+              Expect.equal (regionsFrom shown { snapshot with Face = face 91uy }).Length 1 "the card, for another man")
           testCase
               "raw simulation TimeSeconds never leaks into BroadcastClock or invalidates the scoreboard clock"
               (fun _ ->
@@ -189,7 +208,7 @@ let tests =
               let canvas = RecordingCanvas()
 
               try
-                  hud.Update(canvas, frame, stats, snapshot.Performance, None) |> ignore
+                  hud.Update(canvas, frame, stats, snapshot.Performance, None, None) |> ignore
 
                   Theme.currentTokens.Value <-
                       { oldTokens with
@@ -198,14 +217,14 @@ let tests =
                                   Accent = "#FF0077" } }
 
                   Expect.equal
-                      (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                      (hud.Update(canvas, frame, stats, snapshot.Performance, None, None))
                       [| hudRect 0 0 1160 698 |]
                       "theme revision"
 
                   Localization.setActive (if oldLocale = Locale.Es then Locale.En else Locale.Es)
 
                   Expect.equal
-                      (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                      (hud.Update(canvas, frame, stats, snapshot.Performance, None, None))
                       [| hudRect 0 0 1160 698 |]
                       "locale revision"
               finally
@@ -217,38 +236,38 @@ let tests =
               let whole = [| hudRect 0 0 600 400 |]
               let mutable drawn = 0
               let overlay = Some(fun (_: ICanvas) -> drawn <- drawn + 1)
-              hud.Update(canvas, frame, stats, snapshot.Performance, None) |> ignore
+              hud.Update(canvas, frame, stats, snapshot.Performance, None, None) |> ignore
 
               Expect.isEmpty
-                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None, None))
                   "an unchanged frame repaints nothing"
 
               Expect.equal
-                  (hud.Update(canvas, frame, stats, snapshot.Performance, overlay))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None, overlay))
                   whole
                   "the reading moves with the camera"
 
               Expect.equal
-                  (hud.Update(canvas, frame, stats, snapshot.Performance, overlay))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None, overlay))
                   whole
                   "every frame while it is on"
 
               Expect.equal drawn 2 "the reading is drawn on each of those frames"
 
               Expect.equal
-                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None, None))
                   whole
                   "turning it off clears it"
 
               Expect.isEmpty
-                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None, None))
                   "then the widgets go back to dirty regions")
           testCase "incremental redraws match a fresh full repaint including overlap and carrier removal" (fun _ ->
               for width, height in [ 1160, 698; 600, 400 ] do
                   use retained = new RetainedMatchHud(width, height)
                   let retainedCanvas = RecordingCanvas()
 
-                  retained.Update(retainedCanvas, frame, stats, snapshot.Performance, None)
+                  retained.Update(retainedCanvas, frame, stats, snapshot.Performance, None, None)
                   |> ignore
 
                   let updates =
@@ -266,13 +285,13 @@ let tests =
                   for next in updates do
                       retainedCanvas.Clear()
 
-                      retained.Update(retainedCanvas, next.Frame, next.Stats, next.Performance, None)
+                      retained.Update(retainedCanvas, next.Frame, next.Stats, next.Performance, next.Face, None)
                       |> ignore
 
                       use fresh = new RetainedMatchHud(width, height)
                       let freshCanvas = RecordingCanvas()
 
-                      fresh.Update(freshCanvas, next.Frame, next.Stats, next.Performance, None)
+                      fresh.Update(freshCanvas, next.Frame, next.Stats, next.Performance, next.Face, None)
                       |> ignore
 
                       Expect.equal retainedCanvas.Ops freshCanvas.Ops $"dirty redraw matches fresh at {width}x{height}")
@@ -296,12 +315,12 @@ let tests =
               let canvas = RecordingCanvas()
 
               let dirty =
-                  retained.Update(canvas, frame, stats, snapshot.Performance, None, insets)
+                  retained.Update(canvas, frame, stats, snapshot.Performance, None, None, insets)
 
               Expect.equal dirty [| hudRect 0 0 width height |] "initial render with insets"
 
               Expect.isEmpty
-                  (retained.Update(canvas, frame, stats, snapshot.Performance, None, insets))
+                  (retained.Update(canvas, frame, stats, snapshot.Performance, None, None, insets))
                   "unchanged with insets")
           testCase "FramePlan validates PitchControlPass before MainPass" (fun _ ->
               Expect.isOk StadiumFrame.plan "stadium frame plan validates")

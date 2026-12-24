@@ -12,6 +12,7 @@ open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.AppMsgs
 open Fenix.Icons
+open FootballEngine.Client.Match3D
 
 /// Layout and visual primitives shared by the Fenix screens. They read `Palette`, which
 /// `Palette.sync` refreshes from the game's appearance settings on every view.
@@ -432,6 +433,50 @@ module Ui =
                 : Point),
                 style
             )
+
+    /// The face the match draws for this player, in his club's shirt. The empty frame holds its place for the moment it
+    /// takes to draw.
+    let portrait (gs: GameState) (player: Player) (size: float32) : Element =
+        let kit =
+            match Player.clubOf player with
+            | _ when player.Position = GK -> ClubIdentity.keeperKit
+            | Some clubId -> ClubIdentity.kitOf gs clubId
+            | None ->
+                { Primary = "#5A6472"
+                  Secondary = "#5A6472"
+                  Trim = "#3A424E"
+                  Pattern = Plain }
+
+        let face =
+            Portraits.sitter player.Id (Player.physique gs.CurrentDate player) player.Look kit
+            |> Portraits.tryFind
+
+        let radius = size * 0.2f
+
+        // A row's height leaves too few pixels for shoulders: the face alone still tells one man from another.
+        let crop (ImageHandle image) : Rect option =
+            if size >= 56f then
+                None
+            else
+                Some
+                    { X = float32 image.Width * 0.15f
+                      Y = float32 image.Height * 0.08f
+                      Width = float32 image.Width * 0.70f
+                      Height = float32 image.Height * 0.70f }
+
+        Drawing.create [ width size; height size; shrink 0f ] (fun context ->
+            let bounds = context.Bounds
+            context.Canvas.DrawRoundedRect(bounds, radius, Some(fill Palette.bgCardHover), None)
+
+            face
+            |> Option.iter (fun image ->
+                context.Canvas.DrawImage(
+                    image,
+                    bounds,
+                    { ImageOptions.Default with
+                        Source = crop image
+                        CornerRadius = radius }
+                )))
 
     let shirtWithOutline
         (primary: Color)

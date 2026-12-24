@@ -973,6 +973,11 @@ module ShotsRunner =
 
                         let still (name: string) =
                             task {
+                                // A page asks for its faces when it first shows, and they arrive a moment later.
+                                let! _ =
+                                    until FootballEngine.Client.Match3D.Portraits.settled (TimeSpan.FromSeconds 10.0) 25
+
+                                let! _ = automation.NextFrame()
                                 let file = Path.Combine(opts.Dir, $"%02d{idx}_{name}.png")
                                 do! automation.CaptureTo file
                                 idx <- idx + 1
