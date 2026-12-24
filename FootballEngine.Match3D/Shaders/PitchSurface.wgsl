@@ -248,6 +248,49 @@ fn openToSky(world: vec3<f32>) -> f32 {
     return open * (1.0 - sphereCover(ball - world, BALL_RADIUS));
 }
 
+// A standing man as the lamps see him: an upright capsule over the middle of his boots.
+const MAN_HEIGHT = 1.72;
+const MAN_RADIUS = 0.17;
+// Past this the lowest lamp's ray clears a man's head.
+const LAMP_SHADOW_REACH = 2.7;
+
+// How much of each far lamp the men leave open to the grass. Only the nearest lamp's shadows are traced from the real
+// bodies; each of these takes a quarter of the light away, where an upright shape is all the eye can make out.
+fn lampsOpen(world: vec3<f32>) -> vec3<f32> {
+    var lamps = FAR_LAMPS;
+    var open = vec3<f32>(1.0);
+    for (var actor = 0u; actor < ACTORS; actor += 1u) {
+        let heel = camera.contacts[actor * 4u].xyz;
+        let near = heel.xz - world.xz;
+        // Almost all the grass is far from everybody, and leaves here before any lamp is looked at.
+        if dot(near, near) > LAMP_SHADOW_REACH * LAMP_SHADOW_REACH || heel.y < -1.0 {
+            continue;
+        }
+        let away = 0.5 * (near + camera.contacts[actor * 4u + 2u].xz - world.xz);
+        for (var index = 0; index < 3; index += 1) {
+            let level = lamps[index].xz;
+            let reach = length(level);
+            let flat = level / reach;
+            let along = dot(away, flat);
+            if along < -MAN_RADIUS {
+                continue;
+            }
+            let aside = abs(away.x * flat.y - away.y * flat.x);
+            // The ray towards the lamp passes the man at this height, and the lamp's width softens what lies further out.
+            let height = along * lamps[index].y / reach;
+            let soft = 0.05 + 0.05 * max(along, 0.0);
+            let width = mix(0.7, 1.15, smoothstep(0.7, 1.1, height)) * mix(1.0, 0.6, smoothstep(1.35, 1.5, height)) * MAN_RADIUS;
+            let cover = (1.0 - smoothstep(width - soft, width + soft, aside)) * (1.0 - smoothstep(MAN_HEIGHT - 2.0 * soft, MAN_HEIGHT + soft, height));
+            open[index] *= 1.0 - cover;
+        }
+    }
+    return open;
+}
+
+// Wet blades are darker, because water lets light into them, and smooth, because it fills their grain.
+const WET_TURF_DARK: f32 = 0.74;
+const WET_TURF_ROUGHNESS: f32 = 0.62;
+
 fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
     let toTile = vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
     let uv = world.xz * toTile;
@@ -326,7 +369,8 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     // Paint coats blades: it retains the grass normal and local occlusion rather than becoming a floating white ribbon.
     // Blades leaning away expose their smoother waxy cuticle; worn soil and paint stay matte.
     let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
-    let roughness = mix(stripeRoughness, 0.92, paint);
+    let roughness = mix(mix(stripeRoughness, 0.92, paint), WET_TURF_ROUGHNESS, camera.weather.z);
+    base *= mix(1.0, WET_TURF_DARK, camera.weather.z);
     let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world);
     // Paint fills the small gaps that would shade a bare sward.
     let visibility = sunlightVisibility(world, vec3<f32>(0.0, 1.0, 0.0)) * mix(hit.sun, 1.0, 0.5 * paint);

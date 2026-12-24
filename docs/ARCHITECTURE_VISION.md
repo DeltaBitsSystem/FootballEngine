@@ -336,7 +336,7 @@ These are opportunities, each to be judged by those four questions.
 | Analysis over every position of a match | Patterns, heatmaps and answers without waiting. |
 | Detailed bodies, cloth and contact-aware animation | Fatigue, intent and skill readable in how a player moves. |
 | Crowds of thousands that react to the match | Momentum and occasion you can feel. |
-| Lighting, night, weather and a pitch that wears | Places with character and matches you remember. |
+| A pitch that wears | Places with character and matches you remember. |
 | A director with cameras, replays and depth of field | Key moments with the impact they deserve. |
 | Culling, detail levels and GPU-driven drawing | All of the above at a steady frame rate. |
 
@@ -348,7 +348,7 @@ The game targets **Windows and Linux**. Platform-specific code stays at the edge
 
 - **Works:** a frame plan with shadow, main, bloom and output passes. High dynamic range, antialiasing, quality tiers, instancing, skinning on the GPU and motion matching for animation.
 - **Partial:** platform support. The 3D viewer runs on Linux through X11 or XWayland only. Pitch-side boards and scoreboards are in progress.
-- **Goal:** Windows support, and the opportunities above. There is no compute work, indirect drawing, crowd, weather or night yet.
+- **Goal:** Windows support, and the opportunities above. There is no compute work, indirect drawing yet.
 
 ---
 

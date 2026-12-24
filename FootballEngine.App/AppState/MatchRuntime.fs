@@ -301,7 +301,8 @@ type private MatchRuntime
               Round = fixture.Round
               Leg = None
               AggregateScore = None
-              SubstitutionRules = context.SubstitutionRules })
+              SubstitutionRules = context.SubstitutionRules
+              Environment = context.Environment })
 
     let run (dispatch: Msg -> unit) =
         try

@@ -48,6 +48,7 @@ let tests =
                     "PitchSurface"
                     "GrassDetail"
                     "SkyBackground"
+                    "Rain"
                     "MatchHud"
                     "PitchControlCompute"
                     "PitchControlOverlay" ] do

@@ -52,6 +52,7 @@ type KitMaterial =
         tintRole: bool *
         wind: KitWind
     | Led of baseColor: Vector3 * roughness: float32
+    | Lamp of baseColor: Vector3 * roughness: float32
 
 type StadiumKitData =
     {
@@ -260,6 +261,11 @@ module StadiumKit =
 
             if (optional element "emissiveContent").IsSome then
                 Led(baseColor, roughness)
+            elif
+                (optional element "emissive").IsSome
+                && element.GetProperty("emissive").GetSingle() > 0.0f
+            then
+                Lamp(baseColor, roughness)
             else
                 // Transmission is approximated as coverage: a broadcast lens sees clear glazing as mostly see-through.
                 let opacity = 1.0f - element.GetProperty("transmission").GetSingle()
@@ -277,6 +283,7 @@ module StadiumKit =
         match material with
         | Textured(_, _, _, alphaMask) -> alphaMask
         | Flat(_, _, _, opacity, _, _) -> opacity < 1.0f
+        | Lamp _
         | Led _ -> false
 
     let vertex
@@ -299,6 +306,8 @@ module StadiumKit =
                 Vector4(roughness, metallic, (if tintRole then 1.0f else 0.0f), float32 wind)
             | Led(baseColor, roughness) ->
                 uint32 StadiumSurface.KitLed, Vector4(baseColor, 1.0f), Vector4(screen.X, screen.Y, roughness, screen.Z)
+            | Lamp(baseColor, roughness) ->
+                uint32 StadiumSurface.KitLamp, Vector4(baseColor, 1.0f), Vector4(roughness, 0.0f, 0.0f, 0.0f)
 
         { Position = position
           Normal = normal

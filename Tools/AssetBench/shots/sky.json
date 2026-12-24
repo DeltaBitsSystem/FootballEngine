@@ -1,0 +1,11 @@
+{
+  "shots": [
+    { "name": "night-tv", "second": 95, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 26, "night": true },
+    { "name": "night-close", "second": 95, "eye": [3.0, 1.6, -3.5], "target": [0.0, 1.1, 0.0], "fov": 40, "night": true },
+    { "name": "night-ground", "second": 95, "eye": [-62.0, 24.0, -44.0], "target": [10.0, 4.0, 10.0], "fov": 60, "night": true },
+    { "name": "rain-tv", "second": 95, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 26, "rain": true },
+    { "name": "rain-low", "second": 95, "eye": [0.0, 1.8, -24.0], "target": [0.0, 1.4, 0.0], "fov": 34, "rain": true },
+    { "name": "night-rain-tv", "second": 95, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 26, "night": true, "rain": true },
+    { "name": "night-rain-low", "second": 95, "eye": [0.0, 1.8, -24.0], "target": [0.0, 1.4, 0.0], "fov": 34, "night": true, "rain": true }
+  ]
+}

@@ -12,7 +12,8 @@ type ProceduralScenePassSettings =
       InstanceCount: uint32
       WriteDepth: bool
       DepthCompare: CompareFunction
-      AlphaToCoverage: bool }
+      AlphaToCoverage: bool
+      Blended: bool }
 
 module ProceduralScenePassSettings =
     let grass =
@@ -23,7 +24,8 @@ module ProceduralScenePassSettings =
           InstanceCount = 224u * 224u
           WriteDepth = true
           DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
-          AlphaToCoverage = true }
+          AlphaToCoverage = true
+          Blended = false }
 
     let sky =
         { VertexEntry = "skyVs"
@@ -32,7 +34,19 @@ module ProceduralScenePassSettings =
           InstanceCount = 1u
           WriteDepth = false
           DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearerOrEqual
-          AlphaToCoverage = false }
+          AlphaToCoverage = false
+          Blended = false }
+
+    let rain =
+        { VertexEntry = "rainVs"
+          FragmentEntry = "rainFs"
+          VertexCount = 6u
+          // Must match RAIN_DROPS in Rain.wgsl.
+          InstanceCount = 40000u
+          WriteDepth = false
+          DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
+          AlphaToCoverage = false
+          Blended = true }
 
 /// Vertex-ID passes reuse scene bindings without allocating or uploading generated geometry. The pipeline belongs to
 /// the shared cache; this pass only encodes it.
@@ -63,6 +77,12 @@ type ProceduralScenePass private (pipeline: GpuRenderPipeline, settings: Procedu
                     DepthStencilSpec.depth depthFormat settings.WriteDepth settings.DepthCompare
                 )
                 |> RenderPipelineSpec.withSamples (int samples)
+
+            let spec =
+                if settings.Blended then
+                    RenderPipelineSpec.withBlend ColorBlend.Premultiplied spec
+                else
+                    spec
 
             let pipeline = cache.GetOrAdd(spec, gpu.CreateRenderPipeline)
             new ProceduralScenePass(pipeline, settings))

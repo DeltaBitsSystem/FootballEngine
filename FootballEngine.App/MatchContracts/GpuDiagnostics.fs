@@ -61,6 +61,14 @@ module ViewerDiagnostics =
 
     let stadiumPin () = Volatile.Read(&pinnedStadium)
 
+    /// A capture run asks for one sky whatever the fixture drew; live play leaves it unset.
+    let mutable private pinnedSky: struct (bool * bool) voption = ValueNone
+
+    /// Night, then rain.
+    let pinSky (sky: struct (bool * bool) voption) = pinnedSky <- sky
+
+    let skyPin () = pinnedSky
+
     /// Asset review stands recipe athletes in a row (Showcase.fs reads the file); live play leaves it unset.
     let mutable private pinnedShowcase: string option = None
 

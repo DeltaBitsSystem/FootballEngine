@@ -249,6 +249,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                 active.SetShowPitchControl showPitchControl
                 active.SetHudInsets hudInsets
                 active.SetStadium(PitchStadium.ofFixture state.Binding.Fixture)
+                active.SetSky(MatchSky.shown state.Binding.Fixture.Environment)
 
                 match dressed with
                 | Some(fixture, pin, _) when

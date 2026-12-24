@@ -176,6 +176,26 @@ module Shots =
         | "modeditor" -> Some Route.ModEditor
         | _ -> None
 
+    /// One photograph of the match, always under the sky it names, whatever the fixture drew.
+    type ViewerStill =
+        { Number: int
+          Name: string
+          Second: int
+          Camera: ViewerCamera
+          Lens: FootballEngine.Client.Match3D.ViewerCameraFrame option
+          Night: bool
+          Rain: bool }
+
+    /// The game's own cameras; a scene is played under the sky in its name.
+    let internal standardStill (number, name: string, second, camera) =
+        { Number = number
+          Name = name
+          Second = second
+          Camera = camera
+          Lens = None
+          Night = name.StartsWith("night", StringComparison.Ordinal)
+          Rain = name.EndsWith("rain", StringComparison.Ordinal) }
+
     /// A shot list for `--viewer-inspect`: fixed lenses in pitch metres (x along the pitch, y up, z towards the main
     /// stand), kept in the repository so a before and an after are the same photograph.
     let internal inspectionShots (path: string) =
@@ -189,11 +209,18 @@ module Shots =
 
                 Numerics.Vector3(values[0], values[1], values[2])
 
-            index + 1,
-            shot.GetProperty("name").GetString(),
-            shot.GetProperty("second").GetInt32(),
-            ViewerCamera.Broadcast,
-            Some(ViewerCamera.inspection (point "eye") (point "target") (shot.GetProperty("fov").GetSingle())))
+            let flag (name: string) =
+                match shot.TryGetProperty name with
+                | true, value -> value.GetBoolean()
+                | _ -> false
+
+            { Number = index + 1
+              Name = shot.GetProperty("name").GetString()
+              Second = shot.GetProperty("second").GetInt32()
+              Camera = ViewerCamera.Broadcast
+              Lens = Some(ViewerCamera.inspection (point "eye") (point "target") (shot.GetProperty("fov").GetSingle()))
+              Night = flag "night"
+              Rain = flag "rain" })
         |> List.ofSeq
 
     /// One player or the ball followed for consecutive frames of match time, for `--viewer-motion`. Motion cannot be

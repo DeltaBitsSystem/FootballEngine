@@ -5,13 +5,17 @@ open System
 /// The pitch and the air of one match, fixed before kick-off. Grass length is in metres (a few centimetres),
 /// moisture and firmness run 0..1, wind is the air's velocity over the pitch, temperature is in Celsius.
 type MatchEnvironment =
-    { GrassLength: float<meter>
-      Moisture: float
-      Firmness: float
-      WindX: float<meterPerSecond>
-      WindY: float<meterPerSecond>
-      Temperature: float
-      Altitude: float<meter> }
+    {
+        GrassLength: float<meter>
+        Moisture: float
+        Firmness: float
+        WindX: float<meterPerSecond>
+        WindY: float<meterPerSecond>
+        Temperature: float
+        Altitude: float<meter>
+        /// Played after dark under the floodlights. Only what is seen depends on it.
+        Night: bool
+    }
 
 module MatchEnvironment =
 
@@ -21,6 +25,14 @@ module MatchEnvironment =
     [<Literal>]
     let private NeutralTemperature = 15.0
 
+    /// Moisture from which it is raining; the drier values are dew and sprinklers.
+    [<Literal>]
+    let Raining = 0.4
+
+    // Television spreads a round over the afternoon and the evening, with the evening slots a little fewer.
+    [<Literal>]
+    let private NightShare = 0.45
+
     /// Mown mid-length turf, damp ground of middling hardness, still air at 15 C at sea level.
     let neutral: MatchEnvironment =
         { GrassLength = NeutralGrass * 1.0<meter>
@@ -29,7 +41,8 @@ module MatchEnvironment =
           WindX = 0.0<meterPerSecond>
           WindY = 0.0<meterPerSecond>
           Temperature = NeutralTemperature
-          Altitude = 0.0<meter> }
+          Altitude = 0.0<meter>
+          Night = false }
 
     /// The ball a match flies: turf resistance and bounce from grass, moisture and firmness, air density from
     /// altitude and temperature, and the wind. Every factor is exactly 1 on the neutral environment.
@@ -71,7 +84,11 @@ module MatchEnvironment =
         let temperature = seasonal + (uniform 0UL - 0.5) * 8.0
         let wet = uniform 1UL < 0.3
 
-        let moisture = if wet then 0.4 + 0.6 * uniform 2UL else 0.15 * uniform 2UL
+        let moisture =
+            if wet then
+                Raining + (1.0 - Raining) * uniform 2UL
+            else
+                0.15 * uniform 2UL
 
         let grass = 0.02 + 0.015 * uniform 3UL
         let firmness = 0.3 + 0.5 * uniform 4UL * (1.0 - 0.5 * moisture)
@@ -85,4 +102,5 @@ module MatchEnvironment =
           WindX = speed * cos heading * 1.0<meterPerSecond>
           WindY = speed * sin heading * 1.0<meterPerSecond>
           Temperature = temperature
-          Altitude = 0.0<meter> }
+          Altitude = 0.0<meter>
+          Night = uniform 7UL < NightShare }

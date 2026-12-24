@@ -78,6 +78,8 @@ type WebGpuStadiumRenderer
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
     let mutable requestedDress: FixtureDress option = None
+    let mutable sun = assets.Sun
+    let mutable lightViewProjection = assets.LightViewProjection
 
     let mutable carrierFace: struct (FootballEngine.PlayerId * Fenix.Core.ImageHandle) voption =
         ValueNone
@@ -330,8 +332,8 @@ type WebGpuStadiumRenderer
               JointCount = character.JointCount
               Soles = soles
               BallMeshRadius = MatchBallMesh.radius
-              Sun = assets.Sun
-              LightViewProjection = assets.LightViewProjection
+              Sun = sun
+              LightViewProjection = lightViewProjection
               BoardPerimeter = perimeter
               BoardFascia = fascia }
 
@@ -606,7 +608,8 @@ type WebGpuStadiumRenderer
                   ShowPitchControl = showPitchControl
                   ShowHud = ViewerDiagnostics.cameraPin().IsNone
                   Draws = draws ()
-                  ShowGrassDetail = showGrassDetail }
+                  ShowGrassDetail = showGrassDetail
+                  Raining = sun.Rain > 0.0f }
 
             let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 2)
 
@@ -669,6 +672,18 @@ type WebGpuStadiumRenderer
 
     /// Takes effect on the next rendered frame; an unchanged identity costs nothing.
     member _.SetStadium(identity: StadiumIdentity) = requestedStadium <- identity
+
+    /// The hour and the weather of the match.
+    member _.SetSky(environment: FootballEngine.Core.Match.MatchEnvironment) =
+        let wanted = MatchSky.ofEnvironment assets.Sun environment
+
+        if wanted <> sun then
+            // The stands' shadow map was drawn from where the light stood before.
+            if wanted.Direction <> sun.Direction then
+                resources |> Option.iter _.Shadows.InvalidateStatic()
+
+            sun <- wanted
+            lightViewProjection <- DirectionalShadow.viewProjection assets.Shadow wanted.Direction
 
     /// The fixture's kits and looks; the renderer packs them for whoever is on the pitch.
     member _.SetDress(dress: FixtureDress) =

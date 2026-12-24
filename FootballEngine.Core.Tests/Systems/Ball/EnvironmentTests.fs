@@ -156,6 +156,8 @@ module EnvironmentTests =
                   Expect.notEqual (MatchEnvironment.draw 7UL 3) (MatchEnvironment.draw 8UL 3) "other seed, other pitch"
 
                   let mutable wet = 0
+                  let mutable nights = 0
+                  let mutable wetNights = 0
                   let total = 2400
 
                   for i in 0 .. total - 1 do
@@ -169,11 +171,22 @@ module EnvironmentTests =
                       Expect.isTrue (wind <= 8.0 + 1e-9) "wind speed"
                       Expect.equal env.Altitude 0.0<meter> "sea level"
 
-                      if env.Moisture >= 0.4 then
+                      if env.Moisture >= MatchEnvironment.Raining then
                           wet <- wet + 1
+
+                      if env.Night then
+                          nights <- nights + 1
+
+                          if env.Moisture >= MatchEnvironment.Raining then
+                              wetNights <- wetNights + 1
 
                   let share = float wet / float total
                   Expect.isTrue (share > 0.2 && share < 0.4) $"rain share {share}"
+                  let nightShare = float nights / float total
+                  Expect.isTrue (nightShare > 0.4 && nightShare < 0.5) $"night share {nightShare}"
+                  // One hash for both would only ever show rain by day or only by night.
+                  let together = float wetNights / float total
+                  Expect.floatClose { absolute = 0.03; relative = 0.0 } together (share * nightShare) "independent"
 
                   let mean month =
                       [ for i in 0..199 -> (MatchEnvironment.draw (uint64 i + 1000UL) month).Temperature ]

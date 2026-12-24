@@ -113,7 +113,7 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
     let view = normalize(camera.position.xyz - world);
     let nv = max(dot(normal, view), 0.0);
     let nl = max(dot(normal, camera.sunAndEnvironment.xyz), 0.0);
-    let ambient = textureSampleLevel(environmentMap, environmentSampler, environmentUv(normal), 6, 0.0).rgb * camera.sunAndEnvironment.w * ao;
+    let ambient = environmentLight(normal, 6) * camera.sunAndEnvironment.w * ao;
     if textile {
         // A restrained grazing fibre lobe distinguishes cloth without bleaching the teams' kit colours.
         let sheen = pow(1.0 - nv, 4.0) * 0.14;
@@ -151,7 +151,7 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
         // leaves the globe open. The smooth globe normal keeps the catch light a clean point instead of a smear.
         let reflection = reflect(-view, geometricNormal);
         let coat = 0.02 + 0.98 * pow(1.0 - max(dot(geometricNormal, view), 0.0), 5.0);
-        let sky = textureSampleLevel(environmentMap, environmentSampler, environmentUv(reflection), 0, 0.0).rgb * camera.sunAndEnvironment.w;
+        let sky = environmentLight(reflection, 0) * camera.sunAndEnvironment.w;
         let glint = pow(max(dot(reflection, camera.sunAndEnvironment.xyz), 0.0), 900.0) * 40.0 * visibility;
         radiance = radiance + texelAlpha * coat * (sky + camera.sunRadiance.rgb * glint);
     }

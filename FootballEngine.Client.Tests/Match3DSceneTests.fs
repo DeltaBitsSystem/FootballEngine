@@ -57,7 +57,11 @@ let private renderFrame (players: RenderPlayer array) (ball: RenderBall) : Rende
 let private sun: SunState =
     { Direction = Vector3.Normalize(Vector3(0.3f, 0.8f, 0.5f))
       Radiance = Vector3(1.0f, 0.9f, 0.8f)
-      EnvironmentIntensity = 0.5f }
+      EnvironmentIntensity = 0.5f
+      Night = 1.0f
+      Cloud = 0.25f
+      Wet = 0.75f
+      Rain = 0.6f }
 
 let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
     { CameraMode = mode
@@ -113,13 +117,14 @@ let tests =
               Expect.equal CameraUniform.position 464 "position at byte 1856"
               Expect.equal CameraUniform.sunAndEnvironment 468 "sunAndEnvironment at byte 1872"
               Expect.equal CameraUniform.sunRadiance 472 "sunRadiance at byte 1888"
-              Expect.equal CameraUniform.lightViewProjection 476 "lightViewProjection at byte 1904"
-              Expect.equal CameraUniform.movingLightViewProjection 492 "movingLightViewProjection at byte 1968"
-              Expect.equal CameraUniform.inverseViewProjection 508 "inverseViewProjection at byte 2032"
-              Expect.equal CameraUniform.boardPerimeter 524 "boardPerimeter at byte 2096"
-              Expect.equal CameraUniform.boardFascia 528 "boardFascia at byte 2112"
-              Expect.equal CameraUniform.contacts 532 "contacts at byte 2128"
-              Expect.equal CameraUniform.elementCount 932 "four boot points for each of 25 actors end at byte 3728")
+              Expect.equal CameraUniform.weather 476 "weather at byte 1904"
+              Expect.equal CameraUniform.lightViewProjection 480 "lightViewProjection at byte 1920"
+              Expect.equal CameraUniform.movingLightViewProjection 496 "movingLightViewProjection at byte 1984"
+              Expect.equal CameraUniform.inverseViewProjection 512 "inverseViewProjection at byte 2048"
+              Expect.equal CameraUniform.boardPerimeter 528 "boardPerimeter at byte 2112"
+              Expect.equal CameraUniform.boardFascia 532 "boardFascia at byte 2128"
+              Expect.equal CameraUniform.contacts 536 "contacts at byte 2144"
+              Expect.equal CameraUniform.elementCount 936 "four boot points for each of 25 actors end at byte 3744")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
               let camera: CameraState =
@@ -171,6 +176,10 @@ let tests =
               Expect.equal data[CameraUniform.position + 3] 12.5f "wind clock sits in the w of position"
               Expect.equal data[CameraUniform.sunAndEnvironment + 3] 0.5f "environment intensity sits in w"
               Expect.equal data[CameraUniform.sunRadiance + 3] 0.0f "sunRadiance w is kept zero"
+              Expect.equal data[CameraUniform.weather] 1.0f "night"
+              Expect.equal data[CameraUniform.weather + 1] 0.25f "cloud"
+              Expect.equal data[CameraUniform.weather + 2] 0.75f "wet"
+              Expect.equal data[CameraUniform.weather + 3] 0.6f "rain"
               Expect.equal data[CameraUniform.lightViewProjection] 2.0f "light matrix M11"
               Expect.equal data[CameraUniform.movingLightViewProjection] 3.0f "moving casters' light matrix M11"
               Expect.equal data[CameraUniform.contacts + 99 * 4] 99.0f "the last boot"

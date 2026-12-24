@@ -32,9 +32,16 @@ type CameraState =
       Aspect: float32 }
 
 type SunState =
-    { Direction: Vector3
-      Radiance: Vector3
-      EnvironmentIntensity: float32 }
+    {
+        Direction: Vector3
+        Radiance: Vector3
+        EnvironmentIntensity: float32
+        /// Shares from 0 to 1: how far night, cloud and water have taken over, and how hard it is raining.
+        Night: float32
+        Cloud: float32
+        Wet: float32
+        Rain: float32
+    }
 
 /// Everything the GPU needs for one frame's scene. Built once per frame; the renderer only copies it to buffers.
 type SceneFrame =

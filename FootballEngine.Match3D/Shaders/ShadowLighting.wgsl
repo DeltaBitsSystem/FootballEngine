@@ -75,6 +75,10 @@ fn sunlightVisibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
     // Per-position rotation turns the fixed tap pattern into fine noise that MSAA and the eye average out.
     let angle = fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.2831853;
     let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
+    if camera.weather.x > 0.5 {
+        // Floodlights stand above the roofs, so no stand comes between them and the grass.
+        return movingVisibility(world, normal, rotation) * lampReach(world);
+    }
     let still = stadiumVisibility(world, normal, rotation);
     if still <= 0.0 {
         return 0.0;

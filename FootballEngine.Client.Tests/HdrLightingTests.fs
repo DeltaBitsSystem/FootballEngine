@@ -249,6 +249,58 @@ let tests =
                       (camera (Vector3(0.0f, 20.0f, 0.0f)) (Vector3(0.0f, 60.0f, 1.0f)))
 
               Expect.isTrue (Single.IsFinite(away.GetDeterminant()) && away.M11 = away.M11) "finite")
+          testCase "the weather the engine drew decides the light" (fun _ ->
+              let day: SunState =
+                  { Direction = daylight.SunDirection
+                    Radiance = daylight.SunRadiance
+                    EnvironmentIntensity = daylight.EnvironmentIntensity
+                    Night = 0.0f
+                    Cloud = 0.0f
+                    Wet = 0.0f
+                    Rain = 0.0f }
+
+              let neutral = FootballEngine.Core.Match.MatchEnvironment.neutral
+              let sky = MatchSky.ofEnvironment day
+              Expect.equal (sky neutral) day "a dry afternoon is the authored day"
+              Expect.equal (sky { neutral with Moisture = 0.39 }) day "damp ground is not rain"
+
+              let rain = sky { neutral with Moisture = 0.4 }
+              Expect.equal rain.Direction day.Direction "the sun has not moved"
+              Expect.isLessThan rain.Radiance.X (day.Radiance.X * 0.5f) "clouds hide it"
+              Expect.isGreaterThan rain.Rain 0.0f "and it falls"
+
+              Expect.isGreaterThan
+                  (sky { neutral with Moisture = 1.0 }).Rain
+                  rain.Rain
+                  "wetter ground comes from heavier rain"
+
+              let night = sky { neutral with Night = true }
+              Expect.equal (struct (night.Night, night.Rain, night.Cloud)) (struct (1.0f, 0.0f, 0.0f)) "a clear night"
+              Expect.notEqual night.Direction day.Direction "a lamp, not the sun"
+
+              // The shader draws the other three corners; together the four stand in a rectangle around the pitch.
+              let source = ViewerShaders.source "EnvironmentLighting" |> Option.defaultValue ""
+              let lamps = source.Substring(source.IndexOf "FAR_LAMPS")
+
+              let corners =
+                  [ for m in
+                        System.Text.RegularExpressions.Regex.Matches(
+                            lamps.Substring(0, lamps.IndexOf ';'),
+                            @"\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)"
+                        ) do
+                        let part (i: int) =
+                            Single.Parse(m.Groups[i].Value, Globalization.CultureInfo.InvariantCulture)
+
+                        Vector3(part 1, part 2, part 3) ]
+
+              Expect.hasLength corners 3 "three lamps in the shader"
+
+              let total = List.fold (+) night.Direction corners
+              Expect.isLessThan (abs total.X + abs total.Z) 0.001f "one lamp in each corner"
+
+              for lamp in corners do
+                  Expect.floatClose Accuracy.low (float (lamp.Length())) 1.0 "a direction"
+                  Expect.floatClose Accuracy.low (float lamp.Y) (float night.Direction.Y) "all as high")
           testCase "caster and receiver use the configured surround extent" (fun _ ->
               let read (name: string) =
                   ViewerShaders.source (Path.GetFileNameWithoutExtension name)

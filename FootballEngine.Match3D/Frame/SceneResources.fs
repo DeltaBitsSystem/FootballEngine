@@ -34,7 +34,8 @@ type SceneResources
         scoreboard: GpuTexture,
         shadows: Fenix.Engine.Render.WebGPU.DirectionalShadowPass,
         grass: ProceduralScenePass,
-        sky: ProceduralScenePass
+        sky: ProceduralScenePass,
+        rain: ProceduralScenePass
     ) =
     static let samplerSpec addressU addressVW anisotropy lodMax : SamplerSpec =
         { SamplerSpec.linearClamp with
@@ -297,7 +298,8 @@ type SceneResources
                 "PitchConstants"
                 "PitchSurface"
                 "GrassDetail"
-                "SkyBackground" ]
+                "SkyBackground"
+                "Rain" ]
               |> List.map (fun name -> $"#import {name}")
               |> String.concat "\n"
               "CameraUniform", CameraUniform.wgsl
@@ -465,6 +467,7 @@ type SceneResources
 
         let grass = procedural ProceduralScenePassSettings.grass
         let sky = procedural ProceduralScenePassSettings.sky
+        let rain = procedural ProceduralScenePassSettings.rain
 
         new SceneResources(
             owner,
@@ -480,7 +483,8 @@ type SceneResources
             scoreboard,
             shadows,
             grass,
-            sky
+            sky,
+            rain
         )
 
     let mutable disposed = false
@@ -505,6 +509,7 @@ type SceneResources
     member _.Shadows = shadows
     member _.Grass = grass
     member _.Sky = sky
+    member _.Rain = rain
 
     /// Called when the fixture or club colours change, not per frame.
     member _.UploadBoardStrips(pixels: BoardPixels) = uploadBoard boardStrips pixels

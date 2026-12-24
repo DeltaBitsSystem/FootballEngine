@@ -47,6 +47,11 @@ const CROWD_SURFACE: u32 = 34u;
 // The streets around the ground (StadiumDistrict.fs). Openings are shares of a window bay and a storey.
 const FACADE: u32 = 35u;
 const FOLIAGE: u32 = 36u;
+const KIT_LAMP: u32 = 37u;
+// Far past white, so the bloom gives a lit lamp its halo.
+const LAMP_GLOW: vec3<f32> = vec3<f32>(46.0, 48.0, 50.0);
+const WINDOW_GLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.19);
+const WINDOWS_LIT: f32 = 0.38;
 const WINDOW_HALF: vec2<f32> = vec2<f32>(0.20, 0.25);
 const WINDOW_FRAME: vec2<f32> = vec2<f32>(0.022, 0.024);
 const SHOP_HALF: vec2<f32> = vec2<f32>(0.44, 0.40);
@@ -463,6 +468,7 @@ fn barCover(at: f32, width: f32, low: f32, high: f32) -> f32 {
 
 struct Street {
     base: vec3<f32>,
+    glow: vec3<f32>,
     roughness: f32,
     ao: f32,
 }
@@ -493,7 +499,9 @@ fn facade(uv: vec2<f32>, wall: vec3<f32>, params: vec4<f32>, duvdx: vec2<f32>, d
     base = mix(base, vec3<f32>(0.52, 0.51, 0.48), max(sill, opening - pane));
     base = mix(base, glass * (1.0 - 0.6 * lintel), pane);
     let foot = mix(0.72, 1.0, smoothstep(0.0, 1.6, world.y));
-    return Street(base, mix(0.90, 0.14, pane), foot * (1.0 - 0.35 * lintel * opening));
+    let someone = mix(select(0.0, 0.45 + 0.55 * fract(own * 7.3), own < WINDOWS_LIT), 0.28, smoothstep(0.3, 1.0, max(width.x, width.y)));
+    let glow = WINDOW_GLOW * pane * camera.weather.x * select(someone, 1.0, shop);
+    return Street(base, glow, mix(0.90, 0.14, pane), foot * (1.0 - 0.35 * lintel * opening));
 }
 
 // Three planes of noise stand in for noise through space, so a clump keeps its shape on every side of the crown.
@@ -601,6 +609,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         base = street.base;
         roughness = street.roughness;
         ao = street.ao;
+        emitted = street.glow;
         bowl = OPEN_AIR;
     } else if input.surface == FOLIAGE {
         let footprint = length(dpdxWorld) + length(dpdyWorld);
@@ -616,6 +625,9 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
             leafNoise(input.world + vec3<f32>(0.0, 0.0, 9.0), LEAF_CLUMP)) - 0.5));
         roughness = 0.88;
         bowl = OPEN_AIR;
+    } else if input.surface == KIT_LAMP {
+        roughness = input.params.x;
+        emitted = LAMP_GLOW * camera.weather.x;
     } else {
         roughness = input.params.z;
         emitted = ledScreen(input, normal, duvdx, duvdy);
@@ -930,7 +942,7 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     if input.surface >= 16u {
         let kit = shadeKit(input, normal, dpdxWorld, dpdyWorld, duvdx, duvdy);
         // A lit screen makes its own light. Alpha over one tells the output pass that contact shade cannot dim it.
-        return vec4<f32>(kit.colour, select(1.0, 2.0, input.surface == KIT_LED));
+        return vec4<f32>(kit.colour, select(1.0, 2.0, input.surface == KIT_LED || input.surface == KIT_LAMP));
     }
     if input.surface == 7u {
         return vec4<f32>(shadeMatchBall(input.uv, normal, input.world), 1.0);

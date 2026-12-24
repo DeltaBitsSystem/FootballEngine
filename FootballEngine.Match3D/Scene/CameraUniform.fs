@@ -15,6 +15,7 @@ module CameraUniform =
                   "position", Fenix.Gpu.UniformType.Vec4
                   "sunAndEnvironment", Fenix.Gpu.UniformType.Vec4
                   "sunRadiance", Fenix.Gpu.UniformType.Vec4
+                  "weather", Fenix.Gpu.UniformType.Vec4
                   "lightViewProjection", Fenix.Gpu.UniformType.Mat4
                   "movingLightViewProjection", Fenix.Gpu.UniformType.Mat4
                   "inverseViewProjection", Fenix.Gpu.UniformType.Mat4
@@ -32,6 +33,7 @@ module CameraUniform =
     let position = layout.ElementOffset "position"
     let sunAndEnvironment = layout.ElementOffset "sunAndEnvironment"
     let sunRadiance = layout.ElementOffset "sunRadiance"
+    let weather = layout.ElementOffset "weather"
     let lightViewProjection = layout.ElementOffset "lightViewProjection"
     let movingLightViewProjection = layout.ElementOffset "movingLightViewProjection"
     let inverseViewProjection = layout.ElementOffset "inverseViewProjection"
@@ -64,6 +66,7 @@ module CameraUniform =
 
         // The shader never reads the w of sunRadiance; it is kept zero so the uniform bytes stay deterministic.
         writeVector data sunRadiance sun.Radiance.X sun.Radiance.Y sun.Radiance.Z 0.0f
+        writeVector data weather sun.Night sun.Cloud sun.Wet sun.Rain
         Math.writeGpu data lightViewProjection scene.LightViewProjection
         Math.writeGpu data movingLightViewProjection scene.MovingLightViewProjection
         Math.writeGpu data inverseViewProjection scene.Camera.Inverse

@@ -43,7 +43,8 @@ Consequences:
 ## Lighting the assets are judged under
 
 Daylight first: a clear sky, sun about 40 to 55 degrees high, AgX view transform, no bloom or grading to hide
-defects. Night and rain come later and must not require re-authoring albedo. Never bake lighting or ambient
+defects. Night and rain are made in the shaders from the same clear day (`MatchSky.fs`), so no
+albedo is authored for them; check a new asset under them with `dotnet fsi scripts/dev.fsx viewer sky`. Never bake lighting or ambient
 occlusion into albedo.
 
 ## Materials

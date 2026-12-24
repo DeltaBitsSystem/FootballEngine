@@ -600,11 +600,11 @@ module ShotsRunner =
                             [ 1, "kickoff-tv", 1, ViewerCamera.Broadcast
                               3, "closeup-dribble", 95, ViewerCamera.CloseUp
                               2, "corner-behind-goal", 600, ViewerCamera.BehindGoal
-                              6, "night-rain-PLACEHOLDER-day", 3000, ViewerCamera.Broadcast
+                              6, "night-rain", 3000, ViewerCamera.Broadcast
                               4, "goal", opts.ViewerGoalSecond, ViewerCamera.Touchline
                               // Minute 30 until pitch wear exists (F6): reaching minute 80 costs minutes per capture run.
                               5, "minute-30-above", 1800, ViewerCamera.Tactical ]
-                            |> List.map (fun (number, name, second, camera) -> number, name, second, camera, None)
+                            |> List.map Shots.standardStill
 
                         // The renderer would only trace a bad recipe; the bench must say what is wrong before it captures.
                         let recipeErrors =
@@ -638,7 +638,7 @@ module ShotsRunner =
                             | Some path, _
                             | None, Some path -> Shots.inspectionShots path
                             | None, None -> standardScenes
-                            |> List.sortBy (fun (_, _, second, _, _) -> second)
+                            |> List.sortBy _.Second
 
                         match opts.Args |> Array.tryFindIndex ((=) "--viewer-stadium") with
                         | Some index when index + 1 < opts.Args.Length ->
@@ -709,7 +709,9 @@ module ShotsRunner =
                             else
                                 []
 
-                        for number, name, second, camera, inspection in stills do
+                        for still in stills do
+                            let number, name, second, camera =
+                                still.Number, still.Name, still.Second, still.Camera
                             // Grass wind is the renderer's only clock input, so pinning it to the scene second keeps captures reproducible.
                             ViewerDiagnostics.pinWindSeconds (Some(float second))
                             // Holding first makes the worker stop exactly on the scene second instead of overshooting it.
@@ -719,7 +721,8 @@ module ShotsRunner =
                                 do! skipTo second
 
                             dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera))
-                            ViewerDiagnostics.pinCamera inspection
+                            ViewerDiagnostics.pinCamera still.Lens
+                            ViewerDiagnostics.pinSky (ValueSome(struct (still.Night, still.Rain)))
                             do! Task.Delay 1500
                             ViewerDiagnostics.beginWindow ()
 
@@ -827,6 +830,7 @@ module ShotsRunner =
                                 printfn $"[motion] {sequence.Name}: {sequence.Frames} frames from {sequence.Second}s"
 
                         ViewerDiagnostics.pinCamera None
+                        ViewerDiagnostics.pinSky ValueNone
                         ViewerDiagnostics.pinWindSeconds None
                         writer.WriteEndObject()
                         writer.Flush()

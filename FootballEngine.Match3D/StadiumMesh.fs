@@ -20,6 +20,7 @@ type StadiumMesh(kit: StadiumKitData) =
         | Textured(layer, _, _, alphaMask) -> Textured(layer, colour, false, alphaMask)
         | Flat(_, roughness, metallic, opacity, _, wind) -> Flat(colour, roughness, metallic, opacity, false, wind)
         | Led(_, roughness) -> Led(colour, roughness)
+        | Lamp(_, roughness) -> Lamp(colour, roughness)
 
     member _.Add(material: KitMaterial, position: Vector3, normal: Vector3, uv: Vector2) =
         vertices.Add(

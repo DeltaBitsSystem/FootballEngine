@@ -18,8 +18,71 @@ const SHADE_NEUTRAL: f32 = 0.80;
 const SHADE_GAIN: f32 = 1.70;
 const LUMINANCE: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
 
+// What the authored clear day becomes under cloud or after dark. The map keeps giving the shape of the light, sky above
+// and lit ground below; the weather decides its colour and strength.
+const CLOUD_TINT: vec3<f32> = vec3<f32>(0.95, 1.0, 1.05);
+// After dark nothing but the glow of the city comes from above, while the lit pitch and stands still throw light up.
+const NIGHT_ABOVE: vec3<f32> = vec3<f32>(0.050, 0.062, 0.090);
+const NIGHT_AROUND: vec3<f32> = vec3<f32>(0.19, 0.21, 0.22);
+
+fn weathered(day: vec3<f32>, up: f32) -> vec3<f32> {
+    let level = dot(day, LUMINANCE);
+    let light = mix(day, level * CLOUD_TINT, camera.weather.y);
+    return mix(light, level * mix(NIGHT_AROUND, NIGHT_ABOVE, smoothstep(-0.05, 0.45, up)), camera.weather.x);
+}
+
+fn environmentLight(direction: vec3<f32>, level: i32) -> vec3<f32> {
+    // The sun and the clouds of the map must not show in a polished surface once they are gone from the sky.
+    let softest = select(level, max(level, 4), camera.weather.x + camera.weather.y > 0.5);
+    return weathered(textureSampleLevel(environmentMap, environmentSampler, environmentUv(direction), softest, 0.0).rgb, direction.y);
+}
+
+// The corner lamps besides the one that casts the sharp shadows (MatchSky.fs), as directions towards them.
+const FAR_LAMPS = array<vec3<f32>, 3>(
+    vec3<f32>(0.62017, 0.62017, 0.48013),
+    vec3<f32>(-0.62017, 0.62017, -0.48013),
+    vec3<f32>(0.62017, 0.62017, -0.48013));
+// Lamps are aimed at the grass: past the touchline their light falls away, and the people in the stands get its edge.
+const LAMP_POOL: vec2<f32> = vec2<f32>(56.0, 38.0);
+const LAMP_FALL: f32 = 20.0;
+const LAMP_STANDS: f32 = 0.07;
+const LAMP_STREET: f32 = 0.02;
+
+fn lampReach(world: vec3<f32>) -> f32 {
+    let beyond = length(max(abs(world.xz) - LAMP_POOL, vec2<f32>(0.0)));
+    let stands = mix(1.0, LAMP_STANDS, smoothstep(0.0, LAMP_FALL, beyond));
+    return mix(stands, LAMP_STREET, smoothstep(LAMP_FALL * 1.6, LAMP_FALL * 2.6, beyond));
+}
+
 fn groundBounce(radiance: vec3<f32>, downward: f32, neutral: f32, gain: f32) -> vec3<f32> {
     return mix(radiance, vec3<f32>(dot(radiance, LUMINANCE)), neutral * downward) * mix(1.0, gain, downward);
+}
+
+// Three more lamps, each with the soft shadow of the men who stand in its way.
+fn lampsOver(base: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, world: vec3<f32>, alpha2: f32, k: f32, nv: f32, f0: vec3<f32>, metallic: f32) -> vec3<f32> {
+    var lamps = FAR_LAMPS;
+    var sum = vec3<f32>(0.0);
+    var open = vec3<f32>(1.0);
+    if world.y < 0.06 {
+        open = lampsOpen(world);
+    }
+    for (var index = 0; index < 3; index += 1) {
+        let light = lamps[index];
+        let nl = dot(normal, light);
+        if nl <= 0.0 {
+            continue;
+        }
+        let halfVector = normalize(light + view);
+        let nh = max(dot(normal, halfVector), 0.0);
+        let vh = max(dot(view, halfVector), 0.0);
+        let distribution = alpha2 / max(3.14159265359 * pow(nh * nh * (alpha2 - 1.0) + 1.0, 2.0), 0.000001);
+        let geometry = (nl / max(nl * (1.0 - k) + k, 0.001)) * (nv / (nv * (1.0 - k) + k));
+        let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vh, 5.0);
+        let response = base * (vec3<f32>(1.0) - fresnel) * (1.0 - metallic) / 3.14159265359
+            + distribution * geometry * fresnel / max(4.0 * nl * nv, 0.001);
+        sum += response * nl * open[index];
+    }
+    return sum * camera.sunRadiance.rgb * lampReach(world);
 }
 
 fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, metallic: f32, ao: f32, visibility: f32, bowl: f32) -> vec3<f32> {
@@ -43,16 +106,17 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vh, 5.0);
     let specular = distribution * geometry * fresnel / max(4.0 * nl * nv, 0.001);
     let diffuse = base * (vec3<f32>(1.0) - fresnel) * (1.0 - metallic) / 3.14159265359;
-    let direct = (diffuse + specular) * camera.sunRadiance.rgb * nl * visibility;
+    var direct = (diffuse + specular) * camera.sunRadiance.rgb * nl * visibility;
+    if camera.weather.x > 0.5 {
+        direct += lampsOver(base, normal, view, world, alpha2, k, nv, f0, metallic);
+    }
 
     let reflection = reflect(-view, normal);
-    let uv = environmentUv(reflection);
     let level = filteredRoughness * 5.0;
     let lower = i32(floor(level));
     let upper = min(lower + 1, 5);
-    let sampled = mix(textureSampleLevel(environmentMap, environmentSampler, uv, lower, 0.0).rgb,
-                       textureSampleLevel(environmentMap, environmentSampler, uv, upper, 0.0).rgb, fract(level));
-    let bounce = textureSampleLevel(environmentMap, environmentSampler, environmentUv(normal), 6, 0.0).rgb;
+    let sampled = mix(environmentLight(reflection, lower), environmentLight(reflection, upper), fract(level));
+    let bounce = environmentLight(normal, 6);
     let irradianceOverPi = groundBounce(bounce, clamp(-normal.y, 0.0, 1.0), mix(OPEN_NEUTRAL, BOWL_NEUTRAL, bowl), mix(1.0, BOWL_GAIN, bowl));
     // A polished surface really does mirror the turf; a brushed one gathers the whole bowl.
     let radiance = groundBounce(sampled, bowl * clamp(-reflection.y, 0.0, 1.0) * smoothstep(0.15, 0.45, filteredRoughness), BOWL_NEUTRAL, BOWL_GAIN);
@@ -76,7 +140,7 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let haze = smoothstep(48.0, 240.0, dist) * mix(0.06, 0.14, bowl);
     if haze > 0.001 {
         let horizonDir = normalize(vec3<f32>(-view.x, max(-view.y, 0.06), -view.z));
-        let skyHaze = textureSampleLevel(environmentMap, environmentSampler, environmentUv(horizonDir), 5, 0.0).rgb * camera.sunAndEnvironment.w;
+        let skyHaze = environmentLight(horizonDir, 5) * camera.sunAndEnvironment.w;
         colour = mix(colour, skyHaze, haze);
     }
     return colour;

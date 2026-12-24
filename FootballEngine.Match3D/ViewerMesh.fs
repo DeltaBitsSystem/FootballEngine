@@ -24,6 +24,8 @@ type StadiumSurface =
     | Facade = 35
     /// Tree crowns, whose outline the shader breaks into leaves.
     | Foliage = 36
+    /// The glass of a floodlight, which shines at night.
+    | KitLamp = 37
 
 [<Struct; StructLayout(LayoutKind.Sequential)>]
 type GpuVertex =

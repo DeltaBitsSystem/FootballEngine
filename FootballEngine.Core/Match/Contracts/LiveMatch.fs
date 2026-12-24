@@ -151,7 +151,8 @@ type FixtureContext =
       Round: Round option
       Leg: int option
       AggregateScore: (int * int) option
-      SubstitutionRules: CompetitionSubstitutionRules }
+      SubstitutionRules: CompetitionSubstitutionRules
+      Environment: MatchEnvironment }
 
 type SubstitutionChange =
     { Outgoing: FootballEngine.PlayerId

@@ -21,6 +21,7 @@ type FrameEncoding =
         ShowHud: bool
         Draws: ResizeArray<Draw<GpuMesh>>
         ShowGrassDetail: bool
+        Raining: bool
     }
 
 /// Encodes one FramePlan entry. Pass bodies live here so the plan, not the façade, decides the frame's shape.
@@ -83,6 +84,9 @@ module FrameEncoder =
                 // Glazing composites over turf and grass blades, which are opaque and must already be in the target.
                 renderPass.SetPipeline(scene.BlendedPipeline)
                 drawLayer renderPass BlendedLayer
+
+                if frame.Raining then
+                    scene.Rain.Encode(renderPass)
 
                 if frame.ShowPitchControl then
                     frame.PitchControl.Draw(renderPass)
