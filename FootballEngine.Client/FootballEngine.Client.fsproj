@@ -77,6 +77,14 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
         </Content>
+        <Content Include="..\LICENSE" Link="licenses\LICENSE" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\THIRD-PARTY-NOTICES.md" Link="licenses\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="Assets\MatchViewer\LICENSES.md" Link="licenses\MatchViewer-LICENSES.md" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\packaging\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\external\Fenix\LICENSE" Link="licenses\Fenix-LICENSE" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\external\Fenix\THIRD-PARTY-NOTICES.md" Link="licenses\Fenix-THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\external\Fenix\src\Fenix.Icons\LICENSE-TABLER.txt" Link="licenses\TablerIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\external\Fenix\assets\fonts\*-LICENSE.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="Assets\Fonts\*.ttf">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Assets\Fonts\%(Filename)%(Extension)</Link>
