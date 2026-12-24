@@ -190,6 +190,65 @@ let tests =
                       Expect.isLessThan (abs clip.Y) clip.W "vertical shadow coverage"
                       Expect.isGreaterThan clip.Z 0.0f "WebGPU near depth is zero"
                       Expect.isLessThan clip.Z clip.W "WebGPU far depth is one")
+          testCase "the moving casters' map holds the ground the camera sees, finer the closer it looks" (fun _ ->
+              let settings = DirectionalShadow.stadium
+              let light = daylight.SunDirection
+              let scratch = DirectionalShadow.movingScratch ()
+
+              let camera (eye: Vector3) (target: Vector3) =
+                  Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY)
+                  * Matrix4x4.CreatePerspectiveFieldOfView(0.5f, 16.0f / 9.0f, 0.1f, 400.0f)
+
+              let texel (matrix: Matrix4x4) =
+                  2.0f
+                  / (Vector3(matrix.M11, matrix.M21, matrix.M31).Length()
+                     * float32 settings.MovingResolution)
+
+              let inside (matrix: Matrix4x4) (point: Vector3) =
+                  let clip = Vector4.Transform(Vector4(point, 1.0f), matrix)
+                  abs clip.X <= 1.0f && abs clip.Y <= 1.0f && clip.Z > 0.0f && clip.Z < 1.0f
+
+              let views =
+                  [ "close", Vector3(3.0f, 6.0f, -9.0f), Vector3.Zero
+                    "broadcast", Vector3(0.0f, 20.0f, -60.0f), Vector3.Zero
+                    "low, at the horizon", Vector3(0.0f, 1.5f, -40.0f), Vector3(0.0f, 1.5f, 0.0f)
+                    "from above", Vector3(0.0f, 180.0f, -1.0f), Vector3.Zero ]
+
+              for name, eye, target in views do
+                  let view = camera eye target
+                  let matrix = DirectionalShadow.movingViewProjection settings light scratch view
+
+                  let seen =
+                      [ for x in -58.0f .. 2.0f..58.0f do
+                            for z in -40.0f .. 2.0f..40.0f do
+                                let clip = Vector4.Transform(Vector4(x, 0.0f, z, 1.0f), view)
+
+                                if clip.W > 0.2f && abs clip.X < clip.W && abs clip.Y < clip.W then
+                                    Vector3(x, 0.0f, z) ]
+
+                  Expect.isNonEmpty seen name
+
+                  for ground in seen do
+                      Expect.isTrue (inside matrix ground) $"{name}: the grass at {ground} receives shadows"
+                      Expect.isTrue (inside matrix (ground + Vector3.UnitY * 1.9f)) $"{name}: so does a head there"
+                      Expect.isTrue (inside matrix (ground + light * 40.0f)) $"{name}: a high ball reaches it"
+
+                  Expect.isLessThan (texel matrix) 0.045f $"{name}: never coarser than the pitch map was"
+
+              let at eye =
+                  DirectionalShadow.movingViewProjection settings light scratch (camera eye Vector3.Zero)
+                  |> texel
+
+              Expect.isLessThan (at (Vector3(3.0f, 6.0f, -9.0f))) 0.012f "a boot spans ten texels close up"
+              // A camera that sees no grass still gets a usable matrix.
+              let away =
+                  DirectionalShadow.movingViewProjection
+                      settings
+                      light
+                      scratch
+                      (camera (Vector3(0.0f, 20.0f, 0.0f)) (Vector3(0.0f, 60.0f, 1.0f)))
+
+              Expect.isTrue (Single.IsFinite(away.GetDeterminant()) && away.M11 = away.M11) "finite")
           testCase "caster and receiver use the configured surround extent" (fun _ ->
               let read (name: string) =
                   ViewerShaders.source (Path.GetFileNameWithoutExtension name)

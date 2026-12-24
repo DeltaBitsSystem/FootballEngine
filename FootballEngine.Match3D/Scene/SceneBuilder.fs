@@ -23,6 +23,7 @@ type SceneInput =
         Frame: RenderFrame
         JointPalettes: Matrix4x4[]
         JointCount: int
+        Soles: SolePoint[]
         BallMeshRadius: float32
         Sun: SunState
         LightViewProjection: Matrix4x4
@@ -45,6 +46,10 @@ module SceneBuilder =
     type SceneScratch() =
         member val Seats: RenderPlayer voption[] = Array.create SceneRoot.playerCount ValueNone
         member val Transforms: Matrix4x4[] = Array.create SceneRoot.count hidden
+        // An actor nobody has posed yet leaves no mark: his boots wait far below the grass.
+        member val Contacts: Vector4[] = Array.create GroundContact.count (Vector4(0.0f, -100000.0f, 0.0f, 0.0f))
+
+        member val ShadowCorners: Vector3[] = DirectionalShadow.movingScratch ()
 
     let private seatPlayersInto
         (seats: RenderPlayer voption[])
@@ -261,6 +266,13 @@ module SceneBuilder =
             | Ok carrier ->
                 let focus = placeActorsInto scratch.Transforms input scratch.Seats carrier
 
+                GroundContact.packInto
+                    scratch.Contacts
+                    input.Soles
+                    input.JointPalettes
+                    input.JointCount
+                    scratch.Transforms
+
                 match cameraFor input.Inspection input.CameraMode input.Aspect input.SightObstacles focus with
                 | Error err -> Error err
                 | Ok camera ->
@@ -268,9 +280,16 @@ module SceneBuilder =
                         { Camera = camera
                           Sun = input.Sun
                           LightViewProjection = input.LightViewProjection
+                          MovingLightViewProjection =
+                            DirectionalShadow.movingViewProjection
+                                DirectionalShadow.stadium
+                                input.Sun.Direction
+                                scratch.ShadowCorners
+                                camera.ViewProjection
                           TimeSeconds = windPhase input.TimeSeconds
                           RootTransforms = scratch.Transforms
                           JointPalettes = input.JointPalettes
+                          Contacts = scratch.Contacts
                           ShowGrassDetail = grassDetailVisible camera.Position.Y
                           BoardPerimeter = input.BoardPerimeter
                           BoardFascia = input.BoardFascia }

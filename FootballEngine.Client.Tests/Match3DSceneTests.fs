@@ -70,6 +70,7 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
         Array.init (SceneRoot.paletteSlots * jointCount) (fun index ->
             Matrix4x4.CreateTranslation(float32 index, 0.0f, 0.0f))
       JointCount = jointCount
+      Soles = Array.empty
       BallMeshRadius = 0.11f
       BoardPerimeter = Vector4.Zero
       BoardFascia = Vector4.Zero
@@ -113,10 +114,12 @@ let tests =
               Expect.equal CameraUniform.sunAndEnvironment 468 "sunAndEnvironment at byte 1872"
               Expect.equal CameraUniform.sunRadiance 472 "sunRadiance at byte 1888"
               Expect.equal CameraUniform.lightViewProjection 476 "lightViewProjection at byte 1904"
-              Expect.equal CameraUniform.inverseViewProjection 492 "inverseViewProjection at byte 1968"
-              Expect.equal CameraUniform.boardPerimeter 508 "boardPerimeter at byte 2032"
-              Expect.equal CameraUniform.boardFascia 512 "boardFascia at byte 2048"
-              Expect.equal CameraUniform.elementCount 516 "the struct is 2064 bytes")
+              Expect.equal CameraUniform.movingLightViewProjection 492 "movingLightViewProjection at byte 1968"
+              Expect.equal CameraUniform.inverseViewProjection 508 "inverseViewProjection at byte 2032"
+              Expect.equal CameraUniform.boardPerimeter 524 "boardPerimeter at byte 2096"
+              Expect.equal CameraUniform.boardFascia 528 "boardFascia at byte 2112"
+              Expect.equal CameraUniform.contacts 532 "contacts at byte 2128"
+              Expect.equal CameraUniform.elementCount 932 "four boot points for each of 25 actors end at byte 3728")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
               let camera: CameraState =
@@ -150,10 +153,12 @@ let tests =
                   { Camera = camera
                     Sun = sun
                     LightViewProjection = Matrix4x4.CreateScale(2.0f)
+                    MovingLightViewProjection = Matrix4x4.CreateScale(3.0f)
                     TimeSeconds = 12.5
                     RootTransforms =
                       Array.init SceneRoot.count (fun root -> Matrix4x4.CreateTranslation(float32 root, 0.0f, 0.0f))
                     JointPalettes = [||]
+                    Contacts = Array.init GroundContact.count (fun index -> Vector4(float32 index, 0.0f, 0.0f, 0.0f))
                     ShowGrassDetail = false
                     BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
                     BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
@@ -167,10 +172,38 @@ let tests =
               Expect.equal data[CameraUniform.sunAndEnvironment + 3] 0.5f "environment intensity sits in w"
               Expect.equal data[CameraUniform.sunRadiance + 3] 0.0f "sunRadiance w is kept zero"
               Expect.equal data[CameraUniform.lightViewProjection] 2.0f "light matrix M11"
+              Expect.equal data[CameraUniform.movingLightViewProjection] 3.0f "moving casters' light matrix M11"
+              Expect.equal data[CameraUniform.contacts + 99 * 4] 99.0f "the last boot"
               Expect.equal data[CameraUniform.inverseViewProjection + 5] 0.5f "inverse matrix M22"
               Expect.equal data[CameraUniform.boardPerimeter + 2] 0.75f "perimeter slide progress"
               Expect.equal data[CameraUniform.boardFascia + 2] 0.5f "fascia slide progress")
 
+          testCase "boots follow the pose and the player, and an empty slot leaves no mark" (fun _ ->
+              let sole joint x =
+                  { Joint = joint
+                    Rest = Vector3(x, 0.0f, 0.0f) }
+
+              let scene =
+                  { sceneInput ViewerCamera.Broadcast (renderFrame looseBallPlayers standardBall) with
+                      JointPalettes =
+                          Array.init (SceneRoot.paletteSlots * jointCount) (fun index ->
+                              Matrix4x4.CreateTranslation(0.0f, 0.1f * float32 (index % jointCount), 0.0f))
+                      Soles = [| sole 0 0.0f; sole 0 0.2f; sole 1 0.0f; sole 1 0.2f |] }
+                  |> expectBuilt
+
+              let boot index =
+                  let contact = scene.Contacts[index]
+                  Vector3(contact.X, contact.Y, contact.Z)
+
+              let root = translationOf scene.RootTransforms[0]
+              Expect.isLessThan (Vector3.Distance(boot 0, root)) 1e-4f "the planted heel is where the player stands"
+              Expect.floatClose Accuracy.medium (float (Vector3.Distance(boot 0, boot 1))) 0.2 "the toe is ahead of it"
+              Expect.floatClose Accuracy.medium (float (boot 2).Y) 0.1 "the raised foot is off the grass"
+              Expect.isLessThan (boot GroundContact.pointsPerActor).Y -1.0f "nobody stands in the next slot"
+
+              let shader = ViewerShaders.source "PitchSurface" |> Option.get
+              Expect.stringContains shader $"const ACTORS = {SceneRoot.paletteSlots}u;" "the shader walks every slot"
+              Expect.stringContains shader $"const BALL_ROOT = {SceneRoot.ball}u;" "and finds the ball")
           testCase "builder places 22 player roots, the ball, the stadium and the carrier marker" (fun _ ->
               let scene =
                   expectBuilt (sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall))

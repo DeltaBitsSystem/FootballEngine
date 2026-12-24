@@ -195,3 +195,6 @@ Read once before starting, and append new entries when a session loses time to s
   and no texture work recovers that.
 - A lookup guarded by `if name in table` hides a wrong name: the redness of knees and elbows did nothing for a whole
   paint. Fail when the data is missing.
+- **Feet that seem to float may be planted.** Check the sole heights with the motion audit before touching the animation:
+  the culprit was a shadow map whose texels were as wide as a boot. Players and ball have a map fitted to the view, and
+  `GroundContact` darkens the grass at their feet, which is all that holds them down in the shade.

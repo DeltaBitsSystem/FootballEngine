@@ -359,7 +359,9 @@ let viewer (sets: string) (before: string option) =
                     []
                   else
                     [ "--viewer-inspect"; recipe set ])
-               @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440"; "--match-seed"; "7" ])
+               @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440" ]
+               // The goal scene needs a moment that belongs to this seed: just before the first goal.
+               @ [ "--match-seed"; "7"; "--viewer-goal-at"; "1200" ])
 
           let images =
             if Directory.Exists shots then

@@ -93,7 +93,12 @@ module ShotsRunner =
             let clock = Stopwatch.StartNew()
 
             while not (condition ()) && clock.Elapsed < timeout do
-                do! Task.Delay pollMs
+                // A shader that does not compile leaves a black page that no wait would ever see change.
+                match ViewerDiagnostics.startupError () with
+                | Some message ->
+                    eprintfn $"[viewer] could not start: {message}"
+                    exit 1
+                | None -> do! Task.Delay pollMs
 
             return condition ()
         }

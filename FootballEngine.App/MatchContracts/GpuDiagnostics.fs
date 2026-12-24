@@ -36,6 +36,14 @@ module ViewerDiagnostics =
 
     let adapterReport () = Volatile.Read(&adapter)
 
+    let mutable private startupFailure: string option = None
+
+    /// The viewer could not start. The game shows the match without it; a capture has nothing left to wait for.
+    let reportStartupFailure (message: string) =
+        Volatile.Write(&startupFailure, Some message)
+
+    let startupError () = Volatile.Read(&startupFailure)
+
     /// Captures pin the grass wind clock to the scene's match second so repeated captures compare byte-for-byte;
     /// live play leaves it unset and follows the wall clock.
     let mutable private pinnedWindSeconds: float option = None

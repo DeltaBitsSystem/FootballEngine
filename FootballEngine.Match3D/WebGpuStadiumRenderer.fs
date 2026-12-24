@@ -243,6 +243,7 @@ type WebGpuStadiumRenderer
             pendingDress <- None
 
     let sceneScratch = SceneBuilder.SceneScratch()
+    let soles = GroundContact.soles character.Rig
 
     // The role is resolved once per sequence, so the lens stays on the same man after he loses the ball or slows down.
     let mutable reviewed: struct (string * FootballEngine.PlayerId) voption = ValueNone
@@ -305,6 +306,7 @@ type WebGpuStadiumRenderer
               Frame = frame
               JointPalettes = palettes
               JointCount = character.JointCount
+              Soles = soles
               BallMeshRadius = MatchBallMesh.radius
               Sun = assets.Sun
               LightViewProjection = assets.LightViewProjection

@@ -198,6 +198,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                 Some created
             with error ->
                 failure <- Some error.Message
+                ViewerDiagnostics.reportStartupFailure error.Message
                 Diagnostics.Trace.WriteLine($"WebGPU match viewer could not initialize: {error}")
                 None
 

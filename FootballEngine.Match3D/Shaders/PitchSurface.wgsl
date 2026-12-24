@@ -203,6 +203,51 @@ fn paintFilterWidth(point: vec2<f32>, paintDistance: f32, dx: vec2<f32>, dy: vec
 const PAINT_PIGMENT: vec3<f32> = vec3<f32>(0.71, 0.715, 0.67);
 const PAINT_GAP_COVER: f32 = 0.45;
 
+// Half the width of a boot, and the leg above it: together they hide the part of the sky that a standing man hides from
+// the grass at his feet. In the shade there is no other shadow to hold him to the ground.
+const SOLE_RADIUS = 0.05;
+const LEG_RADIUS = 0.07;
+const LEG_HEIGHT = 0.85;
+// Beyond this a pair of legs hides less than a hundredth of the sky.
+const CONTACT_REACH = 1.6;
+const ACTORS = 25u;
+const BALL_ROOT = 22u;
+
+// Share of the sky a small sphere hides from flat ground, seen from the point under `offset`.
+fn sphereCover(offset: vec3<f32>, radius: f32) -> f32 {
+    let squared = max(dot(offset, offset), radius * radius);
+    return clamp(offset.y / sqrt(squared), 0.0, 1.0) * radius * radius / squared;
+}
+
+// How much of the sky the boots, legs and ball leave open to the grass at `world`.
+fn openToSky(world: vec3<f32>) -> f32 {
+    var open = 1.0;
+    for (var actor = 0u; actor < ACTORS; actor += 1u) {
+        let first = camera.contacts[actor * 4u].xyz;
+        let away = first.xz - world.xz;
+        if first.y < -1.0 || dot(away, away) > CONTACT_REACH * CONTACT_REACH {
+            continue;
+        }
+        for (var side = 0u; side < 2u; side += 1u) {
+            let heel = camera.contacts[actor * 4u + side * 2u].xyz;
+            let toe = camera.contacts[actor * 4u + side * 2u + 1u].xyz;
+            let along = toe - heel;
+            let nearest = heel + along * clamp(dot(world - heel, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+            open *= 1.0 - sphereCover(nearest + vec3<f32>(0.0, SOLE_RADIUS, 0.0) - world, SOLE_RADIUS);
+            // An upright cylinder from the ankle to the hip, weighted by how squarely each part of the sky lights the
+            // ground; a raised foot lifts its lower end.
+            let reach = max(distance(heel.xz, world.xz), LEG_RADIUS);
+            let low = max(heel.y - world.y, 0.0);
+            let high = low + LEG_HEIGHT;
+            let squared = reach * reach;
+            let share = high * high / (high * high + squared) - low * low / (low * low + squared);
+            open *= 1.0 - LEG_RADIUS / (3.14159265359 * reach) * share;
+        }
+    }
+    let ball = camera.rootTransforms[BALL_ROOT][3].xyz;
+    return open * (1.0 - sphereCover(ball - world, BALL_RADIUS));
+}
+
 fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
     let toTile = vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
     let uv = world.xz * toTile;
@@ -282,7 +327,7 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     // Blades leaning away expose their smoother waxy cuticle; worn soil and paint stay matte.
     let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
     let roughness = mix(stripeRoughness, 0.92, paint);
-    let ao = mix(0.42, 1.0, grass.properties.r);
+    let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world);
     // Paint fills the small gaps that would shade a bare sward.
     let visibility = sunlightVisibility(world, vec3<f32>(0.0, 1.0, 0.0)) * mix(hit.sun, 1.0, 0.5 * paint);
     return shadeCanopy(base, normal, world, roughness, ao, visibility, 1.0 - paint);

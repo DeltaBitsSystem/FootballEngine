@@ -24,6 +24,7 @@
         <Compile Include="HdrLighting.fs"/>
         <Compile Include="StadiumEnvironment.fs"/>
         <Compile Include="ViewerQuality.fs"/>
+        <Compile Include="Scene\GroundContact.fs"/>
         <Compile Include="Scene\SceneBuilder.fs"/>
         <Compile Include="Scene\CameraUniform.fs"/>
         <Compile Include="Scene\DrawList.fs"/>

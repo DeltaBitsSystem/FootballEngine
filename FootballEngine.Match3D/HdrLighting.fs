@@ -33,7 +33,8 @@ type ShadowCoverage =
       Width: float32
       Height: float32
       LightDistance: float32
-      FarPlane: float32 }
+      FarPlane: float32
+      MovingResolution: uint32 }
 
 module DirectionalShadow =
     // Coverage includes both goals and the stands that can occlude the pitch, independent of camera cuts.
@@ -46,7 +47,9 @@ module DirectionalShadow =
           Width = 180.0f
           Height = 160.0f
           LightDistance = 180.0f
-          FarPlane = 360.0f }
+          FarPlane = 360.0f
+          // Fitted to the view: a texel is under a centimetre close up and three across the whole pitch.
+          MovingResolution = 4096u }
 
     let viewProjection settings (direction: Vector3) =
         // A light almost parallel to the usual up vector needs a different basis, including future night lights.
@@ -80,7 +83,84 @@ module DirectionalShadow =
           Wide =
             Some
                 { Resolution = int coverage.SurroundResolution
-                  VertexEntry = "shadowSurroundVs" } }
+                  VertexEntry = "shadowSurroundVs" }
+          // Players, officials and ball: on the pitch map a boot is two texels wide and its contact shadow vanished.
+          Moving =
+            Some
+                { Resolution = int coverage.MovingResolution
+                  VertexEntry = "shadowMovingVs" } }
+
+    // The grass, the run-off and the boards around it: where a moving thing can stand, in metres from the centre spot.
+    let private groundLength = 60.0f
+    let private groundWidth = 42.0f
+
+    /// A leaping player's raised hands still receive his own shadow.
+    let private actorHeight = 2.6f
+
+    /// How far toward the light a caster out of view may stand: a ball in the stands' height at a low sun.
+    let private casterReach = 60.0f
+
+    /// A rectangle cut by five planes gains at most a corner from each.
+    let private maxCorners = 9
+
+    /// Room for `movingViewProjection`; the renderer keeps one, so a frame allocates nothing.
+    let movingScratch () =
+        Array.zeroCreate<Vector3> (maxCorners * 4)
+
+    /// Light matrix for the moving casters, fitted to the part of the ground the camera sees.
+    let movingViewProjection coverage (direction: Vector3) (scratch: Vector3[]) (camera: Matrix4x4) =
+        let mutable from = Span(scratch, 0, maxCorners)
+        let mutable into = Span(scratch, maxCorners, maxCorners)
+        from[0] <- Vector3(-groundLength, 0.0f, -groundWidth)
+        from[1] <- Vector3(groundLength, 0.0f, -groundWidth)
+        from[2] <- Vector3(groundLength, 0.0f, groundWidth)
+        from[3] <- Vector3(-groundLength, 0.0f, groundWidth)
+        let mutable count = 4
+
+        // Distance inside each side of the view, and in front of the lens, in clip space.
+        let inside plane (point: Vector3) =
+            let clip = Vector4.Transform(Vector4(point, 1.0f), camera)
+
+            match plane with
+            | 0 -> clip.W - 0.1f
+            | 1 -> clip.W + clip.X
+            | 2 -> clip.W - clip.X
+            | 3 -> clip.W + clip.Y
+            | _ -> clip.W - clip.Y
+
+        for plane = 0 to 4 do
+            let mutable kept = 0
+
+            for index = 0 to count - 1 do
+                let current = from[index]
+                let next = from[(index + 1) % count]
+                let here, there = inside plane current, inside plane next
+
+                if here >= 0.0f && kept < maxCorners then
+                    into[kept] <- current
+                    kept <- kept + 1
+
+                if (here >= 0.0f) <> (there >= 0.0f) && kept < maxCorners then
+                    into[kept] <- Vector3.Lerp(current, next, here / (here - there))
+                    kept <- kept + 1
+
+            let swapped = from
+            from <- into
+            into <- swapped
+            count <- kept
+
+        // The same corners at head height, so shirts and faces receive shadows too.
+        let corners = maxCorners * 2
+
+        for index = 0 to count - 1 do
+            scratch[corners + index] <- from[index]
+            scratch[corners + count + index] <- from[index] + Vector3.UnitY * actorHeight
+
+        Fenix.Engine.Render.WebGPU.DirectionalLight.fit
+            direction
+            (ReadOnlySpan(scratch, corners, count * 2))
+            casterReach
+            (int coverage.MovingResolution)
 
 module HdrLighting =
     let validate settings =

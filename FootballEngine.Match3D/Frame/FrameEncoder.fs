@@ -51,7 +51,7 @@ module FrameEncoder =
 
         match pass with
         | ShadowPass ->
-            // Static casters are rendered once; later frames restore the cached depth and add only moving geometry.
+            // Static casters are rendered once; a frame draws only what moves, into a map of its own.
             if not scene.Shadows.StaticReady then
                 shadowPass ShadowCasters.Static StaticCaster
                 shadowPass ShadowCasters.WideStatic StaticCaster

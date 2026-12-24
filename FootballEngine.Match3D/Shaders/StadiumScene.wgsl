@@ -323,6 +323,10 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     return camera.lightViewProjection * vec4<f32>(vertex.world, 1.0);
 }
 
+@vertex fn shadowMovingVs(input: VertexInput, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
+    return camera.movingLightViewProjection * vec4<f32>(transformVertex(input, instance).world, 1.0);
+}
+
 @vertex fn shadowSurroundVs(input: VertexInput, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
     let clip = camera.lightViewProjection * vec4<f32>(transformVertex(input, instance).world, 1.0);
     return vec4<f32>(clip.xy / SURROUND_SCALE, clip.zw);

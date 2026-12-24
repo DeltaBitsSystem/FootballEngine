@@ -42,12 +42,16 @@ type SceneFrame =
         Camera: CameraState
         Sun: SunState
         LightViewProjection: Matrix4x4
+        /// The same sun over the moving casters' map, fitted to what the camera sees this frame.
+        MovingLightViewProjection: Matrix4x4
         /// Wrapped to one hour so the float32 grass-wind phase keeps its precision over a long session.
         TimeSeconds: float
         RootTransforms: Matrix4x4[]
         /// Borrowed from the caller's palette buffer, which the evaluator rewrites every frame. The renderer uploads it
         /// within the same call, so a copy here would only add a per-frame allocation of every joint matrix.
         JointPalettes: Matrix4x4[]
+        /// `GroundContact`: heel and ball of every boot, borrowed like the root transforms.
+        Contacts: Vector4[]
         ShowGrassDetail: bool
         /// BoardSchedule.pack: per ring (current layer, next layer, slide, unused).
         BoardPerimeter: Vector4

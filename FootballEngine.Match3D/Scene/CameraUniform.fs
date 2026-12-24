@@ -16,9 +16,11 @@ module CameraUniform =
                   "sunAndEnvironment", Fenix.Gpu.UniformType.Vec4
                   "sunRadiance", Fenix.Gpu.UniformType.Vec4
                   "lightViewProjection", Fenix.Gpu.UniformType.Mat4
+                  "movingLightViewProjection", Fenix.Gpu.UniformType.Mat4
                   "inverseViewProjection", Fenix.Gpu.UniformType.Mat4
                   "boardPerimeter", Fenix.Gpu.UniformType.Vec4
-                  "boardFascia", Fenix.Gpu.UniformType.Vec4 ]
+                  "boardFascia", Fenix.Gpu.UniformType.Vec4
+                  "contacts", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, GroundContact.count) ]
         with
         | Ok layout -> layout
         // The description is a constant; an error here is a programming mistake caught by the first test run.
@@ -31,9 +33,11 @@ module CameraUniform =
     let sunAndEnvironment = layout.ElementOffset "sunAndEnvironment"
     let sunRadiance = layout.ElementOffset "sunRadiance"
     let lightViewProjection = layout.ElementOffset "lightViewProjection"
+    let movingLightViewProjection = layout.ElementOffset "movingLightViewProjection"
     let inverseViewProjection = layout.ElementOffset "inverseViewProjection"
     let boardPerimeter = layout.ElementOffset "boardPerimeter"
     let boardFascia = layout.ElementOffset "boardFascia"
+    let contacts = layout.ElementOffset "contacts"
     let elementCount = layout.ElementCount
     let private matrixElements = 16
 
@@ -61,7 +65,12 @@ module CameraUniform =
         // The shader never reads the w of sunRadiance; it is kept zero so the uniform bytes stay deterministic.
         writeVector data sunRadiance sun.Radiance.X sun.Radiance.Y sun.Radiance.Z 0.0f
         Math.writeGpu data lightViewProjection scene.LightViewProjection
+        Math.writeGpu data movingLightViewProjection scene.MovingLightViewProjection
         Math.writeGpu data inverseViewProjection scene.Camera.Inverse
         let perimeter, fascia = scene.BoardPerimeter, scene.BoardFascia
         writeVector data boardPerimeter perimeter.X perimeter.Y perimeter.Z perimeter.W
         writeVector data boardFascia fascia.X fascia.Y fascia.Z fascia.W
+
+        for index = 0 to scene.Contacts.Length - 1 do
+            let contact = scene.Contacts[index]
+            writeVector data (contacts + index * 4) contact.X contact.Y contact.Z contact.W
