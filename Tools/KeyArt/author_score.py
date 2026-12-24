@@ -30,8 +30,11 @@ def low_pass(x, cutoff):
 
 def drum(depth=1.0):
     t = np.arange(int(1.1 * RATE)) / RATE
-    sweep = 46 * t + 60 / 26 * (1 - np.exp(-26 * t))
-    skin = np.sin(2 * np.pi * sweep) * np.exp(-5.0 * t / depth)
+    sweep = 58 * t + 80 / 26 * (1 - np.exp(-26 * t))
+    # A laptop plays nothing under about 150 Hz: the overtones are what is heard of the drum there.
+    skin = sum(
+        g * np.sin(2 * np.pi * sweep * k) * np.exp(-r * t / depth) for k, g, r in ((1, 0.7, 6), (2.3, 0.6, 9), (3.6, 0.4, 13))
+    )
     slap = low_pass(rng.normal(size=len(t)), 900) * np.exp(-60 * t) * 1.6
     return np.tanh(1.6 * (skin + slap))
 
@@ -55,7 +58,7 @@ def pad(f, seconds):
         phase = rng.random() * 6
         x = x + sum(np.sin(2 * np.pi * f * (1 + detune) * k * t + phase * k) / k for k in range(1, 12))
     edge = np.minimum(1, np.minimum(t, seconds - t) / 0.35)
-    return low_pass(x, 900) * edge
+    return low_pass(x, 1600) * edge
 
 
 def main():
@@ -81,7 +84,7 @@ def main():
             span = min(8 * BEAT, last * 4 * BEAT - at) + 0.35
             put(pad(pitch(bass), span), at, 0.014 + 0.022 * rise)
             for k, note in enumerate(chord):
-                put(pad(pitch(note), span), at, 0.006 + 0.016 * rise, (-0.6, 0.0, 0.6)[k])
+                put(pad(pitch(note), span), at, 0.014 + 0.026 * rise, (-0.6, 0.0, 0.6)[k])
         put(drum(1.3), at, 0.45 + 0.25 * rise)
         if bar >= 2:
             put(drum(), at + 2.5 * BEAT, 0.42)
@@ -93,7 +96,7 @@ def main():
         if bar >= 4:
             for k in range(8):
                 note = chord[(0, 1, 2, 1, 0, 2, 1, 2)[k]] + (12 if k in (3, 7) else 0)
-                put(pluck(pitch(note)), at + k * BEAT / 2, 0.06 + 0.10 * rise, 0.5 * (-1) ** k)
+                put(pluck(pitch(note)), at + k * BEAT / 2, 0.13 + 0.16 * rise, 0.5 * (-1) ** k)
 
     # A breath in before the last hit.
     t = np.arange(int(4 * BEAT * RATE)) / RATE
@@ -118,7 +121,7 @@ def main():
         m = len(side) + size
         wet = np.fft.irfft(np.fft.rfft(side, m) * np.fft.rfft(room, m), m)[: len(side)]
         mix.append(side + 0.30 * wet)
-    x = np.stack(mix, 1)[:n]
+    x = np.stack([side - low_pass(side, 38) for side in mix], 1)[:n]
     x *= np.minimum(1, (n - np.arange(n)) / (1.2 * RATE))[:, None]
     x = np.tanh(1.1 * x / np.abs(x).max() * 1.5) * 0.89
     with wave.open(out, "wb") as f:

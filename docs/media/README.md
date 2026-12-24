@@ -73,4 +73,4 @@ This renders every page of a demo career in English, 45 days into the season, at
 dotnet fsi scripts/media.fsx store
 ```
 
-The cameras are in `docs/media/store/cameras.json`, in the same format. A shot may name a `subject`, `ball` or a kind of player: its eye and target are then measured from there, so a goal found with `catalog` is framed without knowing where on the pitch it was scored. `second` takes fractions, and `night` and `rain` set the sky. The pictures show the clubs of the built-in world by name.
+The cameras are in `docs/media/store/cameras.json`, in the same format. A shot may name a `subject`, `ball` or a kind of player: its eye and target are then measured from there, so a goal found with `catalog` is framed without knowing where on the pitch it was scored. `second` takes fractions, and `night` and `rain` set the sky. The pictures show the clubs of the built-in world by name. The squad, tactics, transfers and board screens are added from the last `shots` run.

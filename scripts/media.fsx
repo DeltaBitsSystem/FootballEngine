@@ -755,8 +755,9 @@ match positional with
       "-i"
       score
       "-filter_complex"
-      // The match is made for a living room, 15 dB under a mastered piece of music.
-      $"[0:v]fade=in:d=0.6,fade=out:st={float length - 0.7}:d=0.7,format=yuv420p[v];[0:a]volume=13dB[m];[1:a]volume=-5dB[s];[m][s]amix=2:normalize=0,alimiter=limit=0.89:level=0,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[a]"
+      // The match is made for a living room, well under a mastered piece of music. The music steps back for the
+      // crowd and comes forward over the screens, which make no sound of their own.
+      $"[0:v]fade=in:d=0.6,fade=out:st={float length - 0.7}:d=0.7,format=yuv420p[v];[0:a]volume=10dB,asplit[m][key];[1:a]volume=-1dB[loud];[loud][key]sidechaincompress=threshold=0.06:ratio=3:attack=40:release=500[s];[m][s]amix=2:normalize=0,alimiter=limit=0.89:level=0,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[a]"
       "-map"
       "[v]"
       "-map"
@@ -913,6 +914,30 @@ match positional with
 
   photographs "store" [] (Path.Combine(root, "docs", "media", "store", "cameras.json")) (fun dir shot ->
     [ "-vf"; "scale=1920:1080:flags=lanczos"; Path.Combine(dir, shot + ".png") ])
+
+  // The shop page needs five pictures or more, and half of this game is its screens.
+  for page in [ "06_squad"; "07_tactics"; "10_transfers"; "04_board" ] do
+    let source = Path.Combine(work, "shots", page + ".png")
+
+    if not (File.Exists source) then
+      fail $"{page} is missing; run media.fsx shots first"
+
+    let still = Path.Combine(work, "store", page.Substring 3 + ".png")
+
+    match
+      runQuiet
+        "ffmpeg"
+        [ "-y"
+          "-loglevel"
+          "error"
+          "-i"
+          source
+          "-vf"
+          "scale=1920:1080:flags=lanczos"
+          still ]
+    with
+    | 0, _ -> printfn "  %s" still
+    | _, errors -> fail $"{page} failed: {errors}"
 | "covers" :: layouts ->
   // Half a minute to five minutes each on six cores.
   for layout in
