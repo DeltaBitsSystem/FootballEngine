@@ -178,13 +178,18 @@ module Shots =
 
     /// One photograph of the match, always under the sky it names, whatever the fixture drew.
     type ViewerStill =
-        { Number: int
-          Name: string
-          Second: int
-          Camera: ViewerCamera
-          Lens: FootballEngine.Client.Match3D.ViewerCameraFrame option
-          Night: bool
-          Rain: bool }
+        {
+            Number: int
+            Name: string
+            /// Match time; a strike is over within a fifth of a second.
+            Second: float
+            Camera: ViewerCamera
+            Lens: FootballEngine.Client.Match3D.ViewerCameraFrame option
+            /// Whom the lens stands beside, in the words of `ViewerDiagnostics.pinSubject`; the pitch when absent.
+            Subject: string option
+            Night: bool
+            Rain: bool
+        }
 
     /// The game's own cameras; a scene is played under the sky in its name.
     let internal standardStill (number, name: string, second, camera) =
@@ -193,11 +198,13 @@ module Shots =
           Second = second
           Camera = camera
           Lens = None
+          Subject = None
           Night = name.StartsWith("night", StringComparison.Ordinal)
           Rain = name.EndsWith("rain", StringComparison.Ordinal) }
 
     /// A shot list for `--viewer-inspect`: fixed lenses in pitch metres (x along the pitch, y up, z towards the main
-    /// stand), kept in the repository so a before and an after are the same photograph.
+    /// stand), kept in the repository so a before and an after are the same photograph. With a `subject` the lens is
+    /// measured from the ball or that player.
     let internal inspectionShots (path: string) =
         use document = Text.Json.JsonDocument.Parse(File.ReadAllText path)
 
@@ -216,8 +223,12 @@ module Shots =
 
             { Number = index + 1
               Name = shot.GetProperty("name").GetString()
-              Second = shot.GetProperty("second").GetInt32()
+              Second = shot.GetProperty("second").GetDouble()
               Camera = ViewerCamera.Broadcast
+              Subject =
+                match shot.TryGetProperty "subject" with
+                | true, value -> Some(value.GetString())
+                | _ -> None
               Lens = Some(ViewerCamera.inspection (point "eye") (point "target") (shot.GetProperty("fov").GetSingle()))
               Night = flag "night"
               Rain = flag "rain" })

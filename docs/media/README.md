@@ -10,6 +10,7 @@ All captures run inside a headless KWin (`kwin_wayland --virtual`), so they neve
 |---|---|---|---|
 | Top video and "How a goal is built" | `user-attachments` links in README.md | `goals`, then `upload` | about 2 minutes per take |
 | The ground (stadium and goal net) | `docs/media/match/stadium.webp`, `detail.webp` | `ground` | about 2 minutes |
+| The match for the shop page, 1920x1080 | `artifacts/media/store` (not committed) | `store` | about 2 minutes |
 | A week at the club | `docs/media/ui/*.webp` | `shots` | a few minutes |
 | Goal list with seeds | `docs/media/CATALOG.md`, `docs/media/clips/*.webp` | written by `goals` and `doc` | seconds |
 
@@ -56,3 +57,11 @@ This renders every page of a demo career in English, 45 days into the season, at
 * Look at every new image or video at its real size. A successful run proves nothing about framing or sharpness.
 * Keep what a picture shows unless the change is the point: same camera, same page, same moment.
 * Captions in README.md describe what the picture shows; fix any number or claim the new picture no longer supports.
+
+## Stills for the shop page
+
+```bash
+dotnet fsi scripts/media.fsx store
+```
+
+The cameras are in `docs/media/store/cameras.json`, in the same format. A shot may name a `subject`, `ball` or a kind of player: its eye and target are then measured from there, so a goal found with `catalog` is framed without knowing where on the pitch it was scored. `second` takes fractions, and `night` and `rain` set the sky. The pictures show the clubs of the built-in world by name.

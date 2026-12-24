@@ -1,0 +1,8 @@
+{ "shots": [
+  { "name": "six-yard-box", "seed": 18, "second": 245.6, "subject": "ball", "eye": [-2.6, 0.9, -8.0], "target": [1.2, 1.7, 0.0], "fov": 36 },
+  { "name": "night-shot", "seed": 10, "second": 880.6, "subject": "ball", "eye": [-6.5, 0.9, -5.0], "target": [0.6, 1.8, 0.0], "fov": 40, "night": true },
+  { "name": "night-rain", "seed": 36, "second": 589.3, "subject": "ball", "eye": [7.0, 0.8, -6.0], "target": [-0.6, 1.8, 0.0], "fov": 42, "night": true, "rain": true },
+  { "name": "take-on", "seed": 31, "second": 2005.0, "subject": "ball", "eye": [-4.5, 0.8, -5.0], "target": [0.2, 1.6, 0.0], "fov": 38 },
+  { "name": "behind-the-goal", "seed": 23, "second": 1407.4, "subject": "ball", "eye": [14.0, 2.6, 3.0], "target": [0.0, 1.4, 0.0], "fov": 40 },
+  { "name": "ground-at-night", "seed": 7, "second": 95, "eye": [-46.0, 22.0, 30.0], "target": [22.0, 6.0, -30.0], "fov": 58, "night": true }
+] }

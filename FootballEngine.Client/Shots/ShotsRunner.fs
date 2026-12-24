@@ -253,13 +253,14 @@ module ShotsRunner =
 
                 // The match is deterministic, so skipping the wall-clock wait reaches the same state the
                 // paced viewer would; the worker advances unpaced and publishes only the newest pose.
-                let skipTo (second: int) =
+                let skipToTick (target: int<subtick>) =
                     task {
-                        let target = toTick second
                         sendLive (FootballEngine.LiveMatch.SkipAhead target)
                         let! _ = until (fun () -> liveTick () >= target || ended ()) (TimeSpan.FromMinutes 5.0) 20
                         ()
                     }
+
+                let skipTo (second: int) = skipToTick (toTick second)
 
                 let videoBase () =
                     opts.VideoPath |> Option.defaultValue (Path.Combine(opts.Dir, "goal.mp4"))
@@ -597,13 +598,13 @@ module ShotsRunner =
                         dispatch (LiveMsg(LiveMsg.SetCleanView true))
 
                         let standardScenes =
-                            [ 1, "kickoff-tv", 1, ViewerCamera.Broadcast
-                              3, "closeup-dribble", 95, ViewerCamera.CloseUp
-                              2, "corner-behind-goal", 600, ViewerCamera.BehindGoal
-                              6, "night-rain", 3000, ViewerCamera.Broadcast
-                              4, "goal", opts.ViewerGoalSecond, ViewerCamera.Touchline
+                            [ 1, "kickoff-tv", 1.0, ViewerCamera.Broadcast
+                              3, "closeup-dribble", 95.0, ViewerCamera.CloseUp
+                              2, "corner-behind-goal", 600.0, ViewerCamera.BehindGoal
+                              6, "night-rain", 3000.0, ViewerCamera.Broadcast
+                              4, "goal", float opts.ViewerGoalSecond, ViewerCamera.Touchline
                               // Minute 30 until pitch wear exists (F6): reaching minute 80 costs minutes per capture run.
-                              5, "minute-30-above", 1800, ViewerCamera.Tactical ]
+                              5, "minute-30-above", 1800.0, ViewerCamera.Tactical ]
                             |> List.map Shots.standardStill
 
                         // The renderer would only trace a bad recipe; the bench must say what is wrong before it captures.
@@ -713,15 +714,20 @@ module ShotsRunner =
                             let number, name, second, camera =
                                 still.Number, still.Name, still.Second, still.Camera
                             // Grass wind is the renderer's only clock input, so pinning it to the scene second keeps captures reproducible.
-                            ViewerDiagnostics.pinWindSeconds (Some(float second))
+                            ViewerDiagnostics.pinWindSeconds (Some second)
                             // Holding first makes the worker stop exactly on the scene second instead of overshooting it.
-                            do! sendAcked (FootballEngine.LiveMatch.HoldAt(toTick second))
+                            let tick =
+                                int (Math.Round(second * float SimulationClock.defaultClock.SubTicksPerSecond))
+                                * 1<subtick>
 
-                            if liveTick () < toTick second then
-                                do! skipTo second
+                            do! sendAcked (FootballEngine.LiveMatch.HoldAt tick)
+
+                            if liveTick () < tick then
+                                do! skipToTick tick
 
                             dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera))
                             ViewerDiagnostics.pinCamera still.Lens
+                            ViewerDiagnostics.pinSubject (still.Subject |> Option.map (fun who -> $"{who}:{name}"))
                             ViewerDiagnostics.pinSky (ValueSome(struct (still.Night, still.Rain)))
                             do! Task.Delay 1500
                             ViewerDiagnostics.beginWindow ()
@@ -830,6 +836,7 @@ module ShotsRunner =
                                 printfn $"[motion] {sequence.Name}: {sequence.Frames} frames from {sequence.Second}s"
 
                         ViewerDiagnostics.pinCamera None
+                        ViewerDiagnostics.pinSubject None
                         ViewerDiagnostics.pinSky ValueNone
                         ViewerDiagnostics.pinWindSeconds None
                         writer.WriteEndObject()

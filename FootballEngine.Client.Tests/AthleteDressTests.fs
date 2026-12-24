@@ -82,6 +82,42 @@ let tests =
                   dress.ClashDistance
                   "an alternate kit apart from the home shirt"
 
+          testCase "keepers, officials and both teams wear five colours nobody confuses, whatever the clubs"
+          <| fun _ ->
+              let catalogue = catalogue.Value
+
+              let shirts =
+                  [ "#F2F2EE"
+                    "#16181C"
+                    "#C8102E"
+                    "#1D428A"
+                    "#6CABDD"
+                    "#0B6E3B"
+                    "#FFD100"
+                    "#F27A1A"
+                    "#5B2A86"
+                    "#7A1E2C" ]
+
+              for first in shirts do
+                  for second in shirts do
+                      let home = kit first "#FFFFFF"
+                      let away = MatchDress.resolveAway catalogue home (kit second "#111111")
+                      let others = MatchDress.otherKits catalogue home away
+
+                      let worn =
+                          [ "home", home.Primary
+                            "away", away.Primary
+                            "home keeper", others.HomeKeeper.Primary
+                            "away keeper", others.AwayKeeper.Primary
+                            "officials", others.Officials.Primary ]
+
+                      for i, (one, a) in List.indexed worn do
+                          for other, b in List.skip (i + 1) worn do
+                              Expect.isGreaterThanOrEqual
+                                  (AthleteDress.distance a b)
+                                  catalogue.ClashDistance
+                                  $"{first} against {second}: {one} {a} and {other} {b}"
+
           testCase "every look the domain can name has a part or a colour in the pack"
           <| fun _ ->
               let dress = catalogue.Value

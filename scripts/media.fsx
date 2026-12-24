@@ -10,6 +10,8 @@
 //   dotnet fsi scripts/media.fsx shots                     every page of the demo career in English, as README stills
 //   dotnet fsi scripts/media.fsx ground                    the README's stadium stills, from the fixed cameras in
 //                                                         docs/media/match/cameras.json, rendered at 5K and downscaled
+//   dotnet fsi scripts/media.fsx store                     the shop page's 1920x1080 stills of the match, from
+//                                                         docs/media/store/cameras.json, into artifacts/media/store
 //   dotnet fsi scripts/media.fsx upload <name>...          attach artifacts/media/publish/<name>.mp4 to the media issue
 //                                                         with gh and print each file's user-attachments link
 //
@@ -464,6 +466,52 @@ let writeCatalogDoc (goals: (string * Row) list) =
   File.WriteAllLines(catalogDoc, lines)
   printfn "> %s" catalogDoc
 
+// Photographs of the match from a list of fixed cameras, one client run per match seed; the client takes a shot list in
+// the same format, without the seed. Rendered at 5K and downscaled: at native size the crowd and the net alias.
+let photographs (name: string) (cameraFile: string) (publish: string -> string -> string list) =
+  let dir = Path.Combine(work, name)
+
+  if Directory.Exists dir then
+    Directory.Delete(dir, true)
+
+  Directory.CreateDirectory dir |> ignore
+  use cameras = Text.Json.JsonDocument.Parse(File.ReadAllText cameraFile)
+
+  let bySeed =
+    cameras.RootElement.GetProperty("shots").EnumerateArray()
+    |> Seq.groupBy (fun shot -> shot.GetProperty("seed").GetInt32())
+    |> List.ofSeq
+
+  for seed, shots in bySeed do
+    let list = Path.Combine(dir, $"seed{seed}.json")
+    let out = Path.Combine(dir, $"seed{seed}")
+    Directory.CreateDirectory out |> ignore
+    let raws = shots |> Seq.map _.GetRawText() |> String.concat ",\n"
+    File.WriteAllText(list, "{ \"shots\": [" + raws + "] }")
+
+    capture
+      $"{name}{seed}"
+      "5600x3200"
+      1
+      [ "--viewer-scenes"
+        out
+        "--shots-size"
+        "5120x2880"
+        "--match-seed"
+        string seed
+        "--viewer-quality"
+        "ultra"
+        "--viewer-inspect"
+        list ]
+
+    for png in Directory.GetFiles(out, "scene*.png") do
+      // scene<n>-<name>.png, the whole presented frame: the runner hides the side panel for scenes.
+      let shot = Path.GetFileNameWithoutExtension(png).Split('-', 2)[1]
+
+      match runQuiet "ffmpeg" ([ "-y"; "-hide_banner"; "-i"; png ] @ publish dir shot) with
+      | 0, _ -> printfn "  %s" (publish dir shot |> List.last)
+      | _, errors -> eprintfn "  %s failed: %s" shot errors
+
 match positional with
 | "catalog" :: rest ->
   build ()
@@ -586,66 +634,20 @@ match positional with
   printfn "> stills in %s; compare them with %s and copy the ones that changed" dir uiDir
 | "ground" :: _ ->
   build ()
-  let dir = Path.Combine(work, "ground")
 
-  if Directory.Exists dir then
-    Directory.Delete(dir, true)
+  photographs "ground" (Path.Combine(matchDir, "cameras.json")) (fun _ shot ->
+    [ "-vf"
+      "scale=2560:1440:flags=lanczos"
+      "-c:v"
+      "libwebp"
+      "-quality"
+      "92"
+      Path.Combine(matchDir, shot + ".webp") ])
+| "store" :: _ ->
+  build ()
 
-  Directory.CreateDirectory dir |> ignore
-
-  use cameras =
-    Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(matchDir, "cameras.json")))
-
-  // One run per match seed; the client takes a shot list in the same format, without the seed.
-  let bySeed =
-    cameras.RootElement.GetProperty("shots").EnumerateArray()
-    |> Seq.groupBy (fun shot -> shot.GetProperty("seed").GetInt32())
-    |> List.ofSeq
-
-  for seed, shots in bySeed do
-    let list = Path.Combine(dir, $"seed{seed}.json")
-    let out = Path.Combine(dir, $"seed{seed}")
-    Directory.CreateDirectory out |> ignore
-    let raws = shots |> Seq.map _.GetRawText() |> String.concat ",\n"
-    File.WriteAllText(list, "{ \"shots\": [" + raws + "] }")
-    // Rendered at twice the published size and downscaled: at native size the crowd and the net alias.
-    capture
-      $"ground{seed}"
-      "5600x3200"
-      1
-      [ "--viewer-scenes"
-        out
-        "--shots-size"
-        "5120x2880"
-        "--match-seed"
-        string seed
-        "--viewer-quality"
-        "ultra"
-        "--viewer-inspect"
-        list ]
-
-    for png in Directory.GetFiles(out, "scene*.png") do
-      // scene<n>-<name>.png, the whole presented frame: the runner hides the side panel for scenes.
-      let name = Path.GetFileNameWithoutExtension(png).Split('-', 2)[1]
-      let webp = Path.Combine(matchDir, name + ".webp")
-
-      match
-        runQuiet
-          "ffmpeg"
-          [ "-y"
-            "-hide_banner"
-            "-i"
-            png
-            "-vf"
-            "scale=2560:1440:flags=lanczos"
-            "-c:v"
-            "libwebp"
-            "-quality"
-            "92"
-            webp ]
-      with
-      | 0, _ -> printfn "  %s" webp
-      | _, errors -> eprintfn "  %s failed: %s" webp errors
+  photographs "store" (Path.Combine(root, "docs", "media", "store", "cameras.json")) (fun dir shot ->
+    [ "-vf"; "scale=1920:1080:flags=lanczos"; Path.Combine(dir, shot + ".png") ])
 | "upload" :: names when not names.IsEmpty ->
   let files = names |> List.map (fun n -> Path.Combine(publishDir, n + ".mp4"))
 

@@ -36,9 +36,12 @@ type ShirtLayout =
     }
 
 type OfficialLook =
-    { Shirt: string
-      Dark: string
-      Boots: string }
+    {
+        /// The shirts they travel with, the one they prefer first.
+        Shirts: string[]
+        Dark: string
+        Boots: string
+    }
 
 /// The appearance catalogue of the character pack: which part draws each style and the palettes the shader uses.
 type DressCatalogue =
@@ -284,7 +287,10 @@ module AthleteDress =
           AlternateKits = pairs (runtime.GetProperty("alternateKits"))
           KeeperKits = pairs (runtime.GetProperty("keeperKits"))
           Officials =
-            { Shirt = officials.GetProperty("shirt").GetString()
+            { Shirts =
+                officials.GetProperty("shirts").EnumerateArray()
+                |> Seq.map _.GetString()
+                |> Array.ofSeq
               Dark = officials.GetProperty("dark").GetString()
               Boots = officials.GetProperty("boots").GetString() } }
 

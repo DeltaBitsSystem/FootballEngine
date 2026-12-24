@@ -85,20 +85,40 @@ module MatchDress =
                 |> Array.tryFind (clashes >> not)
                 |> Option.defaultValue swapped
 
-    /// Each keeper wears the first keeper kit apart from both outfield shirts and from the other keeper.
-    let private keepers (catalogue: DressCatalogue) (home: ClubKit) (away: ClubKit) =
-        let apart (taken: string list) (primary: string, _) =
-            taken
-            |> List.forall (fun colour -> AthleteDress.distance primary colour >= catalogue.ClashDistance)
+    /// What the men who play for neither outfield side wear. The laws ask for five colours nobody confuses: the officials
+    /// pick first, then each keeper apart from both teams, the officials and the other keeper.
+    type OtherKits =
+        { HomeKeeper: ClubKit
+          AwayKeeper: ClubKit
+          Officials: ClubKit }
 
-        let pick taken =
-            catalogue.KeeperKits
-            |> Array.tryFind (apart taken)
-            |> Option.defaultValue catalogue.KeeperKits[0]
+    let otherKits (catalogue: DressCatalogue) (home: ClubKit) (away: ClubKit) : OtherKits =
+        // With no kit far enough from every colour worn, the one whose nearest is farthest confuses least.
+        let pick (taken: string list) (choices: (string * string)[]) =
+            let nearest (primary, _) =
+                taken |> List.map (AthleteDress.distance primary) |> List.min
 
-        let homePrimary, homeSecondary = pick [ home.Primary; away.Primary ]
-        let awayPrimary, awaySecondary = pick [ home.Primary; away.Primary; homePrimary ]
-        plainKit homePrimary homeSecondary, plainKit awayPrimary awaySecondary
+            choices
+            |> Array.tryFind (fun choice -> nearest choice >= catalogue.ClashDistance)
+            |> Option.defaultWith (fun () -> Array.maxBy nearest choices)
+
+        let teams = [ home.Primary; away.Primary ]
+
+        let officials =
+            catalogue.Officials.Shirts
+            |> Array.map (fun shirt -> shirt, catalogue.Officials.Dark)
+            |> pick teams
+
+        let homeKeeper = pick (fst officials :: teams) catalogue.KeeperKits
+
+        let awayKeeper =
+            pick (fst homeKeeper :: fst officials :: teams) catalogue.KeeperKits
+
+        let plain (primary, secondary) = plainKit primary secondary
+
+        { HomeKeeper = plain homeKeeper
+          AwayKeeper = plain awayKeeper
+          Officials = plain officials }
 
     /// What a player brings to the shirt numbers: the one he asks for, if any, and whether he keeps goal.
     type ShirtClaim =
@@ -143,7 +163,7 @@ module MatchDress =
     let ofFixture (catalogue: DressCatalogue) (fixture: FixtureContext) : FixtureDress =
         let home = kitOf fixture.Home
         let away = resolveAway catalogue home (kitOf fixture.Away)
-        let homeKeeper, awayKeeper = keepers catalogue home away
+        let others = otherKits catalogue home away
 
         let team (lineup: MatchTeamIdentity) (kit: AthleteOutfit) (keeperKit: AthleteOutfit) =
             let numbers = numbers lineup.Players
@@ -162,18 +182,12 @@ module MatchDress =
 
         let officials = catalogue.Officials
 
-        let officialKit =
-            { Primary = officials.Shirt
-              Secondary = officials.Dark
-              Trim = officials.Dark
-              Pattern = Plain }
-
         { HomeKit = home
           AwayKit = kitOf fixture.Away
           Players =
             Array.append
-                (team fixture.HomeLineup (outfit catalogue home) (outfit catalogue homeKeeper))
-                (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue awayKeeper))
+                (team fixture.HomeLineup (outfit catalogue home) (outfit catalogue others.HomeKeeper))
+                (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue others.AwayKeeper))
             |> Map.ofArray
           Officials =
             Array.init SceneRoot.officialCount (fun official ->
@@ -197,7 +211,7 @@ module MatchDress =
                         BootAccent = officials.Boots
                         Sleeves = ShortSleeves }
                   Outfit =
-                    { outfit catalogue officialKit with
+                    { outfit catalogue others.Officials with
                         Socks = AthleteDress.linear officials.Dark } }) }
 
     /// One entry per scene root: the players by their visual slot, the officials after them, nothing elsewhere.

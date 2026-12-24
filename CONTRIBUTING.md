@@ -182,6 +182,7 @@ dotnet fsi scripts/media.fsx goals 6          # record the best six twice: as pl
 dotnet fsi scripts/media.fsx clip 26 6098 --camera Tactical --reading   # one goal by seed and match second
 dotnet fsi scripts/media.fsx shots            # every page of the demo career in English
 dotnet fsi scripts/media.fsx ground           # the stadium stills, from the fixed cameras in docs/media/match/cameras.json
+dotnet fsi scripts/media.fsx store            # the shop page's stills, from docs/media/store/cameras.json
 dotnet fsi scripts/media.fsx upload goal-01   # attach a published MP4 with gh and print its user-attachments link
 ```
 
