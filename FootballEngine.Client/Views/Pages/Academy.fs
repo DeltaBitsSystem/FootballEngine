@@ -346,7 +346,8 @@ module AcademyPage =
                 let facts = factsOf gs club
 
                 Ui.scrollPage
-                    [ hstack [ widthFill; gap Ui.gutter ] [ schoolPanel gs facts dispatch; gonePanel gs facts dispatch ]
+                    [ PageHeader.create (Localization.resolve TranslationKey.Academy []) None [] []
+                      hstack [ widthFill; gap Ui.gutter ] [ schoolPanel gs facts dispatch; gonePanel gs facts dispatch ]
                       boysPanel gs facts state.ProspectToRelease dispatch
                       if not facts.Growing.IsEmpty then
                           growingPanel gs facts dispatch ]

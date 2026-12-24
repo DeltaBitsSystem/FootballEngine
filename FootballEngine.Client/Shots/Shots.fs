@@ -57,6 +57,8 @@ module Shots =
             NationalJob: bool
             /// Give the career promises, players with a past and an open decision of this kind (see PeopleDemo).
             People: string option
+            /// Show the lessons a new manager sees above each page.
+            Lessons: bool
             /// Put the career in the middle of its transfer talks, this one on show (see MarketDemo).
             Market: string option
             InspectMatch: bool
@@ -315,6 +317,7 @@ module Shots =
                   MatchIndex = nonNegativeValue "--match-index" 0
                   WorldDays = nonNegativeValue "--shots-days" 0
                   People = getValue "--shots-people"
+                  Lessons = args |> Array.contains "--shots-lessons"
                   Market = getValue "--shots-market"
                   SecondaryCountries =
                     getValue "--shots-countries"
@@ -416,6 +419,9 @@ module Shots =
             | Error error -> failwith error
 
     let buildDemoState (opts: Options) (globalSettings: GlobalSettings) (resolved: ResolvedDataSet) : State =
+        // A lesson on top of every page would hide the page being looked at, so it is asked for.
+        let globalSettings = Lessons.turn opts.Lessons globalSettings
+
         // generateNewGame needs a primary country with a level-0 league; ARG is the
         // flagship builtin dataset.
         let gs0 =

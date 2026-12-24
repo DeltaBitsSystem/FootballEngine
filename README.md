@@ -62,7 +62,9 @@ These screens come from a career a few weeks into the season. Some pages have ga
 
 ![Today](docs/media/ui/today.webp)
 
-The week starts with the next opponent. Their manager has a personality, a record against you and notes on your last ten matches; keep winning the same way and they will prepare for it. The page also tells you whether your lineup is ready and which messages need an answer. Time moves a day at a time and stops for a decision, an unavailable player or your match. It never plays your match for you.
+The week starts with the next opponent. Their manager has a personality, a record against you and notes on your last ten matches; keep winning the same way and they will prepare for it. The page also lists what needs you today, with what happens if you do nothing: first what runs out within days, then the rest, the most costly to lose at the top. Time moves a day at a time. It stops when something new arrives, when something of yours runs out tomorrow, when you lose a player and on the day of your match. It never plays your match for you.
+
+The first time a page asks for a decision, a few lines above it explain the idea. Each one goes away once read, and Settings turns them all off. The same place lists the keys: Ctrl+Enter continues, Ctrl+S saves, Ctrl+F searches, Alt+1 to Alt+9 open the main pages, and Space pauses a match.
 
 ### Tactics
 

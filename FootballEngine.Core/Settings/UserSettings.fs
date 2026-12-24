@@ -60,6 +60,14 @@ type SoundSettings =
         Crowd: float
     }
 
+/// The short explanations shown the first time a page matters.
+type LessonSettings =
+    {
+        Enabled: bool
+        /// Ids of the ones already read.
+        Read: string list
+    }
+
 type DataSettings =
     { ActiveMods: string list
       ModOrder: string list }
@@ -69,6 +77,7 @@ type GlobalSettings =
     { Appearance: AppearanceSettings
       MatchView: MatchViewSettings
       Sound: SoundSettings
+      Lessons: LessonSettings
       Data: DataSettings }
 
 /// Choices that belong to one career and travel in its save.
@@ -111,6 +120,7 @@ module GlobalSettings =
               // Quality first: cheaper tiers are derived from it.
               ViewerQuality = ViewerQualityTier.Ultra }
           Sound = SoundSettings.defaults
+          Lessons = { Enabled = true; Read = [] }
           Data = { ActiveMods = []; ModOrder = [] } }
 
     let private highlightFilters = [ All; GoalsOnly; KeyMoments ]
@@ -132,6 +142,8 @@ module GlobalSettings =
         root["viewerQuality"] <- JsonValue.Create(string settings.MatchView.ViewerQuality)
         root["soundVolume"] <- JsonValue.Create settings.Sound.Volume
         root["crowdVolume"] <- JsonValue.Create settings.Sound.Crowd
+        root["lessons"] <- JsonValue.Create settings.Lessons.Enabled
+        root["lessonsRead"] <- list settings.Lessons.Read
         root["activeMods"] <- list settings.Data.ActiveMods
         root["modOrder"] <- list settings.Data.ModOrder
         root.ToJsonString(JsonSerializerOptions(WriteIndented = true))
@@ -193,6 +205,11 @@ module GlobalSettings =
                       Sound =
                         { Volume = numberOf "soundVolume" SoundSettings.levels defaults.Sound.Volume
                           Crowd = numberOf "crowdVolume" SoundSettings.levels defaults.Sound.Crowd }
+                      Lessons =
+                        { Enabled =
+                            property "lessons"
+                            |> Option.forall (fun value -> value.ValueKind <> JsonValueKind.False)
+                          Read = texts "lessonsRead" }
                       Data =
                         { ActiveMods = texts "activeMods"
                           ModOrder = texts "modOrder" } }

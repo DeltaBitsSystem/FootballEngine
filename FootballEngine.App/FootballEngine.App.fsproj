@@ -73,6 +73,8 @@
         <Compile Include="Presentation\SituationText.fs"/>
         <Compile Include="Presentation\MarketText.fs"/>
         <Compile Include="Presentation\InboxText.fs"/>
+        <Compile Include="Presentation\Agenda.fs"/>
+        <Compile Include="Presentation\Lessons.fs"/>
         <Compile Include="Presentation\LedgerText.fs"/>
         <Compile Include="AppState\Projections.fs"/>
         <Compile Include="AppState\RivalCoachPresenter.fs"/>

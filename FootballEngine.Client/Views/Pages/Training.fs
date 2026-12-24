@@ -310,7 +310,7 @@ module TrainingView =
           Dim.Px 50f
           Dim.Fr 2.6f
           Dim.Fr 0.5f
-          Dim.Fr 1.8f
+          Dim.Fr 2.2f
           Dim.Fr 1.1f
           Dim.Fr 1.1f
           Dim.Fr 0.7f
@@ -373,7 +373,7 @@ module TrainingView =
                     if ctx.Xi.Contains p.Id then
                         unitTag "XI" Palette.accentAlt ]
               label (Palette.body 12f Palette.textSub) (string (Player.age ctx.Date p)) []
-              hstack [] [ unitTag chipText chipColor ]
+              hstack [ widthFill; overflow Overflow.Hidden ] [ unitTag chipText chipColor ]
               gauge p.Fitness.Condition condColor
               gauge p.Fitness.MatchFitness fitColor
               figure (sprintf "%.1f%%" risk) (if risk > 2.0 then Palette.danger else Palette.textMuted)

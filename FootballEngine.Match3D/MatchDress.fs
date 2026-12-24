@@ -95,14 +95,20 @@ module MatchDress =
         let awayPrimary, awaySecondary = pick [ home.Primary; away.Primary; homePrimary ]
         plainKit homePrimary homeSecondary, plainKit awayPrimary awaySecondary
 
+    /// What a player brings to the shirt numbers: the one he asks for, if any, and whether he keeps goal.
+    type ShirtClaim =
+        { Id: PlayerId
+          Wanted: int option
+          IsGoalkeeper: bool }
+
     /// Squad numbers are unique within a team: a player keeps the number he asks for while nobody earlier in the
     /// lineup holds it; keepers then take 1 and everyone else the lowest free number.
-    let numbers (players: MatchPlayerIdentity array) : Map<PlayerId, int> =
+    let numbersOf (players: ShirtClaim seq) : Map<PlayerId, int> =
         let taken = System.Collections.Generic.HashSet<int>()
         let assigned = System.Collections.Generic.Dictionary<PlayerId, int>()
 
         for player in players do
-            match player.Look.ShirtNumber with
+            match player.Wanted with
             | Some number when number >= 1 && number <= 99 && taken.Add number -> assigned[player.Id] <- number
             | _ -> ()
 
@@ -120,6 +126,14 @@ module MatchDress =
                 assigned[player.Id] <- nextFree (if player.IsGoalkeeper then 1 else 2)
 
         assigned |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
+    let numbers (players: MatchPlayerIdentity array) : Map<PlayerId, int> =
+        players
+        |> Array.map (fun p ->
+            { Id = p.Id
+              Wanted = p.Look.ShirtNumber
+              IsGoalkeeper = p.IsGoalkeeper })
+        |> numbersOf
 
     let ofFixture (catalogue: DressCatalogue) (fixture: FixtureContext) : FixtureDress =
         let home = kitOf fixture.Home

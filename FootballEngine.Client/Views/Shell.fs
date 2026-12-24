@@ -17,6 +17,9 @@ module Shell =
 
     let private tr key = Localization.resolve key []
 
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
     let private leagueLine (gs: GameState) =
         match ClubIdentity.leagueStanding gs gs.UserClubId with
         | Some(league, Some position) ->
@@ -109,7 +112,11 @@ module Shell =
                         | _ -> None
 
                     Ui.navItem item.Icon (tr item.Label) (current = Some item.Destination) badge (fun () ->
-                        dispatch (Navigate route)))
+                        dispatch (Navigate route))
+                    |> fun row ->
+                        match Navigation.Shortcuts.ofPage item.Destination with
+                        | Some chord -> shortcut chord row
+                        | None -> row)
 
         let sections =
             [ for section in Navigation.menuSections do
@@ -119,7 +126,7 @@ module Shell =
                       yield
                           Label.overline
                               (tr section.Title)
-                              [ textColor _.Dim; paddingTop 14f; paddingBottom 4f; paddingLeft 12f ]
+                              [ textColor _.Dim; paddingTop 8f; paddingBottom 2f; paddingLeft 12f ]
 
                       yield! items ]
 
@@ -136,14 +143,12 @@ module Shell =
                     | Some gs, _ -> clubCard gs dispatch
                     | None, _ -> Label.title "Football Engine" [ fontSize 22f; foreground Palette.textMain ] ]
               Divider.horizontal []
-              ScrollContainer.create [ widthFill; flex 1f; padding 10f; gap 1f ] sections
+              // Every page of the menu is in sight at 720 pixels of height, the smallest window the game supports.
+              ScrollContainer.create [ widthFill; flex 1f; paddingHorizontal 10f; paddingVertical 2f; gap 1f ] sections
               Divider.horizontal []
               vstack
-                  [ padding 10f; gap 1f ]
-                  [ match navItem Navigation.settingsItem with
-                    | Some element -> element
-                    | None -> hstack [ height 0f ] []
-                    label (Palette.body 10.5f Palette.textFaint) "Football Engine" [ paddingLeft 14f ] ] ]
+                  [ paddingHorizontal 10f; paddingVertical 6f ]
+                  [ yield! navItem Navigation.settingsItem |> Option.toList ] ]
 
     let private saveStatus (status: SaveStatus) =
         match status with
@@ -214,6 +219,7 @@ module Shell =
                   [ width 260f
                     shrink 0f
                     height 38f
+                    shortcut Navigation.Shortcuts.search
                     textStyle (Palette.body 13f Palette.textMain) ]
                   (fun query -> dispatch (SearchGlobal query))
               hstack
@@ -224,6 +230,7 @@ module Shell =
                         [ width 36f
                           height 36f
                           foreground Palette.textSub
+                          shortcut Navigation.Shortcuts.back
                           onClick (fun () -> dispatch GoBack) ]
                     Button.icon
                         (tr TranslationKey.Forward)
@@ -231,12 +238,14 @@ module Shell =
                         [ width 36f
                           height 36f
                           foreground Palette.textSub
+                          shortcut Navigation.Shortcuts.forward
                           onClick (fun () -> dispatch GoForward) ]
                     if state.SaveStatus <> SaveIdle then
                         label (Palette.body 11.5f saveColor) saveText []
                     Button.secondary
                         (tr TranslationKey.ManualSave)
-                        [ onClick (fun () ->
+                        [ shortcut Navigation.Shortcuts.save
+                          onClick (fun () ->
                               if state.IsProcessing then
                                   ()
                               else
@@ -244,14 +253,53 @@ module Shell =
               Button.primary
                   actionLabel
                   (if canContinue && not state.IsProcessing then
-                       [ onClick (fun () -> dispatch actionMessage) ]
+                       [ shortcut Navigation.Shortcuts.next
+                         onClick (fun () -> dispatch actionMessage) ]
                    else
                        [ disabledBecause (tr TranslationKey.DisabledTitle) ]) ]
+
+    /// Above the page, never over it: a lesson that covers what it explains teaches nothing.
+    let private lessonStrip (state: State) (dispatch: Msg -> unit) : Element option =
+        match state.Mode with
+        | InGame(gs, _) ->
+            Lessons.forPage state.Settings.Lessons gs state.Navigation.Current
+            |> Option.map (fun lesson ->
+                let change next =
+                    dispatch (SettingsMsg(UpdateGlobal next))
+
+                hstack
+                    [ widthFill
+                      shrink 0f
+                      gap 14f
+                      paddingHorizontal 24f
+                      paddingVertical 10f
+                      align Align.Center
+                      background (fill (Palette.accentAlt.WithOpacity 0.12f))
+                      borderBottom (stroke Palette.border) ]
+                    [ UiIcons.draw IconKind.InfoCircle 20f Palette.accentAlt
+                      vstack
+                          [ gap 2f; flex 1f ]
+                          [ label (Palette.bodyBold 13.5f Palette.textMain) lesson.Title [ textWrap true; widthFill ]
+                            label (Palette.body 12.5f Palette.textSub) lesson.Text [ textWrap true; widthFill ] ]
+                      hstack
+                          [ gap 8f; shrink 0f; align Align.Center ]
+                          [ Button.ghost
+                                (es' "No mostrar más" "Stop showing these")
+                                [ onClick (fun () -> change (Lessons.turn false)) ]
+                            Button.secondary
+                                (es' "Entendido" "Got it")
+                                [ onClick (fun () -> change (Lessons.read lesson)) ] ] ])
+        | _ -> None
 
     /// The shell around a page. `dispatch` is applied to both the shell controls and the page.
     let view (state: State) (page: Element) (dispatch: Msg -> unit) : Element =
         let main =
-            vstack [ flex 1f; heightFill; gap 0f ] [ header state dispatch; Divider.horizontal []; page ]
+            vstack
+                [ flex 1f; heightFill; gap 0f ]
+                [ header state dispatch
+                  Divider.horizontal []
+                  yield! lessonStrip state dispatch |> Option.toList
+                  page ]
 
         hstack
             [ widthFill; heightFill; background (fill Palette.bgMain) ]

@@ -3,6 +3,7 @@ namespace FootballEngine.Core.Tests.World
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine
 open FootballEngine.Generation
 
 module SeasonCalendarTests =
@@ -31,6 +32,45 @@ module SeasonCalendarTests =
                       let rounds = FixtureGen.leagueRounds clubs
 
                       Expect.equal (datesFor clubs).Length rounds $"{clubs} clubs need {rounds} rounds, one date each"
+
+              testCase "every club alternates home and away, and hosts each rival once"
+              <| fun _ ->
+                  for clubCount in 4..28 do
+                      let clubs = [ for n in 1..clubCount -> ClubId n ]
+                      let pairs = FixtureGen.roundRobinPairs clubs
+
+                      Expect.equal
+                          (pairs |> List.map (fun (_, h, a) -> h, a) |> List.distinct |> List.length)
+                          (clubCount * (clubCount - 1))
+                          $"{clubCount} clubs: each ordered pairing once"
+
+                      for club in clubs do
+                          let venues =
+                              pairs
+                              |> List.filter (fun (_, h, a) -> h = club || a = club)
+                              |> List.map (fun (_, h, _) -> h = club)
+
+                          let firstLeg = venues |> List.take (clubCount - 1)
+                          let atHome = firstLeg |> List.filter id |> List.length
+
+                          Expect.isLessThanOrEqual
+                              (abs (2 * atHome - (clubCount - 1)))
+                              2
+                              $"{clubCount} clubs: {club} hosts half of the first leg"
+
+                          let longestRun =
+                              venues
+                              |> List.fold
+                                  (fun (longest, run, last) home ->
+                                      let run = if Some home = last then run + 1 else 1
+                                      max longest run, run, Some home)
+                                  (0, 0, None)
+                              |> fun (longest, _, _) -> longest
+
+                          Expect.isLessThanOrEqual
+                              longestRun
+                              3
+                              $"{clubCount} clubs: {club} never waits long for a home match"
 
               testCase "round dates are strictly increasing, inside the league window and clear of the winter break"
               <| fun _ ->

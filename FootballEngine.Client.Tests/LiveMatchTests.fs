@@ -444,36 +444,6 @@ let tests =
               Expect.equal next.Mode state.Mode "no date, lineup or execution seed changes"
               Expect.isFalse next.IsProcessing "no background simulation was launched"
 
-          testCase "next event respects pending decisions instead of advancing time"
-          <| fun _ ->
-              let gs = careerWithSeed 0xC02UL
-
-              let message =
-                  { Inbox.create gs.CurrentDate InboxContent.BoardConcern InboxMessageCategory.Transfer true with
-                      Id = MessageId 91 }
-
-              let gs = { gs with Inbox = [ message ] }
-
-              let state =
-                  { AppTypes.initialState () with
-                      Mode = InGame(gs, managerEmployment gs)
-                      IsProcessing = false }
-
-              let next, command = UpdateSim.handle AdvanceToNextEvent state
-              let messages = ResizeArray<Msg>()
-              command |> List.iter (fun effect -> effect messages.Add)
-
-              let routes =
-                  messages
-                  |> Seq.choose (function
-                      | Navigate route -> Some route
-                      | _ -> None)
-                  |> List.ofSeq
-
-              Expect.equal routes [ Route.Inbox(InboxRoute(Some(MessageId 91))) ] "the real pending message opens"
-              Expect.equal messages.Count 1 "only navigation is requested"
-              Expect.isNone next.AdvanceTarget "no hidden multi-day advance is scheduled"
-
           testCase "career attention detects new decisions but ignores routine information"
           <| fun _ ->
               let gs = careerWithSeed 0xC02UL

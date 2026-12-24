@@ -278,23 +278,25 @@ module UpdateSim =
         | AdvanceToNextEvent ->
             match state.Mode, CareerFlow.continuation state with
             | InGame(gs, _), CareerFlow.AdvanceDay _ ->
+                // Each one is shown once. Going on from a message without an answer is an answer too: he lets it pass.
                 let pending =
-                    gs.Inbox
-                    |> List.tryFind (fun message -> message.RequiresAction && message.ActionTaken <> Some true)
+                    let calls = Agenda.lastCalls gs
+
+                    match state.Navigation.Current with
+                    | Route.Inbox(InboxRoute(Some seen)) when List.contains seen calls ->
+                        calls |> List.skipWhile ((<>) seen) |> List.skip 1 |> List.tryHead
+                    | _ -> List.tryHead calls
 
                 match pending, GameState.getUserNextFixture gs with
                 | Some message, _ ->
                     let next =
-                        if state.Navigation.Current = Route.Inbox(InboxRoute(Some message.Id)) then
-                            state
-                        else
-                            state
-                            |> pushNotification
-                                IconName.info
-                                (Localization.resolve TranslationKey.JourneyTitle [])
-                                (Localization.resolve TranslationKey.AdvanceAttention [])
+                        state
+                        |> pushNotification
+                            IconName.info
+                            (Localization.resolve TranslationKey.JourneyTitle [])
+                            (Localization.resolve TranslationKey.AdvanceLastCall [])
 
-                    next, Cmd.ofMsg (Navigate(Route.Inbox(InboxRoute(Some message.Id))))
+                    next, Cmd.ofMsg (InboxMsg(SelectMessage message))
                 | None, Some(_, fixture) ->
                     handle
                         (Advance 1)
@@ -354,7 +356,9 @@ module UpdateSim =
 
             let interrupted =
                 match state.Mode with
-                | InGame(before, _) -> CareerFlow.newAttention before result.GameState
+                | InGame(before, _) ->
+                    CareerFlow.newAttention before result.GameState
+                    || not (Agenda.lastCalls result.GameState).IsEmpty
                 | _ -> false
 
             let nextState =

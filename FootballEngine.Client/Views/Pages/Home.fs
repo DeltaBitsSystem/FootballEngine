@@ -56,7 +56,6 @@ module Home =
     /// The match-day hero: the next fixture as a scoreboard line, the lineup status, the actions the day allows and
     /// the rival's read of the user beside them.
     let private careerJourney (state: State) (gs: GameState) (dispatch: Msg -> unit) : Element =
-        let pending = GameState.pendingActionCount gs
         let next = GameState.getUserNextFixture gs
 
         let headline: Element list =
@@ -105,21 +104,8 @@ module Home =
                   | _ ->
                       actionButton (tr TranslationKey.ReviewLineup) (not state.IsProcessing) (fun () ->
                           dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
-                  if pending > 0 then
-                      actionButton
-                          (Localization.resolve TranslationKey.PendingDecisions [ "count", string pending ])
-                          true
-                          (fun () ->
-                              dispatch (InboxMsg(SetRequiresActionOnly true))
-                              dispatch (Navigate(Route.Inbox(InboxRoute None))))
                   if state.AdvanceTarget.IsSome then
                       actionButton (tr TranslationKey.StopAfterDay) true (fun () -> dispatch (SimMsg CancelAdvance))
-                  elif
-                      next
-                      |> Option.exists (fun (_, fixture) -> fixture.ScheduledDate.Date > gs.CurrentDate.Date)
-                  then
-                      actionButton (tr TranslationKey.AdvanceNextEvent) (CareerJourneyText.canContinue state) (fun () ->
-                          dispatch (SimMsg AdvanceToNextEvent))
                   match CareerFlow.lastResult gs with
                   | Some(id, _) ->
                       actionButton (tr TranslationKey.OpenLastResult) true (fun () ->
@@ -157,176 +143,101 @@ module Home =
                     | Some card -> vstack [ flex 1f ] [ card ]
                     | None -> () ] ]
 
-    let private pulseChip (labelText: string) (color: Color) (action: unit -> unit) : Element =
-        hstack
-            [ background (fill (color.WithOpacity 0.16f))
-              border (stroke (color.WithOpacity 0.7f))
-              cornerRadius 999f
-              paddingHorizontal 12f
-              paddingVertical 6f
-              align Align.Center
-              cursor Fenix.Platform.Cursor.Hand
-              onClick action ]
-            [ Ui.label (Palette.bodyBold 11.5f Palette.textMain) labelText [] ]
+    // Three matters are what a glance holds; the rest are one click away in the inbox.
+    let private mattersShown = 3
 
-    /// Open decisions, incoming bids, unsettled players and market moves, each one click away.
-    let private clubPulsePanel (gs: GameState) (dispatch: Msg -> unit) : Element =
-        let openDecisions = gs.Situations |> List.filter SituationRules.isOpen
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
 
-        let incomingBids =
-            gs.PendingNegotiations.Values
-            |> Seq.filter (fun negotiation ->
-                negotiation.SellerClubId = gs.UserClubId && Negotiation.isOfferMade negotiation)
-            |> Seq.toList
+    let private stakesColor (stakes: Stakes) =
+        match stakes with
+        | Stakes.Everything -> Palette.danger
+        | Stakes.APlayer -> Palette.hot
+        | Stakes.HisWord -> Palette.warning
+        | Stakes.AChance -> Palette.accentAlt
 
-        let unsettledPlayers =
-            GameState.getUserSquad gs
-            |> List.filter (fun player -> player.Mood.Unrest.IsSome || player.Mood.TransferListed)
+    let private dueText (today: DateTime) (due: DateTime) =
+        match (due.Date - today.Date).Days with
+        | days when days <= 0 -> es' "Hoy" "Today"
+        | 1 -> es' "Hasta mañana" "Until tomorrow"
+        | days when days <= 60 -> es' $"Hasta el {longDate due}" $"Until {longDate due}"
+        | days -> es' $"En {days / 30} meses" $"In {days / 30} months"
 
-        let recentDeals = gs.Market.Completed.Length + gs.Market.Loans.Count
+    /// What needs the manager today, worst to leave first, each with its last day, what happens if he leaves it and the
+    /// one click that deals with it. What only informs him is counted below.
+    let private todayPanel (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let matters = Agenda.today gs (CareerFlow.lineupReadiness gs).IsReady
+        let shown = matters |> List.truncate mattersShown
 
-        let counted (one: TranslationKey) (many: TranslationKey) (count: int) =
-            if count = 1 then
-                Localization.resolve one []
-            else
-                Localization.resolve many [ "count", string count ]
-
-        let chips: Element list =
-            [ yield!
-                  openDecisions
-                  |> List.tryHead
-                  |> Option.map (fun first ->
-                      pulseChip
-                          (counted
-                              TranslationKey.ClubPulseOpenDecisionsOne
-                              TranslationKey.ClubPulseOpenDecisions
-                              openDecisions.Length)
-                          Palette.warning
-                          (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId))))))
-                  |> Option.toList
-              if not incomingBids.IsEmpty then
-                  pulseChip
-                      (counted
-                          TranslationKey.ClubPulseIncomingBidsOne
-                          TranslationKey.ClubPulseIncomingBids
-                          incomingBids.Length)
-                      Palette.success
-                      (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.IncomingOffers)))
-              yield!
-                  unsettledPlayers
-                  |> List.tryHead
-                  |> Option.map (fun first ->
-                      pulseChip
-                          (counted
-                              TranslationKey.ClubPulseUnhappyPlayersOne
-                              TranslationKey.ClubPulseUnhappyPlayers
-                              unsettledPlayers.Length)
-                          Palette.hot
-                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id)))))
-                  |> Option.toList
-              if recentDeals > 0 then
-                  pulseChip
-                      (counted TranslationKey.ClubPulseMarketMovesOne TranslationKey.ClubPulseMarketMoves recentDeals)
-                      Palette.accentAlt
-                      (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.History))) ]
-
-        vstack
-            [ widthFill
-              gap 10f
-              paddingHorizontal 18f
-              paddingVertical 14f
-              background (fill Palette.bgCard)
-              border (stroke Palette.border)
-              cornerRadius 10f ]
-            [ Label.overline (tr TranslationKey.ClubPulseTitle) [ foreground Palette.accent ]
-              if chips.IsEmpty then
-                  Ui.body 13f Palette.textMuted (tr TranslationKey.ClubPulseQuiet) []
-              else
-                  hstack [ gap 8f; wrap Wrap ] chips ]
-
-    let private messageWeight (message: InboxMessage) =
-        let pending =
-            if message.RequiresAction && message.ActionTaken.IsNone then
-                0
-            else
-                10
-
-        let category =
-            match message.Category with
-            | InjuryMessage -> 0
-            | Contract -> 1
-            | Transfer -> 2
-            | BoardUpdate -> 3
-            | Development -> 4
-            | MatchReport -> 5
-            | Situation -> 6
-
-        pending + category
-
-    let private categoryStyle (category: InboxMessageCategory) : string * Color =
-        match category with
-        | InjuryMessage -> tr TranslationKey.CategoryInjury, Palette.danger
-        | Contract -> tr TranslationKey.CategoryContract, Palette.hot
-        | Transfer -> tr TranslationKey.CategoryTransfer, Palette.accentAlt
-        | BoardUpdate -> tr TranslationKey.CategoryBoard, Palette.warning
-        | Development -> tr TranslationKey.CategoryDevelopment, Palette.success
-        | MatchReport -> tr TranslationKey.CategoryMatch, Palette.textMuted
-        | Situation -> tr TranslationKey.InboxCategorySituation, Palette.hot
-
-    /// Messages the game surfaces so the manager never has to read the whole inbox: decisions waiting on them first,
-    /// then the categories that change a squad or a job.
-    let private inboxPreview (gs: GameState) (dispatch: Msg -> unit) : Element =
-        let unread = gs.Inbox |> List.filter (fun message -> not message.IsRead)
-
-        let important =
-            unread
-            |> List.sortBy (fun message -> messageWeight message, -message.Date.Ticks)
-            |> List.truncate 3
-
-        let routine = unread.Length - important.Length
-
-        let row (message: InboxMessage) : Element =
-            let categoryLabel, color = categoryStyle message.Category
-            let struct (sender, subject, body) = InboxText.text gs message
+        let row (matter: Matter) : Element =
+            let color = stakesColor matter.Stakes
 
             hstack
                 [ widthFill
-                  gap 12f
+                  gap 14f
                   paddingVertical 10f
                   align Align.Center
                   borderBottom (stroke Palette.border) ]
-                [ Badge.color color (categoryLabel.ToUpperInvariant()) []
+                [ hstack [ width 4f; height 40f; shrink 0f; cornerRadius 2f; background (fill color) ] []
                   vstack
-                      [ gap 2f; flex 1f; minWidth 0f; overflow Overflow.Hidden ]
-                      [ Ui.bold 14f Palette.textMain subject [ widthFill; textMaxLines 1 ]
-                        Ui.body 12.5f Palette.textMuted $"{sender} · {body}" [ widthFill; textMaxLines 1 ] ]
-                  Button.primary
-                      (tr TranslationKey.InboxOpen)
-                      [ onClick (fun () ->
-                            dispatch (InboxMsg(SelectMessage message.Id))
-                            dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id))))) ]
-                  Button.ghost
-                      (tr TranslationKey.InboxLater)
-                      [ onClick (fun () -> dispatch (InboxMsg(MarkAsRead message.Id))) ] ]
+                      [ gap 3f; flex 1f; minWidth 0f ]
+                      [ Ui.bold 15f Palette.textMain matter.Title [ widthFill; textMaxLines 1 ]
+                        Ui.body 12.5f Palette.textMuted matter.Otherwise [ widthFill; textWrap true ] ]
+                  match matter.Due with
+                  | Some due -> Badge.color color (dueText gs.CurrentDate due) [ shrink 0f ]
+                  | None -> ()
+                  Button.secondary
+                      matter.Act
+                      [ width 150f
+                        shrink 0f
+                        onClick (fun () ->
+                            matter.Message |> Option.iter (fun id -> dispatch (InboxMsg(SelectMessage id)))
 
-        let seeAll =
-            linkLabel (Localization.resolve TranslationKey.InboxSeeAll [ "count", string gs.Inbox.Length ]) (fun () ->
-                dispatch (Navigate(Route.Inbox(InboxRoute None))))
+                            dispatch (Navigate matter.Page)) ] ]
+
+        let unsettled =
+            GameState.getUserSquad gs
+            |> List.filter (fun player -> player.Mood.Unrest.IsSome || player.Mood.TransferListed)
+
+        let unread =
+            gs.Inbox
+            |> List.filter (fun m -> not m.IsRead && not m.RequiresAction)
+            |> List.length
+
+        let aside: Element list =
+            [ if matters.Length > shown.Length then
+                  let more = matters.Length - shown.Length
+
+                  linkLabel (es' $"Ver {more} más" $"See {more} more") (fun () ->
+                      dispatch (InboxMsg(SetRequiresActionOnly true))
+                      dispatch (Navigate(Route.Inbox(InboxRoute None))))
+              if unread > 0 then
+                  linkLabel (es' $"Mensajes nuevos: {unread}" $"New messages: {unread}") (fun () ->
+                      dispatch (InboxMsg(SetRequiresActionOnly false))
+                      dispatch (Navigate(Route.Inbox(InboxRoute None))))
+              match unsettled with
+              | first :: _ ->
+                  linkLabel
+                      (es' $"Jugadores descontentos: {unsettled.Length}" $"Unhappy players: {unsettled.Length}")
+                      (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id))))
+              | [] -> () ]
 
         Panel.withHeader
-            (Panel.header (Some(UiIcons.glyph IconKind.Mail)) (tr TranslationKey.InboxImportantTitle) [ seeAll ])
+            (Panel.header (Some(UiIcons.glyph IconKind.Mail)) (es' "Lo que te necesita hoy" "What needs you today") [])
             []
             [ (vstack
-                  [ widthFill; paddingHorizontal 18f; paddingBottom 8f ]
-                  [ if important.IsEmpty then
-                        Ui.body 13f Palette.textMuted (tr TranslationKey.InboxAllClear) [ paddingVertical 12f ]
-                    yield! important |> List.map row
-                    if routine > 0 then
+                  [ widthFill; paddingHorizontal 18f; paddingBottom 12f ]
+                  [ if shown.IsEmpty then
                         Ui.body
-                            12.5f
-                            Palette.textMuted
-                            (Localization.resolve TranslationKey.InboxRoutineHint [ "count", string routine ])
-                            [ paddingTop 10f ] ]) ]
+                            14f
+                            Palette.textSub
+                            (es'
+                                "Hoy nadie espera nada de vos. Podés avanzar tranquilo: el juego frena si aparece algo."
+                                "Nobody is waiting for you today. You can move on: the game stops if something comes up.")
+                            [ paddingVertical 12f; textWrap true; widthFill ]
+                    yield! shown |> List.map row
+                    if not aside.IsEmpty then
+                        hstack [ widthFill; gap 22f; paddingTop 12f; wrap Wrap ] aside ]) ]
 
     /// The day's headlines from the wider world, so a quiet inbox never means a quiet game.
     let private worldPanel (gs: GameState) (dispatch: Msg -> unit) : Element =
@@ -969,16 +880,15 @@ module Home =
             Ui.scrollPage
                 [ yield! DeadlineDay.card state gs dispatch |> Option.toList
                   careerJourney state gs dispatch
+                  todayPanel gs dispatch
                   match NationalSquad.managed gs with
                   | Some(team, _) -> nationalBar team
                   | None -> summaryBar gs pos total standing
                   Ui.columns
                       460f
-                      [ [ inboxPreview gs dispatch
-                          upcomingPanel gs (upcomingFixtures gs 5)
+                      [ [ upcomingPanel gs (upcomingFixtures gs 5)
                           recentResultsPanel (recentResults gs 5) ]
                         [ yield! PeopleCards.promises gs dispatch |> Option.toList
-                          clubPulsePanel gs dispatch
                           worldPanel gs dispatch
                           if not state.Notifications.IsEmpty then
                               notificationsPanel state dispatch ] ]

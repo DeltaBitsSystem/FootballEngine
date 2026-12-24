@@ -146,6 +146,7 @@ let tests =
                       { HighlightFilter = FootballEngine.Settings.All
                         ViewerQuality = ViewerQualityTier.Medium }
                     Sound = { Volume = 0.25; Crowd = 0.0 }
+                    Lessons = { Enabled = false; Read = [ "home" ] }
                     Data =
                       { ActiveMods = [ "one"; "two" ]
                         ModOrder = [ "two"; "one" ] } }

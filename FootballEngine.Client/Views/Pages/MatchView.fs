@@ -1281,6 +1281,7 @@ module MatchView =
                         isPaused
                         canPlay
                         (fun () -> dispatch (LiveMsg LiveMsg.TogglePause))
+                    |> shortcut Navigation.Shortcuts.pauseMatch
                     speed "1x" LiveSpeed.Normal
                     speed "2x" Fast
                     speed "4x" VeryFast

@@ -358,7 +358,7 @@ module Ui =
 
         hstack
             [ widthFill
-              height 38f
+              height 28f
               paddingLeft 10f
               paddingRight 10f
               gap 10f
@@ -369,7 +369,7 @@ module Ui =
               onClick action ]
             ([ hstack
                    [ width 3f
-                     height 20f
+                     height 18f
                      cornerRadius 2f
                      background (fill (if active then Palette.accent else Color.Transparent)) ]
                    []

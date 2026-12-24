@@ -4,6 +4,7 @@ open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.Icons
 open FootballEngine.Routing
+open Fenix.Dsl
 open Fenix.Icons
 
 /// One case per sidebar entry. A route lights up the entry `destinationOf` names for it, and nothing else.
@@ -73,6 +74,32 @@ module Navigation =
 
     /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
     let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings
+
+    /// The keys of the actions a manager repeats all day. Each uses Ctrl or Alt, so none is lost while writing.
+    module Shortcuts =
+        let next = KeyChord.ctrl Fenix.Platform.Enter
+        let save = KeyChord.ctrl Fenix.Platform.KeyS
+        let search = KeyChord.ctrl Fenix.Platform.KeyF
+        let back = KeyChord.alt Fenix.Platform.ArrowLeft
+        let forward = KeyChord.alt Fenix.Platform.ArrowRight
+
+        /// Only the match takes a plain key: nothing is written there, and pausing cannot wait for two.
+        let pauseMatch = KeyChord.plain Fenix.Platform.Space
+
+        let pages =
+            [ Today, Fenix.Platform.Digit1
+              Inbox, Fenix.Platform.Digit2
+              Squad, Fenix.Platform.Digit3
+              Tactics, Fenix.Platform.Digit4
+              Training, Fenix.Platform.Digit5
+              Fixtures, Fenix.Platform.Digit6
+              Transfers, Fenix.Platform.Digit7
+              Scouting, Fenix.Platform.Digit8
+              Finances, Fenix.Platform.Digit9 ]
+            |> List.map (fun (page, key) -> page, KeyChord.alt key)
+
+        let ofPage page =
+            pages |> List.tryFind (fst >> (=) page) |> Option.map snd
 
     /// Every route is listed, with no wildcard, so a new route does not compile until it names its entry.
     let destinationOf (route: Route) : Destination option =

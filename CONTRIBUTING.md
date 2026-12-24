@@ -141,6 +141,7 @@ What a good test looks like here:
 
 ```bash
 dotnet fsi scripts/dev.fsx check     # build everything and run the fast tier
+dotnet fsi scripts/dev.fsx look home,squad  # capture pages in both languages, at 1280x720 and 1920x1080
 dotnet fsi scripts/dev.fsx profile   # time and allocation per system for one match
 dotnet fsi scripts/dev.fsx perf      # the same profile held to perf/budget.txt
 dotnet fsi scripts/dev.fsx hash [n]  # event hash over n tuning seeds

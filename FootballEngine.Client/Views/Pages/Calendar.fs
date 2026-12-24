@@ -386,7 +386,7 @@ module CalendarView =
                   hstack
                       [ widthFill; gap 12f; align Align.End ]
                       [ hstack
-                            [ gap 12f; wrap Wrap; align Align.Center; flex 1f ]
+                            [ gap 8f; wrap Wrap; align Align.Center; flex 1f ]
                             [ Button.toggle
                                   (state.Calendar.View = MonthView)
                                   (tr TranslationKey.CalendarViewMonth)
@@ -411,7 +411,7 @@ module CalendarView =
                         hstack
                             [ gap 12f; shrink 0f ]
                             [ vstack
-                                  [ gap 4f; width 260f ]
+                                  [ gap 4f; width 200f ]
                                   [ label
                                         (Palette.bodyBold 10.5f Palette.textMuted)
                                         ((tr TranslationKey.CalendarTeam).ToUpperInvariant())
@@ -430,7 +430,7 @@ module CalendarView =
 
                                             dispatch (CalendarMsg(CalendarMsg.SetTeamFilter filter))) ]
                               vstack
-                                  [ gap 4f; width 260f ]
+                                  [ gap 4f; width 200f ]
                                   [ label
                                         (Palette.bodyBold 10.5f Palette.textMuted)
                                         ((tr TranslationKey.CalendarCompetition).ToUpperInvariant())

@@ -281,8 +281,6 @@ type TranslationKey =
     | ColPlayer
     | ColSuitability
     | ColFitness
-    | Substitutes
-    | SubstitutesAvailable
     | NoFixtureScheduled
     | TacticsFormation
     | TacticsHowWePlay
@@ -697,6 +695,7 @@ type TranslationKey =
     | ClubPulseQuiet
     | ReviewArea
     | AdvanceAttention
+    | AdvanceLastCall
     | DraftNotSaved
     | SelectLineupSlot
     | ChooseForSlot
@@ -1637,8 +1636,6 @@ module Localization =
           TranslationKey.ColPlayer, "Jugador", "Player"
           TranslationKey.ColSuitability, "Encaje", "Fit"
           TranslationKey.ColFitness, "Físico", "Fitness"
-          TranslationKey.Substitutes, "Suplentes", "Substitutes"
-          TranslationKey.SubstitutesAvailable, "{count} disponibles", "{count} available"
           TranslationKey.NoFixtureScheduled, "Sin partido programado", "No fixture scheduled"
           TranslationKey.TacticsFormation, "Formación", "Formation"
           TranslationKey.TacticsHowWePlay, "Cómo jugamos", "How we play"
@@ -1998,8 +1995,8 @@ module Localization =
           TranslationKey.PrepareNextMatch, "Preparar partido", "Prepare match"
           TranslationKey.AdvanceNextEvent, "Hasta el próximo partido", "Until the next match"
           TranslationKey.AdvanceNextEventHint,
-          "Avanza día a día. Se detiene ante una nueva decisión, una baja o tu partido. No juega por vos.",
-          "Advances day by day. Stops for a new decision, an unavailable player or your match. Never plays for you."
+          "Avanza día a día. Se detiene si llega algo nuevo, si algo tuyo vence mañana, si perdés un jugador o si jugás.",
+          "Advances day by day. Stops when something new arrives, something of yours runs out tomorrow, you lose a player or you play."
           TranslationKey.JourneyWorking, "Avanzando el día…", "Advancing the day…"
           TranslationKey.StopAfterDay, "Detener al terminar el día", "Stop after this day"
           TranslationKey.LineupReady, "Once disponible", "Lineup available"
@@ -2017,7 +2014,7 @@ module Localization =
           "A player occupies more than one position. Review the lineup."
           TranslationKey.CurrentPlan, "Plan actual: {formation}", "Current plan: {formation}"
           TranslationKey.ChangesNextMatch,
-          "Los cambios se usan en el próximo partido. Puedes deshacerlos antes de empezar.",
+          "Los cambios se usan en el próximo partido. Podés deshacerlos antes de empezar.",
           "Changes are used in your next match. You can undo them before starting."
           TranslationKey.StartPreparedMatch, "Confirmar once e iniciar partido", "Confirm lineup and start match"
           TranslationKey.BeforeKickoff, "Antes del inicio", "Before kickoff"
@@ -2025,7 +2022,7 @@ module Localization =
           "El partido aún no empezó. Revisá tu equipo: al empezar se usan el once y las instrucciones actuales.",
           "The match has not started. Review your team; kickoff uses your current lineup and instructions."
           TranslationKey.NoScheduledFixture,
-          "No hay otro partido programado. Puedes revisar el calendario o avanzar un día.",
+          "No hay otro partido programado. Podés revisar el calendario o avanzar un día.",
           "No further match is scheduled. Review the calendar or advance one day."
           TranslationKey.ResultRecorded, "Resultado registrado", "Result recorded"
           TranslationKey.ResultAwaitingConfirmation,
@@ -2216,6 +2213,9 @@ module Localization =
           "Vestuario tranquilo y sin ofertas pendientes.",
           "Calm dressing room and no pending bids."
           TranslationKey.ReviewArea, "Abrir {area}", "Open {area}"
+          TranslationKey.AdvanceLastCall,
+          "Esto vence mañana. Si seguís sin contestar, lo dejás pasar.",
+          "This runs out tomorrow. Going on without an answer lets it pass."
           TranslationKey.AdvanceAttention,
           "Avance detenido: hay novedades que revisar en tu equipo o en la bandeja.",
           "Advance stopped: review new information about your team or inbox."
@@ -2376,7 +2376,7 @@ module Localization =
           "Hay un partido en curso. Se pausa al salir de su pantalla; vuelve al partido para gestionar cambios. Los cambios en Táctica de carrera se usarán en el próximo partido, no en el actual.",
           "A match is in progress. It pauses when you leave its screen; return to the match to manage changes. Career Tactics edits apply to the next match, not the current one."
           TranslationKey.AdvanceFailed,
-          "El avance se detuvo. No se aplicó el paso fallido. Puedes volver a intentar desde la fecha actual. Detalle: {error}",
+          "El avance se detuvo. No se aplicó el paso fallido. Podés volver a intentar desde la fecha actual. Detalle: {error}",
           "Progress stopped. The failed step was not applied. You can retry from the current date. Detail: {error}"
           // Settings page
           TranslationKey.SettingsAppearance, "Apariencia", "Appearance"

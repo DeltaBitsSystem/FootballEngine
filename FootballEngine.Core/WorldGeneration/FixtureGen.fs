@@ -49,12 +49,16 @@ module FixtureGen =
           Review = None
           Plans = None }
 
+    // The circle moves every club one place a round, so giving the home side by place alternates home and away for it;
+    // the club that never moves alternates by round. Without both, the first club of a league played its whole first leg
+    // at home and its second away, and took half a season of gate money before anybody else.
     let private singleRoundRobinPairs (clubIds: ClubId list) : (int * ClubId * ClubId) list =
         let teams =
             if clubIds.Length % 2 = 0 then
                 Array.ofList clubIds
             else
-                Array.append (Array.ofList clubIds) [| ClubId(-1) |]
+                // The bye takes the place that never moves: it is the only one that breaks the others' alternation.
+                Array.append [| ClubId(-1) |] (Array.ofList clubIds)
 
         let n = teams.Length
         let mutable rotating = teams[1..]
@@ -65,7 +69,9 @@ module FixtureGen =
 
             let pairs =
                 [ for i in 0 .. n / 2 - 1 do
-                      let h, a = pool[i], pool[n - 1 - i]
+                      let one, other = pool[i], pool[n - 1 - i]
+                      let firstHosts = if i = 0 then round % 2 = 0 else i % 2 = 0
+                      let h, a = if firstHosts then one, other else other, one
 
                       if h <> ClubId(-1) && a <> ClubId(-1) then
                           yield round, h, a ]

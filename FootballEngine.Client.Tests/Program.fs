@@ -24,6 +24,8 @@ let main argv =
               EntityLinkTests.tests
               LocalizedTextTests.tests
               TransferOffersTests.tests
+              AgendaTests.tests
+              LessonsTests.tests
               SaveShapeTests.tests
               ScoutingAssignmentsTests.tests
               SituationInboxTests.tests

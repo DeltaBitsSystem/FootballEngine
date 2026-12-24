@@ -11,7 +11,7 @@ open FootballEngine.Generation
 open FootballEngine.Routing
 
 // The same generated career the jobs tests use: a managed club with squads, so an incoming bid has a real seller.
-let private career () =
+let career () =
     let country =
         """{"id":"test.offers:country/tst","kind":"country","schema":1,"code":"TST","confederation":"UEFA","nameKey":"test.offers:country/tst.name","domain":{"Country":{"Code":"TST","Name":"Testland","Confederation":"UEFA"},"Names":{"FirstNames":["Alex","Sam"],"LastNames":["Stone","River"]},"LeagueNames":["Test League"],"LeagueRules":[{"PointsForWin":3,"PointsForDraw":1,"Tiebreakers":["GD","GS"],"Promotion":[],"Relegation":[]}],"Clubs":[{"Name":"North FC","LeagueLevel":0,"Reputation":7000},{"Name":"South FC","LeagueLevel":0,"Reputation":6500},{"Name":"East FC","LeagueLevel":0,"Reputation":6000},{"Name":"West FC","LeagueLevel":0,"Reputation":6000}],"Cups":[]}}"""
 

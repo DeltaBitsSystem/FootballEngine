@@ -129,7 +129,7 @@ When a review flags a block as suspicious, first ask whether it is wrong or only
 
 **A balance value.** Add the field and a default with its one line reason in `Contracts/BalanceConfig.fs`, validate it in `Config/ConfigValidation.fs`, and read it from `ctx.Config`.
 
-**A UI page.** Add the route in `Routing/Route.fs` and handle it where routes are matched. Put the view in `Views/Pages`, and a slice in `AppState/Slices` if it needs its own state. Add the files to the `.fsproj`, then check the page with the screenshot workflow (`--shots`) in every language.
+**A UI page.** Add the route in `Routing/Route.fs` and handle it where routes are matched. Put the view in `Views/Pages`, and a slice in `AppState/Slices` if it needs its own state. Add the files to the `.fsproj`, then look at it with `dotnet fsi scripts/dev.fsx look <page>`, which captures it in every language at the smallest and the usual window.
 
 **A test.** Add the file to its project's compile order and its suite to that project's `Program.fs`. A file on disk is not a registered test. Suites that play full matches or seasons belong in the full tier only.
 

@@ -16,6 +16,10 @@
 //   dotnet fsi scripts/dev.fsx par '<lab args>' '<lab args>' ...
 //                                                 several Lab commands at once, with a private copy of the build so the
 //                                                 code can go on being edited; prints how each ended, keeps every log
+//   dotnet fsi scripts/dev.fsx look home,squad [flags]
+//                                                 builds the client, captures the pages in both languages at the smallest
+//                                                 and the usual window, and joins each run in one sheet under
+//                                                 artifacts/look; further flags go to the capture (--shots-days 60)
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
 //   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
 
@@ -146,9 +150,56 @@ let builtins () =
        "Data/Builtins" ]
      @ workspaces)
 
+// Pages are judged at 1280x720, where they break, and at 1920x1080, where they leave holes. A failed build ends the run:
+// a capture of the old client looks exactly like a change that did nothing.
+let look (pages: string) (flags: string list) =
+  let client = "FootballEngine.Client/FootballEngine.Client.fsproj"
+  let built = run "dotnet" [ "build"; client; "-c"; "Release"; "-v"; "q"; "--nologo" ]
+
+  if built <> 0 then
+    built
+  else
+    let dir =
+      Path.Combine(root, "artifacts", "look", DateTime.Now.ToString "yyyyMMdd-HHmmss")
+
+    // The capture never touches the player's own saves and settings.
+    Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(dir, "data"))
+
+    [ for lang, size in [ "es", "1280x720"; "en", "1920x1080" ] ->
+        fun () ->
+          let shots = Path.Combine(dir, $"{lang}-{size}")
+
+          let captured =
+            run
+              "dotnet"
+              ([ "run"; "--no-build"; "-c"; "Release"; "--project"; client; "--" ]
+               @ [ "--shots"
+                   shots
+                   "--shots-pages"
+                   pages
+                   "--shots-lang"
+                   lang
+                   "--shots-size"
+                   size ]
+               @ flags)
+
+          if captured <> 0 then
+            captured
+          else
+            let images = Directory.GetFiles(shots, "*.png") |> Array.sort |> List.ofArray
+            let sheet = Path.Combine(dir, $"{lang}-{size}.png")
+            printfn "%s" sheet
+
+            run
+              "magick"
+              ([ "montage" ]
+               @ images
+               @ [ "-tile"; "2x"; "-geometry"; "960x+4+4"; "-background"; "#555"; sheet ]) ]
+    |> sequence
+
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | look <pages> [flags] | check | builtins"
 
   2
 
@@ -169,6 +220,7 @@ let code =
   | [ "play-film" ] -> lab [ "play-film"; "42"; "--mirror" ]
   | [ "play-scenarios" ] -> lab [ "play-scenarios" ]
   | "par" :: (_ :: _ as commands) -> par commands
+  | "look" :: pages :: flags -> look pages flags
   | [ "check" ] -> sequence [ build; fun () -> test false ]
   | [ "builtins" ] -> builtins ()
   | _ -> usage ()

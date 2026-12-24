@@ -228,6 +228,54 @@ module SettingsView =
                             (fun level -> dispatch (SettingsMsg(ChangeDifficulty level)))) ] ]
         | _ -> []
 
+    // ---- Lessons and keyboard ----
+
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
+    let private help (settings: GlobalSettings) (dispatch: Msg -> unit) : Element =
+        let keys (title: string) (chords: KeyChord list) =
+            hstack
+                [ widthFill
+                  gap 12f
+                  paddingHorizontal 18f
+                  paddingVertical 9f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ label (Palette.body 13f Palette.textSub) title [ flex 1f; textMaxLines 1 ]
+                  label
+                      (Palette.bodyBold 12.5f Palette.textMain)
+                      (chords |> List.map KeyChord.text |> String.concat "   ")
+                      [ shrink 0f ] ]
+
+        let pageName page =
+            Navigation.menuSections
+            |> List.collect _.Items
+            |> List.tryFind (fun item -> item.Destination = page)
+            |> Option.map (fun item -> tr item.Label)
+            |> Option.defaultValue ""
+
+        section
+            IconKind.InfoCircle
+            (es' "Ayuda y teclado" "Help and keyboard")
+            []
+            [ row
+                  (es' "Consejos" "Lessons")
+                  (es'
+                      "Unas líneas la primera vez que una página te pide decidir. Si los apagás y los volvés a prender, empiezan de nuevo."
+                      "A few lines the first time a page asks you to decide. Turning them off and on again starts them over.")
+                  (Toggle.create settings.Lessons.Enabled "" [ key "settings.lessons" ] (fun on ->
+                      dispatch (SettingsMsg(UpdateGlobal(Lessons.turn on)))))
+              keys (es' "Seguir" "Continue") [ Navigation.Shortcuts.next ]
+              keys (tr TranslationKey.ManualSave) [ Navigation.Shortcuts.save ]
+              keys (es' "Buscar" "Search") [ Navigation.Shortcuts.search ]
+              keys
+                  (es' "Atrás y adelante" "Back and forward")
+                  [ Navigation.Shortcuts.back; Navigation.Shortcuts.forward ]
+              keys (es' "Pausar o seguir el partido" "Pause or resume the match") [ Navigation.Shortcuts.pauseMatch ]
+              for page, chord in Navigation.Shortcuts.pages do
+                  keys (pageName page) [ chord ] ]
+
     // ---- Installed worlds and mods ----
 
     /// `builtin.south-korea` reads as "South Korea". The id follows it in the row, since two mods may read alike.
@@ -370,4 +418,4 @@ module SettingsView =
                       matchView state.Settings dispatch
                       sound state.Settings dispatch
                       yield! career state dispatch ]
-                    [ mods state dispatch ] ] ]
+                    [ help state.Settings dispatch; mods state dispatch ] ] ]

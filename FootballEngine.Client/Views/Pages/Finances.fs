@@ -122,13 +122,13 @@ module FinancesView =
             [ label
                   (Palette.body 11.5f Palette.textMuted)
                   (entry.Date.ToString("dd/MM/yyyy", Localization.culture ()))
-                  [ width 110f ]
-              hstack [ width 160f ] [ Badge.color color ((tr direction).ToUpperInvariant()) [] ]
+                  [ width 90f ]
+              hstack [ width 128f ] [ Badge.color color ((tr direction).ToUpperInvariant()) [] ]
               label (Palette.body 12.5f Palette.textMain) (LedgerText.cause entry.Cause) [ flex 1f; textMaxLines 1 ]
               label
                   (Palette.display 20f Palette.textMain)
                   (Formatters.money entry.Amount)
-                  [ width 140f; textAlign TextAlign.Right ] ]
+                  [ width 84f; textAlign TextAlign.Right ] ]
 
     let private postingRow (heading: string) (postings: LedgerPosting list) : Element =
         vstack

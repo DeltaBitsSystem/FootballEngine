@@ -11,32 +11,36 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open FootballEngine.Client.Match3D
 open Fenix.Icons
 
 module TacticsView =
 
     let private nodeWidth = 96f
-    let private shirtSize = 58f
+    let private shirtSize = 48f
 
     // ── Helpers ───────────────────────────────────────────────────────
 
-    /// The shirt numbers the original pitch printed, by position rather than by the squad's own numbering.
-    let private jerseyNumber (position: Position) =
-        match position with
-        | GK -> 1
-        | DR -> 2
-        | DL -> 3
-        | DC -> 4
-        | WBR
-        | WBL -> 5
-        | DM -> 6
-        | MC -> 8
-        | MR -> 7
-        | ML -> 11
-        | AMR -> 7
-        | AMC
-        | AML -> 10
-        | ST -> 9
+    /// The numbers the eleven wears in the match, by the same rule that dresses it there.
+    let private numbersOf (gs: GameState) (lineup: Lineup option) : Map<PlayerId, int> =
+        lineup
+        |> Option.map _.Slots
+        |> Option.defaultValue []
+        |> List.choose (fun slot ->
+            slot.PlayerId
+            |> Option.bind gs.Players.TryFind
+            |> Option.map (fun p ->
+                { MatchDress.ShirtClaim.Id = p.Id
+                  MatchDress.ShirtClaim.Wanted = p.Look.ShirtNumber
+                  MatchDress.ShirtClaim.IsGoalkeeper = (slot.Role = GK) }))
+        |> MatchDress.numbersOf
+
+    let private numberText (numbers: Map<PlayerId, int>) (player: Player) =
+        numbers
+        |> Map.tryFind player.Id
+        |> Option.orElse player.Look.ShirtNumber
+        |> Option.map string
+        |> Option.defaultValue ""
 
     /// Same colour family the rest of the app uses for a position badge, so the badges match the squad page.
     let private positionColorOf (position: Position) : Color =
@@ -191,6 +195,7 @@ module TacticsView =
     /// It is a click target for selecting its slot and a drop target for a player dragged from a list.
     let private playerNode
         (gs: GameState)
+        (numbers: Map<PlayerId, int>)
         (slot: LineupSlot)
         (player: Player option)
         (selectedSlot: int option)
@@ -203,7 +208,7 @@ module TacticsView =
             match player with
             | Some p ->
                 let kit = kitFor gs p
-                Palette.color kit.Primary, Palette.color kit.Secondary, kit.Pattern, string (jerseyNumber p.Position)
+                Palette.color kit.Primary, Palette.color kit.Secondary, kit.Pattern, numberText numbers p
             | None -> Color.rgba 255uy 255uy 255uy 51uy, Color.rgba 255uy 255uy 255uy 51uy, Plain, ""
 
         let shirt =
@@ -228,9 +233,11 @@ module TacticsView =
                     [ label (Palette.bodyBold 10f Palette.textMain) (shortName p.Name) [ textMaxLines 1 ] ]
             | None -> hstack [ height 16f ] []
 
-        let badge: Element =
+        // His own position says nothing when it is the one he fills; out of it, it is the warning.
+        let badge: Element option =
             match player with
-            | Some p -> Ui.positionBadge p.Position
+            | Some p when p.Position = slot.Role -> None
+            | Some p -> Some(Ui.positionBadge p.Position)
             | None ->
                 hstack
                     [ background (fill (Palette.bgElevated.WithOpacity 0.5f))
@@ -240,11 +247,12 @@ module TacticsView =
                       height 18f
                       align Align.Center ]
                     [ label (Palette.bodyBold 8f Palette.textDim) (string slot.Role) [ textMaxLines 1 ] ]
+                |> Some
 
         let stats: Element =
             match player with
             | Some p ->
-                let condition = fitnessColorOf p.Fitness.MatchFitness
+                let condition = fitnessColorOf p.Fitness.Condition
 
                 // Pitch markings run under the token; the plate keeps the numbers legible where a line crosses them.
                 hstack
@@ -255,7 +263,7 @@ module TacticsView =
                       paddingHorizontal 5f
                       paddingVertical 1f ]
                     [ hstack [ width 5f; height 5f; cornerRadius 2.5f; background (fill condition) ] []
-                      label (Palette.bodyBold 9f condition) $"{p.Fitness.MatchFitness}%%" []
+                      label (Palette.bodyBold 9f condition) $"{p.Fitness.Condition}%%" []
                       label (Palette.body 9f Palette.textDim) "·" []
                       label (Palette.bodyBold 9f Palette.accent) (string p.CurrentSkill) [] ]
             | None -> hstack [ height 12f ] []
@@ -263,7 +271,7 @@ module TacticsView =
         vstack
             ([ key $"tactics.slot.{slot.Index}"
                width nodeWidth
-               height 118f
+               height 106f
                shrink 0f
                gap 3f
                cornerRadius 8f
@@ -274,7 +282,7 @@ module TacticsView =
                onClick (fun () -> send (TacticsMsg(TacticsMsg.SelectSlot(Some slot.Index))))
                onDrop<PlayerId> (fun playerId -> send (TacticsMsg(TacticsMsg.DropPlayerInSlot(slot.Index, playerId)))) ]
              @ extraProps)
-            [ shirt; nameLabel; badge; stats ]
+            [ shirt; nameLabel; stats; yield! Option.toList badge ]
 
     /// The pitch: the drawn lines underneath, and every player node placed at the formation's true
     /// coordinates using Fenix's absolute placement and clamping.
@@ -286,6 +294,7 @@ module TacticsView =
         (send: Msg -> unit)
         : Element =
         let slots = slotsOf formation lineup
+        let numbers = numbersOf gs lineup
 
         let outfieldYs =
             slots
@@ -300,7 +309,7 @@ module TacticsView =
             let x = float32 slot.X * 100f
 
             // FormationData puts DC at 0.80 and GK at 0.90 (only 0.10 apart), while each node is
-            // 118px tall. Map outfielders to 10%..60% and bottom-anchor GK at 98.5% so they stay clear.
+            // 106px tall. Map outfielders to 10%..60% and bottom-anchor GK at 98.5% so they stay clear.
             let y, anchorY =
                 if slot.Role = GK then
                     98.5f, 1.0f
@@ -311,6 +320,7 @@ module TacticsView =
 
             playerNode
                 gs
+                numbers
                 slot
                 player
                 selectedSlot
@@ -585,7 +595,7 @@ module TacticsView =
                 [ "name", player.Name
                   "position", string player.Position
                   "stars", stars
-                  "fitness", string player.Fitness.MatchFitness ]
+                  "fitness", string player.Fitness.Condition ]
 
         hstack
             [ widthFill
@@ -632,7 +642,7 @@ module TacticsView =
                 let candidates =
                     GameState.getUserSquad gs
                     |> List.filter (fun player -> player.Status = Available)
-                    |> List.sortBy (fun player -> -(starsOf player slot.Role), -player.Fitness.MatchFitness, player.Id)
+                    |> List.sortBy (fun player -> -(starsOf player slot.Role), -player.Fitness.Condition, player.Id)
 
                 [ label
                       (Palette.bodyBold 12f Palette.accent)
@@ -760,8 +770,13 @@ module TacticsView =
 
     /// One row of the selection list. Starters and bench players are both drag sources: dragging one onto a
     /// pitch node puts him in that slot, as the original row did.
-    let private selectionRow (gs: GameState) (player: Player) (slotRole: Position option) : Element =
-        let fitnessColor = fitnessColorOf player.Fitness.MatchFitness
+    let private selectionRow
+        (gs: GameState)
+        (numbers: Map<PlayerId, int>)
+        (player: Player)
+        (slotRole: Position option)
+        : Element =
+        let fitnessColor = fitnessColorOf player.Fitness.Condition
         let suitabilityPosition = slotRole |> Option.defaultValue player.Position
         let stars = starsOf player suitabilityPosition
         let kit = kitFor gs player
@@ -769,7 +784,9 @@ module TacticsView =
         hstack
             [ widthFill
               height 40f
-              paddingHorizontal 10f
+              paddingLeft 10f
+              // The list's own scroll bar runs over its right edge.
+              paddingRight 18f
               gap 8f
               align Align.Center
               borderBottom (stroke Palette.border)
@@ -780,7 +797,7 @@ module TacticsView =
                       (Palette.color kit.Primary)
                       (Palette.color kit.Secondary)
                       kit.Pattern
-                      (string (jerseyNumber player.Position))
+                      (numberText numbers player)
                       Palette.bgMain
                       1.5f
                       46f
@@ -794,7 +811,7 @@ module TacticsView =
               hstack
                   [ gap 4f; align Align.Center; shrink 0f ]
                   [ hstack [ width 5f; height 5f; cornerRadius 2.5f; background (fill fitnessColor) ] []
-                    label (Palette.bodyBold 9f fitnessColor) $"{player.Fitness.MatchFitness}%%" [] ] ]
+                    label (Palette.bodyBold 9f fitnessColor) $"{player.Fitness.Condition}%%" [] ] ]
 
     let private selectionPanel
         (gs: GameState)
@@ -802,6 +819,7 @@ module TacticsView =
         (starterIds: Set<PlayerId>)
         (benchPlayers: Player list)
         : Element =
+        let numbers = numbersOf gs lineup
         let starters = starterIds |> Set.toList |> List.choose gs.Players.TryFind
 
         let slotRoleOf =
@@ -849,7 +867,8 @@ module TacticsView =
              @ advice
              @ [ hstack
                      [ widthFill
-                       paddingHorizontal 10f
+                       paddingLeft 10f
+                       paddingRight 18f
                        paddingVertical 6f
                        gap 8f
                        align Align.Center
@@ -867,63 +886,9 @@ module TacticsView =
                            ([ if starters.IsEmpty && benchPlayers.IsEmpty then
                                   vstack [ widthFill; padding 16f ] (LineupStatus.lines gs)
                               for player in starters do
-                                  selectionRow gs player (Map.tryFind player.Id slotRoleOf)
+                                  selectionRow gs numbers player (Map.tryFind player.Id slotRoleOf)
                               for player in benchPlayers do
-                                  selectionRow gs player None ]) ] ])
-
-    // ── Bottom: substitutes ───────────────────────────────────────────
-
-    let private substituteSlot (player: Player option) (index: int) : Element =
-        let name, subText, color, background' =
-            match player with
-            | Some p ->
-                let color = positionColorOf p.Position
-                Formatters.familyName p.Name, string p.Position, Palette.textMain, color.WithOpacity 0.14f
-            | None -> $"S{index + 1}", "", Palette.textDim, Palette.bgMain.WithOpacity 0.3f
-
-        let borderColor =
-            match player with
-            | Some p -> (positionColorOf p.Position).WithOpacity 0.4f
-            | None -> Palette.border
-
-        vstack
-            [ width 100f
-              height 48f
-              shrink 0f
-              gap 2f
-              align Align.Center
-              justify Justify.Center
-              cornerRadius 6f
-              background (fill background')
-              border (stroke borderColor) ]
-            ([ label (Palette.bodyBold 10.5f color) name [ textMaxLines 1 ] ]
-             @ (if subText = "" then
-                    []
-                else
-                    [ label (Palette.bodyBold 9f Palette.textSub) subText [] ]))
-
-    let private substitutesBar (benchPlayers: Player list) : Element =
-        hstack
-            [ widthFill
-              paddingHorizontal 16f
-              paddingVertical 10f
-              gap 6f
-              align Align.Center
-              background (fill Palette.bgSidebar)
-              border (stroke Palette.border) ]
-            ([ vstack
-                   [ gap 2f; paddingRight 8f ]
-                   [ label
-                         (Palette.bodyBold 13f Palette.textMain)
-                         ((Localization.resolve TranslationKey.Substitutes []).ToUpperInvariant())
-                         []
-                     label
-                         (Palette.body 12f Palette.textMuted)
-                         (Localization.resolve
-                             TranslationKey.SubstitutesAvailable
-                             [ "count", string benchPlayers.Length ])
-                         [] ] ]
-             @ [ for index in 0..9 -> substituteSlot (List.tryItem index benchPlayers) index ])
+                                  selectionRow gs numbers player None ]) ] ])
 
     // ── Page ──────────────────────────────────────────────────────────
 
@@ -986,6 +951,5 @@ module TacticsView =
                                     background (fill Palette.bgSubtle)
                                     border (stroke Palette.border) ]
                                   [ pitch gs formation lineup state.Tactics.SelectedSlot send ] ]
-                        selectionPanel gs lineup starterIds benchPlayers ]
-                  substitutesBar benchPlayers ]
+                        selectionPanel gs lineup starterIds benchPlayers ] ]
         | _ -> vstack [ widthFill; heightFill ] []

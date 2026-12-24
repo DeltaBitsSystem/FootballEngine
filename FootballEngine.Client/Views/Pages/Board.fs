@@ -123,7 +123,7 @@ module BoardView =
                                                     (Localization.resolve
                                                         TranslationKey.BoardExpectedFinish
                                                         [ "rank", string club.ObjectiveExpectedRank ])
-                                                    []
+                                                    [ textWrap true; widthFill ]
                                             Label.muted
                                                 (tr TranslationKey.BoardPatienceTitle
                                                  + ": "
