@@ -188,7 +188,8 @@ module MarketStoriesTests =
                   Stage = Approaching
                   Deadline = (day gs).AddDays 30.0
                   MaxFee = None
-                  BidsClose = None }
+                  BidsClose = None
+                  Refusals = 0 }
 
             let withNegotiation (n: Negotiation) =
                 { gs with
@@ -310,7 +311,7 @@ module MarketStoriesTests =
                                   Map.ofList
                                       [ NegotiationId 5,
                                         { negotiation strong weak star.Id with
-                                            Stage = RejectedByClub(100m<eur>, "no") } ] }
+                                            Stage = RejectedByClub(100m<eur>, ClubRefusal.FeeTooLow) } ] }
 
                   Expect.isNone ended.Players[star.Id].Mood.Unrest "bid failed, interest gone"
                   Expect.equal ended.Players[star.Id].Mood.UnrestWeeks 0 "counter reset" ]

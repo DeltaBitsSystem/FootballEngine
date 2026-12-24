@@ -1,10 +1,12 @@
 namespace FootballEngine.Views
 
+open System
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
 open Fenix.Controls
 open FootballEngine
+open FootballEngine.Routing
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
@@ -215,7 +217,64 @@ module TransfersView =
     let private actionRow (left: Element) (right: Element) : Element =
         hstack [ widthFill; gap 8f; align Align.Center; paddingVertical 8f ] [ left; hstack [ flex 1f ] []; right ]
 
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
+    let private engine = WorldEngineConfig.defaults
+
+    /// The other clubs bidding for the same player, best bid first, and the day the seller answers them all.
+    let private rivalsPanel (gs: GameState) (neg: Negotiation) (fee: Money) (dispatch: Msg -> unit) : Element list =
+        let rivals =
+            gs.PendingNegotiations.Values
+            |> Seq.choose (fun n ->
+                match n.Stage with
+                | NegotiationStage.OfferMade bid when n.PlayerId = neg.PlayerId && n.Id <> neg.Id ->
+                    Some(n.BuyerClubId, bid)
+                | _ -> None)
+            |> Seq.sortBy (fun (club, bid) -> -bid, club)
+            |> List.ofSeq
+
+        [ match neg.BidsClose with
+          | Some day -> infoRow (es' "El club contesta" "The club answers") (Formatters.dayDate day) Palette.textMain
+          | None -> ()
+          match rivals with
+          | [] -> ()
+          | (_, best) :: _ ->
+              Label.overline (es' "También lo quieren" "They want him too") [ textColor _.Muted; paddingTop 6f ]
+
+              for club, bid in rivals do
+                  hstack
+                      [ widthFill; gap 8f; align Align.Center ]
+                      [ Ui.clubLink
+                            (Formatters.clubName gs club)
+                            club
+                            (Palette.body 13f Palette.textSub)
+                            dispatch
+                            [ flex 1f ]
+                        Ui.bold 13f (if bid >= fee then Palette.warning else Palette.textMain) (Formatters.money bid) [] ]
+
+              if best >= fee then
+                  // The same step the other clubs raise by.
+                  let raised =
+                      Money.ofDecimal (Math.Round(Money.toDecimal best * (1m + decimal engine.Market.BidRaiseStep), 2))
+
+                  Button.primary
+                      (es' $"Subir a {Formatters.money raised}" $"Raise to {Formatters.money raised}")
+                      [ widthFill
+                        onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, raised, None)))) ] ]
+
+    /// How many more times the other side will listen, once it has said no.
+    let private patienceLine (neg: Negotiation) : Element =
+        let text =
+            match engine.Market.TalksPatience - neg.Refusals with
+            | left when left <= 0 -> es' "Se cansaron: no escuchan más ofertas." "They have had enough: no more offers."
+            | 1 -> es' "Escuchan una oferta más." "They will hear one more offer."
+            | left -> es' $"Escuchan {left} ofertas más." $"They will hear {left} more offers."
+
+        Ui.body 12.5f Palette.textMuted text [ textWrap true; widthFill ]
+
     let private negotiationPanel
+        (gs: GameState)
         (sight: PlayerSight)
         (buyer: Club)
         (neg: Negotiation)
@@ -238,6 +297,7 @@ module TransfersView =
                   if not canAffordIt then
                       statusBanner Tone.Danger IconKind.AlertTriangle (tr TranslationKey.TransferInsufficientBudget)
                   statusBanner Tone.Warning IconKind.Hourglass (tr TranslationKey.TransferWaitingClub)
+                  yield! rivalsPanel gs neg fee dispatch
                   actionRow
                       (Button.ghost
                           (tr TranslationKey.TransferWithdraw)
@@ -245,19 +305,28 @@ module TransfersView =
                       (hstack [] []) ]
 
             | NegotiationStage.RejectedByClub(fee, reason) ->
-                [ statusBanner Tone.Danger IconKind.AlertCircleFilled reason
+                // No fee buys a player his club cannot spare, so there is nothing to raise.
+                let canRaise = Transfers.listens engine.Market neg && reason <> ClubRefusal.NeedsHim
+
+                [ statusBanner Tone.Danger IconKind.AlertCircleFilled (MarketText.clubRefusal gs reason)
+                  infoRow (tr TranslationKey.TransferYourFee) (Formatters.money fee) Palette.textSub
                   infoRow (tr TranslationKey.TransferMarketValue) (PlayerEye.worth sight) Palette.textSub
+                  if reason <> ClubRefusal.NeedsHim then
+                      patienceLine neg
                   actionRow
                       (Button.ghost
                           (tr TranslationKey.TransferGiveUp)
                           [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ])
-                      (Button.create
-                          ButtonVariant.Primary
-                          (Ui.buttonIcon (Some IconKind.Plus))
-                          (tr TranslationKey.TransferCounterOffer)
-                          [ onClick (fun () ->
-                                let higherFee = max fee (PlayerSight.worth sight) * 1.15m
-                                dispatch (TransferMsg(CounterOffer(neg.Id, higherFee, None)))) ]) ]
+                      (if canRaise then
+                           let higher = max fee (PlayerSight.worth sight) * 1.15m
+
+                           Button.create
+                               ButtonVariant.Primary
+                               (Ui.buttonIcon (Some IconKind.Plus))
+                               (es' $"Ofrecer {Formatters.money higher}" $"Offer {Formatters.money higher}")
+                               [ onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, higher, None)))) ]
+                       else
+                           hstack [] []) ]
 
             | NegotiationStage.CounterReceived(fee, counter) ->
                 [ statusBanner
@@ -289,18 +358,31 @@ module TransfersView =
                       Palette.textMuted ]
 
             | NegotiationStage.RejectedByPlayer(fee, salary, reason) ->
-                [ statusBanner Tone.Danger IconKind.AlertCircleFilled reason
+                // What he said he needs, or a fifth more when the wage was not what held him back.
+                let better =
+                    match reason with
+                    | PlayerRefusal.WageBelow floor -> Some(max floor salary)
+                    | PlayerRefusal.PrefersToStay _ -> Some(salary * 1.2m)
+                    | PlayerRefusal.KeptByHisClub -> None
+                    |> Option.filter (fun _ -> Transfers.listens engine.Market neg)
+
+                [ statusBanner Tone.Danger IconKind.AlertCircleFilled (MarketText.playerRefusal reason)
                   infoRow (tr TranslationKey.TransferFeeLabel) (Formatters.money fee) Palette.textSub
                   infoRow (tr TranslationKey.TransferSalaryOffered) (Formatters.salary salary) Palette.danger
+                  if reason <> PlayerRefusal.KeptByHisClub then
+                      patienceLine neg
                   actionRow
                       (Button.ghost
                           (tr TranslationKey.TransferAbandon)
                           [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ])
-                      (Button.create
-                          ButtonVariant.Primary
-                          (Ui.buttonIcon (Some IconKind.Plus))
-                          (tr TranslationKey.TransferImproveSalary)
-                          [ onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, fee, Some(salary * 1.2m))))) ]) ]
+                      (match better with
+                       | Some wage ->
+                           Button.create
+                               ButtonVariant.Primary
+                               (Ui.buttonIcon (Some IconKind.Plus))
+                               (es' $"Ofrecer {Formatters.salary wage}" $"Offer {Formatters.salary wage}")
+                               [ onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, fee, Some wage)))) ]
+                       | None -> hstack [] []) ]
 
             | NegotiationStage.Agreed(fee, salary, years) ->
                 [ statusBanner Tone.Success IconKind.CircleCheckFilled (tr TranslationKey.TransferAgreed)
@@ -315,7 +397,7 @@ module TransfersView =
                 [ statusBanner
                       Tone.Danger
                       IconKind.AlertCircleFilled
-                      (trWith TranslationKey.TransferCollapsed [ "reason", reason ])
+                      (trWith TranslationKey.TransferCollapsed [ "reason", MarketText.collapse reason ])
                   actionRow
                       (hstack [] [])
                       (Button.create
@@ -461,7 +543,7 @@ module TransfersView =
 
         let actions =
             match activeNeg, pendingOffer with
-            | Some neg, _ when neg.PlayerId = p.Id -> negotiationPanel sight buyer neg dispatch
+            | Some neg, _ when neg.PlayerId = p.Id -> negotiationPanel gs sight buyer neg dispatch
             | _, Some draft when draft.PlayerId = p.Id -> pendingOfferPanel draft dispatch
             | _ ->
                 vstack
@@ -629,6 +711,43 @@ module TransfersView =
             | NegotiationStage.CounterReceived(fee, _) -> fee, TranslationKey.TransferStatusCounter, Palette.accentAlt
             | _ -> Money.zero, TranslationKey.TransferStatusApproaching, Palette.textMuted
 
+        // Clubs paying a clause have nothing to ask the user, but he can still talk to his player.
+        let clauseAnswer (neg: Negotiation) =
+            let decides =
+                match neg.BidsClose, neg.Stage with
+                | Some day, NegotiationStage.OfferMade _ ->
+                    es'
+                        $"Paga la cláusula. Él decide el {Formatters.dayDate day}."
+                        $"They pay the clause. He decides on {Formatters.dayDate day}."
+                | _ -> es' "Paga la cláusula. Él está por decidir." "They pay the clause. He is about to decide."
+
+            let current =
+                gs.Players
+                |> Map.tryFind neg.PlayerId
+                |> Option.bind Player.contractOf
+                |> Option.map _.Salary
+
+            let line text =
+                Ui.body 12.5f Palette.textSub text [ textWrap true; widthFill ]
+
+            vstack
+                [ width 380f; shrink 1f; gap 6f ]
+                [ Ui.body 12.5f Palette.warning decides [ textWrap true; widthFill ]
+                  match Renewals.keepTerms engine gs neg with
+                  | Ok terms when Some terms.Salary = current ->
+                      line (es' "Hoy elegiría quedarse, sin cambiarle nada." "Today he would choose to stay as he is.")
+                  | Ok terms ->
+                      line (
+                          es'
+                              $"Se queda por {Formatters.salary terms.Salary} hasta {terms.ExpiryYear}."
+                              $"He stays for {Formatters.salary terms.Salary} until {terms.ExpiryYear}."
+                      )
+
+                      Button.primary
+                          (es' "Mejorarle el contrato" "Offer him better terms")
+                          [ onClick (fun () -> dispatch (TransferMsg(KeepOurPlayer neg.Id))) ]
+                  | Error reason -> line (SituationText.renewalRefusal reason) ]
+
         if incoming.IsEmpty then
             EmptyState.create
                 (UiIcons.glyph IconKind.Plus)
@@ -668,8 +787,13 @@ module TransfersView =
                                                 [ "club", clubNameOf gs.Clubs neg.BuyerClubId ])
                                             [] ]
                                   label (Palette.bodyBold 12f Palette.textSub) (Formatters.money fee) []
-                                  Badge.color color ((tr statusKey).ToUpperInvariant()) []
-                                  if isAwaitingUser then
+                                  // A paid clause waits for the player, not for the user, and says so in its own words.
+                                  if not (Transfers.paysClause gs neg) then
+                                      Badge.color color ((tr statusKey).ToUpperInvariant()) []
+
+                                  if Transfers.paysClause gs neg then
+                                      clauseAnswer neg
+                                  elif isAwaitingUser then
                                       hstack
                                           [ gap 6f ]
                                           [ Button.primary
@@ -681,16 +805,18 @@ module TransfersView =
                                   else
                                       hstack [] [] ] ] ]
 
-    let private outgoingNegotiationsView (gs: GameState) (dispatch: Msg -> unit) : Element =
+    /// The user's own talks: the list on the left, and everything he can do about the one he picked on the right.
+    let private outgoingNegotiationsView
+        (activeId: NegotiationId option)
+        (gs: GameState)
+        (dispatch: Msg -> unit)
+        : Element =
         let active =
             gs.PendingNegotiations
             |> Map.toList
             |> List.map snd
             |> List.filter (fun n -> n.BuyerClubId = gs.UserClubId)
-            |> List.filter (fun n ->
-                match n.Stage with
-                | NegotiationStage.Collapsed _ -> false
-                | _ -> true)
+            |> List.sortBy (fun n -> Negotiation.isClosed n, n.Id)
 
         let statusOf (stage: NegotiationStage) : TranslationKey * Color =
             match stage with
@@ -720,42 +846,67 @@ module TransfersView =
                 (tr TranslationKey.TransferNoOutgoingSub)
                 []
         else
-            ScrollContainer.create
-                [ widthFill; flex 1f ]
-                [ vstack
-                      [ widthFill ]
-                      [ for neg in active do
-                            let statusKey, color = statusOf neg.Stage
+            let selected =
+                activeId
+                |> Option.bind (fun id -> active |> List.tryFind (fun n -> n.Id = id))
+                |> Option.defaultValue active.Head
 
-                            // Rejections are closed for good, so there is nothing left to withdraw.
-                            let canWithdraw =
-                                match neg.Stage with
-                                | NegotiationStage.RejectedByClub _
-                                | NegotiationStage.RejectedByPlayer _ -> false
-                                | _ -> true
+            let list =
+                ScrollContainer.create
+                    [ flex 1f; heightFill ]
+                    [ vstack
+                          [ widthFill ]
+                          [ for neg in active do
+                                let statusKey, color = statusOf neg.Stage
 
-                            hstack
-                                [ widthFill
-                                  paddingHorizontal 16f
-                                  paddingVertical 12f
-                                  gap 12f
-                                  align Align.Center
-                                  borderBottom (stroke Palette.border) ]
-                                [ label
-                                      (Palette.bodyBold 13f Palette.textMain)
-                                      (nameOf gs.Players neg.PlayerId)
-                                      [ flex 1f ]
-                                  label (Palette.bodyBold 12f Palette.textSub) (Formatters.money (feeOf neg)) []
-                                  Badge.color color ((tr statusKey).ToUpperInvariant()) []
-                                  if canWithdraw then
-                                      iconButton
-                                          IconKind.X
-                                          16f
-                                          Palette.danger
-                                          (tr TranslationKey.TransferWithdraw)
-                                          (fun () -> dispatch (TransferMsg(WithdrawOffer neg.Id)))
-                                  else
-                                      hstack [ width 16f ] [] ] ] ]
+                                hstack
+                                    [ widthFill
+                                      paddingHorizontal 16f
+                                      paddingVertical 12f
+                                      gap 12f
+                                      align Align.Center
+                                      cursor Fenix.Platform.Cursor.Hand
+                                      background (
+                                          fill (
+                                              if neg.Id = selected.Id then
+                                                  Palette.accent.WithOpacity 0.12f
+                                              else
+                                                  Color.Transparent
+                                          )
+                                      )
+                                      onClick (fun () ->
+                                          dispatch (Navigate(Route.Transfers(TransferRoute.Negotiation neg.Id))))
+                                      borderBottom (stroke Palette.border) ]
+                                    [ vstack
+                                          [ flex 1f; minWidth 0f; gap 2f ]
+                                          [ label
+                                                (Palette.bodyBold 13f Palette.textMain)
+                                                (nameOf gs.Players neg.PlayerId)
+                                                []
+                                            Ui.body
+                                                11.5f
+                                                Palette.textMuted
+                                                (MarketText.answer gs neg.Stage)
+                                                [ textMaxLines 1; widthFill ] ]
+                                      label (Palette.bodyBold 12f Palette.textSub) (Formatters.money (feeOf neg)) []
+                                      Badge.color color ((tr statusKey).ToUpperInvariant()) [] ] ] ]
+
+            let detail =
+                match gs.Players |> Map.tryFind selected.PlayerId with
+                | Some player ->
+                    negotiationPanel gs (PlayerEye.reader gs player) gs.Clubs[gs.UserClubId] selected dispatch
+                | None -> vstack [] []
+
+            hstack
+                [ widthFill; heightFill; flex 1f ]
+                [ list
+                  ScrollContainer.create
+                      [ width 380f
+                        shrink 0f
+                        heightFill
+                        padding 16f
+                        borderLeft (stroke Palette.border) ]
+                      [ detail ] ]
 
     let private cachedClubName (ts: TransferState) (p: Player) : string =
         ts.ClubNameCache
@@ -956,12 +1107,15 @@ module TransfersView =
                 | MarketSearch -> marketView ts gs dispatch
                 | MyWatchlist -> watchlistView ts gs dispatch
                 | IncomingOffers -> incomingOffersView gs dispatch
-                | OutgoingOffers -> outgoingNegotiationsView gs dispatch
+                | OutgoingOffers -> outgoingNegotiationsView ts.ActiveNegotiationId gs dispatch
                 | TransferHistory -> historyView gs dispatch
 
             vstack
                 [ widthFill; heightFill; background (fill Palette.bgMain) ]
                 [ vstack [ widthFill; paddingHorizontal 24f; paddingTop 20f ] [ header ]
+                  match DeadlineDay.card state gs dispatch with
+                  | Some card -> vstack [ widthFill; paddingHorizontal 24f; paddingBottom 12f ] [ card ]
+                  | None -> ()
                   tabBar
                   if showsFilters then
                       filterBar ts dispatch

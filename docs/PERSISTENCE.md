@@ -130,7 +130,8 @@ would make early-career saves invalid at the load boundary.
 - `SaveEnvelope` has no invented world RNG, command queue, IDs or phase: all
   active saved state comes from `GameState` and `WorldClock`. A future world
   feature must add real persisted fields before exposing them in this contract.
-- Bump `SaveFormat.CurrentSchema` when the stored shape or codec changes. Older saves
+- Bump `SaveFormat.CurrentSchema` when the stored shape or codec changes; `SaveShapeTests`
+  fails when the shape of `GameState` moves without it. Older saves
   are then refused, not converted. Changes to balance defaults need no bump: they are
   configuration drift, reported as `ConfigChanged`.
 - Incremental writes use stable domain IDs and immutable records. Never mutate

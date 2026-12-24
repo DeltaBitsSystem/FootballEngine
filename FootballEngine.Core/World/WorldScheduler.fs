@@ -146,6 +146,22 @@ module WorldScheduler =
     let executeDayWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig, policy: PausePolicy, clock: WorldClock, state: GameState)
         : Result<DayExecution, DayFailure> =
+        // A deadline day the user leaves early still plays its last hours before the window shuts.
+        let state =
+            let left = TransferSupervisor.roundsLeft balance.World.Engine.Market state
+
+            if left = 0 then
+                state
+            else
+                let ctx =
+                    WorldContext.create
+                        balance
+                        (WorldAgenda.eventsOn balance.World.Engine state state.CurrentDate)
+                        state
+
+                [ 1..left ]
+                |> List.fold (fun gs _ -> TransferSupervisor.playRound (WorldContext.refresh ctx gs) gs) state
+
         let date: DateTime = state.CurrentDate.AddDays(1.0)
         let today = WorldAgenda.eventsOn balance.World.Engine state date
         let candidate = { state with CurrentDate = date }

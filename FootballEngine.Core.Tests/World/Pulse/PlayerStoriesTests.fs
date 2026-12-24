@@ -316,14 +316,14 @@ module PlayerStoriesTests =
                                   ClubListed = false
                                   Unrest = None } }
 
-                  Expect.equal
+                  Expect.isTrue
                       (TransferNegotiation.playerResponse
                           market
                           PeopleConfig.defaults
                           (WorldFixtures.move buyer seller)
                           settled
                           demand)
-                      PlayerResponse.ContractRejectedByPlayer
+                          .IsContractRejectedByPlayer
                       "a settled player stays out of reach"
 
                   Expect.isTrue
@@ -693,7 +693,8 @@ module PlayerStoriesTests =
                         Stage = Approaching
                         Deadline = d.AddDays 20.0
                         MaxFee = None
-                        BidsClose = None }
+                        BidsClose = None
+                        Refusals = 0 }
 
                   let gs =
                       { setPlayer

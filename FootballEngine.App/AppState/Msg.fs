@@ -79,6 +79,10 @@ module AppMsgs =
         | RejectIncomingOffer of negotiationId: NegotiationId
         | ClearNegotiation of negotiationId: NegotiationId
         | CounterOffer of negotiationId: NegotiationId * newFee: Money * newSalary: Money option
+        /// New terms for a player whose clause another club is paying.
+        | KeepOurPlayer of negotiationId: NegotiationId
+        /// The next hours of a window's last day.
+        | WaitForNews
         | SelectScoutingPlayer of PlayerId option
         | SelectScoutingScout of StaffId option
         | SetScoutingSearch of string

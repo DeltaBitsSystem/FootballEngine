@@ -8,6 +8,7 @@ open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Icons
 open FootballEngine.Routing
+open FootballEngine.World
 open FootballEngine.World.Supervisors
 open AppTypes
 open AppMsgs
@@ -161,6 +162,14 @@ module UpdateTransfer =
     let private save (newGs: GameState) (state: State) : Cmd<Msg> =
         SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
 
+    let private refusedOrder (reason: TransferError) (state: State) : State * Cmd<Msg> =
+        state
+        |> pushNotification
+            NotificationIcons.error
+            (tr "No se pudo" "It did not go through")
+            (MarketText.orderRefusal reason),
+        Cmd.none
+
     /// The user answers a rival's bid for one of their players; the player's own answer follows on a later day.
     let private answerIncomingOffer
         (accept: bool)
@@ -181,7 +190,7 @@ module UpdateTransfer =
                      tr "El club rival queda fuera de la negociación." "The rival club is out of the talks.")
 
             commit newGs state |> pushNotification NotificationIcons.win title body, save newGs state
-        | Error _ -> state, Cmd.none
+        | Error reason -> refusedOrder reason state
 
     let handle (msg: TransferMsg) (state: State) : State * Cmd<Msg> =
         let t = state.Transfer
@@ -292,23 +301,7 @@ module UpdateTransfer =
                                   Back = state.Navigation.Current :: state.Navigation.Back
                                   Forward = [] } },
                         save newGs state
-                    | Error WindowClosed ->
-                        state
-                        |> pushNotification
-                            NotificationIcons.error
-                            (tr "Mercado cerrado" "Market closed")
-                            (tr "La ventana de fichajes está cerrada." "The transfer window is closed."),
-                        Cmd.none
-                    | Error RegistrationEmbargo ->
-                        state
-                        |> pushNotification
-                            NotificationIcons.error
-                            (tr "Fichajes bloqueados" "Registration embargo")
-                            (tr
-                                "Las deudas del club superan el límite: no puede inscribir jugadores nuevos."
-                                "The club's debt is past its limit: it may not register new players."),
-                        Cmd.none
-                    | Error _ -> state, Cmd.none)
+                    | Error reason -> refusedOrder reason state)
 
         | SignFreeAgent playerId ->
             withGame (fun gs ->
@@ -373,7 +366,46 @@ module UpdateTransfer =
             withGame (fun gs ->
                 match run (Revise(negId, newFee, newSalary)) gs with
                 | Ok newGs -> commit newGs state, save newGs state
+                | Error reason -> refusedOrder reason state)
+
+        | KeepOurPlayer negId ->
+            withGame (fun gs ->
+                match manage (KeepPlayer negId) gs with
+                | Ok newGs ->
+                    let name =
+                        gs.PendingNegotiations
+                        |> Map.tryFind negId
+                        |> Option.bind (fun n -> GameState.playerName gs n.PlayerId)
+                        |> Option.defaultValue ""
+
+                    commit newGs state
+                    |> pushNotification
+                        NotificationIcons.win
+                        (tr $"{name} se queda" $"{name} stays")
+                        (tr "Firmó el contrato nuevo." "He has signed the new terms."),
+                    save newGs state
+                | Error(KeepRefused reason) ->
+                    state
+                    |> pushNotification
+                        NotificationIcons.error
+                        (tr "No firmó" "He did not sign")
+                        (SituationText.renewalRefusal reason),
+                    Cmd.none
                 | Error _ -> state, Cmd.none)
+
+        | WaitForNews when state.IsProcessing -> state, Cmd.none
+
+        | WaitForNews ->
+            withGame (fun gs ->
+                let balance =
+                    FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)
+
+                let ctx =
+                    WorldContext.create balance (WorldAgenda.eventsOn balance.World.Engine gs gs.CurrentDate) gs
+
+                let newGs = TransferSupervisor.playRound ctx gs
+
+                commit newGs state, Cmd.batch [ save newGs state; Cmd.ofMsg (TransferMsg Load) ])
 
         | SelectScoutingPlayer playerId ->
             { state with

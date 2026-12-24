@@ -9,7 +9,7 @@ open FootballEngine.Core.Match.DetMath
 /// What a player answers to the wage on the table.
 type PlayerResponse =
     | ContractOffered of salary: Money * years: int
-    | ContractRejectedByPlayer
+    | ContractRejectedByPlayer of PlayerRefusal
 
 type TransferRecord =
     { PlayerId: PlayerId
@@ -23,7 +23,7 @@ type TransferRecord =
 type SellerVerdict =
     | AcceptFee
     | CounterAt of asking: Money
-    | RefuseFee of reason: string
+    | RefuseFee
 
 /// What a player's skill is worth in wages at one club.
 module Wages =
@@ -74,7 +74,7 @@ module TransferNegotiation =
         elif fee >= decimal config.CounterFloor * asking then
             CounterAt asking
         else
-            RefuseFee "fee below market value"
+            RefuseFee
 
     /// A selling club may not drop below the squad floor or its goalkeeper minimum, whatever the fee.
     let sellWouldBreakSquad (config: MarketConfig) (squad: Player list) (playerId: PlayerId) : bool =
@@ -141,17 +141,17 @@ module TransferNegotiation =
             asked * decimal (1.0 - config.AgencyWageCutMax)
         | _ -> asked
 
-    /// What a move is worth to him, 0 being indifferent: the log of the wage over the one he asks, the minutes he
+    /// What a move is worth to him, part by part: the log of the wage over the one he asks, the minutes he
     /// expects at the buyer over those he has now, the reputation he gains or loses and what the buyer's manager is
     /// worth to him. Going home he minds no reputation; a player who asked to leave or is unhappy minds only reputation
     /// he would gain.
-    let moveAppeal
+    let weighMove
         (config: MarketConfig)
         (people: PeopleConfig)
         (move: PlayerMove)
         (p: Player)
         (salary: Money)
-        : float =
+        : MoveWeights =
         let homecoming = PlayerSpells.isFormerHome people move.Buyer.Id p
         let asked = Money.toFloat (wageAsked config people move.Buyer p)
 
@@ -188,7 +188,13 @@ module TransferNegotiation =
                     gap
             | _ -> 0.0
 
-        salaryTerm + minutesTerm + reputationTerm + move.Rapport
+        { Wage = salaryTerm
+          Minutes = minutesTerm
+          Standing = reputationTerm
+          Manager = move.Rapport }
+
+    let moveAppeal config people move p salary : float =
+        weighMove config people move p salary |> MoveWeights.total
 
     /// He signs when the wage reaches his floor and the move is worth it to him (appeal at or above 0).
     let playerResponse
@@ -198,13 +204,15 @@ module TransferNegotiation =
         (p: Player)
         (salary: Money)
         : PlayerResponse =
-        if
-            salary >= wageFloor config people move.Buyer p
-            && moveAppeal config people move p salary >= 0.0
-        then
-            ContractOffered(salary, config.TransferContractYears)
+        let floor = wageFloor config people move.Buyer p
+        let weights = weighMove config people move p salary
+
+        if salary < floor then
+            ContractRejectedByPlayer(PlayerRefusal.WageBelow floor)
+        elif MoveWeights.total weights < 0.0 then
+            ContractRejectedByPlayer(PlayerRefusal.PrefersToStay weights)
         else
-            ContractRejectedByPlayer
+            ContractOffered(salary, config.TransferContractYears)
 
     let suggestedFee (p: Player) = Player.playerValue p.CurrentSkill
 

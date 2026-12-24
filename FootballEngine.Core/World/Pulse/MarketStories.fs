@@ -197,61 +197,37 @@ module MarketStories =
         |> Option.defaultValue []
 
     /// A loss is a story for the user's club and for the top of each league, where a rival outbidding them matters.
-    /// The winner is the live bid for the same player that the seller weighed above it, ties to the lower buyer id.
     let private outbidNews (market: MarketConfig) (date: DateTime) (gs: GameState) =
-        let closedToday =
-            gs.PendingNegotiations
-            |> Map.values
-            |> Seq.filter (fun n ->
-                match n.Stage with
-                | NegotiationStage.RejectedByClub(_, "outbid") -> n.Deadline.Date = date.Date
-                | _ -> false)
-            |> Seq.sortBy _.Id
-            |> List.ofSeq
-
-        let live =
-            gs.PendingNegotiations
-            |> Map.values
-            |> Seq.filter (fun n -> not (Negotiation.isClosed n))
-            |> List.ofSeq
-
-        closedToday
-        |> List.choose (fun loser ->
-            let winner =
-                live
-                |> List.filter (fun n -> n.PlayerId = loser.PlayerId && n.BuyerClubId <> loser.BuyerClubId)
-                |> List.choose (fun n -> feeOf n.Stage |> Option.map (fun fee -> fee, n))
-                |> List.sortBy (fun (fee, n) -> -fee, n.BuyerClubId)
-                |> List.tryHead
-                |> Option.map snd
-
-            let topOfLeague =
-                let mates = leagueMates gs loser.BuyerClubId
-
-                mates
+        gs.PendingNegotiations
+        |> Map.values
+        |> Seq.filter (fun n -> n.Deadline.Date = date.Date)
+        |> Seq.sortBy _.Id
+        |> Seq.choose (fun n ->
+            match n.Stage with
+            | NegotiationStage.RejectedByClub(_, ClubRefusal.Outbid winner) -> Some(n, winner)
+            | _ -> None)
+        |> Seq.filter (fun (loser, _) ->
+            loser.BuyerClubId = gs.UserClubId
+            || (leagueMates gs loser.BuyerClubId
                 |> List.sortBy (fun c ->
                     -(gs.Clubs |> Map.tryFind c |> Option.map _.Reputation |> Option.defaultValue 0), c)
                 |> List.truncate market.OutbidNewsRank
-                |> List.contains loser.BuyerClubId
+                |> List.contains loser.BuyerClubId))
+        |> Seq.map (fun (loser, winner) ->
+            let clubs = [ loser.BuyerClubId; winner ]
 
-            match winner with
-            | Some w when loser.BuyerClubId = gs.UserClubId || topOfLeague ->
-                let clubs = [ loser.BuyerClubId; w.BuyerClubId ]
+            let importance =
+                if List.contains gs.UserClubId clubs then
+                    NewsImportance.Major
+                else
+                    NewsImportance.Notable
 
-                let importance =
-                    if List.contains gs.UserClubId clubs then
-                        NewsImportance.Major
-                    else
-                        NewsImportance.Notable
-
-                Some(
-                    NewsKind.Outbid(loser.BuyerClubId, w.BuyerClubId, loser.PlayerId),
-                    importance,
-                    NewsDesk.classifyScope gs clubs,
-                    clubs,
-                    [ loser.PlayerId ]
-                )
-            | _ -> None)
+            NewsKind.Outbid(loser.BuyerClubId, winner, loser.PlayerId),
+            importance,
+            NewsDesk.classifyScope gs clubs,
+            clubs,
+            [ loser.PlayerId ])
+        |> List.ofSeq
 
     /// Inside a window the user's league is where the talk is: while a talk involving its clubs is open, one rumour a
     /// day may name one of them. The day's roll decides whether the gossip runs at all, and the same roll family picks

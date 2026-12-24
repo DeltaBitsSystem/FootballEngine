@@ -837,7 +837,8 @@ let fullStateTests =
               Stage = CounterReceived(100m<eur>, 120m<eur>)
               Deadline = date.AddDays 3.0
               MaxFee = Some 150m<eur>
-              BidsClose = Some(date.AddDays 1.0) }
+              BidsClose = Some(date.AddDays 1.0)
+              Refusals = 0 }
 
         let experience =
             { PlayerExperience.empty with

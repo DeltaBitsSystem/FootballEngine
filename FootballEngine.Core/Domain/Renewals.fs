@@ -15,6 +15,8 @@ type RenewalRefusal =
     /// His contract already runs as long as a new one would.
     | AlreadyLong
     | NoWageRoom
+    /// No raise the club pays would change his mind about the club that wants him.
+    | MindMadeUp
 
 /// What he signs for: his price, which his memory of the manager moves.
 type RenewalTerms = { Salary: Money; ExpiryYear: int }
@@ -87,6 +89,18 @@ module Renewals =
             | Some(PromiseDue(promised, _, _)) -> promised = player
             | _ -> false)
 
+    // The room an AI club reads at the roll: the budget less the contracts that run on past this season. His own old wage
+    // is not among them, since the new one replaces it.
+    let private hasRoom (gs: GameState) (club: Club) (player: PlayerId) (salary: Money) : bool =
+        let runningOn =
+            GameState.affiliatedPlayers club.Id gs
+            |> List.sumBy (fun q ->
+                match Player.contractOf q with
+                | Some c when q.Id <> player && c.ExpiryYear > gs.Season -> Finance.annualWage c.Salary
+                | _ -> Money.zero)
+
+        Finance.annualWage salary <= club.Finance.WageBudget - runningOn
+
     /// What a player of the user's club asks for to stay, or why he will not. Trust moves the price either way; far
     /// enough below zero he does not sign at any price, and someone who wants away listens only to a manager he
     /// trusts strongly.
@@ -123,15 +137,6 @@ module Renewals =
 
                     Money.ofDecimal (Decimal.Round(Money.toDecimal asked * decimal share, 2))
 
-                // The same room an AI club reads at the roll: the budget less the contracts that run on past this
-                // season. His own old wage is not among them, since the new one replaces it.
-                let runningOn =
-                    GameState.affiliatedPlayers clubId gs
-                    |> List.sumBy (fun q ->
-                        match Player.contractOf q with
-                        | Some c when q.Id <> player && c.ExpiryYear > gs.Season -> Finance.annualWage c.Salary
-                        | _ -> Money.zero)
-
                 if gs.Market.PreContracts.ContainsKey player then
                     Error RenewalRefusal.AgreedElsewhere
                 elif trust < engine.Memory.RefuseRenewBelow then
@@ -140,7 +145,7 @@ module Renewals =
                     Error RenewalRefusal.WantsAway
                 elif expiry <= contract.ExpiryYear then
                     Error RenewalRefusal.AlreadyLong
-                elif Finance.annualWage salary > club.Finance.WageBudget - runningOn then
+                elif not (hasRoom gs club player salary) then
                     Error RenewalRefusal.NoWageRoom
                 else
                     Ok { Salary = salary; ExpiryYear = expiry }
@@ -207,3 +212,92 @@ module Renewals =
                     else
                         settled
             | _ -> gs
+
+    // Terms are offered in steps of a tenth, as a real offer is: a round raise, not the exact wage that tips him.
+    let private keepStep = 0.1
+
+    /// The smallest raise that keeps a player of the user's club from a buyer who pays his clause, or why none does. He
+    /// is asked the same question as when he answers the buyer, with the wage the buyer would then offer.
+    let keepTerms
+        (engine: WorldEngineConfig)
+        (gs: GameState)
+        (negotiation: Negotiation)
+        : Result<RenewalTerms, RenewalRefusal> =
+        match
+            gs.Players |> Map.tryFind negotiation.PlayerId,
+            gs.Clubs |> Map.tryFind negotiation.BuyerClubId,
+            gs.Clubs |> Map.tryFind negotiation.SellerClubId
+        with
+        | Some p, Some buyer, Some own when
+            GameState.managedClub gs = Some own.Id
+            && Player.clubOf p = Some own.Id
+            && not (Negotiation.isClosed negotiation)
+            ->
+            match p.Affiliation with
+            | Contracted(_, contract) ->
+                let stays (salary: Money) =
+                    let paid =
+                        { p with
+                            Affiliation = Contracted(own.Id, { contract with Salary = salary }) }
+
+                    let known =
+                        { gs with
+                            Players = gs.Players |> Map.add p.Id paid }
+
+                    match
+                        TransferNegotiation.playerResponse
+                            engine.Market
+                            engine.People
+                            (Transfers.moveOf engine known buyer own p.Id)
+                            paid
+                            (TransferNegotiation.offerSalaryFor engine.Market engine.People buyer paid)
+                    with
+                    | ContractRejectedByPlayer _ -> true
+                    | ContractOffered _ -> false
+
+                let steps = int (Math.Floor((engine.Market.KeepRaiseMax - 1.0) / keepStep + 1e-9))
+
+                let raised =
+                    [ 0..steps ]
+                    |> List.map (fun step ->
+                        Money.ofDecimal (
+                            Decimal.Round(Money.toDecimal contract.Salary * decimal (1.0 + keepStep * float step), 2)
+                        ))
+                    |> List.tryFind stays
+
+                if ManagerTrust.trustOf engine.Memory gs p.Id < engine.Memory.RefuseRenewBelow then
+                    Error RenewalRefusal.DoesNotTrustYou
+                else
+                    match raised with
+                    | None -> Error RenewalRefusal.MindMadeUp
+                    | Some salary when not (hasRoom gs own p.Id salary) -> Error RenewalRefusal.NoWageRoom
+                    | Some salary ->
+                        Ok
+                            { Salary = salary
+                              ExpiryYear =
+                                max
+                                    contract.ExpiryYear
+                                    (gs.Season + years engine.Population (Player.age gs.CurrentDate p)) }
+            | _ -> Error RenewalRefusal.NotYourPlayer
+        | _ -> Error RenewalRefusal.NotYourPlayer
+
+    /// He takes the new terms and the buyer is told no.
+    let keep (engine: WorldEngineConfig) (negotiation: Negotiation) (terms: RenewalTerms) (gs: GameState) : GameState =
+        let fee, wage =
+            match negotiation.Stage with
+            | OfferMade fee -> fee, Money.zero
+            | AwaitingPlayerResponse(fee, wage) -> fee, wage
+            | _ -> Money.zero, Money.zero
+
+        let signed = sign engine negotiation.PlayerId terms gs
+
+        { signed with
+            PendingNegotiations =
+                signed.PendingNegotiations
+                |> Map.add
+                    negotiation.Id
+                    (Transfers.closeAs
+                        gs.CurrentDate
+                        (RejectedByPlayer(fee, wage, PlayerRefusal.KeptByHisClub))
+                        negotiation) }
+        |> Transfers.settleTalks negotiation.PlayerId

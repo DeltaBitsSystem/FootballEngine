@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.World
 
 module TransfersTests =
 
@@ -147,15 +148,19 @@ module TransfersTests =
             "Revise"
             [ case
                   "a player who refused takes a new wage"
-                  (RejectedByPlayer(fee0, salary0, "no"))
+                  (RejectedByPlayer(fee0, salary0, PlayerRefusal.WageBelow newSalary))
                   (Some newSalary)
                   (AwaitingPlayerResponse(newFee, newSalary))
               case
                   "a player who refused, no new wage, is bid again"
-                  (RejectedByPlayer(fee0, salary0, "no"))
+                  (RejectedByPlayer(fee0, salary0, PlayerRefusal.WageBelow newSalary))
                   None
                   (OfferMade newFee)
-              case "a refused club is bid again" (RejectedByClub(fee0, "low")) (Some newSalary) (OfferMade newFee)
+              case
+                  "a refused club is bid again"
+                  (RejectedByClub(fee0, ClubRefusal.FeeTooLow))
+                  (Some newSalary)
+                  (OfferMade newFee)
               case "a counter is answered with a new bid" (CounterReceived(fee0, 1_500m<eur>)) None (OfferMade newFee)
               case
                   "a waiting player keeps the fee and gets the new wage"
@@ -167,6 +172,48 @@ module TransfersTests =
                   (AwaitingPlayerResponse(fee0, salary0))
                   None
                   (OfferMade newFee)
+              testCase "a better offer after a refusal is answered instead of lapsing overnight"
+              <| fun _ ->
+                  let day = openState().CurrentDate
+
+                  // The day a window opens, so the talks have weeks ahead of them.
+                  let opens = firstDay true (firstDay false day)
+
+                  let start =
+                      { openState () with
+                          CurrentDate = opens }
+
+                  let player = (targets start).Head
+                  let value = Player.playerValue player.CurrentSkill
+
+                  let tomorrow (gs: GameState) =
+                      let next =
+                          { gs with
+                              CurrentDate = gs.CurrentDate.AddDays 1.0 }
+
+                      let ctx =
+                          WorldContext.create FootballEngine.Core.Match.BalanceConfig.defaultConfig [] next
+
+                      FootballEngine.World.Supervisors.TransferSupervisor.advance ctx next
+
+                  let id = Transfers.nextNegotiationId start
+
+                  let refused =
+                      handle start (MakeOffer(start.UserClubId, player.Id, value * 0.01m))
+                      |> expectOk
+                      |> fun gs -> [ 1 .. market.BidWindowDays ] |> List.fold (fun state _ -> tomorrow state) gs
+
+                  match stageOf refused id with
+                  | RejectedByClub _ -> ()
+                  | other -> failtestf "a hundredth of his value should be refused, got %A" other
+
+                  let improved =
+                      handle refused (Revise(id, value * 1.1m, None)) |> expectOk |> tomorrow
+
+                  match stageOf improved id with
+                  | OfferMade fee -> Expect.equal fee (value * 1.1m) "the new bid is on the table"
+                  | other -> failtestf "the new bid should wait for its answer, got %A" other
+
               testCase "an unknown negotiation is refused"
               <| fun _ ->
                   Expect.equal
@@ -184,7 +231,9 @@ module TransfersTests =
 
               testCase "a collapsed negotiation is removed"
               <| fun _ ->
-                  let gs, negotiation = withNegotiation (Collapsed "funds") (openState ())
+                  let gs, negotiation =
+                      withNegotiation (Collapsed CollapseReason.NoFunds) (openState ())
+
                   let next = handle gs (Clear negotiation.Id) |> expectOk
                   Expect.isFalse (next.PendingNegotiations.ContainsKey negotiation.Id) "removed"
 
@@ -192,7 +241,7 @@ module TransfersTests =
               <| fun _ ->
                   let gs, negotiation = withNegotiation (OfferMade 1_000m<eur>) (openState ())
                   let next = handle gs (Withdraw negotiation.Id) |> expectOk
-                  Expect.equal (stageOf next negotiation.Id) (Collapsed "withdrawn") "withdrawn"
+                  Expect.equal (stageOf next negotiation.Id) (Collapsed CollapseReason.Withdrawn) "withdrawn"
                   Expect.equal next.PendingNegotiations[negotiation.Id].Deadline gs.CurrentDate "closed today" ]
 
     let private answerTests =
@@ -207,7 +256,9 @@ module TransfersTests =
 
               testCase "only a bid on the table can be answered"
               <| fun _ ->
-                  let gs, negotiation = withNegotiation (Collapsed "funds") (openState ())
+                  let gs, negotiation =
+                      withNegotiation (Collapsed CollapseReason.NoFunds) (openState ())
+
                   Expect.equal (handle gs (AnswerBid(negotiation.Id, false))) (Error NegotiationNotOpen) "closed" ]
 
     let private completedTests =

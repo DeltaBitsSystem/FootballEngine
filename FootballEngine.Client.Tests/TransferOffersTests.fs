@@ -57,7 +57,8 @@ let private withIncomingBid () =
           Stage = NegotiationStage.OfferMade(Player.playerValue player.CurrentSkill)
           Deadline = gs.CurrentDate.AddDays 21.0
           MaxFee = None
-          BidsClose = None }
+          BidsClose = None
+          Refusals = 0 }
 
     let gs = Transfers.register negotiation gs
 
@@ -239,7 +240,7 @@ let tests =
                                       |> Map.add
                                           negotiation.Id
                                           { negotiation with
-                                              Stage = NegotiationStage.Collapsed "withdrawn" } },
+                                              Stage = NegotiationStage.Collapsed CollapseReason.Withdrawn } },
                               managerEmployment gs
                           ) }
 
@@ -247,8 +248,129 @@ let tests =
                   AppState.update (TransferMsg(AcceptIncomingOffer negotiation.Id)) closed
 
               match stageOf next negotiation.Id with
-              | Some(NegotiationStage.Collapsed "withdrawn") -> ()
+              | Some(NegotiationStage.Collapsed CollapseReason.Withdrawn) -> ()
               | other -> failtestf "a closed bid stays closed, got %A" other
+
+          testCase "on a window's last day an advance stops for open talks, and waiting gets them answered that day"
+          <| fun _ ->
+              let state, gs, negotiation = withIncomingBid ()
+              let market = WorldEngineConfig.defaults.Market
+
+              let lastDay =
+                  Seq.initInfinite (float >> gs.CurrentDate.AddDays)
+                  |> Seq.find (fun day ->
+                      MarketConfig.windowOpen market day
+                      && not (MarketConfig.windowOpen market (day.AddDays 1.0)))
+
+              let on day (gs: GameState) = { gs with CurrentDate = day }
+
+              let without (gs: GameState) =
+                  { gs with
+                      PendingNegotiations = Map.empty }
+
+              let deadline = on lastDay gs
+              let eve = on (lastDay.AddDays -1.0) gs
+              Expect.isTrue (CareerFlow.newAttention eve deadline) "the day is his"
+              Expect.isFalse (CareerFlow.newAttention eve (without deadline)) "no talks, no stop"
+              Expect.isFalse (CareerFlow.newAttention eve eve) "nor on any other day"
+
+              let accepted, _ =
+                  { state with
+                      Mode = InGame(deadline, managerEmployment deadline)
+                      IsProcessing = false }
+                  |> AppState.update (TransferMsg(AcceptIncomingOffer negotiation.Id))
+
+              let waited, _ = AppState.update (TransferMsg WaitForNews) accepted
+
+              Expect.notEqual (stageOf waited negotiation.Id) (stageOf accepted negotiation.Id) "the player answered"
+              Expect.equal (gameOf waited).CurrentDate lastDay "on the same day"
+
+              let busy, _ =
+                  AppState.update (TransferMsg WaitForNews) { accepted with IsProcessing = true }
+
+              Expect.equal (gameOf busy) (gameOf accepted) "and not while a day is being played"
+
+          testCase "a clause cannot be refused, and keeping the player is told with his name or with the reason"
+          <| fun _ ->
+              let state, gs, negotiation = withIncomingBid ()
+              let player = gs.Players[negotiation.PlayerId]
+
+              let paid =
+                  match ContractRules.releaseClauseOf player with
+                  | Some clause -> clause
+                  | None -> failtest "he should have a clause"
+
+              let withClause =
+                  { gs with
+                      PendingNegotiations =
+                          gs.PendingNegotiations
+                          |> Map.add
+                              negotiation.Id
+                              { negotiation with
+                                  Stage = NegotiationStage.OfferMade paid } }
+
+              let state =
+                  { state with
+                      Mode = InGame(withClause, managerEmployment withClause) }
+
+              let refused, _ =
+                  AppState.update (TransferMsg(RejectIncomingOffer negotiation.Id)) state
+
+              Expect.equal (gameOf refused) withClause "the bid stands"
+
+              Expect.equal
+                  refused.Notifications.Head.Body
+                  (MarketText.orderRefusal ClauseCannotBeRefused)
+                  "and the reason is told"
+
+              let kept, _ = AppState.update (TransferMsg(KeepOurPlayer negotiation.Id)) state
+
+              match
+                  Renewals.keepTerms
+                      WorldEngineConfig.defaults
+                      withClause
+                      withClause.PendingNegotiations[negotiation.Id]
+              with
+              | Ok terms ->
+                  Expect.equal
+                      (Player.contractOf (gameOf kept).Players[player.Id]).Value.Salary
+                      terms.Salary
+                      "on the terms shown"
+
+                  Expect.stringContains kept.Notifications.Head.Title player.Name "his name"
+              | Error reason ->
+                  Expect.equal (gameOf kept) withClause "nothing changed"
+
+                  Expect.equal
+                      kept.Notifications.Head.Body
+                      (SituationText.renewalRefusal reason)
+                      "and the reason is told"
+
+          testCase "every no is worded for its own reason, in both languages"
+          <| fun _ ->
+              let gs = career ()
+
+              let weights =
+                  { Wage = 0.4
+                    Minutes = -0.6
+                    Standing = 0.0
+                    Manager = 0.0 }
+
+              let texts () =
+                  [ MarketText.clubRefusal gs ClubRefusal.NeedsHim
+                    MarketText.clubRefusal gs ClubRefusal.FeeTooLow
+                    MarketText.clubRefusal gs (ClubRefusal.Outbid gs.UserClubId)
+                    MarketText.clubRefusal gs ClubRefusal.NotForSale
+                    MarketText.playerRefusal (PlayerRefusal.WageBelow 1_000m<eur>)
+                    MarketText.playerRefusal (PlayerRefusal.PrefersToStay weights)
+                    MarketText.playerRefusal PlayerRefusal.KeptByHisClub ]
+
+              let spanish = inLocale Locale.Es texts
+              let english = inLocale Locale.En texts
+              Expect.hasLength (List.distinct (spanish @ english)) (2 * spanish.Length) "all different"
+              Expect.stringContains english[5] "play less" "what is against"
+              Expect.stringContains english[5] "tempted him: the wage" "and what was for"
+              Expect.isFalse (english[5].Contains "step down") "never a reason that did not count"
 
           test "the transfer budget is explained with the club's own numbers, and says when the cash is short" {
               let engine = WorldEngineConfig.defaults

@@ -57,6 +57,8 @@ module Shots =
             NationalJob: bool
             /// Give the career promises, players with a past and an open decision of this kind (see PeopleDemo).
             People: string option
+            /// Put the career in the middle of its transfer talks, this one on show (see MarketDemo).
+            Market: string option
             InspectMatch: bool
             /// Setup is captured at its country step, the screen that lists every installed country.
             SetupCountries: bool
@@ -156,6 +158,8 @@ module Shots =
         | "national-squad" -> Some Route.NationalSquad
         | "scouting" -> Some(Route.Scouting ScoutingRoute.Overview)
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
+        | "talks" -> Some(Route.Transfers TransferRoute.Negotiations)
+        | "offers" -> Some(Route.Transfers TransferRoute.IncomingOffers)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)
         | "settings" -> Some Route.Settings
         | "world" -> Some Route.World
@@ -311,6 +315,7 @@ module Shots =
                   MatchIndex = nonNegativeValue "--match-index" 0
                   WorldDays = nonNegativeValue "--shots-days" 0
                   People = getValue "--shots-people"
+                  Market = getValue "--shots-market"
                   SecondaryCountries =
                     getValue "--shots-countries"
                     |> Option.map (fun codes -> codes.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
@@ -528,6 +533,11 @@ module Shots =
             | Some kind -> PeopleDemo.furnish kind gs
             | None -> gs
 
+        let gs, shownTalk =
+            match opts.Market with
+            | Some talk -> MarketDemo.furnish talk gs
+            | None -> gs, None
+
         let cachedPlayers, clubNames = transferCacheOf gs
 
         // Showcase the training rewrite: pick a youngster with headroom, put him on a
@@ -554,7 +564,8 @@ module Shots =
             { initTransferState with
                 CachedPlayers = cachedPlayers
                 FilteredPlayers = cachedPlayers
-                ClubNameCache = clubNames }
+                ClubNameCache = clubNames
+                ActiveNegotiationId = shownTalk }
 
         let baseState = AppTypes.initialState ()
 

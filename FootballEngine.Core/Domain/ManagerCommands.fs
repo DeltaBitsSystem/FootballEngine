@@ -27,6 +27,8 @@ type ManagerCommand =
     | LendPlayer of PlayerId
     /// The national coach's word on a player: named, left at home, or None to go by form again.
     | SetCallUp of PlayerId * bool option
+    /// New terms for a player whose release clause another club is paying.
+    | KeepPlayer of NegotiationId
     | MarkMessageRead of MessageId
     | MarkMessageActionTaken of MessageId
 
@@ -48,6 +50,7 @@ type ManagerError =
     | OtherNationality
     | SquadAlreadyGathered
     | CallUpListFull
+    | KeepRefused of RenewalRefusal
     | UnknownMessage
     | ManagerNotFound
 
@@ -66,6 +69,7 @@ type ManagerEvent =
     | ProspectReleased of PlayerId
     | PlayerLent of PlayerId * ClubId
     | CallUpDecided of PlayerId * bool option
+    | PlayerKept of NegotiationId * RenewalTerms
     | MessageRead of MessageId
     | MessageActionTaken of MessageId
 
@@ -233,6 +237,13 @@ module ManagerCommands =
                     Error CallUpListFull
                 else
                     Ok [ CallUpDecided(player, word) ]
+        | KeepPlayer id ->
+            match gs.PendingNegotiations |> Map.tryFind id with
+            | None -> Error(KeepRefused RenewalRefusal.NotYourPlayer)
+            | Some negotiation ->
+                Renewals.keepTerms config gs negotiation
+                |> Result.map (fun terms -> [ PlayerKept(id, terms) ])
+                |> Result.mapError KeepRefused
         | MarkMessageRead id ->
             if gs.Inbox |> List.exists (fun m -> m.Id = id) then
                 Ok [ MessageRead id ]
@@ -310,6 +321,11 @@ module ManagerCommands =
         | ProspectPromoted player -> Prospects.promoteByManager config player gs |> Result.defaultValue gs
         | ProspectReleased player -> Prospects.letGo config player gs
         | PlayerLent(player, club) -> Loans.send config.Market gs.UserClubId club player gs |> Result.defaultValue gs
+        | PlayerKept(id, terms) ->
+            gs.PendingNegotiations
+            |> Map.tryFind id
+            |> Option.map (fun negotiation -> Renewals.keep config negotiation terms gs)
+            |> Option.defaultValue gs
         | CallUpDecided(player, word) ->
             { gs with
                 CallUpWord = gs.CallUpWord |> Map.change player (fun _ -> word) }

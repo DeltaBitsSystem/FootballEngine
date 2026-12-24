@@ -4,6 +4,7 @@ open System
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Routing
+open FootballEngine.World.Supervisors
 
 /// Shared decisions keep the header, home and preparation screen consistent without advancing the world in a view.
 module CareerFlow =
@@ -98,5 +99,15 @@ module CareerFlow =
             |> List.map _.Id
             |> Set.ofList
 
-        not (Set.isEmpty (Set.difference (pending after) (pending before)))
+        // The last day of a window is the last chance to answer, so an advance never runs past it with talks open.
+        let lastHours =
+            TransferSupervisor.roundsLeft WorldEngineConfig.defaults.Market after > 0
+            && (GameState.managedClub after).IsSome
+            && after.PendingNegotiations.Values
+               |> Seq.exists (fun n ->
+                   not (Negotiation.isClosed n)
+                   && (n.BuyerClubId = after.UserClubId || n.SellerClubId = after.UserClubId))
+
+        lastHours
+        || not (Set.isEmpty (Set.difference (pending after) (pending before)))
         || not (Set.isEmpty (Set.difference (unavailable after) (unavailable before)))

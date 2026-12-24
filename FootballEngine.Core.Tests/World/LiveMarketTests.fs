@@ -258,11 +258,11 @@ module LiveMarketTests =
                   let closed = advanceDays market.BidWindowDays start
 
                   match stageOf 2 closed with
-                  | NegotiationStage.RejectedByClub(_, "outbid") -> ()
+                  | NegotiationStage.RejectedByClub(_, ClubRefusal.Outbid _) -> ()
                   | other -> failtestf "the club that stopped raising is outbid, got %A" other
 
                   match stageOf 1 closed with
-                  | NegotiationStage.RejectedByClub(_, "outbid") -> failtest "the raised bid leads"
+                  | NegotiationStage.RejectedByClub(_, ClubRefusal.Outbid _) -> failtest "the raised bid leads"
                   | _ -> ()
 
               testCase "a raise never passes the bidder's ceiling, and a bidder with no room left loses"
@@ -274,7 +274,7 @@ module LiveMarketTests =
                   let closed = advanceDays market.BidWindowDays (auction value)
 
                   match stageOf 1 closed with
-                  | NegotiationStage.RejectedByClub(_, "outbid") -> ()
+                  | NegotiationStage.RejectedByClub(_, ClubRefusal.Outbid _) -> ()
                   | other -> failtestf "a bidder already at its ceiling is outbid, got %A" other ]
 
     let private agencyTests =
@@ -309,7 +309,16 @@ module LiveMarketTests =
                           (move [ better (ClubId 2) 4; better (ClubId 2) 5 ])
                           player
                           salary)
-                      ContractRejectedByPlayer
+                      (ContractRejectedByPlayer(
+                          PlayerRefusal.PrefersToStay(
+                              TransferNegotiation.weighMove
+                                  market
+                                  people
+                                  (move [ better (ClubId 2) 4; better (ClubId 2) 5 ])
+                                  player
+                                  salary
+                          )
+                      ))
                       "the bench at a smaller club is not"
 
               testCase "a settled starter refuses a smaller club at his demand and accepts it for a large enough raise"
@@ -322,14 +331,18 @@ module LiveMarketTests =
                   let respond salary =
                       TransferNegotiation.playerResponse market people (move smaller current) player salary
 
-                  Expect.equal (respond demand) ContractRejectedByPlayer "reputation lost and nothing gained"
+                  match respond demand with
+                  | ContractRejectedByPlayer(PlayerRefusal.PrefersToStay weights) ->
+                      Expect.isLessThan weights.Standing 0.0 "the smaller club is what puts him off"
+                      Expect.floatClose Accuracy.high (weights.Wage + weights.Minutes) 0.0 "and nothing else counts"
+                  | other -> failtestf "reputation lost and nothing gained, got %A" other
 
                   // 1000 reputation points weigh 0.67; a 50% raise weighs 2 ln 1.5 = 0.81.
                   match respond (demand * 1.5m) with
                   | ContractOffered _ -> ()
                   | other -> failtestf "the raise should win him over, got %A" other
 
-                  Expect.equal (respond (demand * 0.99m)) ContractRejectedByPlayer "nor for less than he asks"
+                  Expect.isTrue (respond (demand * 0.99m)).IsContractRejectedByPlayer "nor for less than he asks"
 
               testCase "between equals the lower id is the starter, so a row of equals is not all starters"
               <| fun _ ->

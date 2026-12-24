@@ -59,6 +59,17 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.NationalSquad club
       InboxContent.CallUpListCloses(club, DateTime(2026, 9, 1))
       InboxContent.IncomingBid(club, player, Money.ofDecimal 1_200_000m)
+      InboxContent.BidBeaten(club, player, 5_000_000m<eur>, DateTime(2027, 1, 12))
+      InboxContent.ClausePaid(club, player, 5_000_000m<eur>, DateTime(2027, 1, 12))
+      InboxContent.TalksAnswer(club, player, NegotiationStage.CounterReceived(4_000_000m<eur>, 5_000_000m<eur>))
+      InboxContent.TalksAnswer(club, player, NegotiationStage.RejectedByClub(4_000_000m<eur>, ClubRefusal.FeeTooLow))
+      InboxContent.TalksAnswer(
+          club,
+          player,
+          NegotiationStage.RejectedByPlayer(4_000_000m<eur>, 9_000m<eur>, PlayerRefusal.WageBelow 12_000m<eur>)
+      )
+      InboxContent.TalksAnswer(club, player, NegotiationStage.Agreed(4_000_000m<eur>, 9_000m<eur>, 3))
+      InboxContent.TalksAnswer(club, player, NegotiationStage.Collapsed CollapseReason.PlayerMoved)
       InboxContent.ContractRunningOut player
       InboxContent.TransferRequest player
       InboxContent.Retirement(player, 36)

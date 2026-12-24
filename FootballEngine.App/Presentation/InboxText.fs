@@ -223,6 +223,33 @@ module InboxText =
                     es'
                         $"{club buyer} ofreció {Formatters.money fee} por {player id}.{growth} Respondé en Fichajes, pestaña Recibidas."
                         $"{club buyer} have bid {Formatters.money fee} for {player id}.{growth} Answer in Transfers, Incoming tab.")
+        | InboxContent.BidBeaten(rival, id, fee, closes) ->
+            struct (es' "Mesa de fichajes" "Transfer desk",
+                    es'
+                        $"{club rival} superó tu oferta por {player id}"
+                        $"{club rival} have beaten your bid for {player id}",
+                    es'
+                        $"{club rival} puso {Formatters.money fee} por {player id}. Su club contesta el {Formatters.dayDate closes}. Podés mejorar tu oferta en Fichajes hasta ese día."
+                        $"{club rival} have bid {Formatters.money fee} for {player id}. His club answers on {Formatters.dayDate closes}. You can raise your offer in Transfers until then.")
+        | InboxContent.ClausePaid(buyer, id, fee, closes) ->
+            struct (es' "Mesa de fichajes" "Transfer desk",
+                    es' $"{club buyer} paga la cláusula de {player id}" $"{club buyer} pay {player id}'s release clause",
+                    es'
+                        $"{club buyer} puso los {Formatters.money fee} de la cláusula. No podés rechazarla: {player id} decide el {Formatters.dayDate closes}. Hasta ese día podés mejorarle el contrato para que se quede."
+                        $"{club buyer} have put down the {Formatters.money fee} of the clause. You cannot refuse it: {player id} decides on {Formatters.dayDate closes}. Until then you can offer him better terms to stay.")
+        | InboxContent.TalksAnswer(seller, id, stage) ->
+            let subject =
+                match stage with
+                | NegotiationStage.CounterReceived _ ->
+                    es' $"{club seller} pide más por {player id}" $"{club seller} want more for {player id}"
+                | NegotiationStage.RejectedByClub _ ->
+                    es' $"{club seller} dijo que no por {player id}" $"{club seller} said no over {player id}"
+                | NegotiationStage.RejectedByPlayer _ ->
+                    es' $"{player id} no quiere venir" $"{player id} does not want to come"
+                | NegotiationStage.Agreed _ -> es' $"Fichaste a {player id}" $"You have signed {player id}"
+                | _ -> es' $"Se cayó lo de {player id}" $"The {player id} deal is off"
+
+            struct (es' "Mesa de fichajes" "Transfer desk", subject, MarketText.answer gs stage)
         | InboxContent.ContractRunningOut id ->
             struct (squad,
                     es' $"Contrato por vencer: {player id}" $"Contract running out: {player id}",

@@ -967,7 +967,8 @@ module Home =
                 | None -> None, None, None
 
             Ui.scrollPage
-                [ careerJourney state gs dispatch
+                [ yield! DeadlineDay.card state gs dispatch |> Option.toList
+                  careerJourney state gs dispatch
                   match NationalSquad.managed gs with
                   | Some(team, _) -> nationalBar team
                   | None -> summaryBar gs pos total standing

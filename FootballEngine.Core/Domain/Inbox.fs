@@ -37,6 +37,12 @@ type InboxContent =
     /// The user's national squad gathers soon: until then the list is his to change.
     | CallUpListCloses of club: ClubId * gathers: DateTime
     | IncomingBid of buyer: ClubId * player: PlayerId * fee: Money
+    /// Another club has gone past the user's bid; the seller answers the best one on `closes`.
+    | BidBeaten of rival: ClubId * player: PlayerId * fee: Money * closes: DateTime
+    /// A club pays the release clause of the user's player: on `closes` the choice is the player's.
+    | ClausePaid of buyer: ClubId * player: PlayerId * fee: Money * closes: DateTime
+    /// Where the user's talks for a player stand after the other side has spoken.
+    | TalksAnswer of seller: ClubId * player: PlayerId * stage: NegotiationStage
     | ContractRunningOut of player: PlayerId
     | TransferRequest of player: PlayerId
     | Retirement of player: PlayerId * age: int

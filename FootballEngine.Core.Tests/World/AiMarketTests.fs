@@ -234,7 +234,8 @@ module AiMarketTests =
           Stage = stage
           Deadline = deadline
           MaxFee = None
-          BidsClose = None }
+          BidsClose = None
+          Refusals = 0 }
 
     // Seller (club 1): three stars rank 0..2, the target striker ranks 3 (a regular: asks 1.1 of market value), a second
     // striker, and enough depth to stay above the squad floor. Two goalkeepers, so one sale never breaks the minimum.
@@ -416,7 +417,7 @@ module AiMarketTests =
                   | other -> failtestf "a counter under the ceiling should be accepted, got %A" other
 
                   match counterAt (ceiling + 1m<eur>) with
-                  | Collapsed "too expensive" -> ()
+                  | Collapsed CollapseReason.TooExpensive -> ()
                   | other -> failtestf "a counter over the ceiling should be refused, got %A" other
 
               testCase "two bids for one player: the higher bid is weighed, the other is outbid"
@@ -456,7 +457,7 @@ module AiMarketTests =
                   let next = runDays market.BidWindowDays state
 
                   match next.PendingNegotiations[NegotiationId 1].Stage with
-                  | RejectedByClub(_, "outbid") -> ()
+                  | RejectedByClub(_, ClubRefusal.Outbid _) -> ()
                   | other -> failtestf "the lower bid should be outbid, got %A" other
 
                   match next.PendingNegotiations[NegotiationId 2].Stage with
@@ -653,7 +654,7 @@ module AiMarketTests =
                   let after = advance gs
 
                   match after.PendingNegotiations[NegotiationId 1].Stage with
-                  | Collapsed "funds" -> ()
+                  | Collapsed CollapseReason.NoFunds -> ()
                   | other -> failtestf "the failed deal collapses, got %A" other
 
                   Expect.equal (Player.clubOf after.Players[targetId]) (Some(ClubId 1)) "the player never moved"

@@ -347,7 +347,7 @@ module MarketMoneyTests =
                   let answer salary =
                       match TransferNegotiation.playerResponse market people move benched salary with
                       | ContractOffered _ -> true
-                      | ContractRejectedByPlayer -> false
+                      | ContractRejectedByPlayer _ -> false
 
                   Expect.isLessThan floor asked "he would give something up"
                   Expect.isTrue (answer floor) "a starting place is worth the cut"
@@ -357,7 +357,7 @@ module MarketMoneyTests =
 
                   match TransferNegotiation.playerResponse market people starter benched floor with
                   | ContractOffered _ -> failtest "a man who already plays does not take a cut to play"
-                  | ContractRejectedByPlayer -> () ]
+                  | ContractRejectedByPlayer _ -> () ]
 
     let private squadTests =
         // Club 1 is short of nothing; its only weak place is up front, and three better strikers wait at club 2.

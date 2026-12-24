@@ -26,6 +26,10 @@ type TransferError =
     /// The buyer is under a registration embargo and may sign no one.
     | RegistrationEmbargo
     | FreeAgentRefused of FreeAgentRefusal
+    /// The other side has said no too many times to hear another offer.
+    | TalksBroken
+    /// The buyer pays the release clause: only the player can say no.
+    | ClauseCannotBeRefused
 
 type TransferEvent =
     | OfferOpened of Negotiation
@@ -59,7 +63,59 @@ module Transfers =
           Stage = stage
           Deadline = deadline
           MaxFee = None
-          BidsClose = None }
+          BidsClose = None
+          Refusals = 0 }
+
+    /// The move as the player weighs it: the buyer's squad against the squad he is in now.
+    let moveOf
+        (engine: WorldEngineConfig)
+        (state: GameState)
+        (buyer: Club)
+        (seller: Club)
+        (player: PlayerId)
+        : PlayerMove =
+        let contracted clubId =
+            GameState.getSquad clubId state
+            |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
+        { Buyer = buyer
+          BuyerSquad = contracted buyer.Id
+          Current = Some seller
+          CurrentSquad = contracted seller.Id
+          Rapport = ManagerTrust.rapport engine state buyer.Id player }
+
+    /// Whether the fee on the table meets the player's release clause: then his club has no say.
+    let paysClause (gs: GameState) (negotiation: Negotiation) : bool =
+        let clause =
+            gs.Players
+            |> Map.tryFind negotiation.PlayerId
+            |> Option.bind ContractRules.releaseClauseOf
+
+        match negotiation.Stage, clause with
+        | (OfferMade fee | AwaitingPlayerResponse(fee, _) | Agreed(fee, _, _)), Some clause -> fee >= clause
+        | _ -> false
+
+    /// Whether the other side still listens to a new offer.
+    let listens (market: MarketConfig) (negotiation: Negotiation) : bool =
+        negotiation.Refusals < market.TalksPatience
+
+    /// The talks for a player moved on, so what the inbox still asked about them is answered.
+    let settleTalks (player: PlayerId) (state: GameState) : GameState =
+        let isAbout (content: InboxContent) =
+            match content with
+            | InboxContent.BidBeaten(_, p, _, _)
+            | InboxContent.ClausePaid(_, p, _, _)
+            | InboxContent.TalksAnswer(_, p, _) -> p = player
+            | _ -> false
+
+        { state with
+            Inbox =
+                state.Inbox
+                |> List.map (fun m ->
+                    if m.RequiresAction && m.ActionTaken <> Some true && isAbout m.Content then
+                        { m with ActionTaken = Some true }
+                    else
+                        m) }
 
     /// Stores a negotiation and moves the counter past its id, so ids stay unique whoever opened it.
     let register (negotiation: Negotiation) (gs: GameState) : GameState =
@@ -125,7 +181,7 @@ module Transfers =
                         { neg with
                             Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people buyer player) }
                     else
-                        closeAs state.CurrentDate (RejectedByClub(fee, "rejected by the club")) neg
+                        closeAs state.CurrentDate (RejectedByClub(fee, ClubRefusal.NotForSale)) neg
 
                 { settled with
                     PendingNegotiations = settled.PendingNegotiations |> Map.add neg.Id updated }
@@ -204,10 +260,30 @@ module Transfers =
                     Error NegotiationNotOpen)
         | Revise(id, fee, salary) ->
             find id
-            |> Result.map (fun neg ->
-                [ NegotiationRevised
-                      { neg with
-                          Stage = revisedStage neg.Stage fee salary } ])
+            |> Result.bind (fun neg ->
+                match gs.Clubs |> Map.tryFind neg.BuyerClubId, gs.Players |> Map.tryFind neg.PlayerId with
+                | None, _ -> Error UnknownClub
+                | _, None -> Error UnknownPlayer
+                | Some buyer, Some player ->
+                    let wage =
+                        salary
+                        |> Option.defaultWith (fun () -> offerSalaryFor market engine.People buyer player)
+
+                    if not (listens market neg) then
+                        Error TalksBroken
+                    elif not (MarketConfig.windowOpen market gs.CurrentDate) then
+                        Error WindowClosed
+                    elif not (canAfford buyer fee wage) then
+                        Error CannotAfford
+                    else
+                        // A refusal leaves its own date as the deadline, so talks that go on need a new one; a raise
+                        // inside the bidding keeps the day the seller answers.
+                        Ok
+                            [ NegotiationRevised
+                                  { neg with
+                                      Stage = revisedStage neg.Stage fee salary
+                                      Deadline = gs.CurrentDate.AddDays(float market.NegotiationDays)
+                                      BidsClose = if Negotiation.isOfferMade neg then neg.BidsClose else None } ])
         | AnswerBid(id, accept) ->
             find id
             |> Result.bind (fun neg ->
@@ -215,6 +291,8 @@ module Transfers =
                     Error NegotiationNotOpen
                 elif neg.SellerClubId <> gs.UserClubId then
                     Error NotYourNegotiation
+                elif paysClause gs neg then
+                    Error ClauseCannotBeRefused
                 else
                     Ok [ BidAnswered(id, accept) ])
 
@@ -228,16 +306,25 @@ module Transfers =
         | NegotiationRevised neg ->
             { gs with
                 PendingNegotiations = gs.PendingNegotiations |> Map.add neg.Id neg }
+            |> settleTalks neg.PlayerId
         | NegotiationWithdrawn(id, date) ->
             match gs.PendingNegotiations |> Map.tryFind id with
             | Some neg ->
                 { gs with
                     PendingNegotiations =
-                        gs.PendingNegotiations |> Map.add id (closeAs date (Collapsed "withdrawn") neg) }
+                        gs.PendingNegotiations
+                        |> Map.add id (closeAs date (Collapsed CollapseReason.Withdrawn) neg) }
+                |> settleTalks neg.PlayerId
             | None -> gs
         | NegotiationCleared id ->
-            { gs with
-                PendingNegotiations = gs.PendingNegotiations |> Map.remove id }
+            let cleared =
+                { gs with
+                    PendingNegotiations = gs.PendingNegotiations |> Map.remove id }
+
+            gs.PendingNegotiations
+            |> Map.tryFind id
+            |> Option.map (fun neg -> settleTalks neg.PlayerId cleared)
+            |> Option.defaultValue cleared
         | BidAnswered(id, accept) -> answerOffer engine.Market engine.People accept id gs
 
     let handle

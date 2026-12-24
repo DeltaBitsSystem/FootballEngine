@@ -697,6 +697,10 @@ module SituationText =
                 "His contract already runs long. There is nothing to renew."
         | RenewalRefusal.NoWageRoom ->
             es' "No entra en el presupuesto de sueldos." "The wage budget has no room for it."
+        | RenewalRefusal.MindMadeUp ->
+            es'
+                "Ya tomó la decisión: ningún aumento que el club pueda pagar lo haría quedarse."
+                "His mind is made up: no raise the club can pay would make him stay."
 
     /// Why the club may not sign a player without a club today.
     let freeAgentRefusal (engine: WorldEngineConfig) (reason: FreeAgentRefusal) : string =

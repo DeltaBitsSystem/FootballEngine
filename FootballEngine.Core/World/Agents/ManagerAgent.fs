@@ -264,7 +264,7 @@ module ManagerAgent =
 
                             match TransferNegotiation.playerResponse market people move p wage with
                             | ContractOffered _ -> Some seen
-                            | ContractRejectedByPlayer -> None
+                            | ContractRejectedByPlayer _ -> None
 
                 // The floor passes over the players no wage would tempt, except those to whom the buyer is a former home.
                 // Walking both in shelf order keeps the best-first order.

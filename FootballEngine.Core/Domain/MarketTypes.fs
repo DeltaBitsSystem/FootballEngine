@@ -81,6 +81,8 @@ type MarketState =
         /// Newest first. Pruned at the season roll, so it holds this season and the one before.
         Completed: CompletedTransfer list
         NextContractId: int
+        /// Rounds of talks already played on a window's last day; zero on every other day.
+        DeadlineRounds: int
     }
 
 module MarketState =
@@ -94,7 +96,8 @@ module MarketState =
           Registrations = Map.empty
           Events = []
           Completed = []
-          NextContractId = 1 }
+          NextContractId = 1
+          DeadlineRounds = 0 }
 
     /// The window summaries read only the window that shut last, so the season that just rolled in and the one before
     /// it are all the record has to keep.

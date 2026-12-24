@@ -111,6 +111,10 @@ module InboxView =
         match message.Content with
         | InboxContent.NationalSquad _
         | InboxContent.CallUpListCloses _ -> TranslationKey.NationalSquad, Route.NationalSquad
+        | InboxContent.IncomingBid _
+        | InboxContent.ClausePaid _ -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.IncomingOffers
+        | InboxContent.BidBeaten _
+        | InboxContent.TalksAnswer _ -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.Negotiations
         | _ -> areaOfCategory message.Category
 
     let private hasOpenAction (message: InboxMessage) =

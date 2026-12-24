@@ -646,6 +646,14 @@ type MarketConfig =
         BidWindowDays: int
         /// Least raise over the leading bid, as a share of it, an AI buyer makes to take the lead.
         BidRaiseStep: float
+        /// Times a club or a player says no in one negotiation before the buyer is no longer heard.
+        TalksPatience: int
+        /// Days the user has to answer a club that pays the release clause of one of his players.
+        ClauseAnswerDays: int
+        /// The most the user's club raises a player's wage to keep him from a club that pays his clause.
+        KeepRaiseMax: float
+        /// Rounds of talks on a window's last day, after the day's own.
+        DeadlineRounds: int
         /// Least reputation of a club that lends young players out for minutes.
         LoanLenderMinReputation: int
         /// Least reputation gap between a lender and the club it lends to.
@@ -775,6 +783,14 @@ module MarketConfig =
           BidWindowDays = 2
           // A raise of 5% is the least a club makes to take the lead; less is not a serious counter.
           BidRaiseStep = 0.05
+          // Two chances to correct an offer: one is a guess, and more would let the user find every price by trying.
+          TalksPatience = 3
+          // Three days are enough to weigh new terms and short enough to feel like a clock.
+          ClauseAnswerDays = 3
+          // Past 60% the wage would unsettle the rest of the squad's pay more than losing him costs.
+          KeepRaiseMax = 1.6
+          // A bid needs three steps (the club, the counter, the player), so a talk opened that morning can still close.
+          DeadlineRounds = 3
           // Clubs in the upper half of the reputation scale have more young players than places to play them.
           LoanLenderMinReputation = 5000
           // A loan is a step down to a club where the young player will play.
@@ -1006,6 +1022,14 @@ module MarketConfig =
               yield "WorldEngine.Market.BidWindowDays must be >= 0"
           if config.BidRaiseStep <= 0.0 then
               yield "WorldEngine.Market.BidRaiseStep must be > 0"
+          if config.TalksPatience < 1 then
+              yield "WorldEngine.Market.TalksPatience must be >= 1"
+          if config.ClauseAnswerDays < 1 then
+              yield "WorldEngine.Market.ClauseAnswerDays must be >= 1"
+          if config.KeepRaiseMax < 1.0 then
+              yield "WorldEngine.Market.KeepRaiseMax must be >= 1"
+          if config.DeadlineRounds < 0 then
+              yield "WorldEngine.Market.DeadlineRounds must be >= 0"
           if config.LoanMinAge < 15 || config.LoanMaxAge < config.LoanMinAge then
               yield "WorldEngine.Market loan ages must satisfy 15 <= LoanMinAge <= LoanMaxAge"
           if

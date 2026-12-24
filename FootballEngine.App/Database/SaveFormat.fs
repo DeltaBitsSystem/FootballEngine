@@ -10,7 +10,7 @@ module SaveFormat =
 
     /// Bump it whenever the stored shape changes.
     [<Literal>]
-    let CurrentSchema = 32
+    let CurrentSchema = 33
 
     let private tryProperty (owner: JsonObject) (name: string) : JsonNode option =
         let mutable node: JsonNode = null

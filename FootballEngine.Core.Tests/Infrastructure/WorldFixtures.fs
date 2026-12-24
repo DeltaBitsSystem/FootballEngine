@@ -182,7 +182,8 @@ module WorldFixtures =
           Stage = stage
           Deadline = deadline
           MaxFee = None
-          BidsClose = None }
+          BidsClose = None
+          Refusals = 0 }
 
     /// A move weighed with no squads on either side: the minutes term is zero, so only wage and reputation decide.
     let move (buyer: Club) (current: Club) : TransferNegotiation.PlayerMove =

@@ -112,7 +112,7 @@ module SituationTerms =
                         (TransferNegotiation.offerSalaryFor engine.Market engine.People club p)
                 with
                 | ContractOffered _ -> true
-                | ContractRejectedByPlayer -> false)
+                | ContractRejectedByPlayer _ -> false)
         | _ -> None
 
     let private weeklyWage (gs: GameState) (player: PlayerId) : Money =
