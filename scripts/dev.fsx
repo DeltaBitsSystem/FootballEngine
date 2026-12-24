@@ -16,6 +16,9 @@
 //   dotnet fsi scripts/dev.fsx par '<lab args>' '<lab args>' ...
 //                                                 several Lab commands at once, with a private copy of the build so the
 //                                                 code can go on being edited; prints how each ended, keeps every log
+//   dotnet fsi scripts/dev.fsx versus <commit> '<lab args>' ...
+//                                                 the same Lab commands on an older commit and on the working tree, side by
+//                                                 side: whether a change moved a measurement or only the luck of a seed
 //   dotnet fsi scripts/dev.fsx look home,squad [flags]
 //                                                 builds the client, captures the pages in both languages at the smallest
 //                                                 and the usual window, and joins each run in one sheet under
@@ -70,74 +73,173 @@ let lab args =
       fun () -> run "dotnet" ([ "FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll" ] @ args) ]
 
 // Each command writes its own log under artifacts/lab, and only the lines that judge the run are printed.
+let copyTree (source: string) (target: string) =
+  for file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories) do
+    let copy = Path.Combine(target, Path.GetRelativePath(source, file))
+    Directory.CreateDirectory(Path.GetDirectoryName copy) |> ignore
+    File.Copy(file, copy)
+
+let labFolder () =
+  Path.Combine(root, "artifacts", "lab", DateTime.Now.ToString "yyyyMMdd-HHmmss")
+
+let labOutput = Path.Combine("FootballEngine.Lab", "bin", "Release", "net11.0")
+
+/// Runs one Lab command with the build in `bin`, writes its log and answers with its exit code and its lines.
+let labRun (bin: string) (log: string) (command: string) =
+  async {
+    let clock = Stopwatch.StartNew()
+
+    // A measurement takes every core for minutes; at the lowest priority a build started meanwhile still gets its turn
+    // (without it one took ten minutes instead of half of one).
+    let launcher = if OperatingSystem.IsWindows() then "dotnet" else "nice"
+
+    let info =
+      ProcessStartInfo(
+        launcher,
+        WorkingDirectory = root,
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+      )
+
+    if launcher = "nice" then
+      [ "-n"; "19"; "dotnet" ] |> List.iter info.ArgumentList.Add
+
+    info.ArgumentList.Add(Path.Combine(bin, "FootballEngine.Lab.dll"))
+
+    command.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+    |> Array.iter info.ArgumentList.Add
+
+    use child = Process.Start info
+    let errors = child.StandardError.ReadToEndAsync()
+    let! output = child.StandardOutput.ReadToEndAsync() |> Async.AwaitTask
+    let! errors = errors |> Async.AwaitTask
+    child.WaitForExit()
+    Directory.CreateDirectory(Path.GetDirectoryName(log: string)) |> ignore
+    File.WriteAllText(log, output + errors)
+    let lines = (output + errors).TrimEnd().Split '\n'
+
+    let judged =
+      lines |> Array.filter (fun line -> line.Contains "FAIL" || line.Contains "PASS")
+
+    let shown =
+      if judged.Length > 0 then
+        judged
+      else
+        lines |> Array.skip (max 0 (lines.Length - 5))
+
+    lock root (fun () ->
+      printfn "\n%s: exit %d in %.0f s, %s" command child.ExitCode clock.Elapsed.TotalSeconds log
+      shown |> Array.iter (printfn "  %s"))
+
+    return child.ExitCode, lines
+  }
+
+let buildLab (directory: string) =
+  runIn directory "dotnet" [ "build"; "FootballEngine.Lab"; "-c"; "Release"; "--nologo"; "-v"; "q" ]
+
 let par (commands: string list) =
-  match run "dotnet" [ "build"; "FootballEngine.Lab"; "-c"; "Release"; "--nologo"; "-v"; "q" ] with
+  match buildLab root with
   | 0 ->
-    let logs =
-      Path.Combine(root, "artifacts", "lab", DateTime.Now.ToString "yyyyMMdd-HHmmss")
-
+    let logs = labFolder ()
     let bin = Path.Combine(logs, "bin")
-    let built = Path.Combine(root, "FootballEngine.Lab", "bin", "Release", "net11.0")
+    copyTree (Path.Combine(root, labOutput)) bin
 
-    for file in Directory.EnumerateFiles(built, "*", SearchOption.AllDirectories) do
-      let copy = Path.Combine(bin, Path.GetRelativePath(built, file))
-      Directory.CreateDirectory(Path.GetDirectoryName copy) |> ignore
-      File.Copy(file, copy)
+    let codes =
+      commands
+      |> List.mapi (fun index -> labRun bin (Path.Combine(logs, $"{index + 1}.log")))
+      |> Async.Parallel
+      |> Async.RunSynchronously
+      |> Array.map fst
 
-    let start index (command: string) =
-      async {
-        let clock = Stopwatch.StartNew()
-
-        // A measurement takes every core for minutes; at the lowest priority a build started meanwhile still gets its turn
-        // (without it one took ten minutes instead of half of one).
-        let launcher = if OperatingSystem.IsWindows() then "dotnet" else "nice"
-
-        let info =
-          ProcessStartInfo(
-            launcher,
-            WorkingDirectory = root,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-          )
-
-        if launcher = "nice" then
-          [ "-n"; "19"; "dotnet" ] |> List.iter info.ArgumentList.Add
-
-        info.ArgumentList.Add(Path.Combine(bin, "FootballEngine.Lab.dll"))
-
-        command.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        |> Array.iter info.ArgumentList.Add
-
-        use child = Process.Start info
-        let errors = child.StandardError.ReadToEndAsync()
-        let! output = child.StandardOutput.ReadToEndAsync() |> Async.AwaitTask
-        let! errors = errors |> Async.AwaitTask
-        child.WaitForExit()
-        let log = Path.Combine(logs, $"{index + 1}.log")
-        File.WriteAllText(log, output + errors)
-        let lines = (output + errors).TrimEnd().Split '\n'
-
-        let judged =
-          lines |> Array.filter (fun line -> line.Contains "FAIL" || line.Contains "PASS")
-
-        let shown =
-          if judged.Length > 0 then
-            judged
-          else
-            lines |> Array.skip (max 0 (lines.Length - 5))
-
-        lock logs (fun () ->
-          printfn "\n%s: exit %d in %.0f s, %s" command child.ExitCode clock.Elapsed.TotalSeconds log
-          shown |> Array.iter (printfn "  %s"))
-
-        return child.ExitCode
-      }
-
-    let codes = commands |> List.mapi start |> Async.Parallel |> Async.RunSynchronously
     Directory.Delete(bin, true)
     Array.max codes
   | code -> code
+
+let read (directory: string) (file: string) (args: string list) =
+  let info =
+    ProcessStartInfo(file, WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true)
+
+  args |> List.iter info.ArgumentList.Add
+  use child = Process.Start info
+  let output = child.StandardOutput.ReadToEnd()
+  child.WaitForExit()
+  if child.ExitCode = 0 then Some(output.Trim()) else None
+
+/// The Lab of an older commit, built once in a throwaway worktree and kept under artifacts/versus.
+let labOf (commit: string) : string option =
+  let toolkit = Path.Combine("external", "Fenix")
+
+  match read root "git" [ "rev-parse"; "--short=12"; commit + "^{commit}" ] with
+  | None -> None
+  | Some sha ->
+    let kept = Path.Combine(root, "artifacts", "versus", sha)
+
+    if Directory.Exists kept then
+      Some kept
+    else
+      let tree = Path.Combine(root, "artifacts", "versus", $"{sha}-tree")
+      let archive = Path.Combine(root, "artifacts", "versus", $"{sha}-fenix.tar")
+
+      let steps =
+        [ fun () -> run "git" [ "worktree"; "add"; "--detach"; tree; sha ]
+          // The toolkit's commit may exist only on this machine, so it is unpacked from the local clone, not fetched.
+          fun () ->
+            match read root "git" [ "rev-parse"; $"{sha}:external/Fenix" ] with
+            | Some pin -> runIn (Path.Combine(root, toolkit)) "git" [ "archive"; "-o"; archive; pin ]
+            | None -> 1
+          fun () -> run "tar" [ "-xf"; archive; "-C"; Path.Combine(tree, toolkit) ]
+          fun () -> buildLab tree ]
+
+      let code = sequence steps
+
+      if code = 0 then
+        copyTree (Path.Combine(tree, labOutput)) kept
+
+      if File.Exists archive then
+        File.Delete archive
+
+      run "git" [ "worktree"; "remove"; "--force"; tree ] |> ignore
+      if code = 0 then Some kept else None
+
+/// Prints the judged lines of both versions, and how many checks failed in each.
+let versus (commit: string) (commands: string list) =
+  match labOf commit, buildLab root with
+  | Some before, 0 ->
+    let logs = labFolder ()
+    let bin = Path.Combine(logs, "bin")
+    copyTree (Path.Combine(root, labOutput)) bin
+
+    let results =
+      [ for index, command in List.indexed commands do
+          labRun before (Path.Combine(logs, $"{index + 1}-before.log")) command
+          labRun bin (Path.Combine(logs, $"{index + 1}-now.log")) command ]
+      |> Async.Parallel
+      |> Async.RunSynchronously
+
+    Directory.Delete(bin, true)
+
+    let failures (lines: string[]) =
+      lines |> Array.filter _.Contains("FAIL") |> Array.length
+
+    printfn "\nfailed checks, %s against the working tree; logs in %s" commit logs
+
+    for index, command in List.indexed commands do
+      let before, now = snd results[2 * index], snd results[2 * index + 1]
+      let same = before = now
+
+      printfn
+        "  %s: %d before, %d now%s"
+        command
+        (failures before)
+        (failures now)
+        (if same then ", identical output" else "")
+
+    0
+  | None, _ ->
+    eprintfn "could not build the Lab of %s" commit
+    1
+  | _, code -> code
 
 // The built-in world is edited as mod workspaces in Content/Builtins; Data/Builtins holds only their packed output.
 let builtins () =
@@ -244,7 +346,7 @@ let package (runtime: string) (version: string option) =
 
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
 
   2
 
@@ -265,6 +367,7 @@ let code =
   | [ "play-film" ] -> lab [ "play-film"; "42"; "--mirror" ]
   | [ "play-scenarios" ] -> lab [ "play-scenarios" ]
   | "par" :: (_ :: _ as commands) -> par commands
+  | "versus" :: commit :: (_ :: _ as commands) -> versus commit commands
   | "look" :: pages :: flags -> look pages flags
   | [ "package" ] -> package Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier None
   | [ "package"; runtime ] -> package runtime None

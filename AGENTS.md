@@ -181,6 +181,7 @@ FootballEngine is performance-critical software: a single match executes over tw
 dotnet fsi scripts/dev.fsx profile     # time and allocation per system for one match
 dotnet fsi scripts/dev.fsx perf        # the same profile held to perf/budget.txt
 dotnet fsi scripts/dev.fsx hash        # event hash over the tuning seeds
+dotnet fsi scripts/dev.fsx versus <commit> 'market 10 6 7001'   # the same Lab command before and after a change
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- bench                # uninstrumented warm 1-core match time
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- bench --own-thread   # uninstrumented warm 2-thread match time
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate             # calibration against league statistics
