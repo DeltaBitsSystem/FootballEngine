@@ -10,12 +10,14 @@ styles in one place would paint over each other.
 """
 import importlib.util, json, math, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
 import bpy, bmesh
 import numpy as np
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
+import hair_groom as G
 
 bpy.ops.wm.open_mainfile(filepath=str(C.OUT / 'styles.blend'))
 STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
@@ -26,6 +28,14 @@ TILE = {name: i for i, name in enumerate(C.ATLAS_TILES)}
 # Island density multiplier on the arm tile: hands are the next thing close cameras read after the face.
 HAND_DENSITY = 1.5
 QUARTERS = [(0, 0), (.5, 0), (0, .5), (.5, .5)]
+
+# Where every corner of a combed lock sits on its painted strip, kept aside while the shells are unwrapped.
+LOCKS = {}
+for o in objs:
+    if 'Locks' in o.data.uv_layers:
+        card = o.data.attributes['fe_hair_card'].data
+        on_card = {p.index for p in o.data.polygons if all(card[i].value > .5 for i in p.vertices)}
+        LOCKS[o.name] = on_card, [tuple(d.uv) for d in o.data.uv_layers['Locks'].data]
 
 for o in objs:
     me = o.data
@@ -159,7 +169,15 @@ hair_tiles = [i for i, n in enumerate(C.ATLAS_TILES) if n == 'hair']
 for k, part in enumerate(hair):
     tile = hair_tiles[k // 4]
     qu, qv = QUARTERS[k % 4]
-    layout({by_name[part['object']]: lambda o, f: True}, tile, (qu, qv, qu + .5, qv + .5))
+    o = by_name[part['object']]
+    on_card, corners = LOCKS[o.name]
+    split = .5 * G.CARD_FROM if on_card else .5
+    layout({o: lambda o, f, on_card=on_card: f.index not in on_card}, tile, (qu, qv, qu + split, qv + .5))
+    atlas = o.data.uv_layers['Atlas'].data
+    for index in on_card:
+        for li in o.data.polygons[index].loop_indices:
+            u, along = corners[li]
+            atlas[li].uv = ((tile % 4 + qu + split + u * (.5 - split)) / 4, 1 - (tile // 4 + qv + along * .5) / 4)
 for k, part in enumerate(p for p in STYLES['parts'] if p['kind'] == 'beard'):
     layout({by_name[part['object']]: lambda o, f: True}, TILE['beard'], (0, k * .5, 1, k * .5 + .5))
 for part in (p for p in STYLES['parts'] if p['kind'] == 'sleeve'):

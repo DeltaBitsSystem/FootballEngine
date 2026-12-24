@@ -2,21 +2,22 @@ namespace FootballEngine.Client.Match3D
 
 open System
 open System.Numerics
+open FootballEngine.Domain
 
 /// A run of instances of one kit piece that share a level of detail; seats are grouped spatially so a whole
 /// block switches together and the per-frame work is per block, not per seat.
-/// Inside a seat cluster, instances are partitioned into four contiguous occupied crowd-variant runs followed by
-/// empty seats, so the GPU never shades empty seats or mismatched variants.
+/// Inside a seat cluster, instances are partitioned into one contiguous run per spectator of `crowd.bin` followed by
+/// the empty seats, so the GPU never shades empty seats or mismatched variants.
 type StadiumCluster =
-    { Piece: int
-      FirstInstance: int
-      InstanceCount: int
-      CrowdV0: int
-      CrowdV1: int
-      CrowdV2: int
-      CrowdV3: int
-      Centre: Vector3
-      Radius: float32 }
+    {
+        Piece: int
+        FirstInstance: int
+        InstanceCount: int
+        /// Seats taken by each spectator of `crowd.bin`, in its order; empty for a piece that seats nobody.
+        Crowd: int[]
+        Centre: Vector3
+        Radius: float32
+    }
 
 [<Struct>]
 type KitBatch =
@@ -284,20 +285,49 @@ module StadiumGeometry =
         h <- h ^^^ (h >>> 16)
         float32 (h &&& 0x00ffffffu) / 16777215.0f
 
-    /// 0..3 for the four occupied spectator variants (84 % attendance), 4 for an empty seat.
+    /// How often each spectator of `crowd.bin` takes a seat (percent), in its order: the five seated ones first, then
+    /// the three on their feet. The rest of the seats stay empty.
+    let private crowdShares = [| 17; 16; 14; 14; 11; 4; 5; 3 |]
+
+    let crowdPeople = crowdShares.Length
+
+    /// The first spectator of `crowd.bin` who is standing.
+    let firstStanding = 5
+
+    /// Share of spectators who have gone grey: a crowd is older than the squad it takes after.
+    let private greyShare = 0.16f
+
+    /// The spectator in a seat, or `crowdPeople` for an empty one.
     let private crowdBucket (ordinal: int) : int =
+        let roll = crowdHash (uint32 ordinal) 1u * 100.0f
+
+        let rec find person below =
+            if person = crowdPeople then
+                person
+            elif roll < float32 (below + crowdShares[person]) then
+                person
+            else
+                find (person + 1) (below + crowdShares[person])
+
+        find 0 0
+
+    /// Skin tone and hair colour of whoever sits there, taken from one of the country's own people.
+    let private spectator (locals: struct (int * HairColour)[]) (ordinal: int) =
         let id = uint32 ordinal
-        let occ = crowdHash id 1u
 
-        if occ > 0.84f then
-            4
-        else
-            let roll = crowdHash id 7u
+        let struct (skin, hair) =
+            locals[int (crowdHash id 11u * float32 (locals.Length - 1))]
 
-            if roll <= 0.28f then 0
-            elif roll <= 0.54f then 1
-            elif roll <= 0.78f then 2
-            else 3
+        struct (skin, (if crowdHash id 12u < greyShare then Grey else hair))
+
+    /// Six bits a channel, square-root coded, above four bits of hair colour: whole numbers a float32 holds exactly.
+    /// The club's own colour goes with the spectator because the seat under him may be in the accent.
+    let private packedPerson (club: Vector3) (hair: HairColour) =
+        let channel value =
+            int (MathF.Round(MathF.Sqrt(Math.Clamp(value, 0.0f, 1.0f)) * 63.0f))
+
+        AthleteDress.hairColourStep hair
+        + 16 * (channel club.X + 64 * channel club.Y + 4096 * channel club.Z)
 
     let private worldCentre (piece: KitPiece) (x: float32) (y: float32) (z: float32) (yaw: float32) (scale: Vector3) =
         let c = piece.BoundsCentre * scale
@@ -333,12 +363,12 @@ module StadiumGeometry =
             let seatKit = kit.Pieces[seatPiece]
 
             // Stable grouping keeps the generator's seat order inside a block, partitioned by crowd variant so
-            // occupied spectators form four contiguous sub-ranges followed by empty seats.
+            // occupied seats form one contiguous sub-range per spectator, followed by the empty seats.
             for _, group in seats |> Seq.groupBy fst do
                 let rawMembers = group |> Seq.map snd |> Seq.toArray
 
                 let buckets =
-                    Array.init 5 (fun _ -> ResizeArray<int * float * float * float * float * Vector3>())
+                    Array.init (crowdPeople + 1) (fun _ -> ResizeArray<int * float * float * float * float * Vector3>())
 
                 for item in rawMembers do
                     let ordinal, _, _, _, _, _ = item
@@ -347,7 +377,7 @@ module StadiumGeometry =
                 let members = Array.zeroCreate rawMembers.Length
                 let mutable writeAt = 0
 
-                for b = 0 to 4 do
+                for b = 0 to crowdPeople do
                     let bucket = buckets[b]
 
                     for i = 0 to bucket.Count - 1 do
@@ -359,11 +389,13 @@ module StadiumGeometry =
                 let centres = Array.zeroCreate<Vector3> members.Length
 
                 for i = 0 to members.Length - 1 do
-                    let _, x, y, z, yaw, colour = members[i]
+                    let ordinal, x, y, z, yaw, colour = members[i]
                     let baseIdx = i * instanceVectors
                     vectors[baseIdx] <- Vector4(float32 x, float32 y, float32 z, float32 yaw)
-                    vectors[baseIdx + 1] <- Vector4(1.0f, 1.0f, 1.0f, 0.0f)
-                    vectors[baseIdx + 2] <- Vector4(colour, 1.0f)
+                    // A seat has no board run, so its fourth components say who sits in it: skin tone and hair colour.
+                    let struct (skin, hair) = spectator identity.Locals ordinal
+                    vectors[baseIdx + 1] <- Vector4(1.0f, 1.0f, 1.0f, float32 skin)
+                    vectors[baseIdx + 2] <- Vector4(colour, float32 (packedPerson identity.Primary hair))
 
                     let c =
                         worldCentre seatKit (float32 x) (float32 y) (float32 z) (float32 yaw) Vector3.One
@@ -387,10 +419,7 @@ module StadiumGeometry =
                         { Piece = seatPiece
                           FirstInstance = 0
                           InstanceCount = members.Length
-                          CrowdV0 = buckets[0].Count
-                          CrowdV1 = buckets[1].Count
-                          CrowdV2 = buckets[2].Count
-                          CrowdV3 = buckets[3].Count
+                          Crowd = Array.init crowdPeople (fun person -> buckets[person].Count)
                           Centre = centre
                           Radius = radius },
                         vectors
@@ -465,10 +494,7 @@ module StadiumGeometry =
                             { Piece = index
                               FirstInstance = 0
                               InstanceCount = 1
-                              CrowdV0 = 0
-                              CrowdV1 = 0
-                              CrowdV2 = 0
-                              CrowdV3 = 0
+                              Crowd = Array.empty
                               Centre = centre
                               Radius = scaledRadius },
                             [| Vector4(float32 placed.X, float32 placed.Y, float32 placed.Z, float32 placed.Yaw)
@@ -593,51 +619,33 @@ module StadiumGeometry =
                           InstanceCount = uint32 cluster.InstanceCount }
 
                 if cluster.Piece = seatPiece then
-                    let f0 = uint32 cluster.FirstInstance
-                    let occupied = cluster.CrowdV0 + cluster.CrowdV1 + cluster.CrowdV2 + cluster.CrowdV3
-
-                    if occupied > 0 then
-                        if lod >= 2 then
-                            // At LOD2 distance, all four silhouettes read alike; one draw over all occupied seats cuts draw calls 4x.
+                    let add variant first count =
+                        if count > 0 then
                             crowdOut.Add
-                                { Variant = 0
+                                { Variant = variant
                                   Lod = lod
-                                  FirstInstance = f0
-                                  InstanceCount = uint32 occupied }
-                        else
-                            if cluster.CrowdV0 > 0 then
-                                crowdOut.Add
-                                    { Variant = 0
-                                      Lod = lod
-                                      FirstInstance = f0
-                                      InstanceCount = uint32 cluster.CrowdV0 }
+                                  FirstInstance = uint32 first
+                                  InstanceCount = uint32 count }
 
-                            let f1 = f0 + uint32 cluster.CrowdV0
+                    if lod >= 2 then
+                        // Far away one seated silhouette reads like another: two draws a block instead of eight.
+                        let mutable seated = 0
+                        let mutable standing = 0
 
-                            if cluster.CrowdV1 > 0 then
-                                crowdOut.Add
-                                    { Variant = 1
-                                      Lod = lod
-                                      FirstInstance = f1
-                                      InstanceCount = uint32 cluster.CrowdV1 }
+                        for person = 0 to crowdPeople - 1 do
+                            if person < firstStanding then
+                                seated <- seated + cluster.Crowd[person]
+                            else
+                                standing <- standing + cluster.Crowd[person]
 
-                            let f2 = f1 + uint32 cluster.CrowdV1
+                        add 0 cluster.FirstInstance seated
+                        add firstStanding (cluster.FirstInstance + seated) standing
+                    else
+                        let mutable first = cluster.FirstInstance
 
-                            if cluster.CrowdV2 > 0 then
-                                crowdOut.Add
-                                    { Variant = 2
-                                      Lod = lod
-                                      FirstInstance = f2
-                                      InstanceCount = uint32 cluster.CrowdV2 }
-
-                            let f3 = f2 + uint32 cluster.CrowdV2
-
-                            if cluster.CrowdV3 > 0 then
-                                crowdOut.Add
-                                    { Variant = 3
-                                      Lod = lod
-                                      FirstInstance = f3
-                                      InstanceCount = uint32 cluster.CrowdV3 }
+                        for person = 0 to crowdPeople - 1 do
+                            add person first cluster.Crowd[person]
+                            first <- first + cluster.Crowd[person]
 
     /// Clusters outside the view are skipped: the broadcast gantry sits above the main stand, whose nearest seats
     /// would otherwise be drawn at full detail behind the lens. Consecutive visible clusters of one piece at one

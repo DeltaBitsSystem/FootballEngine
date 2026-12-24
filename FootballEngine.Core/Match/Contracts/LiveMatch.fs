@@ -117,6 +117,8 @@ type ClubMatchIdentity =
         Stadium: FootballEngine.Domain.StadiumPlan
         /// The authored kit; None leaves the viewer to generate one from the club's name.
         Kit: FootballEngine.Domain.ClubKit option
+        /// How players born in the club's country look: the crowd takes after them. Presentation only.
+        Locals: FootballEngine.Domain.PlayerLook[]
     }
 
 type MatchPlayerIdentity =

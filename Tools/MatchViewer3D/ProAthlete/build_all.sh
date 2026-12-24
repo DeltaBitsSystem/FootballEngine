@@ -6,6 +6,14 @@ set -e
 HERE=$(dirname "$0")
 STEP=${1:-body}
 LOG=${TMPDIR:-/tmp}/proathlete-step.log
+# The drape is solved by a cloth simulation no two runs repeat exactly, so the shipped body, kit and folds are kept in
+# baked/. Starting after them on a fresh checkout restores them; 'shapes' also needs 'sides', which does repeat.
+OUT=${FE_ASSET_ROOT:-$(cd "$HERE/../../.." && pwd)}/FootballEngine.Client/Assets/MatchViewer/PlayerBodyRework/${FE_ATHLETE_OUT:-Pro-Athlete}
+case $STEP in
+  styles|uv|folds|paint|pack|shapes)
+    mkdir -p "$OUT"
+    for f in "$HERE"/baked/*; do [ -e "$OUT/$(basename "$f")" ] || cp "$f" "$OUT/"; done ;;
+esac
 run() {
   # A failed stage must stop the chain: later stages would silently reuse stale inputs.
   # One thread: Blender cloth collision is nondeterministic when threaded, and the pack must rebuild bit-for-bit.

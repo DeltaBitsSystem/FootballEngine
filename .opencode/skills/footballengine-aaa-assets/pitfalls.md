@@ -47,6 +47,12 @@ Read once before starting, and append new entries when a session loses time to s
 - **Thresholded masks give hard-edged flat ribbons.** The old net coverage was a binary threshold. Compute coverage
   analytically with an anti-aliased edge and a shape normal, so mips average to a soft haze.
 - **Albedo is sampled as sRGB.** Coverage stored in the albedo must be sRGB-encoded, or the soft edges shrink.
+- **New bmesh vertices take the slots of deleted ones.** After a delete, creation order is not mesh order: keep custom
+  normals and other per-vertex data keyed by the vertex, or they land on strangers and light the mesh in triangles.
+- **A hair shell alone reads as a helmet** whatever its texture. Locks that break the outline fixed it; the shell stays
+  as the undercoat (`hair_groom.py`).
+- **Reducing a mesh smears its texture across seams.** Weld glTF's split vertices before smoothing or decimating, then
+  look every corner's coordinates up on the original surface, one island at a time (`Atlas` in `author_crowd.py`).
 - **Atlas alpha is free to carry hair coverage,** but the runtime must turn it into alpha-to-coverage, which was a
   shader change. Check that the runtime actually reads a channel before authoring it.
 - **Bounds:** albedo stays at or below 0.82 (powder white is 0.78); use roughness, not colour noise, for wear.
@@ -62,6 +68,8 @@ Read once before starting, and append new entries when a session loses time to s
 
 - **Players:** all 22 are drawn by one instanced draw per material, with the root chosen per instance. Per-player
   LODs need a renderer change.
+- **Crowd:** `crowd.bin` samples the player atlas. After any change to the atlas layout run `author_crowd.py` again, or
+  spectators wear scraps of the wrong tiles.
 - **Players:** `player-hair.glb` is not loaded; hair comes from `FE Hair` in `player.glb`.
 - **Rig:** thigh 0.4402556 and shin 0.4352585 are fixed by contract. Boots must keep the sole and toe-edge contacts.
 - **Net:** the runtime simulates the goal net from `goal_net` LOD1 and returns it to its authored rest shape, so both

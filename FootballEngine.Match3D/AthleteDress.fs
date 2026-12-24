@@ -101,9 +101,17 @@ module AthleteDress =
     [<Literal>]
     let CrestVector = 9
 
-    /// Shared vectors before the slots: the layout, then the skin tones the crowd draws from.
+    /// Shared vectors before the slots: the layout, then the skin tones and hair colours the crowd draws from.
     [<Literal>]
-    let HeaderVectors = 20
+    let HeaderVectors = 29
+
+    /// Where the hair colours start, in the order of `PlayerLook.hairColours`.
+    [<Literal>]
+    let HairColourVector = 20
+
+    /// A hair colour's place among the shared vectors.
+    let hairColourStep (colour: HairColour) =
+        Array.IndexOf(PlayerLook.hairColours, colour)
 
     [<Literal>]
     let SlotVectors = 11
@@ -299,7 +307,10 @@ module AthleteDress =
            Vector4(catalogue.HairSheen, catalogue.HairCrownSheen, catalogue.BeardCover, 0.0f)
            shirt.ShortsNumber
            shirt.Crest
-           yield! catalogue.SkinTones |> Array.map (fun tone -> Vector4(tone, 1.0f)) |]
+           yield! catalogue.SkinTones |> Array.map (fun tone -> Vector4(tone, 1.0f))
+           yield!
+               PlayerLook.hairColours
+               |> Array.map (fun colour -> Vector4(catalogue.HairColours[colour], 1.0f)) |]
 
     let private colourOr (fallback: Vector3) (text: string) =
         tryLinear text |> Option.defaultValue fallback
@@ -343,6 +354,7 @@ module AthleteDress =
         $"const DRESS_HEADER: u32 = {HeaderVectors}u;\nconst DRESS_SLOT: u32 = {SlotVectors}u;\n"
         + $"const DRESS_SKIN_TONES: u32 = {LayoutVectors}u;\nconst DRESS_HAIR: u32 = {HairVector}u;\n"
         + $"const DRESS_SHORTS_NUMBER: u32 = {ShortsNumberVector}u;\nconst DRESS_CREST: u32 = {CrestVector}u;\n"
+        + $"const DRESS_HAIR_COLOURS: u32 = {HairColourVector}u;\n"
 
     /// The whole buffer: the header, then one slot per scene root.
     let pack (catalogue: DressCatalogue) (slots: DressedAthlete voption[]) : Vector4[] =

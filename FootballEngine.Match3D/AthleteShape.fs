@@ -12,10 +12,13 @@ open FootballEngine.Client.Animation
 /// How far one vertex moves when a side of an axis is at full strength, in steps of that side's scale.
 [<Struct; StructLayout(LayoutKind.Sequential, Pack = 2)>]
 type ShapeOffset =
-    { Vertex: uint16
-      X: int16
-      Y: int16
-      Z: int16 }
+    {
+        /// Vertices since the one before it in the list, so 16 bits reach every vertex of a pack of any size.
+        Skip: uint16
+        X: int16
+        Y: int16
+        Z: int16
+    }
 
 /// One direction a body can go along an axis: longer arms, or shorter ones.
 type ShapeSide =
@@ -126,7 +129,7 @@ module AthleteShape =
                     )
                     .ToArray()
 
-            if offsets |> Array.exists (fun offset -> int offset.Vertex >= vertices) then
+            if offsets |> Array.sumBy (fun offset -> int offset.Skip) >= vertices then
                 invalid "An athlete shape moves a vertex the character does not have."
 
             { Scale = element.GetProperty("scale").GetSingle()
@@ -376,9 +379,10 @@ module AthleteShape =
                         shapes.Axes[axis].Minus
 
                 let step = abs weight * side.Scale
+                let mutable vertex = 0
 
                 for offset in side.Offsets do
-                    let vertex = int offset.Vertex
+                    vertex <- vertex + int offset.Skip
 
                     moved[vertex] <-
                         moved[vertex]

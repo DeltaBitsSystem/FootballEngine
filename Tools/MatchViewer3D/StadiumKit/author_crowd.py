@@ -1,18 +1,16 @@
-"""Author refined textured seated stadium crowd meshes from FootballEngine's player.glb in Blender, in batch.
+"""Author the stadium's spectators from the player pack, in batch.
 
     blender -b --factory-startup --python Tools/MatchViewer3D/StadiumKit/author_crowd.py -- \
         FootballEngine.Client/Assets/MatchViewer/player.glb \
         FootballEngine.Client/Assets/MatchViewer/crowd.bin
 
 Output is a ChunkFile (magic FECRWD02, content version 1): chunks VARS, VERT and INDX, see
-FootballEngine.Match3D/ViewerMesh.fs.
+FootballEngine.Match3D/ViewerMesh.fs. Run it again after every change to the player pack: spectators wear the pack's
+heads, hair and cloth and sample its atlas, so a new atlas layout leaves an old crowd wearing scraps of it.
 
-Generates 4 distinct human spectator variants (2 male, 2 female) with:
-- varied natural seated poses (hands on lap, arms crossed, leaning forward, relaxed open posture);
-- full-length trousers (no bare knees or football socks) and grounded sneakers on the tread floor;
-- zero mesh poke-through (hidden skin and tucked waist geometry stripped before decimation, clothing offset +3 mm);
-- distinct female anatomy and shoulder-length bob hair silhouette;
-- real ProAthlete 2K UVs and smooth normals at 3 LODs (~1900 / ~360 / ~110 tris) for 120+ FPS.
+Eight people (PEOPLE below), five men and three women. Each has a build, a haircut, a pose and, for some, long sleeves.
+An athlete's kit does not dress a spectator, so the shirt is loosened over the build and the shorts and socks give way to
+trousers grown from the legs. Three levels of detail per person, each reduced to a triangle budget.
 """
 
 import hashlib
@@ -24,29 +22,46 @@ import sys
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 
 MAGIC = b"FECRWD02"
 CONTENT_VERSION = 1
 CONTAINER_VERSION = 1
 
+SHIRT, TROUSERS, SKIN, HAIR, SHOES, EYES = 16, 17, 19, 20, 21, 23
 
-def material_of_mesh(obj):
-    name = (obj.name + " " + obj.data.name).lower()
-    if "jersey" in name:
-        return 16
-    if "short" in name:
-        return 17
-    if "sock" in name:
-        return 18
-    if "skin" in name:
-        return 19
-    if "hair" in name:
-        return 20
-    if "boot" in name:
-        return 21
-    if "eye" in name:
-        return 23
-    return None
+# Triangles per part at each level: the face and hands carry a close-up, the outline the middle distance, and a far
+# spectator is a dozen pixels. The renderer changes level at the seat's distances (stadium-kit.json).
+BUDGET = [
+    {"head": 900, "arms": 320, SHIRT: 460, TROUSERS: 420, HAIR: 820, SHOES: 120, EYES: 120, "sleeve": 220, "beard": 200},
+    {"head": 150, "arms": 70, SHIRT: 110, TROUSERS: 110, HAIR: 110, SHOES: 40, "sleeve": 56, "beard": 40},
+    {"head": 24, "arms": 24, SHIRT: 34, TROUSERS: 30, HAIR: 16, "sleeve": 16},
+]
+
+# The seat pan's height above the tread and how far in front of the seat's origin a standing spectator's feet are.
+SEAT_HEIGHT, STAND_FORWARD = 0.44, 0.27
+
+# Arm directions are (outward, forward, up) for the upper arm and the forearm. 'belly' is metres of extra waist,
+# 'width' scales the frame. A fan is a slighter figure than the athlete he is built from.
+LAP = ((0.14, 0.24, -0.96), (-0.20, 0.92, -0.34))
+CROSSED = ((0.12, 0.35, -0.92), (-0.88, 0.42, 0.10))
+KNEES = ((0.12, 0.62, -0.76), (-0.30, 0.86, -0.42))
+CLAP = ((0.20, 0.52, -0.80), (-0.62, 0.62, 0.50))
+PHONE = ((0.10, 0.55, -0.82), (-0.42, 0.62, 0.66))
+FISTS = ((0.52, 0.18, 0.84), (-0.10, 0.12, 0.98))
+WIDE = ((0.80, 0.10, 0.58), (0.18, 0.16, 0.96))
+PEOPLE = [
+    dict(hair="short", arms=(LAP, LAP), torso=4, head=4, legs=6, belly=0.030, width=0.96),
+    dict(hair="fade", arms=(CROSSED, CROSSED), torso=1, head=-6, legs=10, belly=0.045, width=1.0, beard="full"),
+    dict(hair="buzz", arms=(KNEES, KNEES), torso=17, head=3, legs=9, belly=0.015, width=0.95, sleeves=True),
+    dict(hair="medium", arms=(LAP, PHONE), torso=5, head=-9, legs=1, belly=0.0, width=0.90, female=True),
+    dict(hair="bun", arms=(CLAP, CLAP), torso=8, head=2, legs=2, belly=0.005, width=0.90, female=True, sleeves=True),
+    dict(hair="curly", arms=(FISTS, FISTS), torso=-3, head=0, legs=7, belly=0.020, width=0.95, standing=True),
+    dict(hair="short", arms=(CLAP, CLAP), torso=3, head=6, legs=5, belly=0.050, width=1.02, standing=True, sleeves=True,
+         beard="short"),
+    dict(hair="medium", arms=(WIDE, FISTS), torso=-2, head=-4, legs=4, belly=0.0, width=0.90, female=True, standing=True),
+]
 
 
 def rot_x(deg):
@@ -61,276 +76,345 @@ def rot_z(deg):
     return Matrix.Rotation(math.radians(deg), 3, "Z")
 
 
-def pose_seated(armature, pose_kind: str):
-    """Pose ProAthlete in world-space rotations (forward = -Y, up = +Z, left = +X) into varied seated postures."""
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def pose(armature, person):
+    """Pose the rig by world-space rotations (forward is -Y, up +Z, the left side +X)."""
     bones = armature.data.bones
     rest = {b.name: b.matrix_local.to_3x3() for b in bones}
     parent_of = {b.name: b.parent.name if b.parent else None for b in bones}
-
-    def basis(name, world_since, parent_since):
-        r = rest[name]
-        return (r.inverted() @ parent_since.inverted() @ world_since @ r).to_quaternion()
-
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode="POSE")
-    pose = armature.pose.bones
-    for pb in pose:
+    for pb in armature.pose.bones:
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
         pb.location = (0.0, 0.0, 0.0)
 
-    identity = Matrix.Identity(3)
-
-    if pose_kind == "lean":
-        torso_x, head_z, leg_spread = 11.0, -7.0, 4.0
-        pelvis_shift = Vector((0.0, 0.03, -0.45))
-    elif pose_kind == "crossed":
-        torso_x, head_z, leg_spread = 2.0, 6.0, 2.0
-        pelvis_shift = Vector((0.0, 0.08, -0.45))
-    elif pose_kind == "relaxed_f":
-        torso_x, head_z, leg_spread = 4.0, -5.0, -1.5
-        pelvis_shift = Vector((0.0, 0.06, -0.45))
-    else:  # "lap"
-        torso_x, head_z, leg_spread = 5.0, 3.0, 3.0
-        pelvis_shift = Vector((0.0, 0.06, -0.45))
-
+    standing = person.get("standing", False)
+    torso, spread = person["torso"], person["legs"]
+    thigh = 0.0 if standing else -84.0
+    # Feet rest back under the seat: stretched out, the front row's went through the wall it sits behind.
+    shin = 0.0 if standing else 20.0
     world = {
-        "pelvis": rot_x(-4.0),
-        "spine": rot_x(torso_x * 0.5),
-        "chest": rot_x(torso_x),
-        "neck": rot_x(torso_x * 0.4) @ rot_z(head_z * 0.4),
-        "head": rot_z(head_z),
-        "clavicle.L": rot_x(torso_x),
-        "clavicle.R": rot_x(torso_x),
-        # Thighs forward (-86 deg around +X brings -Z leg forward toward -Y); shins drop down to tread floor.
-        "thigh.L": rot_x(-86.0) @ rot_y(-leg_spread),
-        "thigh.R": rot_x(-86.0) @ rot_y(leg_spread),
-        "shin.L": rot_x(-6.0),
-        "shin.R": rot_x(-6.0),
-        "foot.L": rot_x(-2.0),
-        "foot.R": rot_x(-2.0),
+        "pelvis": rot_x(0.0 if standing else -4.0),
+        "spine": rot_x(torso * 0.5),
+        "chest": rot_x(torso),
+        "neck": rot_x(torso * 0.4) @ rot_z(person["head"] * 0.4),
+        "head": rot_x(torso * 0.15) @ rot_z(person["head"]),
+        "clavicle.L": rot_x(torso),
+        "clavicle.R": rot_x(torso),
+        "thigh.L": rot_z(spread) @ rot_x(thigh) @ rot_y(-spread if standing else 0.0),
+        "thigh.R": rot_z(-spread) @ rot_x(thigh) @ rot_y(spread if standing else 0.0),
+        "shin.L": rot_z(spread * 0.6) @ rot_x(shin),
+        "shin.R": rot_z(-spread * 0.6) @ rot_x(shin),
+        "foot.L": rot_z(spread),
+        "foot.R": rot_z(-spread),
     }
-
-    for side, sgn in (("L", 1.0), ("R", -1.0)):
-        u_head = bones[f"upper_arm.{side}"].head_local
-        f_head = bones[f"forearm.{side}"].head_local
-        h_head = bones[f"hand.{side}"].head_local
-        upper_rest = (f_head - u_head).normalized()
-        fore_rest = (h_head - f_head).normalized()
-
-        if pose_kind == "crossed":
-            # Arms folded across the chest/stomach.
-            upper_want = Vector((sgn * 0.12, -0.35, -0.92)).normalized()
-            fore_want = Vector((-sgn * 0.88, -0.42, 0.16 if side == "L" else 0.04)).normalized()
-        elif pose_kind == "lean":
-            # Elbows resting forward toward knees.
-            upper_want = Vector((sgn * 0.10, -0.48, -0.87)).normalized()
-            fore_want = Vector((-sgn * 0.35, -0.86, -0.36)).normalized()
-        elif pose_kind == "relaxed_f":
-            # Relaxed seated posture, hands folded together on lap.
-            upper_want = Vector((sgn * 0.08, -0.20, -0.97)).normalized()
-            fore_want = Vector((-sgn * 0.42, -0.85, -0.30)).normalized()
-        else:
-            # Classic hands resting on thighs.
-            upper_want = Vector((sgn * 0.14, -0.24, -0.96)).normalized()
-            fore_want = Vector((-sgn * 0.20, -0.92, -0.34)).normalized()
-
-        world[f"upper_arm.{side}"] = upper_rest.rotation_difference(upper_want).to_matrix()
-        world[f"forearm.{side}"] = fore_rest.rotation_difference(fore_want).to_matrix()
+    for (side, sign), (upper, fore) in zip((("L", 1.0), ("R", -1.0)), person["arms"]):
+        shoulder, elbow, wrist = (bones[f"{b}.{side}"].head_local for b in ("upper_arm", "forearm", "hand"))
+        aim = lambda v: Vector((sign * v[0], -v[1], v[2])).normalized()
+        world[f"upper_arm.{side}"] = (elbow - shoulder).normalized().rotation_difference(aim(upper)).to_matrix()
+        world[f"forearm.{side}"] = (wrist - elbow).normalized().rotation_difference(aim(fore)).to_matrix()
         world[f"hand.{side}"] = world[f"forearm.{side}"]
+        if upper[2] > 0.3:
+            # A raised arm brings its shoulder up with it.
+            world[f"clavicle.{side}"] = rot_y(-sign * 16.0) @ world[f"clavicle.{side}"]
 
-    for name in (
-        "pelvis", "spine", "chest", "neck", "head",
-        "clavicle.L", "upper_arm.L", "forearm.L", "hand.L",
-        "clavicle.R", "upper_arm.R", "forearm.R", "hand.R",
-        "thigh.L", "shin.L", "foot.L",
-        "thigh.R", "shin.R", "foot.R",
-    ):
-        pb = pose.get(name)
-        if pb is None:
-            continue
-        p = parent_of[name]
-        pb.rotation_quaternion = basis(name, world[name], world.get(p, identity))
-
-    pose["pelvis"].location = rest["pelvis"].inverted() @ pelvis_shift
+    order = [b.name for b in bones if b.name in world]
+    for name in order:
+        parent = world.get(parent_of[name], Matrix.Identity(3))
+        r = rest[name]
+        armature.pose.bones[name].rotation_quaternion = (r.inverted() @ parent.inverted() @ world[name] @ r).to_quaternion()
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
 
 
-def build_variant(glb_path, female: bool, pose_kind: str):
-    """Build one textured seated human variant at 3 LODs in glTF Y-up space facing -Z."""
+FLIP = Matrix.Rotation(math.pi, 4, "Z")
+
+
+def posed(obj, welded=True):
+    """The object's posed surface facing +Y, with its vertices' rest height and the bone that owns each."""
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.to_mesh()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    evaluated.to_mesh_clear()
+    names = [g.name for g in obj.vertex_groups]
+    rest_z = bm.verts.layers.float.new("rest_z")
+    owner = bm.verts.layers.string.new("owner")
+    tucked = bm.verts.layers.float.new("tucked")
+    tuck = obj.data.attributes.get("_TUCK")
+    bm.verts.ensure_lookup_table()
+    for v, source in zip(bm.verts, obj.data.vertices):
+        v[rest_z] = (obj.matrix_world @ source.co).z
+        groups = [(g.weight, names[g.group]) for g in source.groups]
+        v[owner] = (max(groups)[1] if groups else "").encode()
+        if tuck is not None:
+            v[tucked] = float(tuck.data[v.index].value)
+    bmesh.ops.transform(bm, matrix=FLIP @ obj.matrix_world, verts=bm.verts)
+    if welded:
+        # glTF splits vertices along texture seams; smoothing or reducing them split tears the cloth open there.
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0002)
+    bm.normal_update()
+    return bm, rest_z, owner, tucked
+
+
+def drop(bm, dead):
+    dead = [v for v in bm.verts if dead(v)]
+    bmesh.ops.delete(bm, geom=dead, context="VERTS")
+
+
+def relax(bm, rounds):
+    for _ in range(rounds):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.normal_update()
+
+
+def flat_cloth(bm, faces):
+    """Texture coordinates on one flat place of the shorts' cloth, for surfaces the athlete does not have."""
+    uv = bm.loops.layers.uv.active
+    for face in faces:
+        for loop in face.loops:
+            loop[uv].uv = (0.25 + 0.115 + loop.vert.co.x * 0.004, 1 - (0.09 + loop.vert.co.z * 0.004))
+
+
+def trousers(armature, shorts):
+    """The shorts carried on as trouser legs to the shoe. The athlete has no shins under his socks to grow them from."""
+    bm, rest_z, *_ = posed(shorts)
+    # Only the seat of the shorts: their wide mouths would show as a second pair over the trousers.
+    drop(bm, lambda v: v[rest_z] < 0.79)
+    flat_cloth(bm, bm.faces)
+    world = FLIP @ armature.matrix_world
+    sides = 12
+    for side in "LR":
+        hip, knee, ankle = (world @ armature.pose.bones[f"{b}.{side}"].head for b in ("thigh", "shin", "foot"))
+        # Centre line, then the leg's radius there: close at the knee, loose over the calf, gathered on the shoe.
+        line = [(hip.lerp(knee, t), r) for t, r in ((0.06, 0.100), (0.25, 0.104), (0.6, 0.090), (0.92, 0.074))]
+        line += [(knee.lerp(ankle, t), r) for t, r in ((0.08, 0.073), (0.35, 0.074), (0.7, 0.068), (1.02, 0.072))]
+        across = Vector((1.0, 0.0, 0.0))
+        rings = []
+        for k, (centre, radius) in enumerate(line):
+            along = (line[min(k + 1, len(line) - 1)][0] - line[max(k - 1, 0)][0]).normalized()
+            u = (across - along * across.dot(along)).normalized()
+            w = along.cross(u)
+            rings.append([bm.verts.new(centre + (u * math.cos(a) + w * math.sin(a)) * radius)
+                          for a in (2 * math.pi * n / sides for n in range(sides))])
+        made = [bm.faces.new((a[n], a[(n + 1) % sides], b[(n + 1) % sides], b[n]))
+                for a, b in zip(rings, rings[1:]) for n in range(sides)]
+        bmesh.ops.recalc_face_normals(bm, faces=made)
+        flat_cloth(bm, made)
+    bm.normal_update()
+    return bm
+
+
+def is_lock(face, uv):
+    """Whether a hair face is one of the combed locks, which use the right part of their cut's quarter tile."""
+    return (sum(loop[uv].uv.x for loop in face.loops) / len(face.loops) * 8) % 1.0 > 0.625
+
+
+def build(glb_path, person):
+    """One spectator at three levels of detail, in glTF space facing -Z."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb_path))
+    objects = {o.name: o for o in bpy.data.objects}
     armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    pose_seated(armature, pose_kind)
+    armature.animation_data_clear()
+    pose(armature, person)
+    female = person.get("female", False)
+    parts = []
 
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    flip_z = Matrix.Rotation(math.pi, 4, "Z")
+    sleeves = person.get("sleeves", False)
+    arms = (b"clavicle", b"upper_arm", b"forearm", b"elbow", b"axilla", b"hand", b"index", b"little", b"middle", b"ring", b"thumb")
+    legs = (b"thigh", b"shin", b"knee", b"foot", b"toe", b"hip", b"pelvis", b"spine")
+    wrists = [FLIP @ armature.matrix_world @ armature.pose.bones[f"hand.{side}"].head for side in "LR"]
+    head, rest_z, owner, tucked = posed(objects["FE Skin"])
+    drop(head, lambda v: v[owner].startswith(arms + legs) or (v[tucked] > 0.5 and v[rest_z] < 1.44))
+    parts.append(("head", SKIN, head))
+    parts.append((TROUSERS, TROUSERS, trousers(armature, objects["FE Shorts"])))
+    hands, _, owner, tucked = posed(objects["FE Skin"])
+    drop(hands, lambda v: not v[owner].startswith(arms) or v[tucked] > 0.5 or (
+        # A long sleeve leaves the hand and the end of the wrist that goes into the cuff.
+        sleeves and not v[owner].startswith(arms[5:]) and min((v.co - w).length for w in wrists) > 0.055))
+    parts.append(("arms", SKIN, hands))
 
-    submeshes = []
-    min_z = 1e9
-    for obj in list(bpy.data.objects):
-        if obj.type != "MESH":
-            continue
-        mat_id = material_of_mesh(obj)
-        if mat_id is None:
-            continue
-        eval_obj = obj.evaluated_get(depsgraph)
-        mesh = eval_obj.to_mesh()
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        bmesh.ops.transform(bm, matrix=flip_z @ obj.matrix_world, verts=bm.verts)
-        bm.normal_update()
+    shirt, rest_z, owner, _ = posed(objects["FE Jersey"])
+    relax(shirt, 4)
+    for v in shirt.verts:
+        waist = smooth(1.42, 1.12, v[rest_z])
+        front = smooth(-0.02, 0.10, v.co.y)
+        v.co += v.normal * (0.007 + 0.012 * waist)
+        v.co.y += person["belly"] * waist * front
+        if person.get("standing"):
+            # A match shirt hangs past the hips; a spectator's ends at them.
+            v.co.z += 0.45 * max(0.0, 1.08 - v[rest_z])
+    relax(shirt, 1)
+    parts.append((SHIRT, SHIRT, shirt))
+    if sleeves:
+        arm, *_ = posed(objects["FE Sleeve long"])
+        relax(arm, 2)
+        for v in arm.verts:
+            v.co += v.normal * 0.012
+        parts.append(("sleeve", SHIRT, arm))
 
-        # 1) Convert exposed lower-leg skin (knees/thighs/calves) into full-length trousers (mat_id=17)
-        #    and strip hidden torso/upper-arm skin under the shirt so zero skin ever pokes through clothing!
-        if mat_id == 19:
-            # Separate leg skin (below seat hip line) into trouser geometry so spectators wear full pants, not shorts.
-            leg_bm = bmesh.new()
-            leg_bm.from_mesh(mesh)
-            bmesh.ops.transform(leg_bm, matrix=flip_z @ obj.matrix_world, verts=leg_bm.verts)
-            leg_bm.normal_update()
-            # Keep only knee/calf region (z < 0.56 and y > 0.10) as trousers, slightly inflated by 4 mm over socks.
-            del_non_leg = [v for v in leg_bm.verts if not (v.co.z < 0.56 and v.co.y > 0.08)]
-            if del_non_leg:
-                bmesh.ops.delete(leg_bm, geom=del_non_leg, context="VERTS")
-            for v in leg_bm.verts:
-                v.co += v.normal * 0.004
-            if len(leg_bm.verts) > 0:
-                submeshes.append((17, leg_bm))
-            else:
-                leg_bm.free()
+    hair, rest_z, _, _ = posed(objects[f"FE Hair {person['hair']}"])
+    uv = hair.loops.layers.uv.active
+    if person["hair"] != "buzz":
+        # A clipped cut has no locks, and its undercoat fills the whole quarter tile.
+        bmesh.ops.delete(hair, geom=[f for f in hair.faces if is_lock(f, uv)], context="FACES")
+    drop(hair, lambda v: not v.link_faces)
+    for v in hair.verts:
+        # Without its locks a cut is only the undercoat, so it gets their thickness back.
+        v.co += v.normal * (0.012 * smooth(1.70, 1.77, v[rest_z]) if person["hair"] != "buzz" else 0.003)
+    if person["hair"] == "medium":
+        low = min(v[rest_z] for v in hair.verts)
+        for v in hair.verts:
+            # Long hair: the back and sides of the cut drawn down to the shoulders.
+            fall = smooth(low + 0.10, low, v[rest_z])
+            v.co.z -= 0.15 * fall
+            v.co += Vector((v.normal.x, min(0.0, v.normal.y), 0.0)) * 0.018 * smooth(1.76, 1.68, v[rest_z])
+    hair.normal_update()
+    parts.append((HAIR, HAIR, hair))
+    if "beard" in person:
+        beard, *_ = posed(objects[f"FE Beard {person['beard']}"])
+        parts.append(("beard", HAIR, beard))
 
-            # On the skin mesh itself: keep ONLY head/neck (z >= 1.03) and lower forearms/hands (z >= 0.50 and y > 0.12 or abs(x) > 0.175).
-            del_hidden_skin = [
-                v for v in bm.verts
-                if v.co.z < 1.03 and not (v.co.z >= 0.52 and (abs(v.co.x) > 0.175 or v.co.y > 0.14))
-            ]
-            if del_hidden_skin:
-                bmesh.ops.delete(bm, geom=del_hidden_skin, context="VERTS")
+    # A football boot reduced to a hundred triangles falls to pieces; its hull is a plain shoe.
+    boots, *_ = posed(objects["FE Boots"])
+    shoes = bmesh.new()
+    shoes.loops.layers.uv.new("UVMap")
+    for side in (-1, 1):
+        points = [shoes.verts.new(v.co) for v in boots.verts if v.co.x * side > 0]
+        made = bmesh.ops.convex_hull(shoes, input=points)
+        inside = [g for g in made["geom_interior"] + made["geom_unused"] if isinstance(g, bmesh.types.BMVert)]
+        bmesh.ops.delete(shoes, geom=list(set(inside)), context="VERTS")
+    boots.free()
+    flat_cloth(shoes, shoes.faces)
+    shoes.normal_update()
+    parts.append((SHOES, SHOES, shoes))
+    eyes, *_ = posed(objects["FE Eyes"])
+    parts.append((EYES, EYES, eyes))
 
-        # 2) Strip upper shorts tucked under the jersey hem so shorts never poke through the shirt!
-        if mat_id == 17:
-            del_waist = [v for v in bm.verts if v.co.z > 0.56]
-            if del_waist:
-                bmesh.ops.delete(bm, geom=del_waist, context="VERTS")
+    everyone = [v for _, _, bm in parts for v in bm.verts]
+    floor = min(v.co.z for v in everyone)
+    seat = parts[1][2]
+    neck = (FLIP @ armature.matrix_world @ armature.pose.bones["neck"].head).z
+    scale = 0.93 if female else 0.98
+    if person.get("standing"):
+        ahead = STAND_FORWARD
+        up = -floor * scale
+    else:
+        # The seat of the trousers rests on the pan; the feet follow from there, as they do on a real seat.
+        up = max(-floor * scale, SEAT_HEIGHT - min(v.co.z for v in seat.verts if v.co.y < 0.12) * scale)
+        ahead = 0.02
+    for v in everyone:
+        # An athlete's shoulders on an ordinary frame, under a head that keeps its size.
+        above = v.co.z - neck
+        body = smooth(0.06, -0.10, above)
+        wide = 1.0 - (1.0 - person["width"] * (0.86 if female else 0.90)) * body * smooth(-0.62, -0.25, above)
+        v.co = Vector((v.co.x * scale * wide, v.co.y * scale + ahead, v.co.z * scale + up))
 
-        # 3) Slight outward offset on jersey (+3 mm) to prevent any decimation Z-fighting or poke-through.
-        if mat_id == 16:
-            for v in bm.verts:
-                v.co += v.normal * 0.003
+    # The seat decides how high the hips are; the shins reach down from there to the step.
+    low, knee = min(v.co.z for v in everyone), SEAT_HEIGHT - 0.04
+    for v in everyone:
+        if v.co.z < knee:
+            v.co.z -= low * (knee - v.co.z) / (knee - low)
 
-        # 4) Map socks (18) to trousers (17) so lower legs read as full-length pants down to the sneakers.
-        if mat_id == 18:
-            mat_id = 17
-            for v in bm.verts:
-                v.co += v.normal * 0.002
-
-        # 5) Female proportions & sculpted shoulder-length bob hair.
-        if female:
-            for v in bm.verts:
-                co = v.co
-                co.z = 0.44 + (co.z - 0.44) * 0.93
-                co.y *= 0.94
-                shoulder_w = max(0.0, min(1.0, (co.z - 0.72) / 0.30))
-                co.x *= 0.94 - 0.11 * shoulder_w
-                if mat_id == 20:
-                    # Fuller crown + shoulder-length side/back drape framing the face.
-                    co.x *= 1.15
-                    if co.y < 0.04:
-                        co.y -= 0.028
-                    if co.z < 1.26 and co.y < 0.05:
-                        drape = 1.0 - max(0.0, min(1.0, (co.z - 1.10) / 0.16))
-                        co.z -= 0.21 * drape
-                        # Slight outward flare over the shoulders.
-                        co.x *= 1.0 + 0.14 * drape
-
-        for v in bm.verts:
-            if v.co.z < min_z:
-                min_z = v.co.z
-
-        submeshes.append((mat_id, bm))
-        eval_obj.to_mesh_clear()
-
-    # Ground boots/sneakers cleanly on the tread floor (z = 0.005) and seat hips solidly on the seat pan.
-    dz = 0.005 - min_z
-    for _, bm in submeshes:
-        for v in bm.verts:
-            v.co.z += dz
-
-    def make_lod(lod_ratios):
-        verts_out = []
-        tris_out = []
-        to_gltf = lambda p: (p.x, p.z, -p.y)
-
-        for mat_id, src_bm in submeshes:
-            ratio = lod_ratios.get(mat_id, 0.0)
-            if ratio <= 0.0 or len(src_bm.verts) == 0:
-                continue
-            me = bpy.data.meshes.new("crowd_sub")
-            src_bm.to_mesh(me)
-            me.update()
-
-            obj = bpy.data.objects.new("crowd_sub", me)
-            bpy.context.scene.collection.objects.link(obj)
-            bpy.context.view_layer.objects.active = obj
-
-            if ratio < 0.999 and len(obj.data.polygons) > 12:
-                dec = obj.modifiers.new("dec", "DECIMATE")
-                dec.decimate_type = "COLLAPSE"
-                dec.ratio = ratio
-                dec.delimit = {"UV"}
-                dec.use_collapse_triangulate = True
-                bpy.ops.object.modifier_apply(modifier="dec")
-
-            for poly in obj.data.polygons:
-                poly.use_smooth = True
-            obj.data.update()
-            obj.data.calc_loop_triangles()
-
-            uv_layer = obj.data.uv_layers.active.data if obj.data.uv_layers.active else None
-            vmap = {}
-            for tri in obj.data.loop_triangles:
-                tri_indices = []
-                for li in tri.loops:
-                    vi = obj.data.loops[li].vertex_index
-                    if uv_layer is not None:
-                        uv = uv_layer[li].uv
-                        u, v_coord = float(uv.x), float(1.0 - uv.y)
-                    else:
-                        u, v_coord = 0.0, 0.0
-                    key = (vi, round(u * 4096), round(v_coord * 4096))
-                    out_idx = vmap.get(key)
-                    if out_idx is None:
-                        vtx = obj.data.vertices[vi]
-                        px, py, pz = to_gltf(vtx.co)
-                        nx, ny, nz = to_gltf(vtx.normal)
-                        nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-                        if nlen > 1e-6:
-                            nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
-                        else:
-                            nx, ny, nz = 0.0, 1.0, 0.0
-                        out_idx = len(verts_out)
-                        vmap[key] = out_idx
-                        verts_out.append((px, py, pz, nx, ny, nz, u, v_coord, mat_id))
-                    tri_indices.append(out_idx)
-                tris_out.extend(tri_indices)
-
-            bpy.data.objects.remove(obj, do_unlink=True)
-            bpy.data.meshes.remove(me)
-
-        return verts_out, tris_out
-
-    # LOD0 (~2000 tris): crisp eyes, faces, hair, collar and pants for close-ups at 100+ FPS.
-    lod0 = make_lod({16: 0.085, 17: 0.055, 19: 0.095, 20: 0.095, 21: 0.045, 23: 0.08})
-    # LOD1 (~420 tris): mid stands (35-85 m).
-    lod1 = make_lod({16: 0.020, 17: 0.012, 19: 0.022, 20: 0.022, 21: 0.0, 23: 0.0})
-    # LOD2 (~120 tris): far stands (>85 m).
-    lod2 = make_lod({16: 0.006, 17: 0.004, 19: 0.007, 20: 0.007, 21: 0.0, 23: 0.0})
-
-    for _, bm in submeshes:
+    levels = []
+    for budget in BUDGET:
+        vertices, triangles = [], []
+        for key, material, source in parts:
+            if key in budget and len(source.faces):
+                emit(source, material, budget[key], vertices, triangles)
+        levels.append((vertices, triangles))
+    for _, _, bm in parts:
         bm.free()
-    return lod0, lod1, lod2
+    return levels
+
+
+class Atlas:
+    """Texture coordinates looked up on the full surface, one island of the atlas at a time.
+
+    Reducing a mesh drags its seams: a triangle left with corners in two islands smears everything between them. Each
+    reduced triangle takes the island under its middle instead, and every corner the nearest place on that island."""
+
+    def __init__(self, bm):
+        uv = bm.loops.layers.uv.active
+        owner = {}
+        parent = list(range(len(bm.faces)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        bm.faces.index_update()
+        bm.verts.index_update()
+        for face in bm.faces:
+            for loop in face.loops:
+                key = (loop.vert.index, round(loop[uv].uv.x * 8192), round(loop[uv].uv.y * 8192))
+                other = owner.setdefault(key, face.index)
+                parent[find(face.index)] = find(other)
+        self.island = [find(i) for i in range(len(bm.faces))]
+        points = [v.co.copy() for v in bm.verts]
+        self.corners = [[(points[l.vert.index], l[uv].uv.copy()) for l in f.loops] for f in bm.faces]
+        self.whole = BVHTree.FromPolygons(points, [[l.vert.index for l in f.loops] for f in bm.faces])
+        self.points = points
+        self.polygons = [[l.vert.index for l in f.loops] for f in bm.faces]
+        self.built = {}
+
+    def tree(self, root):
+        if root not in self.built:
+            members = [i for i, r in enumerate(self.island) if r == root]
+            self.built[root] = members, BVHTree.FromPolygons(self.points, [self.polygons[i] for i in members])
+        return self.built[root]
+
+    def triangle(self, corners):
+        middle = sum(corners, Vector()) / 3
+        members, tree = self.tree(self.island[self.whole.find_nearest(middle)[2]])
+        found = []
+        for corner in corners:
+            place, _, local, _ = tree.find_nearest(corner)
+            polygon = self.corners[members[local]]
+            weights = poly_3d_calc([p for p, _ in polygon], place)
+            found.append((sum(w * uv.x for w, (_, uv) in zip(weights, polygon)),
+                          sum(w * uv.y for w, (_, uv) in zip(weights, polygon))))
+        return found
+
+
+def emit(source, material, budget, vertices, triangles):
+    mesh = bpy.data.meshes.new("part")
+    source.to_mesh(mesh)
+    obj = bpy.data.objects.new("part", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    mesh.calc_loop_triangles()
+    count = len(mesh.loop_triangles)
+    if count > budget:
+        reduce = obj.modifiers.new("reduce", "DECIMATE")
+        reduce.ratio = budget / count
+        reduce.use_collapse_triangulate = True
+        bpy.ops.object.modifier_apply(modifier="reduce")
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    obj.data.calc_loop_triangles()
+    atlas = Atlas(source)
+    seen = {}
+    for triangle in obj.data.loop_triangles:
+        indices = list(triangle.vertices)
+        for index, (u, v) in zip(indices, atlas.triangle([obj.data.vertices[i].co for i in indices])):
+            v = 1.0 - v
+            key = (index, round(u * 2048), round(v * 2048))
+            if key not in seen:
+                seen[key] = len(vertices)
+                vertex = obj.data.vertices[index]
+                p, n = vertex.co, vertex.normal
+                vertices.append((p.x, p.z, -p.y, n.x, n.z, -n.y, u, v, material))
+            triangles.append(seen[key])
+    bpy.data.objects.remove(obj, do_unlink=True)
 
 
 def chunk_file_bytes(magic: bytes, content_version: int, chunks):
@@ -392,22 +476,14 @@ def pack_crowd(variants, out_path: pathlib.Path):
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(data)
-    print(f"AUTHORED CROWD FECRWD02 (4 variants): {len(all_verts)} verts, {len(all_indices)//3} tris, {len(data)} bytes -> {out_path}")
+    print(f"AUTHORED CROWD FECRWD02 ({len(variants)} people): {len(all_verts)} verts, {len(all_indices)//3} tris, {len(data)} bytes -> {out_path}")
     for vi, (f0, c0, f1, c1, f2, c2) in enumerate(meta):
         print(f"  variant {vi}: LOD0={c0//3} tris, LOD1={c1//3} tris, LOD2={c2//3} tris")
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:]
-    glb_path = pathlib.Path(argv[0])
-    out_path = pathlib.Path(argv[1])
-    variants = [
-        build_variant(glb_path, female=False, pose_kind="lap"),
-        build_variant(glb_path, female=False, pose_kind="crossed"),
-        build_variant(glb_path, female=True, pose_kind="relaxed_f"),
-        build_variant(glb_path, female=True, pose_kind="lean"),
-    ]
-    pack_crowd(variants, out_path)
+    pack_crowd([build(pathlib.Path(argv[0]), person) for person in PEOPLE], pathlib.Path(argv[1]))
 
 
 if __name__ == "__main__":

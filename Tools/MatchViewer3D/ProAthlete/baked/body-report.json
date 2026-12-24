@@ -1,0 +1,587 @@
+{
+  "scale": 0.9661503645728747,
+  "mpfbStatureM": 1.8630640384799335,
+  "legs": {
+    "L": {
+      "hipMoveMm": 26.398456042900467,
+      "kneeMoveMm": 10.0,
+      "ankleMoveMm": 1.1982078094617579,
+      "hipZ": 0.9549510478973389,
+      "kneeZ": 0.5178004503250122,
+      "ankleZ": 0.0852908194065094
+    },
+    "R": {
+      "hipMoveMm": 26.398456042900467,
+      "kneeMoveMm": 10.0,
+      "ankleMoveMm": 1.1982078094617579,
+      "hipZ": 0.9549510478973389,
+      "kneeZ": 0.5178004503250122,
+      "ankleZ": 0.0852908194065094
+    }
+  },
+  "params": {
+    "pack": {
+      "extraArmAbduction": 0.1
+    },
+    "macro": {
+      "gender": 1.0,
+      "age": 0.5,
+      "muscle": 0.92,
+      "weight": 0.52,
+      "proportions": 0.5,
+      "height": 0.6,
+      "cupsize": 0.5,
+      "firmness": 0.5,
+      "race": {
+        "caucasian": 0.7,
+        "african": 0.15,
+        "asian": 0.15
+      }
+    },
+    "targets": {
+      "l-upperleg-muscle-incr": 0.7,
+      "r-upperleg-muscle-incr": 0.7,
+      "l-lowerleg-muscle-incr": 0.6,
+      "r-lowerleg-muscle-incr": 0.6,
+      "l-upperarm-muscle-incr": 0.45,
+      "r-upperarm-muscle-incr": 0.45,
+      "l-upperarm-shoulder-muscle-incr": 0.5,
+      "r-upperarm-shoulder-muscle-incr": 0.5,
+      "l-lowerarm-muscle-incr": 0.35,
+      "r-lowerarm-muscle-incr": 0.35,
+      "torso-muscle-pectoral-incr": 0.35,
+      "torso-muscle-dorsi-incr": 0.4,
+      "torso-vshape-incr": 0.3,
+      "measure-neck-circ-incr": 0.4,
+      "buttocks-volume-incr": 0.25,
+      "measure-shoulder-dist-incr": 0.2,
+      "penis-length-decr": 1.0,
+      "penis-circ-decr": 1.0,
+      "penis-testicles-decr": 1.0
+    },
+    "bootSoleM": 0.012,
+    "kneeDropM": -0.01,
+    "ankleInsetFromHipM": 0.012,
+    "kit": {
+      "sleeveT": 0.5,
+      "jerseyHemZ": 0.905,
+      "waistZ": 1.08,
+      "collarFrontDz": -0.09,
+      "collarBackDz": -0.035,
+      "jerseyRelax": 8,
+      "jerseyEase": 0.008,
+      "jerseyWaistEase": 0.012,
+      "jerseyGap": 0.006,
+      "clothThickness": 0.0025,
+      "shortsWaistZ": 0.95,
+      "shortsT": 0.62,
+      "shortsRelax": 8,
+      "shortsEase": 0.008,
+      "shortsFlare": 0.04,
+      "shortsGap": 0.006,
+      "sockTopT": 0.14,
+      "sockBottomZ": 0.055,
+      "sockEase": 0.002,
+      "sockGap": 0.002,
+      "bootCollarDz": 0.035,
+      "bootRelax": 6,
+      "bootEase": 0.005,
+      "bootGap": 0.004,
+      "hairCentreDy": 0.0,
+      "hairTopThickness": 0.017,
+      "hairSideThickness": 0.0035,
+      "hideDistance": 0.035,
+      "hideEdgeMargin": 0.05,
+      "collarA": 0.078,
+      "collarB": 0.072,
+      "collarDy": 0.005,
+      "jerseyOverShortsGap": 0.004,
+      "hairTaper": 0.025,
+      "collarBandHeight": 0.012,
+      "collarBandInset": 0.006,
+      "hairlineDrop": [
+        0.066,
+        0.065,
+        0.064,
+        0.08,
+        0.098,
+        0.13,
+        0.158
+      ],
+      "hairClump": 0.3,
+      "scalpSink": 0.0025,
+      "hairFringeForward": 0.004,
+      "collarMargin": 0.01,
+      "hemAboveCrotch": 0.03,
+      "shortsUnderJersey": 0.045,
+      "collarProbeLow": 0.025,
+      "collarProbeHigh": 0.045,
+      "maxEdgeM": 0.1,
+      "hairShells": 3,
+      "hairShellStep": 0.0011,
+      "hairTaperFront": 0.007,
+      "boot": {
+        "ease": 0.003,
+        "heelEase": 0.004,
+        "toeEase": 0.01,
+        "stations": 32,
+        "ring": 32,
+        "smooth": 3,
+        "power": 2.6,
+        "heelRound": 0.035,
+        "powerLow": 5.0,
+        "upperBottom": 0.0105,
+        "plateWidth": 1.0,
+        "plateFlare": 0.0015,
+        "plateThickness": 0.003,
+        "studSegments": 10,
+        "studTopRadius": 0.006,
+        "studTipRadius": 0.003,
+        "studLayout": [
+          [
+            0.09,
+            -1,
+            0.009
+          ],
+          [
+            0.09,
+            1,
+            0.009
+          ],
+          [
+            0.22,
+            -1,
+            0.008
+          ],
+          [
+            0.22,
+            1,
+            0.008
+          ],
+          [
+            0.56,
+            -1,
+            0.008
+          ],
+          [
+            0.56,
+            1,
+            0.008
+          ],
+          [
+            0.7,
+            -1,
+            0.008
+          ],
+          [
+            0.7,
+            1,
+            0.008
+          ],
+          [
+            0.63,
+            0,
+            0
+          ],
+          [
+            0.84,
+            0,
+            0
+          ]
+        ],
+        "collarRoll": 0.005,
+        "collarPad": 0.0035,
+        "liningDepth": 0.02,
+        "tongueInside": 0.028,
+        "tongueLength": 0.128,
+        "tongueWidth": [
+          0.034,
+          0.026
+        ],
+        "tongueThickness": 0.0035,
+        "tongueLift": 0.002,
+        "laceRows": 7,
+        "laceStart": 0.04,
+        "laceEnd": 0.008,
+        "eyeletOutset": 0.004,
+        "laceSamples": 10,
+        "laceArch": 0.0006,
+        "laceLift": 0.0012,
+        "laceThickness": 0.0011,
+        "laceWidth": 0.005,
+        "collarTilt": -0.25,
+        "tipMin": 0.03,
+        "archLift": 0.0025,
+        "sockClear": 0.006,
+        "collarDip": 0.016,
+        "collarDipFalloff": 0.03,
+        "toeSpringM": 0.009,
+        "legAbove": 0.05,
+        "collarRelax": 6,
+        "tipMinHeight": 0.12,
+        "heelMin": 0.03,
+        "endSmooth": 0.03,
+        "endSmoothRepeat": 12,
+        "tautPasses": 8,
+        "heelCupR": 0.04,
+        "plateSmooth": 4,
+        "plateTuck": 0.005,
+        "bowSamples": 12,
+        "ballFrac": 0.68,
+        "toePlanExp": 1.95,
+        "toeBumper": 0.03,
+        "tipRise": 0.0,
+        "tongueRise": 0.016,
+        "bowKnot": 0.0028,
+        "bowLoops": [
+          [
+            0.021,
+            0.009,
+            25
+          ],
+          [
+            0.017,
+            0.008,
+            40
+          ]
+        ],
+        "bowTails": [
+          [
+            0.03,
+            30
+          ],
+          [
+            0.024,
+            55
+          ]
+        ],
+        "tongueSmooth": 3,
+        "heelTab": [
+          0.01,
+          0.006,
+          0.011
+        ],
+        "toeBoxEase": 0.005,
+        "toeSpringFrom": 0.82,
+        "tongueCorner": 0.009,
+        "tongueCurl": 0.004,
+        "toeRoofDrop": 0.005,
+        "toeRoofLength": 0.045,
+        "toePowerLow": 5.0,
+        "laceSeed": 7,
+        "laceJitter": 0.0012,
+        "laceLoose": 1.5,
+        "plateEndR": 0.014,
+        "toeRollLead": 0.03,
+        "plateTuckToe": 0.0005,
+        "plateEndRToe": 0.006,
+        "plateToeWrap": 0.006,
+        "plateTipRelax": 0.0,
+        "plateToeInset": 0.002,
+        "plateToeFade": 0.005
+      },
+      "hideEdgeMarginSleeve": 0.035,
+      "hideEdgeMarginUnderarm": 0.022
+    },
+    "look": {
+      "irisTone": [
+        92,
+        62,
+        38
+      ],
+      "browHeight": 0.0095,
+      "torsoAxisY": 0.027,
+      "panelTop": 1.3,
+      "panelMaxX": 0.17,
+      "cuffWidth": 0.009,
+      "stitchFrom": 0.01,
+      "jerseyRoughness": 0.58,
+      "shortsRoughness": 0.42,
+      "foldBlurPx": 3.0,
+      "foldStrength": 0.8,
+      "foldHemFade": [
+        0.012,
+        0.05
+      ],
+      "shoulderSeamY": 0.02,
+      "sidePanelShade": 0.14,
+      "seamDepth": 0.0009,
+      "stitchDepth": 0.0003,
+      "shortsHemBand": 0.02,
+      "foldSeamFadePx": 12,
+      "foldNippleFade": 0.05,
+      "knitTone": 0.07,
+      "knitDepth": 0.00012,
+      "meshDepth": 0.00012,
+      "twillDepth": 7e-05,
+      "knitRoughness": 0.07,
+      "lipMask": [
+        0.2,
+        1.0
+      ],
+      "cheekFlush": 0.35,
+      "lipFlush": 0.22,
+      "lipShade": 0.035,
+      "lipGloss": 0.0,
+      "scalpTint": [
+        0.012,
+        0.03
+      ],
+      "scalpTintStrength": 0.5,
+      "nailShade": 1.25,
+      "bootShade": {
+        "quarter": 1.3,
+        "toeCap": 0.85,
+        "band": 0.72,
+        "stitch": 1.35,
+        "eyeletRing": 1.6,
+        "facing": 1.35
+      },
+      "bootNeutral": {
+        "tongue": 0.021,
+        "lace": 0.76,
+        "lining": 0.006,
+        "stud": 0.3,
+        "tab": 0.3
+      },
+      "numerals": {
+        "font": "BarlowCondensed-ExtraBold.ttf",
+        "columns": 4,
+        "rows": 3,
+        "glyphHeight": 0.82,
+        "outlinePx": 10
+      },
+      "drape": {
+        "depth": 0.0095,
+        "pullFrequency": 17,
+        "gatherFrequency": 21,
+        "fluteFrequency": 14
+      },
+      "skinTone": {
+        "broad": 0.09,
+        "blotch": 0.07,
+        "speckle": 0.1,
+        "jointFlush": 0.16,
+        "roughness": 0.09,
+        "sweat": 0.05,
+        "jointRadius": 0.055,
+        "joints": {
+          "knee": [
+            0.104,
+            -0.03,
+            0.52
+          ],
+          "elbow": [
+            0.253,
+            -0.02,
+            1.2
+          ],
+          "wrist": [
+            0.306,
+            -0.215,
+            1.019
+          ]
+        }
+      }
+    },
+    "genitalRelaxIterations": 40,
+    "cloth": {
+      "jersey": {
+        "inflate": 0.006,
+        "quality": 10,
+        "tension": 15.0,
+        "shear": 4.0,
+        "bending": 1.0,
+        "air": 2.0,
+        "gap": 0.003,
+        "frames": 60,
+        "pinDepth": 0.09,
+        "membrane": 45,
+        "girthAboveChest": 0.08,
+        "dropTaper": 0.02,
+        "pinRing": 0.05,
+        "overShorts": 0.008,
+        "hemBand": 0.035,
+        "hemRows": 3,
+        "massPerVertex": 0.002,
+        "hemLevelBand": 0.06,
+        "hemHarmonics": 6,
+        "lowerRelax": 20,
+        "lowerRelaxBand": 0.14,
+        "postMembrane": 20,
+        "capGap": 0.0075,
+        "shoulderFromX": 0.09,
+        "capMinNormalZ": -0.3,
+        "sleeveFloor": [
+          0.004,
+          0.014
+        ],
+        "sleeveRound": 0.92,
+        "sleeveBlend": 0.35,
+        "bridgeAboveChest": 0.17,
+        "bridgeWindow": 0.06,
+        "bridgeMaxPush": 0.025,
+        "sunkLimit": 0.03,
+        "nippleFlatten": 0.035
+      },
+      "shorts": {
+        "inflate": 0.003,
+        "quality": 10,
+        "tension": 15.0,
+        "shear": 4.0,
+        "bending": 1.0,
+        "air": 2.0,
+        "gap": 0.003,
+        "frames": 40,
+        "pinDepth": 0.035,
+        "membrane": 20,
+        "legDropFrom": 0.12,
+        "legFlare": 0.2,
+        "seatBelowHip": 0.06,
+        "seatAxisDy": 0.0,
+        "legAxisDx": 0.01,
+        "massPerVertex": 0.002,
+        "hemRaise": 0.0,
+        "hemBand": 0.03,
+        "hemRows": 3,
+        "inseamGap": 0.006
+      },
+      "weights": {
+        "capFrom": -1.0,
+        "capTo": -0.9,
+        "smooth": 0
+      }
+    },
+    "rest": {
+      "armDropDeg": 30.0,
+      "fingerCurlDeg": {
+        "finger": [
+          14,
+          24,
+          14
+        ],
+        "index": [
+          22,
+          28,
+          14
+        ],
+        "middle": [
+          26,
+          32,
+          16
+        ],
+        "ring": [
+          30,
+          36,
+          18
+        ],
+        "little": [
+          34,
+          40,
+          20
+        ],
+        "thumb": [
+          0,
+          10,
+          10
+        ]
+      },
+      "fingerSpreadKeep": 0.15,
+      "thumbRestShare": 0.8,
+      "thumbRestRadialM": 0.012,
+      "thumbRestPalmM": 0.01,
+      "curlAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "nippleRelaxIterations": 20
+  },
+  "landmarks": {
+    "joint-l-eye": [
+      0.029745735228061676,
+      -0.1302407681941986,
+      1.7017719745635986
+    ],
+    "joint-r-eye": [
+      -0.029745735228061676,
+      -0.1302407681941986,
+      1.7017719745635986
+    ],
+    "joint-l-upperlid": [
+      0.03141630068421364,
+      -0.16723863780498505,
+      1.7088956832885742
+    ],
+    "joint-r-upperlid": [
+      -0.03141630068421364,
+      -0.16723863780498505,
+      1.7088956832885742
+    ],
+    "joint-l-lowerlid": [
+      0.03154474496841431,
+      -0.16595208644866943,
+      1.6854543685913086
+    ],
+    "joint-r-lowerlid": [
+      -0.03154474496841431,
+      -0.16595208644866943,
+      1.6854543685913086
+    ],
+    "joint-mouth": [
+      0.0,
+      -0.06260755658149719,
+      1.6684179306030273
+    ],
+    "joint-jaw": [
+      0.0,
+      -0.14439614117145538,
+      1.6014289855957031
+    ],
+    "joint-head": [
+      0.0,
+      -0.04591941460967064,
+      1.661882758140564
+    ],
+    "joint-head-2": [
+      0.0,
+      -0.04268506169319153,
+      1.8176971673965454
+    ],
+    "joint-neck": [
+      0.0,
+      -0.013473170809447765,
+      1.5634312629699707
+    ]
+  },
+  "HumanWeights": {
+    "unweighted": 0
+  },
+  "Human.low-polyWeights": {
+    "unweighted": 0
+  },
+  "stance": {
+    "L": {
+      "thighRollDeg": 6.504046101892264,
+      "ankleX": 0.10107602924108505,
+      "armDropDeg": 29.999999999999996
+    },
+    "R": {
+      "thighRollDeg": -6.504046101892264,
+      "ankleX": -0.10107602924108505,
+      "armDropDeg": -29.999999999999996
+    },
+    "bodyDropMm": 4.258550599217415
+  },
+  "statureWithSoleM": 1.8162583112716675,
+  "bones": 60,
+  "lengths": {
+    "thigh.L": 0.4402555525302887,
+    "shin.L": 0.4352584779262543,
+    "thigh.R": 0.4402555525302887,
+    "shin.R": 0.4352584779262543
+  },
+  "skinVertices": 13380,
+  "skinTriangles": 26756
+}

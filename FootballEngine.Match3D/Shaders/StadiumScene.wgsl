@@ -184,7 +184,6 @@ fn crowdHash(id: u32, salt: u32) -> f32 {
     return f32(h & 0x00ffffffu) / 16777215.0;
 }
 
-const FEET_TUCK: f32 = 0.24;
 const NET_CORD_ROUND: f32 = 0.9;
 
 fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
@@ -193,27 +192,21 @@ fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     // so every instance arriving here is an occupied spectator for this exact variant.
     let base = instance * 3u;
     let place = kitInstances[base];
-    let clubPrimary = kitInstances[base + 2u].rgb;
     let h1 = crowdHash(instance, 2u);
     let h2 = crowdHash(instance, 3u);
     let h3 = crowdHash(instance, 4u);
-    let h4 = crowdHash(instance, 5u);
     let h5 = crowdHash(instance, 6u);
 
     let widthScale = mix(0.93, 1.07, h1);
     let heightScale = mix(0.95, 1.05, h2);
     let yawJitter = (h3 - 0.5) * 16.0;
-    // A few lean up off the seat. Their feet stay on the step: lifting the whole body left them hanging in the air.
-    let standing = select(0.0, 0.16, h4 > 0.88) * smoothstep(0.08, 0.50, input.position.y);
-    // Feet rest back under the seat. Stretched out, the front row's went through the wall it sits behind.
-    let tucked = FEET_TUCK * (1.0 - smoothstep(0.10, 0.46, input.position.y));
     let swayWeight = clamp((input.position.y - 0.45) / 0.85, 0.0, 1.0);
     let sway = sin(camera.boardPerimeter.z * 6.2831853 + h5 * 6.2831853) * 0.012 * swayWeight;
 
     let pos = vec3<f32>(
         input.position.x * widthScale + sway,
-        input.position.y * heightScale + standing,
-        input.position.z * mix(0.96, 1.04, h1) - standing * 0.18 + tucked
+        input.position.y * heightScale,
+        input.position.z * mix(0.96, 1.04, h1)
     );
     let yaw = place.w + yawJitter;
     let placed = kitRotate(vec3<f32>(pos.x, -pos.z, pos.y), yaw) + place.xyz;
@@ -229,8 +222,12 @@ fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.textured = 2u;
     output.surface = input.surface;
     output.params = vec4<f32>(0.0);
-    output.tint = clubPrimary;
-    output.run = vec2<f32>(0.0);
+    // Who sits here (StadiumGeometry.packedPerson): the step on the skin scale and on the hair colours, and the club.
+    let person = u32(kitInstances[base + 2u].w + 0.5);
+    let club = vec3<f32>(vec3<u32>(person >> 4u, person >> 10u, person >> 16u) & vec3<u32>(63u)) / 63.0;
+    // Some wear the club's other shirt, the colour of the seats under them.
+    output.tint = select(club * club, kitInstances[base + 2u].rgb, crowdHash(instance, 8u) < 0.4);
+    output.run = vec2<f32>(kitInstances[base + 1u].w, f32(person & 15u));
     output.official = instance;
     output.bind = input.position;
     return output;
@@ -808,8 +805,10 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
         let beard = dressValue(slot, 7u).w * smoothstep(threshold, threshold + header.z, texel.g);
         // Hair between the skin's own pores, not a coat of paint: the cover leaves skin showing, and the growth keeps
         // the skin's shading instead of darkening toward black.
-        skin = mix(skin, hairColour * mix(0.85, 1.05, shade), beard * dressHeader(DRESS_HAIR).z);
-        skin = mix(skin, hairColour, texel.b * header.w);
+        // A bleached haircut on dark skin is dyed; brows and beard keep the dark they grew with.
+        let grown = mix(skinTone * 0.3, hairColour, smoothstep(0.08, 0.26, dot(skinTone, LUMINANCE)));
+        skin = mix(skin, grown * mix(0.85, 1.05, shade), beard * dressHeader(DRESS_HAIR).z);
+        skin = mix(skin, grown, texel.b * header.w);
         return vec4<f32>(skin, 1.0);
     }
     if material == ATHLETE_HAIR {
@@ -823,9 +822,14 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     return vec4<f32>(texel.rgb, 1.0);
 }
 
-// A spectator from the same atlas: a club shirt or a casual top, trousers, sneakers, and a skin and hair drawn from
-// fixed palettes by seat. The seat hash never touches the sporting stream.
-fn crowdDress(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f32>) -> vec3<f32> {
+// A spectator from the same atlas: a club shirt or a casual top, trousers, sneakers, and the skin and hair
+// of the country's own people. The seat hash never touches the sporting stream.
+fn crowdDress(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f32>, who: vec2<f32>) -> vec4<f32> {
+    let colour = crowdColour(texel, material, seatId, clubPrimary, who);
+    return vec4<f32>(colour, select(1.0, texel.a, material == ATHLETE_HAIR));
+}
+
+fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f32>, who: vec2<f32>) -> vec3<f32> {
     let h3 = crowdHash(seatId, 4u);
     let h4 = crowdHash(seatId, 5u);
     let h5 = crowdHash(seatId, 6u);
@@ -867,24 +871,13 @@ fn crowdDress(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f3
         );
         return shoes[u32(floor(h5 * 4.0)) % 4u] * shade;
     }
-    let hSkin = crowdHash(seatId + 17u, 11u);
-    let hHair = crowdHash(seatId + 17u, 12u);
-    // The players' own skin scale, light to dark, so the stands and the pitch share one palette.
-    let skinStep = u32(floor(hSkin * 10.0)) % 10u;
-    let skin = dressHeader(DRESS_SKIN_TONES + skinStep).rgb;
+    let skin = dressHeader(DRESS_SKIN_TONES + u32(who.x + 0.5)).rgb;
+    let hair = dressHeader(DRESS_HAIR_COLOURS + u32(who.y + 0.5)).rgb;
     if material == ATHLETE_SKIN {
-        return skin * shade;
+        return mix(skin * shade, hair, texel.b * dressHeader(5u).w);
     }
     if material == ATHLETE_HAIR {
-        var hairs = array<vec3<f32>, 5>(
-            vec3<f32>(0.022, 0.020, 0.018),
-            vec3<f32>(0.055, 0.036, 0.024),
-            vec3<f32>(0.12, 0.072, 0.038),
-            vec3<f32>(0.24, 0.16, 0.08),
-            vec3<f32>(0.34, 0.26, 0.14)
-        );
-        let hair = select(hairs[u32(floor(hHair * 5.0)) % 5u], hairs[u32(floor(hHair * 2.0)) % 2u], skinStep >= 5u);
-        return hair * shade;
+        return mix(skin, hair, texel.g) * shade;
     }
     return texel.rgb;
 }
@@ -901,7 +894,7 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         let texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
         var albedo: vec4<f32>;
         if input.textured == 2u {
-            albedo = vec4<f32>(crowdDress(texel, input.surface, input.official, input.tint), 1.0);
+            albedo = crowdDress(texel, input.surface, input.official, input.tint, input.run);
         } else {
             albedo = dressAthlete(texel, input.surface, input.official, input.bind, dBindDx, dBindDy);
         }
@@ -929,7 +922,9 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         if skin {
             surfaceNormal = skinCells(surfaceNormal, input.bind, max(length(dBindDx), length(dBindDy)));
         }
-        let roughness = clamp(detail.a, 0.18, 1.0);
+        // Everyday cotton and denim: the shorts' woven sheen made trousers look like patent leather.
+        let everyday = input.textured == 2u && input.surface != ATHLETE_SKIN && input.surface != ATHLETE_EYES;
+        let roughness = clamp(select(detail.a, max(detail.a, 0.84), everyday), 0.18, 1.0);
         // People in a full stand shade each other: light reaches heads and shoulders and little of it the laps and legs.
         // On a player's kit the flanks of a fold see less of the sky than its crest; without this, cloth in the shade
         // shows no folds at all, because the sky lights it from everywhere.
@@ -977,7 +972,7 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
 @fragment fn fs(input: VertexOutput) -> SceneFragment {
     let colour = sceneColour(input);
     var coverage = 0xffffffffu;
-    if input.textured == 1u && input.surface == ATHLETE_HAIR {
+    if input.textured != 0u && input.surface == ATHLETE_HAIR {
         coverage = hairCoverage(colour.a, input.clipPosition.xy);
     }
     if input.textured == 0u && input.surface == FOLIAGE {

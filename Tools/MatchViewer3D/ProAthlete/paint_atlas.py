@@ -27,6 +27,7 @@ spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_n
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
 sys.path.insert(0, str(Path(__file__).parent))
 from anatomy import Anatomy
+import hair_groom as G
 LOOK = json.loads(C.PARAMS_PATH.read_text())['look']
 CAT = json.loads(Path(__file__).with_name('appearance.json').read_text())
 STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
@@ -367,6 +368,8 @@ def strand_field(p, n, extra):
 
 hair_styles = {h['id']: h for h in CAT['hair']}
 LOCKS = CAT['locks']
+lock_boxes = []
+HAIRLINE = json.loads((C.OUT / 'kit-report.json').read_text())['hairline']
 beard_styles = {b['id']: b for b in CAT['beard']['styles']}
 fringe = CAT['fringeWidth']
 for part in STYLES['parts']:
@@ -374,7 +377,7 @@ for part in STYLES['parts']:
     if part['kind'] not in ('hair', 'beard'):
         continue
     m = region(key); p = pos[m]; n = nrm[m]
-    extra = attrs['fe_hair_extra'][m] if part['kind'] == 'hair' else np.zeros(len(p), np.float32)
+    extra = np.zeros(len(p), np.float32)
     strands, fine = strand_field(p, n, extra)
     clumps = fbm(p, 90, 3, 53)
     locks = np.zeros(len(p), np.float32)
@@ -383,11 +386,14 @@ for part in STYLES['parts']:
         inside = attrs['fe_hair_inside'][m]
         # The coverage fringe is the hairline: solid inside, breaking into strands across the fringe width, so the
         # scalp shows through the way a real hairline thins out.
-        cover = np.maximum(smooth(-fringe, -.15 * fringe, inside + .5 * fringe * fine), smooth(.4, .6, extra))
+        cover = smooth(-fringe, -.15 * fringe, inside + .5 * fringe * fine)
         density = np.full(len(p), style['density'], np.float32)
         if 'sideFade' in style:
             # A fade: the sides are clipped short, so the skin shows through until the hair grows out above.
-            density = style['fadeDensity'] + (style['density'] - style['fadeDensity']) * smooth(*style['sideFade'], inside)
+            # Only the sides and the nape are clipped: the front keeps its full growth to the hairline.
+            azimuth = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - HAIRLINE['centreY']))))
+            clipped = smooth(*CAT['fadeFromDeg'], azimuth) * (1 - smooth(*style['sideFade'], inside))
+            density = style['density'] + (style['fadeDensity'] - style['density']) * clipped
         # A real hairline thins over a centimetre or two: the scalp tints the first rows, so the edge is not a cap's.
         thin_floor, thin_depth = LOCKS['hairlineThin']
         density *= thin_floor + (1 - thin_floor) * smooth(-fringe, thin_depth * fringe, inside + .6 * fringe * fine)
@@ -414,7 +420,9 @@ for part in STYLES['parts']:
         # Toward its edge the shell's hair thins over the skin, which the shader mixes in where density falls.
         dense, edge_density = CAT['beard']['shellDensity'], CAT['beard']['shellEdgeDensity']
         density = edge_density + (dense - edge_density) * smooth(start, start + 2 * CAT['beard']['shellEdge'], rank_b)
-    shade = (1 + .45 * strands + .25 * clumps) * (1 + .25 * smooth(.2, 1, fine)) * (1 + LOCKS['contrast'] * locks)
+    # A clipped head has no locks to shade each other: the same relief on it read as blotches on the scalp.
+    depth = CAT['clippedRelief'] if part['kind'] == 'hair' and 'locks' not in style else 1
+    shade = (1 + .45 * strands + .25 * depth * clumps) * (1 + .25 * smooth(.2, 1, fine)) * (1 + depth * LOCKS['contrast'] * locks)
     channels[m, 0] = np.clip(shade, 0, 2) / 2
     channels[m, 1] = density
     channels[m, 2] = 0
@@ -423,9 +431,25 @@ for part in STYLES['parts']:
     rough[m] = .76 + .04 * clumps
     if part['kind'] == 'hair' and style.get('curl'):
         rough[m] = CAT['coils']['roughness'] + .04 * clumps
-    height[m] = (strands * .00012 + clumps * .00015 + locks * LOCKS['depth']) * density
+    height[m] = (strands * .00012 + clumps * .00015 + locks * depth * LOCKS['depth']) * density
     if part['kind'] == 'hair' and style.get('curl'):
         height[m] += height_extra * density
+
+# The strips the combed locks are cut from: one set per cut, in the right part of its quarter tile.
+hair_tiles = [i for i, n in enumerate(C.ATLAS_TILES) if n == 'hair']
+for k, part in enumerate(q for q in STYLES['parts'] if q['kind'] == 'hair'):
+    if 'locks' not in hair_styles[part['id']]:
+        continue
+    tile, half = hair_tiles[k // 4], T // 2
+    x0 = tile % 4 * T + k % 2 * half + int(half * G.CARD_FROM)
+    y0 = tile // 4 * T + k % 4 // 2 * half
+    x1, y1 = (tile % 4 * T + k % 2 * half) + half, y0 + half
+    alpha, tone, relief = G.paint_strips(x1 - x0, y1 - y0, 900 + k, hair_styles[part['id']].get('coil'))
+    box = np.s_[y0:y1, x0:x1]
+    channels[box] = np.stack([np.clip(tone, 0, 2) / 2, np.ones_like(tone), np.zeros_like(tone), alpha], -1)
+    rough[box] = .62
+    height[box] = relief * LOCKS['depth'] * .5
+    lock_boxes.append((box, relief))
 
 # ---------------------------------------------------------------- textiles (shade and masks; colour applied per kit)
 OPENING_LOOPS = json.loads((C.OUT / 'kit-openings.json').read_text()) if (C.OUT / 'kit-openings.json').exists() else {}
@@ -859,6 +883,14 @@ def encode(chan, nmap, r, valid):
     d = np.concatenate([nm * .5 + .5, r[..., None]], -1)
     return (np.clip(a * 255 + .5, 0, 255).astype(np.uint8), np.clip(d * 255 + .5, 0, 255).astype(np.uint8))
 
+
+# Every lock shares its cut's strips, so a strip has no one place on the head: its relief is measured on the strip itself.
+for box, relief in lock_boxes:
+    across = np.gradient(relief, axis=1) * .55
+    along = np.gradient(relief, axis=0) * .12
+    lean = np.stack([-across, -along, np.ones_like(across)], -1)
+    normal[box] = lean / np.linalg.norm(lean, axis=-1, keepdims=True)
+    mask[box] = True
 
 A, D = encode(channels, normal, rough, mask)
 

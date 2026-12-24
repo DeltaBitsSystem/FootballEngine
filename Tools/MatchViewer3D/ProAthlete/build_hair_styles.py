@@ -21,6 +21,8 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
+sys.path.insert(0, str(Path(__file__).parent))
+import hair_groom as G
 CAT = json.loads(Path(__file__).with_name('appearance.json').read_text())
 HL = json.loads((C.OUT / 'kit-report.json').read_text())['hairline']
 LM = {k: Vector(v) for k, v in json.loads((C.OUT / 'body-report.json').read_text())['landmarks'].items()}
@@ -173,7 +175,6 @@ def sphere_frame():
 
 DIRS, ADJ = sphere_frame()
 R_PLAIN = envelope(DIRS, ADJ, CAT['envelopeSmoothing'])
-R_EARS = envelope(DIRS, ADJ, CAT['envelopeSmoothing'] * 4)
 
 
 def thickness(style, p, d, inside):
@@ -188,6 +189,8 @@ def thickness(style, p, d, inside):
     n = noise.noise(p * style['noiseScale'] + Vector((SEED, 0, 0)))
     t = style['base'] + style['crown'] * crown * crest + style['side'] * side * (1 - crest if 'sideFade' in style else 1)
     t += style['front'] * front + style['noise'] * n * (0.3 + 0.7 * crown)
+    # A round mass: it leaves the skin steeply behind the hairline and keeps one thickness over the whole head.
+    t += style.get('puff', 0.0) * math.sqrt(max(0.0, 1 - (1 - min(1.0, max(0.0, inside / 0.045))) ** 2))
     return max(t, style['base'] * 0.5)
 
 
@@ -209,85 +212,53 @@ def add_clumps(bm, style, inside_l):
     bm.normal_update()
 
 
-def add_tail(bm, style, rigid, extra):
-    tail = style['tail']
-    az = math.radians(tail['azimuthDeg'])
-    d = Vector((math.sin(az), -math.cos(az), 0)).normalized()
-    base = Vector((CENTRE.x, CENTRE.y, tail['z'])) + d * 0.085
-    rings, segments, previous = 12, 14, None
-    for k in range(rings + 1):
-        s = k / rings
-        # Gathered at the tie, then the hair falls back and down under its own weight.
-        centre = base + d * (0.035 * math.sin(s * math.pi / 2)) + Vector((0, 0, -tail['length'] * tail['drop'] * s * s))
-        radius = tail['radius'] + (tail['tipRadius'] - tail['radius']) * s ** 1.2
-        axis = (d * 0.6 + Vector((0, 0, -1)) * (0.4 + s)).normalized()
-        u = d.cross(Vector((0, 0, 1))).normalized()
-        w = axis.cross(u).normalized()
-        ring = []
-        for j in range(segments):
-            a = 2 * math.pi * j / segments
-            wob = 1 + 0.08 * math.sin(a * 5 + s * 7)
-            v = bm.verts.new(centre + (u * math.cos(a) + w * math.sin(a)) * radius * wob)
-            v[rigid] = 1.0
-            v[extra] = 1.0
-            ring.append(v)
-        if previous:
-            for j in range(segments):
-                bm.faces.new((previous[j], previous[(j + 1) % segments], ring[(j + 1) % segments], ring[j]))
-        previous = ring
-    tip = bm.verts.new(sum((v.co for v in previous), Vector()) / segments + Vector((0, 0, -0.01)))
-    tip[rigid] = 1.0
-    tip[extra] = 1.0
-    for j in range(segments):
-        bm.faces.new((previous[j], previous[(j + 1) % segments], tip))
-
-
-def add_knot(bm, style, rigid, extra, radius_at):
-    knot = style['knot']
-    az, el = math.radians(knot['azimuthDeg']), math.radians(knot['elevationDeg'])
-    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))).normalized()
-    centre = CENTRE + d * (radius_at(d) + knot['radius'] * 0.7)
-    res = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=knot['radius'])
-    sx, sy, sz = knot['squash']
-    for v in res['verts']:
-        q = v.co.normalized()
-        # Wrapped bands of hair around the knot, so it reads as gathered hair and not as a ball.
-        wrap = 0.12 * math.sin(math.atan2(q.y, q.x) * knot['bands'] + q.z * 8)
-        v.co = centre + Vector((q.x * sx, q.y * sy, q.z * sz)) * knot['radius'] * (1 + wrap * 0.35)
-        v[rigid] = 1.0
-        v[extra] = 1.0
+def add_locks(bm, style, shell, inside_l, rigid, card, uv):
+    """The style's combed locks (hair_groom.py), sharing the shell's mesh so a haircut stays one part."""
+    head = G.Head(CENTRE, DIRS, shell)
+    verts, normals, uvs, faces, free = G.groom(head, style['locks'], lambda p: inside_of(style, Vector(p)), SEED)
+    made = []
+    for co, loose in zip(verts, free):
+        v = bm.verts.new(co)
+        v[inside_l], v[card] = 1.0, 1.0
+        v[rigid] = 1.0 if loose else 0.0
+        made.append(v)
+    for quad in faces:
+        f = bm.faces.new([made[i] for i in quad])
+        for loop, i in zip(f.loops, quad):
+            loop[uv].uv = uvs[i]
+    return dict(zip(made, normals))
 
 
 def build_hair(style):
     bm = ico_sphere()
     inside_l = bm.verts.layers.float.new('fe_hair_inside')
     rigid = bm.verts.layers.float.new('fe_head_rigid')
-    extra = bm.verts.layers.float.new('fe_hair_extra')
-    radii = R_EARS if style.get('coversEars') else R_PLAIN
+    card = bm.verts.layers.float.new('fe_hair_card')
+    uv = bm.loops.layers.uv.new('Locks')
+    radii = R_PLAIN
     fringe = CAT['fringeWidth']
+    shell = []
     for v, d, r in zip(bm.verts, DIRS, radii):
         surface = CENTRE + d * r
         inside = inside_of(style, surface)
         v[inside_l] = inside
         lift = thickness(style, surface, d, inside) * smooth(-fringe * .25, fringe, inside)
-        v.co = CENTRE + d * (r + max(lift, CAT['outsideLift']))
+        shell.append(r + max(lift, CAT['outsideLift']))
+        v.co = CENTRE + d * shell[-1]
     # Faces wholly past the fringe never show hair; the fringe itself fades out in the painted coverage.
     dead = [f for f in bm.faces if all(v[inside_l] < -fringe for v in f.verts)]
     bmesh.ops.delete(bm, geom=dead, context='FACES')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
 
-    def radius_at(direction):
-        i = max(range(len(DIRS)), key=lambda k: DIRS[k].dot(direction))
-        return radii[i] + thickness(style, CENTRE + direction * radii[i], direction, 0.05)
-
     if 'clumps' in style:
         add_clumps(bm, style, inside_l)
-    if 'tail' in style:
-        add_tail(bm, style, rigid, extra)
-    if 'knot' in style:
-        add_knot(bm, style, rigid, extra, radius_at)
     bm.normal_update()
+    locks = add_locks(bm, style, shell, inside_l, rigid, card, uv) if 'locks' in style else {}
+    # New vertices take the slots of deleted ones, so the order of creation is not the order of the mesh.
+    normals = [tuple(locks.get(v, v.normal)) for v in bm.verts]
     obj = new_object(f"FE Hair {style['id']}", bm, 'FE hair')
+    # The locks carry the round of the head in their normals; their own planes would light each one as a scrap of paper.
+    obj.data.normals_split_custom_set_from_vertices(normals)
     bind(obj)
     return obj
 

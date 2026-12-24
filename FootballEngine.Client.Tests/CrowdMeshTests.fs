@@ -43,23 +43,52 @@ let private loadOk path =
 let tests =
     testList
         "CrowdMesh"
-        [ test "the committed crowd.bin loads with the counts of the v3 file it was converted from" {
+        [ test "the committed crowd.bin holds a person for every share of the stands, lighter at each level" {
               let data = loadOk committed
 
-              Expect.equal data.Variants.Length 4 "variants"
-              Expect.equal data.Vertices.Length 17514 "vertices"
-              Expect.equal data.Indices.Length 49812 "indices"
-              Expect.equal data.Variants[0].Lod0Count 9984u "variant 0 LOD0 indices"
-              Expect.equal data.Variants[3].Lod2First 49188u "variant 3 LOD2 starts"
+              Expect.equal data.Variants.Length StadiumGeometry.crowdPeople "one person per share"
 
-              Expect.isTrue
-                  (data.Indices |> Array.forall (fun index -> int index < data.Vertices.Length))
-                  "every index addresses a vertex"
+              for variant in data.Variants do
+                  Expect.isGreaterThan variant.Lod0Count (3u * variant.Lod1Count) "the middle distance is far lighter"
+                  Expect.isGreaterThan variant.Lod1Count (3u * variant.Lod2Count) "the far stand is lighter still"
+                  Expect.isGreaterThan variant.Lod2Count 0u "nobody vanishes far away"
+                  // Fifteen hundred people can sit inside the close level at once.
+                  Expect.isLessThan variant.Lod0Count (3u * 3600u) "a close spectator stays in budget"
 
               Expect.isTrue
                   (data.Vertices
-                   |> Array.forall (fun vertex -> vertex.Joints.X >= 0f && vertex.Joints.X <= 3f))
-                  "every vertex is tagged with a variant"
+                   |> Array.forall (fun vertex -> vertex.Joints.X >= 0f && int vertex.Joints.X < data.Variants.Length))
+                  "every vertex is tagged with a person"
+          }
+
+          test "everyone in crowd.bin has his feet on the step, and those on their feet stand above the seated" {
+              let data = loadOk committed
+
+              let reach (variant: CrowdMesh.CrowdVariant) =
+                  let heights =
+                      [| for index in variant.Lod0First .. variant.Lod0First + variant.Lod0Count - 1u ->
+                             let vertex = data.Vertices[int data.Indices[int index]]
+                             struct (vertex.Position.Y, vertex.Surface) |]
+
+                  let eyes =
+                      heights
+                      |> Array.filter (fun struct (_, surface) -> surface = 23u)
+                      |> Array.map (fun struct (height, _) -> height)
+
+                  struct (heights |> Array.map (fun struct (height, _) -> height) |> Array.min, Array.max eyes)
+
+              let people = data.Variants |> Array.map reach
+
+              for struct (low, _) in people do
+                  Expect.isTrue (abs low < 0.01f) $"lowest point {low:F3} m from the step"
+
+              let tallestSeated =
+                  people[.. StadiumGeometry.firstStanding - 1]
+                  |> Array.map (fun struct (_, high) -> high)
+                  |> Array.max
+
+              for struct (_, high) in people[StadiumGeometry.firstStanding ..] do
+                  Expect.isGreaterThan high (tallestSeated + 0.2f) "on his feet"
           }
 
           test "a byte flipped in a copy of the committed file is an Error, not an exception" {

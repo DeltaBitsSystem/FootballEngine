@@ -18,7 +18,7 @@ module private PitchStadium =
     let ofFixture (fixture: FootballEngine.LiveMatch.FixtureContext) =
         let home = fixture.Home
 
-        StadiumIdentity.create home.Stadium home.PrimaryColor home.SecondaryColor
+        StadiumIdentity.create home.Stadium home.PrimaryColor home.SecondaryColor home.Locals
 
 type private PitchBindingState =
     { Binding: MatchPitchBinding

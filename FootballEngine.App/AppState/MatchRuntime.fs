@@ -194,6 +194,9 @@ type private MatchRuntime
               Manager = uint64 (int gs.UserClubId)
               Action = action })
 
+    // Enough of a country's players for its rarer looks to show in a stand, and few enough to find in no time.
+    let localLooks = 200
+
     let buildFixtureContext (job: MatchJob) : FixtureContext option =
         let context = job.Input.Context
 
@@ -227,7 +230,18 @@ type private MatchRuntime
                 domainClub
                 |> Option.map _.Stadium
                 |> Option.defaultWith (fun () -> Stadium.forCapacity (int clubId) 0)
-              Kit = kit }
+              Kit = kit
+              Locals =
+                match domainClub with
+                | None -> Array.empty
+                | Some club ->
+                    gs.Players
+                    |> Map.toSeq
+                    |> Seq.map snd
+                    |> Seq.filter (fun player -> player.Nationality = club.Nationality)
+                    |> Seq.truncate localLooks
+                    |> Seq.map _.Look
+                    |> Seq.toArray }
 
         let playerNames (lineups: FootballEngine.Core.Match.Lineup array) =
             lineups

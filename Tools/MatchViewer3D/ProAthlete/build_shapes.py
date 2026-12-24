@@ -198,7 +198,6 @@ def main():
             first += count
     offsets = np.concatenate([to_gltf(q if isinstance(q, np.ndarray) else q.result()[0]) for q in queries])
     pool.shutdown()
-    assert len(offsets) < 65536, 'vertex indices are 16 bits'
 
     payload, table = bytearray(), []
     for a, axis in enumerate(space.axes):
@@ -208,7 +207,10 @@ def main():
             moved = np.flatnonzero(np.linalg.norm(d, axis=1) > NOTHING)
             scale = float(np.abs(d).max() / 32767) if len(moved) else 1.0
             records = np.empty(len(moved), dtype=[('v', '<u2'), ('d', '<i2', 3)])
-            records['v'], records['d'] = moved, np.round(d[moved] / scale)
+            # Each record counts from the one before, so 16 bits reach every vertex of a pack of any size.
+            steps = np.diff(moved, prepend=0)
+            assert not len(steps) or steps.max() < 65536, 'a run of still vertices is longer than 16 bits'
+            records['v'], records['d'] = steps, np.round(d[moved] / scale)
             entry[side] = {'offset': len(payload), 'count': len(moved), 'scale': scale,
                            'joints': np.round(to_gltf(space.joint[a, s][order]), 6).tolist(),
                            'litres': round(slopes[a][s], 4)}

@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Numerics
 open Expecto
+open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.Client.Match3D
 
@@ -26,7 +27,7 @@ let private giant, second, village =
 let private scenarios = [ "giant", giant; "second", second; "village", village ]
 
 let private identity plan =
-    StadiumIdentity.create plan 0xFF1E5AA8u 0xFFF2C230u
+    StadiumIdentity.create plan 0xFF1E5AA8u 0xFFF2C230u Array.empty
 
 let private built plan =
     match StadiumGeometry.build (kit ()) (identity plan) with
@@ -282,7 +283,7 @@ let tests =
                       Expect.containsAll colours [ palette.Primary; palette.Secondary ] "both club colours")
           testCase "a pale club seats its crowd on the darker club colour" (fun _ ->
               let palette primary secondary =
-                  StadiumIdentity.seatPalette (StadiumIdentity.create giant primary secondary)
+                  StadiumIdentity.seatPalette (StadiumIdentity.create giant primary secondary Array.empty)
 
               let colour packed =
                   StadiumIdentity.linearOfPacked packed Vector3.One
@@ -306,7 +307,7 @@ let tests =
               let white, red = 0xFFFFFFFFu, 0xFFE2353Bu
 
               let seatTints plan primary secondary =
-                  match StadiumGeometry.build kit (StadiumIdentity.create plan primary secondary) with
+                  match StadiumGeometry.build kit (StadiumIdentity.create plan primary secondary Array.empty) with
                   | Error error -> failtest error
                   | Ok build ->
                       let struct (first, count) =
@@ -321,13 +322,53 @@ let tests =
                   Expect.equal pale (seatTints plan red white) "the same seats either way round"
                   let reddish = pale |> Array.filter (fun tint -> tint.X > tint.Y * 2.0f)
                   Expect.isGreaterThan reddish.Length (pale.Length / 2) "the mass is the dark colour"
+          testCase "the crowd takes after the country's own people, older ones gone grey"
+          <| fun () ->
+              let kit = kit ()
+
+              let local =
+                  { PlayerLook.derive LookProfile.neutral (PlayerId 1) with
+                      SkinTone = 7
+                      HairColour = Auburn }
+
+              match StadiumGeometry.build kit (StadiumIdentity.create village 0xFFFFFFFFu 0xFFE2353Bu [| local |]) with
+              | Error error -> failtest error
+              | Ok build ->
+                  let struct (first, count) =
+                      build.PieceInstances[(StadiumKit.pieceIndex kit "seat").Value]
+
+                  let seats =
+                      [| for index in first .. first + count - 1 ->
+                             struct (build.Instances[index * 3 + 1].W, int build.Instances[index * 3 + 2].W) |]
+
+                  Expect.isTrue
+                      (seats |> Array.forall (fun struct (skin, _) -> skin = 6.0f))
+                      "skin tones count from the lightest"
+
+                  let share colour =
+                      let step = AthleteDress.hairColourStep colour
+
+                      float (
+                          seats
+                          |> Array.filter (fun struct (_, person) -> person % 16 = step)
+                          |> Array.length
+                      )
+                      / float seats.Length
+
+                  Expect.isTrue (share Grey > 0.10 && share Grey < 0.22) $"grey {share Grey:F2}"
+                  Expect.floatClose Accuracy.high (share Grey + share Auburn) 1.0 "nobody else's hair"
+                  // The club's white survives beside the red of the seats.
+                  Expect.isTrue
+                      (seats |> Array.forall (fun struct (_, person) -> person / 16 = (1 <<< 18) - 1))
+                      "the club's own colour reaches every spectator"
+
           testCase "a corner flag flies the club's strong colour: a white club's flag takes its dark second colour"
           <| fun () ->
               let kit = kit ()
               let white, red, blue = 0xFFFFFFFFu, 0xFFE2353Bu, 0xFF1D3F9Au
 
               let flagTints primary secondary =
-                  match StadiumGeometry.build kit (StadiumIdentity.create giant primary secondary) with
+                  match StadiumGeometry.build kit (StadiumIdentity.create giant primary secondary Array.empty) with
                   | Error error -> failtest error
                   | Ok build ->
                       let struct (first, count) =
