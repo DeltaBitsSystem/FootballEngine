@@ -138,6 +138,182 @@ module Ui =
 
             context.Canvas.PopClip())
 
+    // The woven ends are a little longer than the scarf is wide, and the threads of the fringe thin enough to look loose.
+    let private scarfEnd = 0.95f
+    let private fringeLength = 0.22f
+    let private fringeThread = 3f
+
+    // Under this ratio the club's second colour cannot be told from its first, and the trim takes its place.
+    let private weaveContrast = 1.5
+
+    // Wool gives back less light than a lit white panel, falls darker towards its lower fold and shows its rows of
+    // stitches up close.
+    let private woolShade = Palette.color "#0A1020"
+    let private woolTop = 0.05f
+    let private woolBottom = 0.24f
+    let private stitchRow = 3f
+    let private stitchDepth = 0.06f
+
+    let private drawScarf (canvas: ICanvas) (bounds: Rect) (ground: Color) (weave: Color) (pattern: KitPattern) =
+        let size = bounds.Height
+        let fringe = size * fringeLength
+        let tip = size * scarfEnd
+        let wool = bounds.Width - fringe * 2f
+
+        let block x y w h color =
+            canvas.DrawRect({ X = x; Y = y; Width = w; Height = h }, Some(fill color), None)
+
+        block (bounds.X + fringe) bounds.Y wool size ground
+
+        for start in [ bounds.X + fringe; bounds.Right - fringe - tip ] do
+            match pattern with
+            | Plain -> block (start + tip * 0.4f) bounds.Y (tip * 0.2f) size weave
+            | Stripes ->
+                for index in 0..2 do
+                    block (start + tip * (0.12f + 0.3f * float32 index)) bounds.Y (tip * 0.16f) size weave
+            | Hoops ->
+                for index in 0..1 do
+                    block start (bounds.Y + size * (0.2f + 0.4f * float32 index)) tip (size * 0.2f) weave
+            | Band -> block start (bounds.Y + size * 0.36f) tip (size * 0.28f) weave
+            | Halves -> block start (bounds.Y + size / 2f) tip (size / 2f) weave
+            | Sash ->
+                let point x y : Point =
+                    { X = start + tip * x
+                      Y = bounds.Y + size * y }
+
+                canvas.DrawPath(
+                    Path.Create(
+                        NonZero,
+                        [ PathCommand.MoveTo(point 0.15f 0f)
+                          PathCommand.LineTo(point 0.5f 0f)
+                          PathCommand.LineTo(point 0.85f 1f)
+                          PathCommand.LineTo(point 0.5f 1f)
+                          PathCommand.Close ]
+                    ),
+                    Some(fill weave),
+                    None
+                )
+
+        let threads = int (size / (fringeThread * 2f))
+
+        for start in [ bounds.X; bounds.Right - fringe ] do
+            for index in 0 .. threads - 1 do
+                block
+                    start
+                    (bounds.Y + (float32 index + 0.25f) * size / float32 threads)
+                    fringe
+                    fringeThread
+                    (if index % 2 = 0 then ground else weave)
+
+        for row in 1 .. int (size / stitchRow) - 1 do
+            block (bounds.X + fringe) (bounds.Y + float32 row * stitchRow) wool 1f (woolShade.WithOpacity stitchDepth)
+
+        canvas.DrawRectGradient(
+            bounds,
+            LinearGradient.Vertical(woolShade.WithOpacity woolTop, woolShade.WithOpacity woolBottom),
+            None
+        )
+
+    // A name that would need letters under this share of the asked size is knitted in two rows instead.
+    let private oneRowShare = 0.7f
+
+    /// The name in the widest letters that fit between the woven ends: a club's name is never cut short on its scarf.
+    let private drawScarfName (context: DrawContext) (name: string) (color: Color) (textSize: float32) =
+        let bounds = context.Bounds
+        let room = bounds.Width - 2f * bounds.Height * (scarfEnd + fringeLength) - 8f
+
+        let widthAt size row =
+            (context.Canvas.MeasureText(row, Palette.display size color)).Width
+
+        let fitted rows =
+            rows
+            |> List.map (fun row -> textSize * min 1f (room / widthAt textSize row))
+            |> List.min
+
+        let rows =
+            match name.Split ' ' |> List.ofArray with
+            | _ :: _ :: _ as words when fitted [ name ] < textSize * oneRowShare ->
+                [ 1 .. words.Length - 1 ]
+                |> List.map (fun cut ->
+                    [ words |> List.truncate cut |> String.concat " "
+                      words |> List.skip cut |> String.concat " " ])
+                |> List.minBy (List.map (widthAt textSize) >> List.max)
+            | _ -> [ name ]
+
+        let size = min (fitted rows) (bounds.Height * 0.8f / float32 rows.Length)
+        let style = Palette.display size color
+        let rowHeight = size * 1.05f
+        let top = bounds.Y + (bounds.Height - rowHeight * float32 rows.Length) / 2f
+
+        rows
+        |> List.iteri (fun index row ->
+            let metrics = context.Canvas.MeasureText(row, style)
+
+            context.Canvas.DrawText(
+                row,
+                { X = bounds.X + (bounds.Width - metrics.Width) / 2f
+                  Y =
+                    top
+                    + rowHeight * float32 index
+                    + (rowHeight - metrics.Height) / 2f
+                    + metrics.Baseline },
+                style
+            ))
+
+    /// The colours of a club's scarf: the wool, the pattern woven into it and the letters of the name.
+    let scarfColors (kit: ClubKit) (textSize: float32) : Color * Color * Color =
+        let ground = Palette.color kit.Primary
+        let secondary = Palette.color kit.Secondary
+        let trim = Palette.color kit.Trim
+
+        let weave =
+            if Contrast.ratio secondary ground >= weaveContrast then
+                secondary
+            else
+                trim
+
+        // The club's own second colour when it can be read on the first, and black or white when it cannot.
+        let letters =
+            if Contrast.ratio weave ground >= Contrast.requiredRatio textSize true then
+                weave
+            else
+                [ Palette.color "#FFFFFF"; Palette.color "#0A1020" ]
+                |> List.maxBy (fun color -> Contrast.ratio color ground)
+
+        ground, weave, letters
+
+    /// A club as its supporters carry it: a scarf in the pattern of its shirt with the name knitted in the middle. It
+    /// stands for a club wherever the club is the subject, so the screen takes the colours of whoever is playing.
+    let scarf (kit: ClubKit) (name: string) (size: float32) (textSize: float32) (props: Prop list) : Element =
+        let ground, weave, letters = scarfColors kit textSize
+
+        Drawing.create ([ widthFill; height size; shrink 0f; accessibleName name ] @ props) (fun context ->
+            drawScarf context.Canvas context.Bounds ground weave kit.Pattern
+            drawScarfName context (name.ToUpperInvariant()) letters textSize)
+
+    /// A leaf of a desk calendar: the month over the day something ends, in the colour of what is at stake.
+    let calendarLeaf (month: string) (day: string) (color: Color) : Element =
+        let ink =
+            [ Palette.color "#FFFFFF"; Palette.color "#0A1020" ]
+            |> List.maxBy (fun ink -> Contrast.ratio ink color)
+
+        vstack
+            [ width 46f
+              shrink 0f
+              cornerRadius 6f
+              overflow Overflow.Hidden
+              background (fill Palette.bgElevated) ]
+            [ hstack
+                  [ widthFill
+                    height 16f
+                    align Align.Center
+                    justify Justify.Center
+                    background (fill color) ]
+                  [ label (Palette.bodyBold 10f ink) (month.ToUpperInvariant()) [ textMaxLines 1 ] ]
+              hstack
+                  [ widthFill; height 30f; align Align.Center; justify Justify.Center ]
+                  [ label (Palette.display 22f Palette.textMain) day [ textMaxLines 1 ] ] ]
+
     let private shirtOutline: (float32 * float32) list =
         [ 16f, 4f
           10f, 6f
@@ -367,13 +543,7 @@ module Ui =
               background (fill (if active then Palette.bgCardHover else Color.Transparent))
               cursor Fenix.Platform.Cursor.Hand
               onClick action ]
-            ([ hstack
-                   [ width 3f
-                     height 18f
-                     cornerRadius 2f
-                     background (fill (if active then Palette.accent else Color.Transparent)) ]
-                   []
-               UiIcons.draw kind 17f (if active then Palette.accent else Palette.textMuted)
+            ([ UiIcons.draw kind 17f (if active then Palette.accent else Palette.textMuted)
                label
                    (Palette.body 13f (if active then Palette.textMain else Palette.textSub))
                    labelText
@@ -424,16 +594,6 @@ module Ui =
             [ background (fill Palette.bgElevated); paddingVertical 9f ]
             [ for title in titles ->
                   label (Palette.bodyBold 10f Palette.textDim) (title.ToUpperInvariant()) [ textMaxLines 1 ] ]
-
-    /// The accent edge that marks the selected line of a list.
-    let selectionMark (selected: bool) (markHeight: float32) : Element =
-        hstack
-            [ width 3f
-              height markHeight
-              cornerRadius 2f
-              shrink 0f
-              background (fill (if selected then Palette.accent else Color.Transparent)) ]
-            []
 
     /// A result as a coloured letter, from the point of view of the club it belongs to.
     let resultChip (outcome: MatchOutcomeTag) (size: float32) : Element =

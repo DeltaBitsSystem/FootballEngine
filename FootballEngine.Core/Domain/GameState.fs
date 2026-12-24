@@ -341,13 +341,18 @@ module GameState =
     let isUserFixture (gs: GameState) (fixture: MatchFixture) : bool =
         managedClub gs |> Option.exists (fun club -> MatchFixture.involves club fixture)
 
-    let getUserNextFixture (gs: GameState) : (MatchId * MatchFixture) option =
+    let private userPending (gs: GameState) =
         gs.Competitions
         |> Map.toSeq
         |> Seq.collect (fun (_, comp) -> comp.Fixtures |> Map.toSeq)
         |> Seq.filter (fun (_, f) -> MatchFixture.isPending f && isUserFixture gs f)
         |> Seq.sortBy (fun (_, f) -> f.ScheduledDate)
-        |> Seq.tryHead
+
+    let getUserNextFixture (gs: GameState) : (MatchId * MatchFixture) option = userPending gs |> Seq.tryHead
+
+    /// The user's next match once `played` is behind him. Its result counts as pending until he records it.
+    let getUserFixtureAfter (played: MatchId) (gs: GameState) : (MatchId * MatchFixture) option =
+        userPending gs |> Seq.tryFind (fun (id, _) -> id <> played)
 
     let getLineup (clubId: ClubId) (gs: GameState) : Lineup option =
         match gs.Clubs |> Map.tryFind clubId, headCoach clubId gs with

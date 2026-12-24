@@ -19,6 +19,7 @@ First public snapshot after months of private development.
 * English and Spanish interface.
 * Your manager has a character: abilities that grow from what you did, a name you earn or lose, a standing in each country, and goals your career sets you. The "Your career" page explains each one.
 * Every club has its own stadium, drawn from architectural rules, in a town of its own. The board can extend or roof a stand, close the corners or move to a new ground.
+* Clubs appear as knitted scarves in the pattern of their shirt, in the sidebar, before and after a match, and on the front page. What needs an answer shows its last day on a calendar leaf.
 
 ### Changed
 

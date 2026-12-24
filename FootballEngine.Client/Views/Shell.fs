@@ -47,28 +47,14 @@ module Shell =
                 Ui.competitionLink leagueText compId (Palette.body 12f Palette.textSub) dispatch []
             | _ -> label (Palette.body 12f Palette.textSub) leagueText [ textMaxLines 1 ]
 
-        hstack
+        vstack
             [ widthFill
-              padding 12f
-              gap 12f
-              cornerRadius 7f
-              align Align.Center
-              background (fill Palette.bgCard)
-              borderLeft
-                  { Width = 4f
-                    Color = Palette.color kit.Primary }
+              gap 8f
+              paddingVertical 6f
               cursor Fenix.Platform.Cursor.Hand
-              onClick (fun () -> dispatch (Navigate Route.Home)) ]
-            [ Ui.crest kit 44f
-              vstack
-                  [ gap 2f; flex 1f ]
-                  [ Ui.clubLink
-                        (Formatters.clubName gs gs.UserClubId)
-                        gs.UserClubId
-                        (Palette.display 22f Palette.textMain)
-                        dispatch
-                        []
-                    leagueElement ] ]
+              onClick (fun () -> dispatch (Navigate(Route.Club gs.UserClubId))) ]
+            [ Ui.scarf kit (Formatters.clubName gs gs.UserClubId) 44f 21f []
+              hstack [ widthFill; justify Justify.Center ] [ leagueElement ] ]
 
     let private unemployedCard (gs: GameState) (dispatch: Msg -> unit) : Element =
         hstack

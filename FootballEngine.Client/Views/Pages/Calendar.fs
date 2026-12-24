@@ -142,15 +142,12 @@ module CalendarView =
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () ->
                   dispatch (CalendarMsg(CalendarMsg.SelectFixture(if selected then None else Some fixture.Id)))) ]
-            [ hstack
-                  [ width 4f
-                    height 46f
-                    cornerRadius 2f
-                    background (fill (if isNext then Palette.accent else Color.Transparent)) ]
-                  []
-              vstack
+            [ vstack
                   [ width 56f; align Align.Center; gap 0f ]
-                  [ label (Palette.display 26f Palette.textMain) (fixture.ScheduledDate.ToString("dd")) []
+                  [ label
+                        (Palette.display 26f (if isNext then Palette.accent else Palette.textMain))
+                        (fixture.ScheduledDate.ToString("dd"))
+                        []
                     label (Palette.body 11.5f Palette.textMuted) (fixture.ScheduledDate.ToString("ddd", culture ())) [] ]
               // Home and away meet at a fixed centre, so a column of fixtures reads as a fixture list.
               hstack

@@ -89,7 +89,7 @@ module ScoutingView =
              @ reports)
 
     let private candidateTracks =
-        [ Dim.Px 3f; Dim.Px 54f; Dim.Fr 2f; Dim.Fr 1.6f; Dim.Fr 0.6f; Dim.Fr 1.2f ]
+        [ Dim.Px 54f; Dim.Fr 2f; Dim.Fr 1.6f; Dim.Fr 0.6f; Dim.Fr 1.2f ]
 
     let private clubNameOf (gs: GameState) (player: Player) : string =
         Player.clubOf player
@@ -106,8 +106,7 @@ module ScoutingView =
               background (fill (if selected then Palette.bgCardHover else Color.Transparent))
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (TransferMsg(SelectScoutingPlayer(Some player.Id)))) ]
-            [ Ui.selectionMark selected 24f
-              hstack [] [ Ui.positionBadge player.Position ]
+            [ hstack [] [ Ui.positionBadge player.Position ]
               label
                   (Palette.bodyBold 13f (if selected then Palette.accent else Palette.textMain))
                   player.Name

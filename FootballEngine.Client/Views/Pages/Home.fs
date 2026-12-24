@@ -31,11 +31,8 @@ module Home =
         else
             fixture.HomeClubId
 
-    let private teamLine (gs: GameState) (clubId: ClubId) (color: Color) =
-        hstack
-            [ gap 12f; align Align.Center ]
-            [ Ui.crest (ClubIdentity.kitOf gs clubId) 38f
-              Label.title (Formatters.clubName gs clubId) ([ fontSize 34f; foreground color ] @ [ textMaxLines 1 ]) ]
+    let private teamLine (gs: GameState) (clubId: ClubId) =
+        Ui.scarf (ClubIdentity.kitOf gs clubId) (Formatters.clubName gs clubId) 54f 32f []
 
     /// Link-style action in a panel header or footer; the label is uppercase like the other controls.
     let private linkLabel (text: string) (action: unit -> unit) : Element =
@@ -75,10 +72,7 @@ module Home =
                               .ToUpperInvariant())
                           []
                   // One club under the other: side by side, two long names never fit beside the rival coach.
-                  vstack
-                      [ gap 6f; widthFill ]
-                      [ teamLine gs fixture.HomeClubId Palette.textMain
-                        teamLine gs fixture.AwayClubId Palette.textSub ]
+                  vstack [ gap 10f; widthFill ] [ teamLine gs fixture.HomeClubId; teamLine gs fixture.AwayClubId ]
                   Ui.body
                       14f
                       Palette.textMuted
@@ -130,8 +124,7 @@ module Home =
               border (stroke Palette.borderLight)
               cornerRadius 10f
               overflow Overflow.Hidden ]
-            [ hstack [ width 4f; shrink 0f; background (fill Palette.accent) ] []
-              hstack
+            [ hstack
                   [ widthFill; padding 22f; gap 24f; align Align.Start ]
                   [ vstack
                         [ flex 1f; gap 14f ]
@@ -160,7 +153,7 @@ module Home =
         match (due.Date - today.Date).Days with
         | days when days <= 0 -> es' "Hoy" "Today"
         | 1 -> es' "Hasta mañana" "Until tomorrow"
-        | days when days <= 60 -> es' $"Hasta el {longDate due}" $"Until {longDate due}"
+        | days when days <= 60 -> es' $"En {days} días" $"In {days} days"
         | days -> es' $"En {days / 30} meses" $"In {days / 30} months"
 
     /// What needs the manager today, worst to leave first, each with its last day, what happens if he leaves it and the
@@ -178,7 +171,18 @@ module Home =
                   paddingVertical 10f
                   align Align.Center
                   borderBottom (stroke Palette.border) ]
-                [ hstack [ width 4f; height 40f; shrink 0f; cornerRadius 2f; background (fill color) ] []
+                [ match matter.Due with
+                  | Some due -> Ui.calendarLeaf (due.ToString("MMM", Localization.culture ())) (string due.Day) color
+                  | None ->
+                      hstack
+                          [ width 46f
+                            height 46f
+                            shrink 0f
+                            cornerRadius 6f
+                            align Align.Center
+                            justify Justify.Center
+                            background (fill Palette.bgElevated) ]
+                          [ UiIcons.draw IconKind.Mail 20f color ]
                   vstack
                       [ gap 3f; flex 1f; minWidth 0f ]
                       [ Ui.bold 15f Palette.textMain matter.Title [ widthFill; textMaxLines 1 ]
@@ -787,12 +791,7 @@ module Home =
                             )
                             cursor Fenix.Platform.Cursor.Hand
                             onClick (fun () -> dispatch (ChangeLeague competitionId)) ]
-                          [ hstack
-                                [ width 3f
-                                  heightFill
-                                  background (fill (if isActive then Palette.accent else Color.Transparent)) ]
-                                []
-                            Ui.label
+                          [ Ui.label
                                 (if isActive then
                                      Palette.bodyBold 12f Palette.accent
                                  else

@@ -68,7 +68,30 @@ let private stateOf (gs: GameState) =
 let tests =
     testList
         "Agenda"
-        [ testCase "a quiet day has nothing on the list"
+        [ testCase "a match just played is not the next one, though its result is still to be recorded"
+          <| fun _ ->
+              let gs = quiet ()
+
+              match GameState.getUserNextFixture gs with
+              | None -> failtest "the career has no fixtures"
+              | Some(played, fixture) ->
+                  match GameState.getUserFixtureAfter played gs with
+                  | None -> failtest "the career has a single fixture"
+                  | Some(next, after) ->
+                      Expect.notEqual next played "another match"
+                      Expect.isGreaterThanOrEqual after.ScheduledDate fixture.ScheduledDate "later on"
+
+          testCase "every club's name can be read on its scarf"
+          <| fun _ ->
+              let gs = quiet ()
+
+              for club in gs.Clubs.Values do
+                  let ground, _, letters =
+                      FootballEngine.Views.Ui.scarfColors (ClubIdentity.kitOf gs club.Id) 21f
+
+                  Expect.isGreaterThanOrEqual (Fenix.Core.Contrast.ratio letters ground) 3.0 club.Name
+
+          testCase "a quiet day has nothing on the list"
           <| fun _ -> Expect.isEmpty (Agenda.today (quiet ()) true) "nobody waits for him"
 
           testCase "what may cost a player comes before a chance that runs out sooner"

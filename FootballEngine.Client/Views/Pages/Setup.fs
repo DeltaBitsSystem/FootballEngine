@@ -413,12 +413,7 @@ module SetupView =
               borderBottom (stroke Palette.border)
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> send (SetupMsg.SelectClub club.Name) dispatch) ]
-            [ hstack
-                  [ width 3f
-                    height 46f
-                    background (fill (if selected then Palette.accent else Color.Transparent)) ]
-                  []
-              label (Palette.body 12f Palette.textMuted) (string (index + 1)) [ width 26f; textAlign TextAlign.Right ]
+            [ label (Palette.body 12f Palette.textMuted) (string (index + 1)) [ width 26f; textAlign TextAlign.Right ]
               label
                   (Palette.bodyBold 14f (if selected then Palette.accent else Palette.textMain))
                   club.Name

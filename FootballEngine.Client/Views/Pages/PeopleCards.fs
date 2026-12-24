@@ -42,15 +42,15 @@ module PeopleCards =
                     [ Label.overline (tr "Lo que recuerda de vos" "What he remembers of you") [ foreground tone ]
                       Ui.bold 14f Palette.textMain (MemoryText.feeling engine.Memory trust) [ textWrap true ]
                       for memory in remembered |> List.sortByDescending _.Date do
-                          let color =
+                          let icon, color =
                               if memory.Weight > 0 then
-                                  Palette.success
+                                  IconKind.CircleArrowUp, Palette.success
                               else
-                                  Palette.danger
+                                  IconKind.CircleArrowDown, Palette.danger
 
                           hstack
                               [ widthFill; gap 10f; align Align.Start; paddingVertical 3f ]
-                              [ hstack [ width 3f; height 32f; shrink 0f; cornerRadius 2f; background (fill color) ] []
+                              [ UiIcons.draw icon 18f color
                                 vstack
                                     [ flex 1f; minWidth 0f; gap 1f ]
                                     [ Ui.body 13f Palette.textMain (MemoryText.said memory.Kind) [ textWrap true ]

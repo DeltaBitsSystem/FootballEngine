@@ -149,12 +149,6 @@ module InboxView =
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (InboxMsg(InboxMsg.SelectMessage message.Id))) ]
             [ hstack
-                  [ width 3f
-                    height 34f
-                    cornerRadius 2f
-                    background (fill (if selected then color else Color.Transparent)) ]
-                  []
-              hstack
                   [ width 30f
                     height 30f
                     cornerRadius 8f

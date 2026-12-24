@@ -151,13 +151,6 @@ module MatchView =
               B = lift b
               A = 255uy }
 
-    let private clubKitColor (gs: GameState) clubId (fallback: Color) =
-        gs.Clubs
-        |> Map.tryFind clubId
-        |> Option.bind _.Kit
-        |> Option.map (fun kit -> Palette.color kit.Primary)
-        |> Option.defaultValue fallback
-
     // ── Live match helpers ──────────────────────────────────────────
 
     let private statusText status =
@@ -1823,24 +1816,17 @@ module MatchView =
 
     /// The fixture as a scoreboard: both clubs at the same distance from the centre, whatever their names measure.
     let private scoreboard (gs: GameState) (fixture: MatchFixture) : Element =
-        let name clubId =
-            label (Palette.display 34f Palette.textMain) (clubName gs clubId) [ textMaxLines 1 ]
-
-        let crest clubId =
-            Ui.crest (ClubIdentity.kitOf gs clubId) 52f
+        let side clubId =
+            Ui.scarf (ClubIdentity.kitOf gs clubId) (clubName gs clubId) 58f 32f [ flex 1f; minWidth 0f ]
 
         Card.create
             [ widthFill; padding 24f; gap 14f; align Align.Center ]
             [ text 13f Palette.accent $"{competitionName gs fixture} · {dateText fixture.ScheduledDate}"
               hstack
                   [ widthFill; gap 24f; align Align.Center ]
-                  [ hstack
-                        [ flex 1f; gap 16f; align Align.Center; justify Justify.End ]
-                        [ name fixture.HomeClubId; crest fixture.HomeClubId ]
+                  [ side fixture.HomeClubId
                     label (Palette.display 40f Palette.textDim) (tr TranslationKey.MatchVersus) []
-                    hstack
-                        [ flex 1f; gap 16f; align Align.Center ]
-                        [ crest fixture.AwayClubId; name fixture.AwayClubId ] ] ]
+                    side fixture.AwayClubId ] ]
 
     /// Where both sides stand before kickoff: league place, points, goal difference and the last results.
     let private headToHead (gs: GameState) (fixture: MatchFixture) : Element =
@@ -2476,20 +2462,11 @@ module MatchView =
             |> Option.map (fun report -> scorers gs report side)
             |> Option.defaultValue []
 
-        let side clubId (color: Color) (alignment: Align) (lines: string list) : Element =
+        let side clubId (alignment: Align) (lines: string list) : Element =
             vstack
-                [ gap 8f; align (if alignment = Align.End then Align.End else Align.Start) ]
-                ([ hstack
-                       [ gap 12f; align Align.Center ]
-                       [ vstack
-                             [ width 8f
-                               height 34f
-                               cornerRadius 4f
-                               background (fill color)
-                               border (stroke Palette.borderLight) ]
-                             []
-                         label (Palette.display 30f Palette.textMain) (clubName gs clubId) [] ] ]
-                 @ (lines |> List.map (fun line -> label (Palette.body 14f Palette.textSub) line [])))
+                [ flex 1f; minWidth 0f; gap 10f; align alignment ]
+                (Ui.scarf (ClubIdentity.kitOf gs clubId) (clubName gs clubId) 58f 32f []
+                 :: (lines |> List.map (fun line -> label (Palette.body 14f Palette.textSub) line [])))
 
         let homeScore, awayScore = score
 
@@ -2503,22 +2480,14 @@ module MatchView =
                    |> String.concat " · ")
               hstack
                   [ widthFill; gap 28f; align Align.Start; justify Justify.Center ]
-                  [ side
-                        fixture.HomeClubId
-                        (clubKitColor gs fixture.HomeClubId Palette.accent)
-                        Align.End
-                        (goals ClubSide.Home)
+                  [ side fixture.HomeClubId Align.End (goals ClubSide.Home)
                     vstack
                         [ paddingHorizontal 22f
                           paddingVertical 6f
                           cornerRadius 10f
                           background (fill Palette.bgElevated) ]
                         [ label (Palette.display 56f Palette.textMain) $"{homeScore} – {awayScore}" [] ]
-                    side
-                        fixture.AwayClubId
-                        (clubKitColor gs fixture.AwayClubId Palette.accentAlt)
-                        Align.Start
-                        (goals ClubSide.Away) ] ]
+                    side fixture.AwayClubId Align.Start (goals ClubSide.Away) ] ]
 
     /// Three high-signal causal cards right below the post-match scoreboard: the decisive moment with one-click replay,
     /// the real chance/possession edge from the engine report, and the immediate career impact (table + next opponent).
@@ -2541,7 +2510,6 @@ module MatchView =
                 report.Away, report.Home
 
         let digestCard (heading: string) (accent: Color) (body: Element list) : Element =
-            // The accent bar stretches with its card; heightFill here would ask for the scroll column's unbounded height.
             hstack
                 [ widthFill
                   flex 1f
@@ -2550,8 +2518,7 @@ module MatchView =
                   background (fill Palette.bgCard)
                   border (stroke Palette.borderLight)
                   overflow Overflow.Hidden ]
-                [ vstack [ width 3f; background (fill accent) ] []
-                  vstack
+                [ vstack
                       [ widthFill; flex 1f; gap 8f; padding 16f ]
                       (label (Palette.bodyBold 11f accent) (heading.ToUpperInvariant()) [] :: body) ]
 
@@ -2629,7 +2596,7 @@ module MatchView =
                         [ "rank", string (idx + 1); "points", string row.Points; "gd", gdText ]))
 
         let nextFixtureLine =
-            match GameState.getUserNextFixture gs with
+            match GameState.getUserFixtureAfter matchId gs with
             | Some(_, nextFix) ->
                 let oppId =
                     if nextFix.HomeClubId = gs.UserClubId then
@@ -2646,9 +2613,10 @@ module MatchView =
             digestCard
                 (tr TranslationKey.DigestCareerImpact)
                 Palette.hot
-                [ match standingLine with
-                  | Some line -> yield text 15f Palette.textMain line
-                  | None -> ()
+                [ // Until the result is recorded the table still shows the place he had before the match.
+                  match standingLine with
+                  | Some line when fixture.Played -> yield text 15f Palette.textMain line
+                  | _ -> ()
                   yield text 13f Palette.textSub nextFixtureLine ]
 
         hstack [ widthFill; gap 12f ] [ turningPointCard; edgeCard; impactCard ]

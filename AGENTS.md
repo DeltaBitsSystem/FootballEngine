@@ -204,6 +204,7 @@ These apply to people and agents. They protect work in progress and keep every c
 * **The full build** covers `FootballEngine.slnx` plus the separately built `FootballEngine.Client.Tests` and `FootballEngine.Benchmarks` projects. Report warnings separately from errors.
 * **Read before editing UI.** Read the whole file and match its layout. In Fenix DSL prop lists, align every prop with the first one after `[`.
 * **Indentation errors get whitespace fixes.** In F#, indentation is structure. When the compiler rejects indentation, change only whitespace, copy the column from the neighbouring expression, and keep that fix out of functional changes. Run `git diff --check` afterwards.
+* **Clubs dress the interface, not ornaments.** A club that is the subject of a screen appears as its scarf (`Ui.scarf`), and a date that matters as a calendar leaf (`Ui.calendarLeaf`). A selected row is marked by its background. Do not add coloured edges down the side of cards or rows: they say nothing and make every screen look like a template.
 * **Check UI with real screenshots.** Use the screenshot workflow and look at the images. A successful build proves nothing about layout, language or interaction.
 * **No compatibility layers while in development.** Replace obsolete contracts cleanly. Incompatible saves are rejected with a clear message; user data is never silently deleted or rewritten.
 * **Do not trade scope for speed.** Being economical means reading only what is needed and keeping reports short, never delivering a smaller or cosmetic version of what was asked.

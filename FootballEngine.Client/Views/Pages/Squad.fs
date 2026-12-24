@@ -106,8 +106,7 @@ module SquadView =
         | Available -> []
 
     let private squadTracks =
-        [ Dim.Px 3f
-          Dim.Px 50f
+        [ Dim.Px 50f
           Dim.Fr 2.3f
           Dim.Fr 0.5f
           Dim.Fr 0.7f
@@ -120,8 +119,7 @@ module SquadView =
     let private squadHeader () : Element =
         Ui.tableHeader
             squadTracks
-            [ ""
-              tr TranslationKey.TransferColPos
+            [ tr TranslationKey.TransferColPos
               tr TranslationKey.ColumnPlayer
               tr TranslationKey.SortByAge
               tr TranslationKey.ColumnMorale
@@ -157,8 +155,7 @@ module SquadView =
               borderBottom (stroke (if dragged then Palette.accentAlt else Palette.border))
               cursor Fenix.Platform.Cursor.Hand
               onClick onSelect ]
-            [ Ui.selectionMark selected 30f
-              hstack [] [ Ui.positionBadge player.Position ]
+            [ hstack [] [ Ui.positionBadge player.Position ]
               hstack
                   [ gap 8f; align Align.Center ]
                   (label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]

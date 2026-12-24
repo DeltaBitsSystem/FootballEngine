@@ -306,8 +306,7 @@ module TrainingView =
         Badge.color color (text.ToUpperInvariant()) []
 
     let private trainingTracks =
-        [ Dim.Px 3f
-          Dim.Px 50f
+        [ Dim.Px 50f
           Dim.Fr 2.6f
           Dim.Fr 0.5f
           Dim.Fr 2.2f
@@ -319,8 +318,7 @@ module TrainingView =
     let private trainingHeader () : Element =
         Ui.tableHeader
             trainingTracks
-            [ ""
-              tr TranslationKey.TransferColPos
+            [ tr TranslationKey.TransferColPos
               tr TranslationKey.ColumnPlayer
               tr TranslationKey.SortByAge
               tr TranslationKey.ColumnPlan
@@ -365,8 +363,7 @@ module TrainingView =
               )
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (TrainingMsg(TrainingMsg.SelectPlayer p.Id))) ]
-            [ Ui.selectionMark isSelected 30f
-              hstack [] [ Ui.positionBadge p.Position ]
+            [ hstack [] [ Ui.positionBadge p.Position ]
               hstack
                   [ gap 8f; align Align.Center ]
                   [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1; shrink 1f ]
@@ -392,8 +389,7 @@ module TrainingView =
               paddingTop 12f
               paddingBottom 4f
               align Align.Center ]
-            [ hstack [ width 3f; height 12f; cornerRadius 2f; background (fill Palette.accent) ] []
-              label (Palette.bodyBold 10f Palette.accent) labelText [] ]
+            [ label (Palette.bodyBold 10f Palette.accent) labelText [] ]
 
     let private planCard
         (props: Prop list)

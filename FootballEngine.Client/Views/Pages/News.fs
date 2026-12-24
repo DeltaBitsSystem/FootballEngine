@@ -79,7 +79,7 @@ module NewsView =
         | NewsKind.SeasonPreview _
         | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Palette.hot
 
-    /// One story of the feed. The headline item gets the accent edge and a lifted background, as in the original.
+    /// One story of the feed. The headline item gets larger type and a lifted background.
     let card (gs: GameState) (item: NewsItem) : Element =
         let headline, body = NewsText.render gs item
         let isHeadline = item.Importance = NewsImportance.Headline
@@ -93,11 +93,6 @@ module NewsView =
               background (fill (if isHeadline then Palette.bgCardHover else Palette.bgCard))
               border (stroke Palette.border) ]
             [ hstack
-                  [ width 3f
-                    shrink 0f
-                    background (fill (if isHeadline then Palette.accent else Color.Transparent)) ]
-                  []
-              hstack
                   [ widthFill; gap 16f; padding 16f; align Align.Center ]
                   [ hstack
                         [ gap 6f; shrink 0f ]
