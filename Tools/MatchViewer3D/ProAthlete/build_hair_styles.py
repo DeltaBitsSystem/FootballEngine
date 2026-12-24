@@ -358,9 +358,16 @@ def build_sleeves():
         s = arc_length(line, v.co)
         hem = arc_length(line, hems[side])
         wrist = (line[1] - line[0]).length + (line[2] - line[1]).length
-        if hem - spec_['insideShortSleeve'] < s < wrist - spec_['wristClearance']:
+        if hem - spec_['insideShortSleeve'] < s < wrist:
             keep.add(v)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(v in keep for v in f.verts)], context='FACES')
+    # The cuff ends in a straight cut across the arm: ending it at the body's own faces left a stepped edge.
+    for side in 'LR':
+        _shoulder, elbow, hand = arm_polyline(side)
+        axis = (hand - elbow).normalized()
+        half = [f for f in bm.faces if (f.calc_center_median().x > 0) == (side == 'L')]
+        parts = half + list({e for f in half for e in f.edges}) + list({v for f in half for v in f.verts})
+        bmesh.ops.bisect_plane(bm, geom=parts, plane_co=hand - axis * spec_['wristClearance'], plane_no=axis, clear_outer=True)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.normal_update()
     for v in bm.verts:

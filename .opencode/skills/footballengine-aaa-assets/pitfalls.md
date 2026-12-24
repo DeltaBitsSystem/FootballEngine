@@ -202,3 +202,8 @@ Read once before starting, and append new entries when a session loses time to s
   a tint, so black fades read as bald patches. The scalp between hairs lies in their shade: square its share.
 - **Check the speed before calling a hovering man a bug.** Above about 3 m/s both boots really leave the grass for a few
   frames. The motion audit gives his speed and the height of both soles at that tick; a still picture does not.
+- **An optional garment needs its own cover mark.** The skin under long sleeves was left unmarked because few players
+  wear them, and it came through at the elbow with the hands on the hips. A second mark that counts only for the wearer
+  costs nothing for the rest.
+- **Judge a repeated wall from the pitch and from the roof.** Piers every two metres read as a barcode, and a band under
+  the ceiling was hidden from both lenses. Four metres and one lit opening in two read as a concourse.

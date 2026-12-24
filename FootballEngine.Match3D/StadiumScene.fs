@@ -385,6 +385,8 @@ module StadiumScene =
           Period = live.Clock.Period
           HomeColor = fixture.Home.PrimaryColor
           AwayColor = fixture.Away.PrimaryColor
+          HomeKit = MatchDress.kitOf fixture.Home
+          AwayKit = MatchDress.kitOf fixture.Away
           Clock = BroadcastClock.fromLiveClock live.Clock }
 
     let binding (runtimeId: MatchRuntimeId) (live: LiveMatchState) : MatchPitchBinding =

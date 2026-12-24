@@ -80,6 +80,40 @@ let tests =
                                   Expect.isGreaterThan gaps[0] 0.45 $"{label}: seats overlap"
                                   // A row shares out less than one seat of slack, a few centimetres each; fanning was many times that.
                                   Expect.isLessThan gaps[gaps.Length / 2] 0.56 $"{label}: seats fan out")
+          testCase "nobody's shoes reach through the parapet, and no backrest into the row behind" (fun _ ->
+              let crowd =
+                  Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "crowd.bin")
+                  |> CrowdMesh.load
+                  |> Result.defaultWith failtest
+
+              // Spectators face -z in their own space; a shoe is whatever lies within a hand of the floor.
+              let shoes =
+                  [| for person in crowd.Variants do
+                         for at in person.Lod0First .. person.Lod0First + person.Lod0Count - 1u do
+                             let place = crowd.Vertices[int crowd.Indices[int at]].Position
+
+                             if place.Y < 0.12f then
+                                 float -place.Z |]
+                  |> Array.max
+
+              let backrest =
+                  mesh "seat" 0 |> Array.map (fun (place, _, _) -> float -place.Y) |> Array.max
+
+              for name, layout in layouts.Value do
+                  for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Straight) do
+                      let (px, py), (nx, ny) = (StadiumLayout.frontFrames stand 2.0)[0]
+
+                      for tier in stand.Tiers do
+                          for x, y, _, _, row in StadiumLayout.seatPositions stand tier do
+                              let into =
+                                  (x - px) * nx + (y - py) * ny - tier.FrontOffset - float row * tier.RowDepth
+
+                              Expect.isGreaterThan into shoes $"{name} {stand.Side} row {row}: shoes over the edge"
+
+                              Expect.isLessThan
+                                  (into + backrest)
+                                  tier.RowDepth
+                                  $"{name} {stand.Side} row {row}: the backrest is in the next step")
           testCase "no straight run ends in a strip of two or three seats" (fun _ ->
               for name, layout in layouts.Value do
                   for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Straight) do

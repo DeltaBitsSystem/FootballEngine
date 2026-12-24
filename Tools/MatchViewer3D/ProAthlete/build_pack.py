@@ -88,7 +88,9 @@ def tuck_layers():
     muscle that swells or a joint that twists cannot come out through the shirt."""
     objects = {name: bpy.data.objects[f'FE {name}'] for name in ('Skin', 'Jersey', 'Shorts', 'Socks', 'Boots', 'Sleeve long')}
     report = {}
-    for below, garments in (('Skin', ('Jersey', 'Shorts', 'Socks', 'Boots')), ('Shorts', ('Jersey',)), ('Sleeve long', ('Jersey',))):
+    # Not everybody wears long sleeves, so what they alone cover is kept apart.
+    for below, garments, attribute in (('Skin', ('Jersey', 'Shorts', 'Socks', 'Boots'), '_TUCK'), ('Shorts', ('Jersey',), '_TUCK'),
+                                       ('Sleeve long', ('Jersey',), '_TUCK'), ('Skin', ('Sleeve long',), '_SLEEVE')):
         me = objects[below].data
         tuck = [0.0] * len(me.vertices)
         for name in garments:
@@ -138,9 +140,9 @@ def tuck_layers():
             for v in me.vertices:
                 if walls.data[v.index].value >= .5:
                     tuck[v.index] = tuck[near.find(v.co)[1]]
-        layer = me.attributes.new('_TUCK', 'FLOAT', 'POINT')
+        layer = me.attributes.new(attribute, 'FLOAT', 'POINT')
         layer.data.foreach_set('value', tuck)
-        report[below] = sum(t > .5 for t in tuck)
+        report[below + attribute] = sum(t > .5 for t in tuck)
     return report
 
 

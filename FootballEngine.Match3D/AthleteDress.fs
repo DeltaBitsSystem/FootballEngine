@@ -19,6 +19,8 @@ type ShirtLayout =
     {
         TorsoAxisZ: float32
         SleeveFromX: float32
+        /// Above this height a sleeve's trim is the short cuff's, which a long sleeve carries on past.
+        ShortCuffFromY: float32
         StripeWidth: float32
         HoopHeight: float32
         SashHalfWidth: float32
@@ -251,6 +253,7 @@ module AthleteDress =
           Shirt =
             { TorsoAxisZ = number shirt "torsoAxisZ"
               SleeveFromX = number shirt "sleeveFromX"
+              ShortCuffFromY = number shirt "shortCuffFromY"
               StripeWidth = number shirt "stripeWidth"
               HoopHeight = number shirt "hoopHeight"
               SashHalfWidth = number shirt "sashHalfWidth"
@@ -304,7 +307,7 @@ module AthleteDress =
            Vector4(shirt.StripeWidth, shirt.HoopHeight, shirt.SashHalfWidth, shirt.SleeveFromX)
            Vector4(shirt.BandCentreY, shirt.BandHalfHeight, catalogue.BeardEdge, catalogue.BrowStrength)
            Vector4(catalogue.FlushTint, catalogue.SkinScatter)
-           Vector4(catalogue.HairSheen, catalogue.HairCrownSheen, catalogue.BeardCover, 0.0f)
+           Vector4(catalogue.HairSheen, catalogue.HairCrownSheen, catalogue.BeardCover, shirt.ShortCuffFromY)
            shirt.ShortsNumber
            shirt.Crest
            yield! catalogue.SkinTones |> Array.map (fun tone -> Vector4(tone, 1.0f))
@@ -339,7 +342,7 @@ module AthleteDress =
 
         [| Vector4(outfit.Shirt, patternCode outfit.Pattern)
            Vector4(outfit.Secondary, float32 outfit.Number)
-           Vector4(outfit.Trim, 0.0f)
+           Vector4(outfit.Trim, (if look.Sleeves = LongSleeves then 1.0f else 0.0f))
            Vector4(outfit.Shorts, 0.0f)
            Vector4(outfit.Socks, 0.0f)
            Vector4(skin, AthleteShape.definition athlete.Physique)

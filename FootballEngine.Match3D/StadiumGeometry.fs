@@ -156,6 +156,70 @@ module StadiumGeometry =
     let private bandRelief = 0.06
     let private mullionHalf = 0.06
 
+    /// Rhythm of a plain wall between tiers, in wall frames: a pier at the first of each four, then two frames open to
+    /// the concourse and two closed, with another pier between.
+    let private wallRhythm = 4
+    let private pierHalf = 0.28
+    let private pierRelief = 0.3
+    // An opening is narrower than the gap between its piers, and lower than the ceiling.
+    let private jamb = 0.3
+    let private lintel = 0.45
+    // Warm and far dimmer than a floodlight: by day a dark doorway, at night a lit corridor.
+    let private corridorLight = Vector3(0.0021f, 0.0015f, 0.0009f)
+    // Under this height there is no room for an opening above the heads of the last row.
+    let private lowestConcourse = 1.6
+
+    /// Points along a wall at an offset behind the front line, with the wall's direction there, on its own chords:
+    /// posts placed on the arc would sink behind the flat panes.
+    let private along (stand: StadiumLayout.Stand) (offset: float) (step: float) =
+        [| for (ax, ay), (bx, by) in
+               StadiumLayout.frontFrames stand frameStep
+               |> Array.map (fun ((px, py), (nx, ny)) -> px + nx * offset, py + ny * offset)
+               |> Array.pairwise do
+               let chord = Math.Sqrt((bx - ax) ** 2.0 + (by - ay) ** 2.0)
+               let tx, ty = (bx - ax) / chord, (by - ay) / chord
+               let count = max 1 (int (Math.Round(chord / step)))
+
+               for k in 0 .. count - 1 do
+                   let at = chord * float k / float count
+                   struct (ax + tx * at, ay + ty * at, tx, ty, chord / float count) |]
+
+    /// The back of a stand without boxes: concrete piers with openings to the concourse between every second pair.
+    let private concourseWall (out: StadiumMesh) (stand: StadiumLayout.Stand) (back: float) (z0: float) (z1: float) =
+        extrude out (out.Material "painted_steel:charcoal") stand [| back, z0; back, z1 |]
+
+        if z1 - z0 >= lowestConcourse then
+            let concrete = out.Material "concrete"
+            let corridor = out.Painted("lamp_lens", corridorLight)
+
+            along stand back frameStep
+            |> Array.iteri (fun index (struct (px, py, tx, ty, gap)) ->
+                // Towards the pitch.
+                let nx, ny = -ty, tx
+
+                let point side into z =
+                    point (px + tx * side + nx * into) (py + ty * side + ny * into) z
+
+                let ahead = Vector3(float32 nx, float32 ny, 0.0f)
+                let beside = Vector3(float32 tx, float32 ty, 0.0f)
+
+                let face material outward a b c d =
+                    out.Face(material, a, b, c, d, outward, 2.0f)
+
+                let place = index % wallRhythm
+
+                if place % 2 = 0 then
+                    let l, r, o = -pierHalf, pierHalf, pierRelief
+                    face concrete ahead (point l o z0) (point r o z0) (point r o z1) (point l o z1)
+                    face concrete -beside (point l 0.0 z0) (point l o z0) (point l o z1) (point l 0.0 z1)
+                    face concrete beside (point r o z0) (point r 0.0 z0) (point r 0.0 z1) (point r o z1)
+
+                if place < 2 then
+                    let a = if place = 0 then pierHalf + jamb else 0.0
+                    let b = if place = 1 then gap - pierHalf - jamb else gap
+                    let proud, head = 0.03, z1 - lintel
+                    face corridor ahead (point a proud z0) (point b proud z0) (point b proud head) (point a proud head))
+
     /// The wall closing the void between tiers. Glazing reads as dark curtain wall, not see-through glass, because
     /// there is no interior to reveal; sill, head and mullions keep it from being one mirror around the ground.
     let private betweenTiers
@@ -168,7 +232,9 @@ module StadiumGeometry =
         =
         let steel = out.Material "painted_steel:charcoal"
 
-        if not glazed || z1 - z0 <= 2.0 * bandRail then
+        if not glazed then
+            concourseWall out stand back z0 z1
+        elif z1 - z0 <= 2.0 * bandRail then
             extrude out steel stand [| back, z0; back, z1 |]
         else
             let glass =
@@ -192,22 +258,7 @@ module StadiumGeometry =
                    Vector2(0.1f, 1.0f)
                    Vector2(0.1f, 0.0f) |]
 
-            let wall =
-                StadiumLayout.frontFrames stand frameStep
-                |> Array.map (fun ((px, py), (nx, ny)) -> px + nx * face, py + ny * face)
-
-            // Along the glazing's own chords: posts placed on the arc would sink behind the flat panes.
-            let posts =
-                [| for (ax, ay), (bx, by) in Array.pairwise wall do
-                       let chord = Math.Sqrt((bx - ax) ** 2.0 + (by - ay) ** 2.0)
-                       let tx, ty = (bx - ax) / chord, (by - ay) / chord
-                       let bays = max 1 (int (Math.Round(chord / frameStep)))
-
-                       for bay in 0 .. bays - 1 do
-                           let along = chord * float bay / float bays
-                           ax + tx * along, ay + ty * along, tx, ty |]
-
-            for px, py, tx, ty in posts do
+            for struct (px, py, tx, ty, _) in along stand face frameStep do
                 let point side z =
                     point (px + tx * side) (py + ty * side) z
 

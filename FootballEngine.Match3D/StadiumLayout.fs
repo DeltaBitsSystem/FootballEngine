@@ -254,13 +254,17 @@ module StadiumLayout =
                        if vomitoryBlock block then
                            fr.[i] |]
 
+    /// From the front edge of a row to the origin of its seats: the shoes of whoever sits there reach 0.51 m ahead of
+    /// it, and through the parapet if there is less, and the backrest needs 0.265 m of the 0.8 m row behind it.
+    let private seatOffset = 0.53
+
     // Each row holds as many seats as its own arc fits: spacing taken from the front line would fan out.
     let private cornerSeats (st: Stand) (t: Tier) =
         let cx, cy = st.Centre
         let count, wedge = cornerBlocks st t
 
         [| for row in 0 .. t.Rows - 1 do
-               let o = t.FrontOffset + float row * t.RowDepth + 0.45
+               let o = t.FrontOffset + float row * t.RowDepth + seatOffset
                let r = st.Radius + o
                let z = t.BaseHeight + float row * t.Riser
                let usable = wedge * r - aisleWidth
@@ -299,7 +303,7 @@ module StadiumLayout =
             let fr = frontFrames st seatPitch
 
             [| for row in 0 .. t.Rows - 1 do
-                   let o = t.FrontOffset + float row * t.RowDepth + 0.45
+                   let o = t.FrontOffset + float row * t.RowDepth + seatOffset
                    let z = t.BaseHeight + float row * t.Riser
 
                    for i in 0 .. fr.Length - 2 do

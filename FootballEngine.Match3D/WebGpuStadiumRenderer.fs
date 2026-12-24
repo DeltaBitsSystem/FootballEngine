@@ -146,7 +146,11 @@ type WebGpuStadiumRenderer
               Competition = frame.CompetitionName
               HomePrimary = requestedStadium.Primary
               HomeSecondary = requestedStadium.Secondary
-              AwayPrimary = awayPrimary }
+              AwayPrimary = awayPrimary
+              Kits =
+                match requestedDress with
+                | Some dress -> ValueSome(struct (dress.HomeKit, dress.AwayKit))
+                | None -> ValueNone }
 
         if drawnFixture <> Some fixture then
             resources.Value.UploadBoardStrips(BoardArt.strips config assets.BoardTypefaces fixture)

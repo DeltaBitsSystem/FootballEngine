@@ -49,7 +49,8 @@ const FACADE: u32 = 35u;
 const FOLIAGE: u32 = 36u;
 const KIT_LAMP: u32 = 37u;
 // Far past white, so the bloom gives a lit lamp its halo.
-const LAMP_GLOW: vec3<f32> = vec3<f32>(46.0, 48.0, 50.0);
+// It is multiplied by the lamp's own colour, which is how a dim room behind a doorway is lit by the same rule.
+const LAMP_GLOW: vec3<f32> = vec3<f32>(46.0, 49.5, 54.0);
 const WINDOW_GLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.19);
 const WINDOWS_LIT: f32 = 0.38;
 const WINDOW_HALF: vec2<f32> = vec2<f32>(0.20, 0.25);
@@ -297,7 +298,7 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
         }
         if input.surface == ATHLETE_SKIN {
             // Only skin sinks: the two walls of a cloth face opposite ways and would cross.
-            localPosition = vec4<f32>(localPosition.xyz - normalize(localNormal.xyz) * (input.color.x * TUCK_SINK), 1.0);
+            localPosition = vec4<f32>(localPosition.xyz - normalize(localNormal.xyz) * (coverOf(input, root) * TUCK_SINK), 1.0);
         }
     }
     if root == 24u && input.position.y > 2.0 {
@@ -323,6 +324,11 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     return output;
 }
 
+// How far under his clothes a point of an athlete lies: what every kit covers, and his arms if his sleeves are long.
+fn coverOf(input: VertexInput, root: u32) -> f32 {
+    return max(input.color.x, input.color.y * dressValue(dressSlot(root), 2u).w);
+}
+
 @vertex fn shadowVs(input: VertexInput, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
     let vertex = transformVertex(input, instance);
     return camera.lightViewProjection * vec4<f32>(vertex.world, 1.0);
@@ -339,11 +345,12 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
 
 @vertex fn vs(input: VertexInput, @builtin(instance_index) instance: u32) -> VertexOutput {
     var output = transformVertex(input, instance);
-    if output.textured == 1u && input.color.x > 0.0 {
+    let cover = coverOf(input, output.official);
+    if output.textured == 1u && cover > 0.0 {
         // Skin under a shirt keeps its place on the screen and only its depth moves back along the line of sight, so
         // the cloth over it wins the pixel in every pose, however the two were skinned.
         let away = normalize(output.world - camera.position.xyz);
-        output.clipPosition = camera.viewProjection * vec4<f32>(output.world + away * (input.color.x * TUCK_DEPTH), 1.0);
+        output.clipPosition = camera.viewProjection * vec4<f32>(output.world + away * (cover * TUCK_DEPTH), 1.0);
     }
     return output;
 }
@@ -627,7 +634,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         bowl = OPEN_AIR;
     } else if input.surface == KIT_LAMP {
         roughness = input.params.x;
-        emitted = LAMP_GLOW * camera.weather.x;
+        emitted = LAMP_GLOW * input.color.rgb * camera.weather.x;
     } else {
         roughness = input.params.z;
         emitted = ledScreen(input, normal, duvdx, duvdy);
@@ -783,7 +790,9 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     let trim = dressValue(slot, 2u).rgb;
     if material == ATHLETE_JERSEY {
         let footprint = max(length(dBindDx), length(dBindDy));
-        var colour = mix(shirtColour(slot, bind, footprint), trim, texel.g);
+        // Long sleeves run on from the short ones in one cloth, so the short cuff's trim is the shirt's own there.
+        let runsOn = dressValue(slot, 2u).w > 0.5 && abs(bind.x) > dressHeader(4u).w && bind.y > dressHeader(7u).w;
+        var colour = mix(shirtColour(slot, bind, footprint), trim, select(texel.g, 0.0, runsOn));
         let crest = clubCrest(slot, bind, footprint);
         colour = mix(colour, crest.rgb, crest.a);
         let number = shirtNumber(slot, bind, dBindDx, dBindDy);

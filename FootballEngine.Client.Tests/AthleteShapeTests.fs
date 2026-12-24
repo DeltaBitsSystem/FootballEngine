@@ -316,20 +316,28 @@ let tests =
                   || name.StartsWith "elbow"
                   || name.StartsWith "forearm"
 
+              let tucks vertex = drawn[vertex].Color.X
+
               let layers =
-                  [ "skin", tuckedOf "FE Skin", [| "FE Jersey"; "FE Shorts"; "FE Socks"; "FE Boots" |]
+                  [ "skin", tucks, tuckedOf "FE Skin", [| "FE Jersey"; "FE Shorts"; "FE Socks"; "FE Boots" |]
+                    "arms under long sleeves",
+                    (fun vertex -> drawn[vertex].Color.Y),
+                    range (vertexRange "FE Skin")
+                    |> Array.filter (fun s -> drawn[s].Color.Y > 0.99f),
+                    [| "FE Jersey"; "FE Sleeve long" |]
                     "shorts",
+                    tucks,
                     range (vertexRange "FE Shorts")
                     |> Array.filter (fun s -> drawn[s].Color.X > 0.02f && facesOut s),
                     [| "FE Jersey" |] ]
-                  |> List.map (fun (name, tucked, garments) ->
+                  |> List.map (fun (name, cover: int -> float32, tucked, garments) ->
                       let cloth = garments |> Array.collect (vertexRange >> range)
                       Expect.isGreaterThan tucked.Length 150 $"the kit covers a good part of the {name}"
-                      name, tucked, Array.map onArm tucked, cloth, Array.map onArm cloth)
+                      name, cover, tucked, Array.map onArm tucked, cloth, Array.map onArm cloth)
 
               // How far each covered point stands out past the nearest cloth that faces within 60 degrees of its way: the
               // lining faces it, and the cloth under a sleeve faces the ground beside the flank.
-              let past places (tucked: int[]) (tuckedOnArm: bool[]) cloth (clothOnArm: bool[]) =
+              let past places (cover: int -> float32) (tucked: int[]) (tuckedOnArm: bool[]) cloth (clothOnArm: bool[]) =
                   let worn = cloth |> Array.Parallel.map (skinned places)
 
                   tucked
@@ -351,7 +359,7 @@ let tests =
                               height <- Vector3.Dot(at - place, outward)
 
                       // The mark fades in from the hem, and with it how far the renderer moves the point back.
-                      height - drawn[s].Color.X * AthleteMaterial.tuckDepth)
+                      height - cover s * AthleteMaterial.tuckDepth)
 
               let bodies =
                   [ "the base body", asset.Surface.Positions
@@ -363,9 +371,9 @@ let tests =
                       CharacterPose.sampleInto asset clip (clip.Duration * float step / 4.0) world palette 0
 
                       for body, places in bodies do
-                          for layer, tucked, tuckedOnArm, cloth, clothOnArm in layers do
+                          for layer, cover, tucked, tuckedOnArm, cloth, clothOnArm in layers do
                               Expect.isLessThan
-                                  (past places tucked tuckedOnArm cloth clothOnArm |> Array.max)
+                                  (past places cover tucked tuckedOnArm cloth clothOnArm |> Array.max)
                                   0.0f
                                   $"{body}, {name} at {step} quarters: metres of {layer} left in front of the cloth over it"
 

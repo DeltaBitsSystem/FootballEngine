@@ -504,12 +504,17 @@ module CharacterAsset =
                     let uvs = primitive.GetVertexAccessor("TEXCOORD_0").AsVector2Array()
 
                     // How far under a garment each point lies; only the layers a garment covers carry it.
-                    let tuck =
-                        match primitive.GetVertexAccessor "_TUCK" with
+                    let cover (attribute: string) =
+                        match primitive.GetVertexAccessor attribute with
                         | null -> Array.zeroCreate<float32> positions.Count
                         | accessor -> accessor.AsScalarArray() |> Seq.toArray
 
-                    if tuck |> Array.exists (fun value -> not (value >= 0.0f && value <= 1.0f)) then
+                    let tuck, underSleeve = cover "_TUCK", cover "_SLEEVE"
+
+                    if
+                        Seq.append tuck underSleeve
+                        |> Seq.exists (fun value -> not (value >= 0.0f && value <= 1.0f))
+                    then
                         invalidData "Character contains an invalid cover under its clothes."
 
                     let offset = uint32 vertices.Count
@@ -557,8 +562,9 @@ module CharacterAsset =
                         vertices.Add
                             { Position = positions[i]
                               Normal = normals[i]
-                              // Athletes take their colours from the atlas and the dress, so this carries the cover.
-                              Color = Vector4(tuck[i], 0.0f, 0.0f, 1.0f)
+                              // Athletes take their colours from the atlas and the dress, so this carries the cover: of every kit,
+                              // then of long sleeves alone.
+                              Color = Vector4(tuck[i], underSleeve[i], 0.0f, 1.0f)
                               Uv = uv
                               RootIndex = 0u
                               Joints = j

@@ -643,8 +643,11 @@ pattern[m] = 1 + .015 * fbm(p, 40, 2, 61) + LOOK['knitTone'] * (.5 * pique + .3 
 height[m] = LOOK['knitDepth'] * (pique + .4 * yarn + .5 * drift)
 rough[m] = LOOK['jerseyRoughness'] + LOOK['knitRoughness'] * (.5 * pique + yarn + drift)
 # A rib cuff in the club's trim at the wrist end of each arm, as on the short sleeve's hem. The arm's axis is the
-# sleeve's principal direction on each side; the wrist is its far end from the body.
+# principal direction of the forearm's end on each side: the whole sleeve bends at the elbow, and its direction would
+# cut the cuff askew. The wrist is its far end from the body.
 SLEEVE = CAT['sleeve']
+# Long enough beside the forearm's width for its direction to be clear, short of the elbow.
+FOREARM_END = .16
 cuff = np.zeros(len(p), np.float32)
 rib = np.zeros(len(p), np.float32)
 for side in (1, -1):
@@ -652,6 +655,11 @@ for side in (1, -1):
     q = p[on] - p[on].mean(0)
     axis = np.linalg.svd(q, full_matrices=False)[2][0]
     axis = axis * np.sign(axis[0] * side)
+    for _ in range(4):
+        along = q @ axis
+        end = q[along > along.max() - FOREARM_END]
+        turned = np.linalg.svd(end - end.mean(0), full_matrices=False)[2][0]
+        axis = turned * np.sign(turned @ axis)
     along = q @ axis
     radial = q - along[:, None] * axis[None, :]
     up = np.cross(axis, [0, 1, 0]); up /= np.linalg.norm(up)

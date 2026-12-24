@@ -148,7 +148,8 @@ module MatchHudInvalidation =
                 || oldStats.HomeShortName <> stats.HomeShortName
                 || oldStats.AwayShortName <> stats.AwayShortName
                 || oldStats.HomeColor <> stats.HomeColor
-                || oldStats.AwayColor <> stats.AwayColor
+                || oldStats.HomeKit <> stats.HomeKit
+                || oldStats.AwayKit <> stats.AwayKit
 
             let clockDirty = oldStats.Clock <> stats.Clock || oldStats.Period <> stats.Period
             let perfDirty = previous.Performance <> current.Performance

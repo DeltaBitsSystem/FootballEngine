@@ -31,15 +31,6 @@ module MatchHudRenderer =
 
         Color.rgb (byte (lift r)) (byte (lift g)) (byte (lift b))
 
-    let private initials (name: string) =
-        if String.IsNullOrWhiteSpace name then
-            "FC"
-        else
-            name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            |> Array.truncate 2
-            |> Array.map (fun part -> part[0].ToString())
-            |> String.concat ""
-
     let private abbreviation (name: string) =
         if String.IsNullOrWhiteSpace name then
             "FC"
@@ -163,36 +154,26 @@ module MatchHudRenderer =
 
             drawCircle (scoreX + scoreWidth - 21.0f) (scoreY + 16.0f) 3.5f (Some { Color = accent }) None
 
-            let drawBadge cx cy (fillColor: Color) (label: string) =
-                let luma =
-                    0.2126f * float32 fillColor.R
-                    + 0.7152f * float32 fillColor.G
-                    + 0.0722f * float32 fillColor.B
+            let drawBadge cx cy kit =
+                let size = px 38.0f
 
-                let isLight = luma > 155.0f
-
-                // Crisp ring separates light/dark club badges from the scoreboard surface.
-                let ring: StrokeStyle =
-                    { Width = max 1.5f (px 1.8f)
-                      Color =
-                        if isLight then
-                            Color.rgba 210uy 38uy 48uy 230uy
-                        else
-                            border.WithOpacity(210.0f / 255.0f) }
-
-                drawCircle cx cy 17.0f (Some { Color = fillColor }) (Some ring)
-                let ink = if isLight then Color.rgb 20uy 24uy 32uy else white
-                textAligned true ink true 10.0f cx (cy + 3.5f) label
+                ClubCrest.draw
+                    canvas
+                    { X = px cx - size / 2.0f
+                      Y = px cy - size / 2.0f
+                      Width = size
+                      Height = size }
+                    kit
 
             let badgeY = scoreY + 43.0f
-            drawBadge (scoreX + 39.0f) badgeY homeColor (initials frame.HomeName)
+            drawBadge (scoreX + 39.0f) badgeY stats.HomeKit
             text white true 19.0f (scoreX + 66.0f) (badgeY + 7.0f) (abbreviation stats.HomeShortName)
             text white true 32.0f (scoreX + 170.0f) (badgeY + 11.0f) (string frame.HomeScore)
             text muted false 25.0f (scoreX + 206.0f) (badgeY + 9.0f) "–"
             text white true 32.0f (scoreX + 232.0f) (badgeY + 11.0f) (string frame.AwayScore)
 
             let awayBadgeX = scoreX + scoreWidth - 36.0f
-            drawBadge awayBadgeX badgeY awayColor (initials frame.AwayName)
+            drawBadge awayBadgeX badgeY stats.AwayKit
             text white true 19.0f (scoreX + 269.0f) (badgeY + 7.0f) (abbreviation stats.AwayShortName)
 
         if dirty.All || dirty.Clock then

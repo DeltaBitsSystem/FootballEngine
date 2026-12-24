@@ -14,7 +14,7 @@ action). Text only here; no reference pixels. Built by `Tools/MatchViewer3D/ProA
 | Colour | the atlas holds shade and the trim mask only; each player's shirt, second colour, trim, shorts, socks and number colours come from his club's `ClubKit` through the dress buffer (`AthleteDress.fs`, binding 19), and `StadiumScene.wgsl` draws the pattern in body space |
 | Patterns | Plain, Sash, Stripes, Hoops, Band and Halves from `ClubKit.Pattern`, antialiased over the pixel footprint; layout lengths in `appearance.json` `runtime.shirt` |
 | Clash | an away shirt within `clashDistance` of the home shirt swaps its colours, then takes the first alternate kit; keepers take a keeper kit apart from both shirts (`MatchDress.fs`) |
-| Sleeves | short by default; `LongSleeves` draws the separate `FE Sleeve long` part (part 13), whose ribbed wrist cuff takes the club's trim colour |
+| Sleeves | short by default; `LongSleeves` draws the separate `FE Sleeve long` part (part 13), whose ribbed wrist cuff takes the club's trim colour; the short cuff above it then loses its trim (`shortCuffFromY`), so the two read as one sleeve |
 | Layering | jersey hangs outside the shorts (untucked); the shorts waist sits under the jersey hem |
 | No clipping | `build_pack.py` marks the skin under the shirt, shorts, socks and boots, and the shorts and long sleeves under the shirt (`_TUCK`). The vertex shader sinks what is marked 6 mm along its normal and draws it 30 mm farther from the camera (`AthleteMaterial.tuckSink`, `tuckDepth`), so the cloth over it wins the pixel even where a pose brings the body out. `AthleteShapeTests` measures the skin past its cloth over every clip and three bodies |
 | Budget | whole player LOD0 within 46,500 triangles |
@@ -44,7 +44,8 @@ action). Text only here; no reference pixels. Built by `Tools/MatchViewer3D/ProA
   cross a deep fold slightly off its seam. The crest sits under a sash or a stripe rather than on a patch.
 
 - The clipping guard has a limit: skin more than 30 mm past its cloth would show, and so would a silhouette pushed out
-  by more than 6 mm. The skin under the optional long sleeves is not marked, because most players do not wear them.
+  by more than 6 mm. The arm under the optional long sleeves carries a mark of its own (`_SLEEVE`), which
+  counts only for the players who wear them.
 - With the hands on the hips the upper arm turns by up to a right angle and the rig has no twist bones, so the sleeve
   pinches into a small dark crease at the back of the armpit in close shots.
 - The cloth solver is not bit-for-bit reproducible across runs even on one thread; rebuilds differ by millimetres to a

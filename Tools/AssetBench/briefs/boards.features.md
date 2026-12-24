@@ -38,7 +38,7 @@ by `FootballEngine.Client/Match3D/Boards/` and the `led*` functions in `StadiumS
 | 8 | Rotation with a quick slide every slot; never a strobe at any match speed | slot and slide time from `boards.json`, in viewing seconds; the fascia phase never repeats what the perimeter shows |
 | 9 | Goal takeover in the scoring club's colours, home or away | when the score rises, every channel and the scoreboard slide to that club's goal creative, then the rotation resumes where it paused |
 | 10 | LEDs dim off-axis; the black face reflects the sky | brightness scales with the viewing angle, and the face is shaded as a dark glossy material under the emission |
-| 11 | Scoreboard shows both clubs at one name size, the score and the minute | redrawn when the score or the minute changes; on a beam and posts below the roof truss's bottom chord, clear of the steel |
+| 11 | Scoreboard shows both clubs' badges, their names at one size, the score and the minute | redrawn when the score or the minute changes; on a beam and posts below the roof truss's bottom chord, clear of the steel |
 
 ## Review captures
 
@@ -56,7 +56,7 @@ command without `--viewer-inspect`.
 - No broken hatching, stair-stepping or z-fighting at any distance.
 - No mirrored text.
 - Brightness must not pump when the diode grid fades in or out.
-- No real sponsor brands, and no logos or crests.
+- No real sponsor brands or logos. Club badges are the game's own, drawn from the kit's colours (`ClubCrest.fs`).
 - No stretched or cut creative on any run, straight or curved.
 - No ambient occlusion on emissive screens.
 - No strobing content.

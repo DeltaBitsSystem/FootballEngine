@@ -32,7 +32,8 @@ let private fixture: BoardFixture =
       Competition = None
       HomePrimary = Vector3(0.75f, 0.03f, 0.03f)
       HomeSecondary = Vector3.One
-      AwayPrimary = 0x1457A6u }
+      AwayPrimary = 0x1457A6u
+      Kits = ValueNone }
 
 let private segment (left: Vector3) (right: Vector3) =
     { Left = left

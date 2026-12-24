@@ -30,6 +30,7 @@
         <Compile Include="Scene\CameraUniform.fs"/>
         <Compile Include="Scene\DrawList.fs"/>
         <Compile Include="StadiumKit.fs"/>
+        <Compile Include="ClubCrest.fs"/>
         <Compile Include="Boards\BoardRuns.fs"/>
         <Compile Include="Boards\BoardContent.fs"/>
         <Compile Include="StadiumIdentity.fs"/>

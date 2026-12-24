@@ -21,6 +21,8 @@ type BoardFixture =
         HomeSecondary: Vector3
         /// Packed 0xRRGGBB, as the match HUD receives it; zero is unknown.
         AwayPrimary: uint32
+        /// Whose badges the scoreboard shows; none before the match has dressed its players.
+        Kits: struct (FootballEngine.Domain.ClubKit * FootballEngine.Domain.ClubKit) voption
     }
 
 /// The scoreboard's moment: redrawn only when one of these changes.
@@ -610,30 +612,33 @@ module BoardArt =
                                (competition.ToUpperInvariant())
                            |> ignore
 
-                           let rim = strokeOf (Color.rgb 150uy 158uy 170uy) 4.0f
+                           match fixture.Kits with
+                           | ValueNone -> ()
+                           | ValueSome(struct (home, away)) ->
+                               for centre, kit in [ 0.2f, home; 0.8f, away ] do
+                                   let size = fh * 0.4f
 
-                           for left, ground in [ fw * 0.05f, homeGround; fw * 0.935f, awayGround ] do
-                               let box =
-                                   { X = left
-                                     Y = fh * 0.34f
-                                     Width = fw * 0.015f
-                                     Height = fh * 0.32f }
-
-                               canvas.DrawRect(box, fillOf ground, Some rim)
+                                   ClubCrest.draw
+                                       canvas
+                                       { X = fw * centre - size / 2.0f
+                                         Y = fh * 0.255f
+                                         Width = size
+                                         Height = size }
+                                       kit
 
                            let home, away = fixture.Home.ToUpperInvariant(), fixture.Away.ToUpperInvariant()
-                           let fit = fittedSize canvas typefaces.Wordmark (fh * 0.13f) (fw * 0.28f)
+                           let fit = fittedSize canvas typefaces.Wordmark (fh * 0.12f) (fw * 0.32f)
                            let capHeight = min (fit home) (fit away)
 
-                           for centre, name in [ 0.22f, home; 0.78f, away ] do
+                           for centre, name in [ 0.2f, home; 0.8f, away ] do
                                fittedText
                                    canvas
                                    typefaces.Wordmark
                                    white
                                    capHeight
-                                   (fw * 0.28f)
+                                   (fw * 0.32f)
                                    (fw * centre)
-                                   (fh * 0.565f)
+                                   (fh * 0.81f)
                                    name
                                |> ignore
 

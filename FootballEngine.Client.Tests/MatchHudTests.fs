@@ -56,6 +56,16 @@ let private stats: MatchHudStats =
       Period = FirstHalf
       HomeColor = 0xC93643u
       AwayColor = 0x1457A6u
+      HomeKit =
+        { Primary = "#C93643"
+          Secondary = "#FFFFFF"
+          Trim = "#141820"
+          Pattern = FootballEngine.Domain.Stripes }
+      AwayKit =
+        { Primary = "#1457A6"
+          Secondary = "#FFFFFF"
+          Trim = "#141820"
+          Pattern = FootballEngine.Domain.Plain }
       Clock = Regulation(0, 1) }
 
 let private snapshot =

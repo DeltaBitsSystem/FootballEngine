@@ -1160,6 +1160,7 @@
     "shirt": {
       "torsoAxisZ": -0.027,
       "sleeveFromX": 0.2,
+      "shortCuffFromY": 1.08,
       "stripeWidth": 0.075,
       "hoopHeight": 0.1,
       "sashHalfWidth": 0.07,

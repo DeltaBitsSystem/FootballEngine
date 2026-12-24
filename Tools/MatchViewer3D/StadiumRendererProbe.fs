@@ -542,6 +542,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                         FootballEngine.LiveMatch.MatchPeriod.FirstHalf
                   HomeColor = 0xD71920u
                   AwayColor = 0x00529Fu
+                  HomeKit = FootballEngine.ClubIdentity.generatedKit "River Plate"
+                  AwayKit = FootballEngine.ClubIdentity.generatedKit "Boca Juniors"
                   Clock =
                     FootballEngine.LiveMatch.BroadcastClock.Regulation(
                         int (frame.TimeSeconds / 60.0),

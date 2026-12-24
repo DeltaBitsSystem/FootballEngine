@@ -99,6 +99,9 @@ type MatchHudStats =
         Period: MatchPeriod
         HomeColor: uint32
         AwayColor: uint32
+        /// The clubs' own kits, which their badges are drawn from.
+        HomeKit: FootballEngine.Domain.ClubKit
+        AwayKit: FootballEngine.Domain.ClubKit
         /// Regulation broadcast clock (or shootout score), never raw simulation elapsed seconds.
         Clock: BroadcastClock
     }

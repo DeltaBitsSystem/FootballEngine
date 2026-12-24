@@ -8,14 +8,19 @@ open FootballEngine.Client.Views.Components
 /// What every player of a fixture wears and looks like, decided once per fixture from the clubs' kits and the players'
 /// looks. Pure: the renderer packs it into the dress buffer whenever the players on the pitch change.
 type FixtureDress =
-    { Players: Map<PlayerId, DressedAthlete>
-      Officials: DressedAthlete[] }
+    {
+        Players: Map<PlayerId, DressedAthlete>
+        Officials: DressedAthlete[]
+        /// The clubs' own colours, whatever the away side changed into.
+        HomeKit: ClubKit
+        AwayKit: ClubKit
+    }
 
 module MatchDress =
     /// The stature the officials' motion is evaluated at (PhysicalMorphology.standard).
     let private officialHeight = 180
 
-    let private kitOf (identity: ClubMatchIdentity) =
+    let kitOf (identity: ClubMatchIdentity) =
         identity.Kit
         |> Option.defaultWith (fun () -> ClubIdentity.generatedKit identity.Name)
 
@@ -163,7 +168,9 @@ module MatchDress =
               Trim = officials.Dark
               Pattern = Plain }
 
-        { Players =
+        { HomeKit = home
+          AwayKit = kitOf fixture.Away
+          Players =
             Array.append
                 (team fixture.HomeLineup (outfit catalogue home) (outfit catalogue homeKeeper))
                 (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue awayKeeper))
