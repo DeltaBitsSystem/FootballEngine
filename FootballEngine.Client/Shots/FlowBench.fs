@@ -123,10 +123,29 @@ module FlowBench =
 
                 report "save" (List.ofSeq saves)
 
-                let _, loadMs, loadMb =
+                let loaded, loadMs, loadMb =
                     timed (fun () -> Db.loadGame () |> Async.AwaitTask |> Async.RunSynchronously)
 
                 report "load" [ loadMs, loadMb ]
+
+                // Twenty years of history reach fields a fresh career leaves empty, so the round trip is judged here too.
+                let intact =
+                    match loaded with
+                    | Ok(state, savedClock, settings, _) when state = gs && savedClock = clock ->
+                        let (), saveMs, saveMb =
+                            timed (fun () ->
+                                Db.saveGameWithSettings state savedClock settings
+                                |> Async.AwaitTask
+                                |> Async.RunSynchronously)
+
+                        report "first save after it" [ saveMs, saveMb ]
+                        true
+                    | Ok _ ->
+                        eprintfn "[flow] the loaded career differs from the saved one"
+                        false
+                    | Error error ->
+                        eprintfn "[flow] the career did not load: %A" error
+                        false
 
                 let theme = Views.Palette.theme ()
 
@@ -161,7 +180,7 @@ module FlowBench =
                     report $"{name} view" view
                     report $"{name} layout ({elements})" layout
 
-                0
+                if intact then 0 else 1
             finally
                 Directory.Delete(directory, true)
         | _ ->
