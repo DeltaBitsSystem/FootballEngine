@@ -61,14 +61,6 @@ module ViewerDiagnostics =
 
     let stadiumPin () = Volatile.Read(&pinnedStadium)
 
-    /// Pictures of the match for a cover leave out the ring and arrow over the ball carrier, which help only a player
-    /// who is following the game.
-    let mutable private carrierMarked = true
-
-    let markCarrier (marked: bool) = Volatile.Write(&carrierMarked, marked)
-
-    let marksCarrier () = Volatile.Read(&carrierMarked)
-
     /// A capture run asks for one sky whatever the fixture drew; live play leaves it unset.
     let mutable private pinnedSky: struct (bool * bool) voption = ValueNone
 

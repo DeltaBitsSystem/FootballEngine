@@ -12,9 +12,11 @@
 //                                                         docs/media/match/cameras.json, rendered at 5K and downscaled
 //   dotnet fsi scripts/media.fsx store                     the shop page's 1920x1080 stills of the match, from
 //                                                         docs/media/store/cameras.json, into artifacts/media/store
-//   dotnet fsi scripts/media.fsx capsules                  the shop's covers, library pictures and icons, from
-//                                                         docs/media/store/covers.json and the game's mark, into
-//                                                         artifacts/media/capsules; also the window icon in Assets
+//   dotnet fsi scripts/media.fsx covers [layout]...        render the cover scene of Tools/KeyArt/author_keyart.py in
+//                                                         Blender, one picture per layout, into artifacts/media/covers
+//   dotnet fsi scripts/media.fsx capsules                  the shop's covers, library pictures and icons, from those
+//                                                         renders and the game's mark, into artifacts/media/capsules;
+//                                                         also the window icon in Assets
 //   dotnet fsi scripts/media.fsx upload <name>...          attach artifacts/media/publish/<name>.mp4 to the media issue
 //                                                         with gh and print each file's user-attachments link
 //
@@ -652,28 +654,53 @@ match positional with
 
   photographs "store" [] (Path.Combine(root, "docs", "media", "store", "cameras.json")) (fun dir shot ->
     [ "-vf"; "scale=1920:1080:flags=lanczos"; Path.Combine(dir, shot + ".png") ])
+| "covers" :: layouts ->
+  // Half a minute to five minutes each on six cores.
+  for layout in
+    (if layouts.IsEmpty then
+       [ "tall"; "poster"; "strip"; "wide"; "hero" ]
+     else
+       layouts) do
+    let file = Path.Combine(work, "covers", layout + ".png")
+
+    match
+      runQuiet
+        "blender"
+        [ "-b"
+          "--quiet"
+          "--factory-startup"
+          "--python-exit-code"
+          "1"
+          "-P"
+          Path.Combine(root, "Tools", "KeyArt", "author_keyart.py")
+          "--"
+          layout
+          file
+          "1"
+          "128" ]
+    with
+    | 0, _ -> printfn "  %s" file
+    | _, errors -> fail $"the {layout} cover failed: {errors}"
 | "capsules" :: _ ->
   build ()
   let raw = Path.Combine(work, "covers")
   let out = Path.Combine(work, "capsules")
   Directory.CreateDirectory out |> ignore
 
-  photographs
-    "covers"
-    [ "--viewer-unmarked"; "--cover-kits" ]
-    (Path.Combine(root, "docs", "media", "store", "covers.json"))
-    (fun dir shot -> [ Path.Combine(dir, shot + ".png") ])
-
-  // The sizes Steam asks for, with the photograph each one is cut from. The hero carries no name: Steam lays the logo
+  // The sizes Steam asks for, with the render each one is cut from. The hero carries no name: Steam lays the logo
   // over it.
   let pictures =
-    [ "header", 920, 430, "cover", true
-      "small", 462, 174, "cover", true
-      "main", 1232, 706, "cover", true
-      "vertical", 748, 896, "cover-tall", true
-      "library", 600, 900, "cover-tall", true
-      "library-header", 920, 430, "cover", true
+    [ "header", 920, 430, "strip", true
+      "small", 462, 174, "strip", true
+      "main", 1232, 706, "wide", true
+      "vertical", 748, 896, "poster", true
+      "library", 600, 900, "tall", true
+      "library-header", 920, 430, "strip", true
       "library-hero", 3840, 1240, "hero", false ]
+
+  for _, _, _, layout, _ in pictures do
+    if not (File.Exists(Path.Combine(raw, layout + ".png"))) then
+      fail $"the {layout} cover has not been rendered; run media.fsx covers first"
 
   let brand (directory: string) (requests: string list) =
     if
@@ -703,14 +730,14 @@ match positional with
   // The game's own window and executable use the same mark.
   brand (Path.Combine(root, "FootballEngine.Client", "Assets")) [ "icon:icon.png:256x256"; "ico:icon.ico:256x256" ]
 
-  for name, width, height, photograph, named in pictures do
+  for name, width, height, layout, named in pictures do
     let cut =
       $"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height}"
 
     let file = Path.Combine(out, name + ".png")
 
     let arguments =
-      [ "-y"; "-hide_banner"; "-i"; Path.Combine(raw, photograph + ".png") ]
+      [ "-y"; "-hide_banner"; "-i"; Path.Combine(raw, layout + ".png") ]
       @ (if named then
            [ "-i"
              Path.Combine(raw, name + "-title.png")
@@ -724,7 +751,7 @@ match positional with
     | 0, _ -> printfn "  %s" file
     | _, errors -> fail $"{name} failed: {errors}"
 
-  // Steam takes the community icon as a JPEG, which has no transparency: the corners go on the mark's own dark green.
+  // Steam takes the community icon as a JPEG, which has no transparency: the corners go on the mark's own dark blue.
   match
     runQuiet
       "ffmpeg"
@@ -733,7 +760,7 @@ match positional with
         "-f"
         "lavfi"
         "-i"
-        "color=0x11301C:s=184x184"
+        "color=0x050B12:s=184x184"
         "-i"
         Path.Combine(out, "community.png")
         "-filter_complex"

@@ -84,7 +84,9 @@ replace it through the same pipeline.
 ## Icon and name
 
 `Assets/icon.png`, `Assets/icon.ico` and the lettering of the shop pictures are drawn by `FootballEngine.Client/Brand.fs`.
-The mark is original; the letters are Barlow Condensed ExtraBold (SIL Open Font License 1.1).
+The mark is original; the letters are Barlow Condensed ExtraBold (SIL Open Font License 1.1). The covers behind the
+name are rendered from `Tools/KeyArt/author_keyart.py`: its scene is modelled in that script, except the head and the
+shoes, which come from the player pack above and share its provenance.
 
 ## Match sounds
 

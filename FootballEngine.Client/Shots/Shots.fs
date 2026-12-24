@@ -456,24 +456,6 @@ module Shots =
             | Ok hired -> hired
             | Error error -> failwith error
 
-    /// The game's own two shirts, worn on its covers so that they show no club's: the gold of its mark at home, and a
-    /// teal that stands apart from it, from the grass and from the stands.
-    let private coverKits (gs: GameState) : GameState =
-        let kit primary secondary pattern : ClubKit =
-            { Primary = primary
-              Secondary = secondary
-              Trim = ClubKit.defaultTrim primary secondary
-              Pattern = pattern }
-
-        let home, away = kit "#E2B448" "#1B2430" Plain, kit "#127C8A" "#F2EFE9" Hoops
-
-        { gs with
-            Clubs =
-                gs.Clubs
-                |> Map.map (fun id club ->
-                    { club with
-                        Kit = Some(if id = gs.UserClubId then home else away) }) }
-
     let buildDemoState (opts: Options) (globalSettings: GlobalSettings) (resolved: ResolvedDataSet) : State =
         // A lesson on top of every page would hide the page being looked at, so it is asked for.
         let globalSettings = Lessons.turn opts.Lessons globalSettings
@@ -498,12 +480,6 @@ module Shots =
                     |> String.concat " | "
 
                 failwith ("Cannot build screenshot demo career: " + details)
-
-        let gs0 =
-            if Array.contains "--cover-kits" opts.Args then
-                coverKits gs0
-            else
-                gs0
 
         // Two inbox messages so the Inbox list/detail split renders with real content;
         // the empty state is covered by simply clearing them in a scratch run.

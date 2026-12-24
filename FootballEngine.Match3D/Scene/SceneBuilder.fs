@@ -35,7 +35,7 @@ type SceneInput =
 
 module SceneBuilder =
     // Unused roots sit far below the pitch so their geometry is never visible without removing their instances.
-    let hidden = Matrix4x4.CreateTranslation(0.0f, -100000.0f, 0.0f)
+    let private hidden = Matrix4x4.CreateTranslation(0.0f, -100000.0f, 0.0f)
 
     /// At broadcast height the grass blades are subpixel; drawing them would add shimmer instead of detail.
     let grassDetailVisible (cameraHeight: float32) = cameraHeight < 12.0f

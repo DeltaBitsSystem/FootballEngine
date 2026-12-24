@@ -217,3 +217,11 @@ Read once before starting, and append new entries when a session loses time to s
   `Tools/AssetBench/shots/cost.json`.
 - **Long locks need short ones beside them.** Where the top's locks ended against clipped sides, the edge read as a bite
   out of the hair. A group of mid-length locks across the border makes it a fade.
+- **A cover is one idea, not a screenshot.** A frame of the match with a gradient and the name over it was rejected at
+  sight: small figures, flat light, boards competing with the title. What worked was a scene built for the picture: one
+  large figure, two rim lights of opposite temperature, one glowing line that tells the story, everything else dark and
+  out of focus, and a dark place left on purpose for the name. Block it out at half size and few samples (under a minute)
+  until the thumbnail reads, and only then render it whole.
+- **Game hair does not survive a close camera.** The cards of the player pack read as blocks two metres from the lens.
+  The cover grows its own strands over the scalp, with an opaque fibre: the physical hair shader let the rims through and
+  turned black hair pink.

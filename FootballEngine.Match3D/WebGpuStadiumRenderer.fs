@@ -349,9 +349,6 @@ type WebGpuStadiumRenderer
 
         match SceneBuilder.buildInto sceneScratch input with
         | Ok built ->
-            if not (ViewerDiagnostics.marksCarrier ()) then
-                built.RootTransforms[SceneRoot.carrierMarker] <- SceneBuilder.hidden
-
             hair.Advance(built.RootTransforms, palettes, character.JointCount, frame.TimeSeconds)
             built
         | Error(InvalidPalettes message) -> invalidArg "palettes" message
