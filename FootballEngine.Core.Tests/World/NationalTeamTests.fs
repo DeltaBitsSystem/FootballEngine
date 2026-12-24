@@ -311,8 +311,7 @@ module NationalTeamTests =
 
                   Expect.isGreaterThanOrEqual keepers squadConfig.MinGoalkeepers "the squad carries its keepers"
 
-                  let score (p: Player) =
-                      float p.CurrentSkill * float p.Fitness.Condition / 100.0
+                  let score = PlayerHealth.freshSkill
 
                   let eligibleOutfield =
                       gs.Players.Values
@@ -575,6 +574,178 @@ module NationalTeamTests =
                   let after = agenda before day
                   Expect.isNonEmpty after.Clubs[after.UserClubId].Squad "the squad has gathered"
                   Expect.equal (notices after).Head.ActionTaken (Some true) "nothing left to decide"
+
+              testCase "a club asks for its tired star a week before the squad gathers, and only then"
+              <| fun _ ->
+                  let start = inCharge ()
+                  let day = firstWindow start
+                  let ask = day.AddDays(-(float config.Situations.RestAskDays))
+
+                  let star =
+                      NationalSquad.candidates "TST" start |> PlayerStories.bySkill |> List.head
+
+                  let shape condition =
+                      { start with
+                          Players =
+                              start.Players
+                              |> Map.map (fun id p ->
+                                  { p with
+                                      Fitness =
+                                          { p.Fitness with
+                                              Condition = if id = star.Id then condition else 100 } }) }
+
+                  let raised on gs =
+                      let gs, _ =
+                          Situations.apply config WorldPulseConfig.defaults [] on { gs with CurrentDate = on }
+
+                      gs,
+                      gs.Situations
+                      |> List.filter (fun s ->
+                          match s.Kind with
+                          | SituationKind.ClubWantsRest(pid, _) -> pid = star.Id
+                          | _ -> false)
+
+                  let tired = config.Situations.RestCondition - 1
+                  Expect.isEmpty (raised ask (shape 100) |> snd) "a fresh star is not asked for"
+                  Expect.isEmpty (raised (ask.AddDays 1.0) (shape tired) |> snd) "nor on another day"
+
+                  let asked, found = raised ask (shape tired)
+                  let situation = Expect.wantSome (List.tryHead found) "his club asks"
+                  Expect.isLessThan situation.Expires day "the answer is due before the list closes"
+
+                  let after choice =
+                      match Situations.answer config WorldPulseConfig.defaults situation.Id choice asked with
+                      | Ok next -> next
+                      | Error reason -> failtestf "refused: %A" reason
+
+                  Expect.isTrue ((gathered (after SituationChoice.CallHimAnyway)).Contains star.Id) "called, he goes"
+
+                  let spared = after SituationChoice.SpareHim
+                  Expect.isFalse ((gathered spared).Contains star.Id) "spared, he stays"
+
+                  let due = (spared.Situations.Head.FollowUp |> Option.get |> SituationRules.dueOf)
+
+                  Expect.isFalse
+                      ((raised due spared |> fst).CallUpWord.ContainsKey star.Id)
+                      "for one window, not for ever"
+
+              testCase "a promised call-up is judged by the matches of the next window"
+              <| fun _ ->
+                  let start = inCharge ()
+                  let team = start.UserClubId
+
+                  let left =
+                      NationalSquad.candidates "TST" start
+                      |> List.item (config.NationalTeams.SquadSize + 2)
+
+                  let kind = SituationKind.AsksForCallUp left.Id
+
+                  let messageId, gs =
+                      GameState.postInboxMessage
+                          (Inbox.create start.CurrentDate InboxContent.Decision InboxMessageCategory.Situation true)
+                          start
+
+                  let id, gs = GameState.nextSituationId gs
+
+                  let gs =
+                      { gs with
+                          Situations =
+                              [ { Id = id
+                                  Kind = kind
+                                  Season = gs.Season
+                                  Created = gs.CurrentDate
+                                  Expires = gs.CurrentDate.AddDays 14.0
+                                  MessageId = messageId
+                                  Options = SituationRules.optionsFor kind
+                                  Default = SituationRules.defaultFor kind
+                                  Resolved = None
+                                  ResolvedOn = None
+                                  FollowUp = None } ] }
+
+                  let promised =
+                      match Situations.answer config WorldPulseConfig.defaults id SituationChoice.PromiseCallUp gs with
+                      | Ok next -> next
+                      | Error reason -> failtestf "refused: %A" reason
+
+                  Expect.isTrue ((gathered promised).Contains left.Id) "he is on the list"
+
+                  let _, last = SeasonCalendar.internationalWindows config gs.Season |> List.minBy fst
+
+                  // The window's matches of his team, played.
+                  let played =
+                      { promised with
+                          Competitions =
+                              promised.Competitions
+                              |> Map.map (fun _ comp ->
+                                  { comp with
+                                      Fixtures =
+                                          comp.Fixtures
+                                          |> Map.map (fun _ f ->
+                                              if MatchFixture.involves team f && f.ScheduledDate.Date <= last then
+                                                  { f with
+                                                      Played = true
+                                                      HomeScore = Some 1
+                                                      AwayScore = Some 1 }
+                                              else
+                                                  f) }) }
+
+                  let verdict gs =
+                      let due = last.AddDays 2.0
+
+                      let after, _ =
+                          Situations.apply config WorldPulseConfig.defaults [] due { gs with CurrentDate = due }
+
+                      after.Inbox
+                      |> List.tryPick (fun m ->
+                          match m.Content with
+                          | InboxContent.SituationOutcome(_, _, _, result) -> Some result
+                          | _ -> None)
+
+                  Expect.equal (verdict played) (Some SituationResult.WentBadly) "he sat out both matches"
+
+                  let capped =
+                      { played with
+                          InternationalRecords =
+                              played.InternationalRecords
+                              |> Map.add
+                                  left.Id
+                                  { InternationalCaps = SituationTerms.caps played left.Id + 1
+                                    InternationalGoals = 0 } }
+
+                  Expect.equal (verdict capped) (Some SituationResult.WentWell) "he played"
+                  Expect.equal (verdict promised) None "no match, no verdict"
+
+              testCase "a month without matches brings a report, and a month with them does not"
+              <| fun _ ->
+                  let start = inCharge ()
+
+                  let star = NationalSquad.candidates "TST" start |> List.head
+
+                  let grown =
+                      GameState.updatePlayer
+                          { star with
+                              SeasonStartSkill = star.CurrentSkill - 4 }
+                          start
+
+                  let reports (month: DateTime) gs =
+                      let monday =
+                          [ 0.0 .. 6.0 ]
+                          |> List.map month.AddDays
+                          |> List.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+                      let gs = { gs with CurrentDate = monday }
+
+                      (NationalTeams.onAgenda world (WorldAgenda.eventsOn config gs monday) gs).Inbox
+                      |> List.choose (fun m ->
+                          match m.Content with
+                          | InboxContent.NationalReport(rising, _) -> Some rising
+                          | _ -> None)
+
+                  let december = DateTime(start.Season, 12, 1)
+                  let october = DateTime(start.Season, 10, 1)
+                  Expect.exists (reports december grown |> List.concat) ((=) (star.Id, 4)) "he is named with his gain"
+                  Expect.isEmpty (reports october grown) "the squad plays in October"
+                  Expect.isEmpty (reports december (generated.Force())) "a club manager gets none"
 
               testCase "the user's formation and instructions outlive an injured starter and a new squad"
               <| fun _ ->

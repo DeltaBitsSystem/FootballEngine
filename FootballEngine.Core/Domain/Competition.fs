@@ -196,6 +196,7 @@ type ManagerCareerEvent =
     | ManagerHired of DateTime * ClubId
     | ManagerDismissed of DateTime * ClubId * string
     | ManagerResigned of DateTime * ClubId
+    | ManagerContractEnded of DateTime * ClubId
     | ObjectiveReviewed of DateTime * ClubId * bool * string
 
 type PlayoffResolution =

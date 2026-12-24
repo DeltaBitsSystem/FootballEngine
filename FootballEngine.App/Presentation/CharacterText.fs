@@ -98,6 +98,10 @@ module CharacterText =
         | SituationKind.TrialRequest _ -> es' "un pedido de prueba" "a request for a trial"
         | SituationKind.StaffRequest _ -> es' "la vuelta de un ex jugador" "a former player's return"
         | SituationKind.DressingRoomSplit _ -> es' "un vestuario partido" "a split dressing room"
+        | SituationKind.ContractTalks _ -> es' "tu continuidad" "your own renewal"
+        | SituationKind.ClubWantsRest _ -> es' "el descanso de un jugador" "a player's rest"
+        | SituationKind.AsksForCallUp _ -> es' "la vuelta de un convocado" "a player's return to the squad"
+        | SituationKind.CountryWants _ -> es' "el pedido de la gente por un pibe" "the call for a youngster"
 
     /// One thing he did, as the reason for a point. The date is shown beside it.
     let deed (gs: GameState) (d: ManagerDeed) : string =

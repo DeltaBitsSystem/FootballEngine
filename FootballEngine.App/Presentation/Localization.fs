@@ -173,6 +173,7 @@ type TranslationKey =
     | Career
     | CareerHiredEvent
     | CareerDismissedEvent
+    | CareerContractEndedEvent
     | CareerResignedEvent
     | CareerObjectiveMet
     | CareerObjectiveMissed
@@ -1501,6 +1502,7 @@ module Localization =
           TranslationKey.JobsDecline, "Rechazar", "Decline"
           TranslationKey.Career, "Tu carrera", "Your career"
           TranslationKey.CareerHiredEvent, "Llegaste a {club}", "Joined {club}"
+          TranslationKey.CareerContractEndedEvent, "Contrato terminado con {club}", "Contract ended with {club}"
           TranslationKey.CareerDismissedEvent, "Despedido de {club}", "Dismissed by {club}"
           TranslationKey.CareerResignedEvent, "Renunciaste a {club}", "Resigned from {club}"
           TranslationKey.CareerObjectiveMet, "Objetivo cumplido en {club}", "Objective met at {club}"

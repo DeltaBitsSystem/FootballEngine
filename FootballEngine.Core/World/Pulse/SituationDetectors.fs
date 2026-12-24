@@ -4,6 +4,7 @@ open FootballEngine
 
 open System
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.World
 
 /// Which decisions the state of the club could put in front of the user today, and which of them he sees. Detectors only
@@ -366,6 +367,42 @@ module SituationDetectors =
         else
             []
 
+    // ---- the national coach --------------------------------------------------------------------------------
+
+    /// The players who could still win a place: the best fit of the nationality, and which of them the list would take.
+    let private hopefuls (facts: Facts) : (Player * bool) list =
+        match NationalSquad.managed facts.State with
+        | None -> []
+        | Some(_, code) ->
+            let config = facts.Engine.NationalTeams
+
+            let named =
+                NationalSquad.select config facts.State.CallUpWord code facts.State
+                |> Set.ofList
+
+            NationalSquad.candidates code facts.State
+            |> List.truncate (config.SquadSize * facts.Engine.Situations.CallUpReach)
+            |> List.map (fun p -> p, named.Contains p.Id)
+
+    /// Those who have worn the shirt ask first: a man who has never been called does not feel left out.
+    let private callUpPleas (facts: Facts) : SituationKind list =
+        hopefuls facts
+        |> List.filter (fun (p, named) ->
+            not named
+            && not (busy facts.State p.Id)
+            && facts.State.InternationalRecords.ContainsKey p.Id)
+        |> List.truncate facts.Engine.NationalTeams.ReportNames
+        |> List.map (fun (p, _) -> SituationKind.AsksForCallUp p.Id)
+
+    let private countryWants (facts: Facts) : SituationKind list =
+        hopefuls facts
+        |> List.filter (fun (p, named) ->
+            not named
+            && not (busy facts.State p.Id)
+            && Player.age facts.Date p <= facts.Engine.Situations.CountryWantsAge)
+        |> List.truncate 1
+        |> List.map (fun (p, _) -> SituationKind.CountryWants p.Id)
+
     let private detectors: (Facts -> SituationKind list) list =
         [ wageDemands
           playingTimeDemands
@@ -383,7 +420,57 @@ module SituationDetectors =
           rivalTalks
           trials
           staffRequests
-          splits ]
+          splits
+          callUpPleas
+          countryWants ]
+
+    /// Matters with a day of their own, which no draw can put off, and the day each must be answered by.
+    let dated (facts: Facts) : (SituationKind * DateTime) option =
+        let config = facts.Engine.Situations
+        let gs = facts.State
+
+        // Some star is always tired; asked before every window, it would stop being a question.
+        let askedLately =
+            gs.Situations
+            |> List.exists (fun s ->
+                match s.Kind with
+                | SituationKind.ClubWantsRest _ ->
+                    (facts.Date.Date - s.Created.Date).TotalDays < float config.KindRestDays
+                | _ -> false)
+
+        let rest =
+            match NationalSquad.managed gs with
+            | None -> None
+            | Some(team, code) ->
+                SeasonCalendar.internationalWindows facts.Engine gs.Season
+                |> List.tryFind (fun (first, _) -> first.Date = facts.Date.Date.AddDays(float config.RestAskDays))
+                |> Option.filter (fun _ -> NationalSquad.plays gs team && not askedLately)
+                |> Option.bind (fun (first, _) ->
+                    // The list by itself leaves tired men at home, so the question is about the ones he would miss: the
+                    // best of the country, whatever shape they are in.
+                    NationalSquad.candidates code gs
+                    |> PlayerStories.bySkill
+                    |> List.truncate config.RestStars
+                    |> List.filter (fun p ->
+                        p.Fitness.Condition < config.RestCondition
+                        && not (busy gs p.Id)
+                        && not (gs.CallUpWord.ContainsKey p.Id))
+                    |> List.tryPick (fun p -> Player.clubOf p |> Option.map (fun club -> p.Id, club))
+                    |> Option.map (fun (pid, club) -> SituationKind.ClubWantsRest(pid, club), first.AddDays -1.0))
+
+        let talks = SituationKind.ContractTalks facts.Club.Id
+
+        let contract =
+            if
+                ManagerContract.inTalks config facts.Date gs
+                && facts.Club.BoardConfidence >= facts.Pulse.BoardWarningThreshold
+                && not (askedThisSeason facts talks)
+            then
+                Some(talks, gs.CurrentDate.AddDays(float config.ExpiryDays))
+            else
+                None
+
+        rest |> Option.orElse contract
 
     let private relevance (config: WorldSituationConfig) (kind: SituationKind) : float =
         match kind with
@@ -393,13 +480,17 @@ module SituationDetectors =
         | SituationKind.BoardNeedsSale _
         | SituationKind.DressingRoomSplit _
         | SituationKind.MovePromiseCalled _
+        | SituationKind.ContractTalks _
+        | SituationKind.ClubWantsRest _
         | SituationKind.RivalTalks _ -> config.UrgentWeight
         | SituationKind.StarWantsMove _
         | SituationKind.JournalistTip _
         | SituationKind.SupportersWant _
         | SituationKind.SupportersAgainst _
         | SituationKind.TrialRequest _
-        | SituationKind.StaffRequest _ -> config.TimelyWeight
+        | SituationKind.StaffRequest _
+        | SituationKind.CountryWants _
+        | SituationKind.AsksForCallUp _ -> config.TimelyWeight
         | SituationKind.WageDemand _
         | SituationKind.PlayingTimeDemand _
         | SituationKind.FamilyLeave _

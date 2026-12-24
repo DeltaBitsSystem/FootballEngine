@@ -90,7 +90,8 @@ module ManagerTraits =
                     match event with
                     | ManagerHired(on, club) -> closed, Some(club, on)
                     | ManagerDismissed(on, club, _)
-                    | ManagerResigned(on, club) -> left on club
+                    | ManagerResigned(on, club)
+                    | ManagerContractEnded(on, club) -> left on club
                     | ObjectiveReviewed _ -> closed, current)
                 ([], None)
 

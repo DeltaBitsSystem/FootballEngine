@@ -1,5 +1,6 @@
 namespace FootballEngine.Views
 
+open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
 open FootballEngine
@@ -70,11 +71,23 @@ module LineupStatus =
     let lines (gs: GameState) : Element list =
         match NationalSquad.managed gs with
         | Some(team, _) when team.Squad.IsEmpty ->
-            [ Ui.body
-                  14f
-                  Palette.textSub
-                  (es'
-                      "Tu plantel se junta cuando abre la próxima fecha internacional. Mientras tanto, la lista es tuya."
-                      "Your squad gathers when the next international window opens. Until then, the list is yours.")
-                  [ textWrap true; widthFill ] ]
+            let window =
+                Generation.SeasonCalendar.nextInternationalWindow WorldEngineConfig.defaults gs.Season gs.CurrentDate
+
+            match window with
+            | Some(gathers, last) ->
+                [ hstack
+                      [ gap 14f; widthFill; align Align.Center ]
+                      [ Ui.calendarLeaf
+                            (gathers.ToString("MMM", Localization.culture ()))
+                            (string gathers.Day)
+                            Palette.accent
+                        Ui.body
+                            14f
+                            Palette.textSub
+                            (es'
+                                $"Tu plantel se junta el {Formatters.dayDate gathers} y vuelve a sus clubes el {Formatters.dayDate last}. Mientras tanto, la lista es tuya."
+                                $"Your squad gathers on {Formatters.dayDate gathers} and goes back to its clubs on {Formatters.dayDate last}. Until then, the list is yours.")
+                            [ textWrap true; flex 1f ] ] ]
+            | None -> []
         | _ -> elevenLines gs

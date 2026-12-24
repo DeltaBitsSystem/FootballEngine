@@ -802,6 +802,9 @@ module Program =
             "  people [seasons=10] [seeds=3]         a manager who answers every decision: what he is asked, how often, what is remembered, save size"
 
         printfn
+            "  national [seasons=4] [seed]  a career in charge of a national team: matches, messages, quiet stretches and the board"
+
+        printfn
             "  careers [seasons=10] [seeds=1] [first seed]  three managers of different manner in the same world: abilities, traits, goals and who offers them a job"
 
         printfn
@@ -1218,6 +1221,10 @@ module Program =
                     rest |> List.tryItem index |> Option.map int |> Option.defaultValue fallback
 
                 PeopleSoak.run (number 0 10) (number 1 3)
+            | "national" :: rest ->
+                NationalSoak.run
+                    (rest |> List.tryHead |> Option.map int |> Option.defaultValue 4)
+                    (rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL)
             | "careers" :: rest ->
                 let number index fallback =
                     rest |> List.tryItem index |> Option.map int |> Option.defaultValue fallback

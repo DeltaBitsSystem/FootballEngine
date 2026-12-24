@@ -1263,7 +1263,11 @@ module SituationKindTests =
                         SituationKind.RivalTalks(c, summer)
                         SituationKind.TrialRequest a
                         SituationKind.StaffRequest a
-                        SituationKind.DressingRoomSplit [ a; b ] ]
+                        SituationKind.DressingRoomSplit [ a; b ]
+                        SituationKind.ContractTalks c
+                        SituationKind.ClubWantsRest(a, c)
+                        SituationKind.AsksForCallUp a
+                        SituationKind.CountryWants a ]
 
                   let cases =
                       FSharp.Reflection.FSharpType.GetUnionCases typeof<SituationKind> |> Array.length
@@ -1275,10 +1279,113 @@ module SituationKindTests =
                       Expect.isTrue (options.Length = 2 || options.Length = 3) $"{kind} has two or three options"
                       Expect.contains options (SituationRules.defaultFor kind) $"{kind} lapses into one of them" ]
 
+    // ---- the manager's own contract ------------------------------------------------------------------------
+
+    let private contractTests =
+        let ending (gs: GameState) =
+            let manager = (GameState.userManager gs).Value
+
+            GameState.updateStaff
+                { manager with
+                    Contract =
+                        manager.Contract
+                        |> Option.map (fun c ->
+                            { c with
+                                ClubId = gs.UserClubId
+                                ExpiryYear = gs.Season }) }
+                gs
+
+        let opens (gs: GameState) =
+            DateTime(gs.Season + 1, config.ContractTalksMonth, 1)
+
+        let trusted value =
+            withUserClub (fun c -> { c with BoardConfidence = value })
+
+        let talks (gs: GameState) =
+            gs.Situations
+            |> List.filter (fun s -> s.Kind = SituationKind.ContractTalks gs.UserClubId)
+
+        let messages (gs: GameState) = gs.Inbox |> List.map _.Content
+
+        testList
+            "The manager's contract"
+            [ testCase "in its last spring the board offers more time, once, and signing adds it"
+              <| fun _ ->
+                  let gs = calm summer |> ending
+                  let day = opens gs
+                  Expect.isEmpty (talks (on (day.AddDays -1.0) gs)) "not before March"
+
+                  let offered = on day gs
+                  let situation = Expect.wantSome (List.tryHead (talks offered)) "the board asks him"
+                  Expect.hasLength (talks (on (day.AddDays 1.0) offered)) 1 "and asks once"
+
+                  match Situations.answer engine pulse situation.Id SituationChoice.ExtendStay offered with
+                  | Error reason -> failtest $"refused: {reason}"
+                  | Ok signed ->
+                      Expect.equal
+                          (ManagerContract.current signed |> Option.map _.ExpiryYear)
+                          (Some(gs.Season + config.ContractTalksYears))
+                          "two more seasons"
+
+              testCase "a manager with seasons left is not asked"
+              <| fun _ ->
+                  let gs = calm summer
+                  let left = ManagerContract.extend 1 (ending gs)
+                  Expect.isEmpty (talks (on (opens gs) left)) "there is nothing to discuss"
+
+              testCase "a board in doubt says so, and offers once he wins it back"
+              <| fun _ ->
+                  let gs = calm summer |> ending |> trusted (pulse.BoardWarningThreshold - 1)
+                  let day = opens gs
+                  Expect.isEmpty (talks (on day gs)) "no offer"
+
+                  let warned = Pressure.contractDoubt engine pulse day { gs with CurrentDate = day }
+                  Expect.contains (messages warned) (InboxContent.ContractInDoubt gs.UserClubId) "he is told"
+
+                  let quiet =
+                      Pressure.contractDoubt engine pulse day (trusted pulse.BoardWarningThreshold gs)
+
+                  Expect.isFalse
+                      (messages quiet |> List.contains (InboxContent.ContractInDoubt gs.UserClubId))
+                      "a trusted one is not"
+
+                  let later = day.AddDays 30.0
+                  Expect.hasLength (talks (on later (trusted pulse.BoardWarningThreshold warned))) 1 "won back"
+
+              testCase "a contract that ran out ends the job without a dismissal, and the club gets a coach"
+              <| fun _ ->
+                  let gs = calm summer |> ending
+                  let date = DateTime(gs.Season + 1, 7, 2)
+
+                  let end' season =
+                      Pressure.endContract
+                          engine
+                          pulse
+                          date
+                          { gs with
+                              Season = season
+                              CurrentDate = date }
+                      |> fst
+
+                  Expect.equal (GameState.managedClub (end' gs.Season)) (Some gs.UserClubId) "it covers its last season"
+
+                  let free = end' (gs.Season + 1)
+                  Expect.isNone (GameState.managedClub free) "he is out"
+                  Expect.contains (messages free) (InboxContent.ContractEnded gs.UserClubId) "he is told"
+                  Expect.isSome (GameState.headCoach gs.UserClubId free) "somebody took his place"
+
+                  Expect.equal
+                      (List.tryHead free.CareerHistory)
+                      (Some(ManagerCareerEvent.ManagerContractEnded(date, gs.UserClubId)))
+                      "his record says the contract ended"
+
+                  Expect.equal free.Manager.Regard gs.Manager.Regard "and his name is not hurt" ]
+
     let tests =
         testList
             "Situation kinds"
-            [ starTests
+            [ contractTests
+              starTests
               quarrelTests
               splitTests
               farewellTests

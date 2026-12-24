@@ -110,6 +110,7 @@ module InboxView =
     let private areaOf (message: InboxMessage) : TranslationKey * Route =
         match message.Content with
         | InboxContent.NationalSquad _
+        | InboxContent.NationalReport _
         | InboxContent.CallUpListCloses _ -> TranslationKey.NationalSquad, Route.NationalSquad
         | InboxContent.IncomingBid _
         | InboxContent.ClausePaid _ -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.IncomingOffers

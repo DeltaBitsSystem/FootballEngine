@@ -392,7 +392,14 @@ module CareerView =
 
             let where =
                 match GameState.managedClub gs with
-                | Some club -> Formatters.clubName gs club
+                | Some club ->
+                    let name = Formatters.clubName gs club
+
+                    match ManagerContract.current gs with
+                    | Some contract ->
+                        let year = contract.ExpiryYear + 1
+                        es' $"{name}, contrato hasta junio de {year}" $"{name}, contract to June {year}"
+                    | None -> name
                 | None -> es' "Sin club" "Without a club"
 
             Ui.scrollPage

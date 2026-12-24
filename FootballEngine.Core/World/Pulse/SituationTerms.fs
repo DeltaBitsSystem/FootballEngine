@@ -4,7 +4,33 @@ open FootballEngine
 
 open System
 open FootballEngine.Domain
+open FootballEngine.Generation
 open FootballEngine.World
+
+/// The user's own contract, which covers the season it names and ends with it.
+module ManagerContract =
+
+    let current (gs: GameState) : StaffContract option =
+        GameState.userManager gs
+        |> Option.bind _.Contract
+        |> Option.filter (fun contract -> contract.ClubId = gs.UserClubId)
+
+    /// The last season has reached the month in which staying is discussed.
+    let inTalks (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : bool =
+        current gs |> Option.exists (fun contract -> contract.ExpiryYear <= gs.Season)
+        && date.Date >= DateTime(gs.Season + 1, config.ContractTalksMonth, 1)
+
+    let extend (years: int) (gs: GameState) : GameState =
+        match GameState.userManager gs, current gs with
+        | Some manager, Some contract ->
+            GameState.updateStaff
+                { manager with
+                    Contract =
+                        Some
+                            { contract with
+                                ExpiryYear = max contract.ExpiryYear gs.Season + years } }
+                gs
+        | _ -> gs
 
 /// What detectors, answers, follow-ups and the screen that shows the options all read about a situation: who is in the
 /// squad, who would take a player, what an option costs. One source, so the cost shown is the cost charged.
@@ -427,3 +453,27 @@ module SituationTerms =
         + engine.Character.PeacePerLevel * float (level - 1)
         + config.PeacePerPoint * float (max 0 (bestLeader involved gs - 10))
         |> min 1.0
+
+    // ---- the national list -------------------------------------------------------------------------------
+
+    let caps (gs: GameState) (player: PlayerId) : int =
+        gs.InternationalRecords
+        |> Map.tryFind player
+        |> Option.map _.InternationalCaps
+        |> Option.defaultValue 0
+
+    /// The coach's word on a player for the next list.
+    let withWord (player: PlayerId) (named: bool) (gs: GameState) : GameState =
+        { gs with
+            CallUpWord = gs.CallUpWord |> Map.add player named }
+
+    let withoutWord (player: PlayerId) (gs: GameState) : GameState =
+        { gs with
+            CallUpWord = gs.CallUpWord |> Map.remove player }
+
+    /// The day after the caps of the next window are counted.
+    let afterWindow (engine: WorldEngineConfig) (date: DateTime) (gs: GameState) : DateTime =
+        SeasonCalendar.nextInternationalWindow engine gs.Season date
+        |> Option.map snd
+        |> Option.defaultValue date
+        |> _.AddDays(2.0)

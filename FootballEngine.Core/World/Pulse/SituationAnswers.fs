@@ -388,4 +388,34 @@ module SituationAnswers =
             |> remember ManagerMemoryKind.TurnedOnHim voice
             |> badly (Some(SplitDue(voice :: others, after config.SplitReviewDays)))
 
+        | SituationKind.ContractTalks _, SituationChoice.ExtendStay ->
+            gs |> ManagerContract.extend config.ContractTalksYears |> well None
+
+        | SituationKind.ContractTalks _, SituationChoice.SeeItOut -> badly None gs
+
+        | SituationKind.ClubWantsRest(pid, _), (SituationChoice.SpareHim | SituationChoice.CallHimAnyway) ->
+            let called = choice = SituationChoice.CallHimAnyway
+
+            gs
+            |> withWord pid called
+            |> badly (Some(RestDue(pid, afterWindow engine date gs)))
+
+        | SituationKind.AsksForCallUp pid, SituationChoice.PromiseCallUp ->
+            gs
+            |> withWord pid true
+            |> promise engine date MoraleCause.PlayingTimePromised config.WagePromiseMorale pid
+            |> well (Some(CallUpDue(pid, caps gs pid, afterWindow engine date gs)))
+
+        | SituationKind.AsksForCallUp pid, SituationChoice.LeaveHimOut ->
+            gs
+            |> move MoraleCause.SquadRoleExplained config.OverlookedMorale pid
+            |> badly None
+
+        | SituationKind.CountryWants pid, SituationChoice.CallHimUp ->
+            gs
+            |> withWord pid true
+            |> well (Some(CallUpDue(pid, caps gs pid, afterWindow engine date gs)))
+
+        | SituationKind.CountryWants _, SituationChoice.NotYet -> gs |> moveFans config.QuietFans |> badly None
+
         | _ -> Error SituationRefusal.NotOpen

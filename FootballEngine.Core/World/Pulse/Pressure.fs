@@ -493,6 +493,33 @@ module Pressure =
                  )
              ))
 
+    /// A title is worth more than the match that won it: the day a competition ends, the board and the fans of its
+    /// champion forgive a good part of the season.
+    let private crown
+        (config: WorldPulseConfig)
+        (fresh: MatchFacts.PlayedMatch list)
+        (gs: GameState)
+        (clubs: Map<ClubId, Club>)
+        : Map<ClubId, Club> =
+        if fresh.IsEmpty then
+            clubs
+        else
+            let played = fresh |> List.map _.Fixture.Id |> Set.ofList
+
+            gs.Competitions.Values
+            |> Seq.filter (fun comp -> Competition.isComplete comp && comp.Fixtures.Keys |> Seq.exists played.Contains)
+            |> Seq.choose FootballEngine.World.Phases.Reputation.championOf
+            |> Seq.fold
+                (fun clubs champion ->
+                    clubs
+                    |> Map.change
+                        champion
+                        (Option.map (fun club ->
+                            { club with
+                                BoardConfidence = Scale.clamp100 (club.BoardConfidence + config.TitleConfidence)
+                                FansMood = Scale.clamp100 (club.FansMood + config.TitleFansMood) })))
+                clubs
+
     let private userEmployed (gs: GameState) =
         GameState.userManager gs
         |> Option.exists (fun s -> Staff.isEmployed s && Staff.clubId s = Some gs.UserClubId)
@@ -536,6 +563,61 @@ module Pressure =
             | None -> gs, []
         | None -> gs, []
 
+    /// The season the user's contract named is over and nobody signed another: he leaves as a free man, with no mark on
+    /// his name, and the club goes on under a successor.
+    let endContract
+        (engine: WorldEngineConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState * NewsCandidate list =
+        match GameState.userManager gs with
+        | Some manager when
+            userEmployed gs
+            && manager.Contract
+               |> Option.exists (fun contract -> contract.ExpiryYear < gs.Season)
+            ->
+            let clubId = gs.UserClubId
+
+            match replaceCoach engine config date clubId manager Set.empty gs with
+            | Some(next, news, _) ->
+                { next with
+                    CareerHistory = ManagerCareerEvent.ManagerContractEnded(date, clubId) :: next.CareerHistory }
+                |> boardMessage date (InboxContent.ContractEnded clubId),
+                news
+                |> List.filter (fun (kind, _, _, _, _) ->
+                    match kind with
+                    | NewsKind.ManagerSacked _ -> false
+                    | _ -> true)
+            | None -> gs, []
+        | _ -> gs, []
+
+    /// Tells the user once a season that his contract is running out and the board has not made up its mind.
+    let contractDoubt
+        (engine: WorldEngineConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState =
+        let clubId = gs.UserClubId
+        let opens = DateTime(gs.Season + 1, engine.Situations.ContractTalksMonth, 1)
+
+        let lastSeason =
+            GameState.userManager gs
+            |> Option.bind _.Contract
+            |> Option.exists (fun contract -> contract.ClubId = clubId && contract.ExpiryYear <= gs.Season)
+
+        if
+            date.Date = opens
+            && lastSeason
+            && gs.Clubs
+               |> Map.tryFind clubId
+               |> Option.exists (fun club -> club.BoardConfidence < config.BoardWarningThreshold)
+        then
+            boardMessage date (InboxContent.ContractInDoubt clubId) gs
+        else
+            gs
+
     let apply
         (engine: WorldEngineConfig)
         (config: WorldPulseConfig)
@@ -546,7 +628,9 @@ module Pressure =
         let before = gs.Clubs
 
         let updated =
-            fresh |> List.fold (fun clubs m -> applyFixture engine config gs m clubs) before
+            fresh
+            |> List.fold (fun clubs m -> applyFixture engine config gs m clubs) before
+            |> crown config fresh gs
 
         let gs = { gs with Clubs = updated }
 

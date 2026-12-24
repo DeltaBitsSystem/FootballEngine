@@ -240,6 +240,11 @@ type Player =
 
 module PlayerHealth =
 
+    /// What a coach counts on from him today. Below three quarters of his condition he counts for less, so a tired
+    /// regular is rested while one a little short of fresh keeps his place; club and country judge him alike.
+    let freshSkill (p: Player) : float =
+        float p.CurrentSkill * min 1.0 (float (max 40 p.Fitness.Condition + 25) / 100.0)
+
     let recover (recovery: int) (p: Player) =
         { p with
             Fitness =

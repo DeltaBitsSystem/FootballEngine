@@ -181,19 +181,15 @@ module LineupOps =
         | _ -> gs
 
     /// The eleven a club's coach would send out today: the best of the players under contract to it, in the formation,
-    /// philosophy and instructions the club already plays. A player below three quarters of his condition counts for
-    /// less, so a tired regular is rested while one a little short of fresh keeps his place.
+    /// philosophy and instructions the club already plays.
     let private pickForMatch (clubId: ClubId) (club: Club) (gs: GameState) (lineup: Lineup) : Lineup =
         let squad =
             club.Squad
             |> List.choose gs.Players.TryFind
             |> List.filter (fun p -> Player.clubOf p = Some clubId)
 
-        let fresh (p: Player) =
-            float p.CurrentSkill * min 1.0 (float (max 40 p.Fitness.Condition + 25) / 100.0)
-
         { lineup with
-            Slots = matchSlots fresh lineup.Formation squad }
+            Slots = matchSlots PlayerHealth.freshSkill lineup.Formation squad }
 
     /// Every club the user does not manage picks its eleven again before a match, so a regular back from injury
     /// returns to the side instead of his stand-in keeping the place all season.

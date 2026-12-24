@@ -22,7 +22,7 @@ module Situations =
 
     // ---- raising -----------------------------------------------------------------------------------------
 
-    let private raiseSituation (config: WorldSituationConfig) (kind: SituationKind) (gs: GameState) : GameState =
+    let private raiseUntil (expires: DateTime) (kind: SituationKind) (gs: GameState) : GameState =
         let messageId, withMessage =
             GameState.postInboxMessage
                 (Inbox.create gs.CurrentDate InboxContent.Decision InboxMessageCategory.Situation true)
@@ -35,7 +35,7 @@ module Situations =
               Kind = kind
               Season = gs.Season
               Created = gs.CurrentDate
-              Expires = gs.CurrentDate.AddDays(float config.ExpiryDays)
+              Expires = expires
               MessageId = messageId
               Options = SituationRules.optionsFor kind
               Default = SituationRules.defaultFor kind
@@ -45,6 +45,9 @@ module Situations =
 
         { withMessage with
             Situations = situation :: withMessage.Situations }
+
+    let private raiseSituation (config: WorldSituationConfig) (kind: SituationKind) (gs: GameState) : GameState =
+        raiseUntil (gs.CurrentDate.AddDays(float config.ExpiryDays)) kind gs
 
     let private raisedLately (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : bool =
         gs.Situations
@@ -150,6 +153,14 @@ module Situations =
                 |> Map.tryFind pid
                 |> Option.forall (fun p -> p.Affiliation <> FreeAgent)
             | SituationKind.StaffRequest pid -> not (gs.Players.ContainsKey pid)
+            // A national coach's players belong to other clubs.
+            | SituationKind.ClubWantsRest(pid, _)
+            | SituationKind.AsksForCallUp pid
+            | SituationKind.CountryWants pid ->
+                (NationalSquad.managed gs).IsNone
+                || gs.Players
+                   |> Map.tryFind pid
+                   |> Option.forall (fun p -> p.Affiliation = Retired)
             | kind -> SituationRules.people kind |> List.exists (atClub gs >> not)
 
         gone || (GameState.managedClub gs).IsNone
@@ -294,7 +305,7 @@ module Situations =
 
         let gs =
             match GameState.managedClub gs |> Option.bind gs.Clubs.TryFind with
-            | Some club when weekly || windowOpen ->
+            | Some club ->
                 let facts: SituationDetectors.Facts =
                     { Engine = engine
                       Pulse = pulse
@@ -304,9 +315,13 @@ module Situations =
                       Club = club
                       Squad = userSquad gs }
 
-                match SituationDetectors.choose facts with
-                | Some kind -> raiseSituation config kind gs
+                match SituationDetectors.dated facts with
+                | Some(kind, expires) -> raiseUntil expires kind gs
+                | None when weekly || windowOpen ->
+                    match SituationDetectors.choose facts with
+                    | Some kind -> raiseSituation config kind gs
+                    | None -> gs
                 | None -> gs
-            | _ -> gs
+            | None -> gs
 
         retain config date gs, news

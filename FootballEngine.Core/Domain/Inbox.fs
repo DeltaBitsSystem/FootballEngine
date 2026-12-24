@@ -36,6 +36,12 @@ type InboxContent =
     | NationalSquad of club: ClubId
     /// The user's national squad gathers soon: until then the list is his to change.
     | CallUpListCloses of club: ClubId * gathers: DateTime
+    /// A month with no matches for the user's national squad: who is growing outside or inside it, and who is hurt.
+    | NationalReport of rising: (PlayerId * int) list * injured: PlayerId list
+    /// The user's contract is in its last season and the board does not trust him enough to offer another.
+    | ContractInDoubt of club: ClubId
+    /// The user's contract ran out and he left.
+    | ContractEnded of club: ClubId
     | IncomingBid of buyer: ClubId * player: PlayerId * fee: Money
     /// Another club has gone past the user's bid; the seller answers the best one on `closes`.
     | BidBeaten of rival: ClubId * player: PlayerId * fee: Money * closes: DateTime

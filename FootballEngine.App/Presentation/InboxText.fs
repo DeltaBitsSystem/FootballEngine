@@ -204,6 +204,52 @@ module InboxText =
                     es'
                         $"El plantel de {club id} se junta el {day}. Hasta ese día podés citar y dejar afuera a quien quieras. Los jugadores se acuerdan de quién los llamó por primera vez y de quién los dejó sin torneo."
                         $"The {club id} squad gathers on {day}. Until then you can call up or leave out whoever you want. Players remember who called them first and who left them out of a tournament.")
+        | InboxContent.NationalReport(rising, injured) ->
+            let name pid =
+                GameState.playerName gs pid |> Option.defaultValue missing
+
+            let climbing =
+                rising
+                |> List.map (fun (pid, gain) ->
+                    let club =
+                        gs.Players
+                        |> Map.tryFind pid
+                        |> Option.bind Player.clubOf
+                        |> Option.map (fun id -> $", {clubName gs id}")
+                        |> Option.defaultValue ""
+
+                    $"{name pid} (+{gain}{club})")
+                |> String.concat "; "
+
+            let hurt = injured |> List.map name |> String.concat ", "
+
+            let subject =
+                match rising with
+                | (first, _) :: _ -> es' $"{name first} viene creciendo" $"{name first} is growing"
+                | [] -> es' "Hay lesionados que te importan" "Injuries that matter to you"
+
+            struct (es' "Cuerpo técnico" "Coaching staff",
+                    subject,
+                    String.concat
+                        " "
+                        [ if not rising.IsEmpty then
+                              es'
+                                  $"Los que más crecieron esta temporada: {climbing}."
+                                  $"Who has grown most this season: {climbing}."
+                          if not injured.IsEmpty then
+                              es' $"Lesionados: {hurt}." $"Injured: {hurt}." ])
+        | InboxContent.ContractInDoubt id ->
+            struct (board,
+                    es' "Tu contrato se termina en junio" "Your contract ends in June",
+                    es'
+                        $"La directiva de {clubName gs id} todavía no te ofrece seguir. Si los resultados mejoran, vuelve a hablar con vos antes del final."
+                        $"The board of {clubName gs id} is not offering you more time yet. If results improve, it will talk to you before the end.")
+        | InboxContent.ContractEnded id ->
+            struct (board,
+                    es' $"Terminó tu contrato con {clubName gs id}" $"Your contract with {clubName gs id} is over",
+                    es'
+                        "Te vas libre. Los clubes que busquen entrenador se van a contactar con vos."
+                        "You leave as a free man. Clubs looking for a manager will contact you.")
         | InboxContent.IncomingBid(buyer, id, fee) ->
             let growth =
                 match gs.Chronicle.Project, gs.Players |> Map.tryFind id with

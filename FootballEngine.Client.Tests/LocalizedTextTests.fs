@@ -58,6 +58,9 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.JobOffer club
       InboxContent.NationalSquad club
       InboxContent.CallUpListCloses(club, DateTime(2026, 9, 1))
+      InboxContent.NationalReport([ player, 4 ], [ player ])
+      InboxContent.ContractInDoubt club
+      InboxContent.ContractEnded club
       InboxContent.IncomingBid(club, player, Money.ofDecimal 1_200_000m)
       InboxContent.BidBeaten(club, player, 5_000_000m<eur>, DateTime(2027, 1, 12))
       InboxContent.ClausePaid(club, player, 5_000_000m<eur>, DateTime(2027, 1, 12))
@@ -110,7 +113,11 @@ let private everySituation (a: PlayerId) (b: PlayerId) (club: ClubId) : Situatio
       SituationKind.RivalTalks(club, day)
       SituationKind.TrialRequest a
       SituationKind.StaffRequest a
-      SituationKind.DressingRoomSplit [ a; b ] ]
+      SituationKind.DressingRoomSplit [ a; b ]
+      SituationKind.ContractTalks club
+      SituationKind.ClubWantsRest(a, club)
+      SituationKind.AsksForCallUp a
+      SituationKind.CountryWants a ]
 
 /// The locale is process state, so these run one at a time.
 let tests =

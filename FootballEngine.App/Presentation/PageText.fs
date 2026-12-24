@@ -48,6 +48,8 @@ module Jobs =
         | ManagerCareerEvent.ManagerHired(date, club) -> date, resolve TranslationKey.CareerHiredEvent club
         | ManagerCareerEvent.ManagerDismissed(date, club, _) -> date, resolve TranslationKey.CareerDismissedEvent club
         | ManagerCareerEvent.ManagerResigned(date, club) -> date, resolve TranslationKey.CareerResignedEvent club
+        | ManagerCareerEvent.ManagerContractEnded(date, club) ->
+            date, resolve TranslationKey.CareerContractEndedEvent club
         | ManagerCareerEvent.ObjectiveReviewed(date, club, met, _) ->
             date,
             resolve

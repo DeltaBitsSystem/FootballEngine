@@ -32,10 +32,14 @@ module SituationText =
         | SituationKind.JournalistTip _
         | SituationKind.RivalTalks _ -> es' "Prensa" "Press desk"
         | SituationKind.BoardOffer _
+        | SituationKind.ContractTalks _
         | SituationKind.BoardNeedsSale _ -> es' "Directiva" "Board"
         | SituationKind.YouthPlea _
         | SituationKind.VeteranMentor _
         | SituationKind.StaffRequest _ -> es' "Inferiores" "Academy"
+        | SituationKind.ClubWantsRest _ -> es' "Otro club" "Another club"
+        | SituationKind.AsksForCallUp _ -> es' "Selección" "National squad"
+        | SituationKind.CountryWants _
         | SituationKind.SupportersWant _
         | SituationKind.SupportersAgainst _ -> es' "Hinchada" "Supporters"
         | SituationKind.WageDemand _
@@ -116,6 +120,40 @@ module SituationText =
                     es'
                         $"Jugó {matches} partidos en el club y su contrato se termina. Quiere un año más o, por lo menos, despedirse adentro de la cancha."
                         $"He has played {matches} matches for the club and his contract is ending. He wants one more year or, at least, a goodbye on the pitch.")
+        | SituationKind.ContractTalks c ->
+            struct (es' $"{club c} quiere que sigas" $"{club c} want you to stay",
+                    es'
+                        "Tu contrato se termina en junio. La directiva te ofrece seguir. Si preferís terminarlo, te vas libre a buscar otro lugar."
+                        "Your contract ends in June. The board offers you more time. If you would rather see it out, you leave free to look elsewhere.")
+        | SituationKind.ClubWantsRest(p, c) ->
+            let condition =
+                gs.Players
+                |> Map.tryFind p
+                |> Option.map (fun q -> $" ({q.Fitness.Condition}%%)")
+                |> Option.defaultValue ""
+
+            struct (es' $"{club c} pide que no lleves a {player p}" $"{club c} ask you not to call {player p}",
+                    es'
+                        $"Viene muy cargado de partidos{condition} y su técnico teme que se rompa. Si lo dejás descansar, vas sin él a la próxima fecha."
+                        $"He has played too much{condition} and his coach fears an injury. If you let him rest, you go without him to the next window.")
+        | SituationKind.AsksForCallUp p ->
+            let caps = SituationTerms.caps gs p
+
+            struct (es' $"{player p} quiere volver a la selección" $"{player p} wants his place back",
+                    es'
+                        $"Jugó {caps} veces con esa camiseta y hoy no entra en tu lista. Te llamó para saber si todavía contás con él."
+                        $"He has worn the shirt {caps} times and is not on your list today. He called to ask if you still count on him.")
+        | SituationKind.CountryWants p ->
+            let age =
+                gs.Players
+                |> Map.tryFind p
+                |> Option.map (Player.age gs.CurrentDate >> Formatters.years)
+                |> Option.defaultValue missing
+
+            struct (es' $"Todos hablan de {player p}" $"Everyone is talking about {player p}",
+                    es'
+                        $"Tiene {age} y la gente lo pide en la selección. Llevarlo es sacarle el lugar a uno más hecho."
+                        $"He is {age} and people want him in the national squad. Taking him means leaving out somebody more proven.")
         | SituationKind.HomesickForeigner p ->
             struct (es' $"{player p} no se adapta" $"{player p} is not settling",
                     es'
@@ -236,6 +274,14 @@ module SituationText =
         | SituationChoice.HoldMeeting -> es' "Hablar con todos" "Talk to everyone"
         | SituationChoice.BackTheVoice -> es' $"Darle la razón a {first}" $"Side with {first}"
         | SituationChoice.ShowTheDoor -> es' $"Poner en venta a {first}" $"Put {first} up for sale"
+        | SituationChoice.ExtendStay -> es' "Firmar y seguir" "Sign and stay"
+        | SituationChoice.SeeItOut -> es' "Irme en junio" "Leave in June"
+        | SituationChoice.SpareHim -> es' "Dejarlo descansar" "Let him rest"
+        | SituationChoice.CallHimAnyway -> es' "Llevarlo igual" "Call him anyway"
+        | SituationChoice.PromiseCallUp -> es' "Prometerle la próxima" "Promise him the next one"
+        | SituationChoice.LeaveHimOut -> es' "Decirle que hoy no" "Tell him not today"
+        | SituationChoice.CallHimUp -> es' $"Citar a {first}" $"Call up {first}"
+        | SituationChoice.NotYet -> es' "Todavía no" "Not yet"
 
     let private lasting = 7
 
@@ -441,6 +487,36 @@ module SituationText =
             es'
                 $"{voice} va al mercado. Si en {weeks config.SplitReviewDays} semanas sigue acá, es peor."
                 $"{voice} goes on the market. If he is still here in {weeks config.SplitReviewDays} weeks, it gets worse."
+        | SituationChoice.ExtendStay ->
+            es' $"Son {config.ContractTalksYears} temporadas más." $"It is {config.ContractTalksYears} more seasons."
+        | SituationChoice.SeeItOut ->
+            es'
+                "Dirigís hasta junio y quedás libre. Las ofertas llegan según tu nombre."
+                "You stay in charge until June and leave free. Offers come according to your name."
+        | SituationChoice.SpareHim ->
+            es'
+                "No va a la próxima fecha. Si perdés sin él, te lo van a decir."
+                "He misses the next window. If you lose without him, you will hear about it."
+        | SituationChoice.CallHimAnyway ->
+            es'
+                "Va aunque esté cansado. Si se lesiona, la gente te lo cobra."
+                "He goes, tired as he is. If he gets hurt, people will hold it against you."
+        | SituationChoice.PromiseCallUp ->
+            es'
+                "Entra en la próxima lista y tiene que jugar. Si no juega, le mentiste."
+                "He is on the next list and he has to play. If he does not, you lied to him."
+        | SituationChoice.LeaveHimOut ->
+            es'
+                "Le duele, pero sabe dónde está parado. Podés citarlo más adelante."
+                "It hurts him, but he knows where he stands. You can still call him later."
+        | SituationChoice.CallHimUp ->
+            es'
+                "Entra en la próxima lista. La gente quiere verlo en la cancha, no en el banco."
+                "He is on the next list. People want to see him on the pitch, not on the bench."
+        | SituationChoice.NotYet ->
+            es'
+                "A la gente no le gusta, pero el lugar queda para otro."
+                "People do not like it, but the place stays with somebody else."
 
     /// What a settled question shows under it: the answer and its day.
     let answered (gs: GameState) (kind: SituationKind) (choiceMade: SituationChoice) (date: DateTime) : string =
@@ -615,7 +691,44 @@ module SituationText =
                         es'
                             "Lo que hiciste no alcanzó y ahora lo siente todo el grupo."
                             "What you did was not enough and now the whole group feels it.")
+            | SituationKind.ClubWantsRest _ when well && made = SituationChoice.SpareHim ->
+                struct (es' $"{first} descansó y no se notó" $"{first} rested and was not missed",
+                        es'
+                            "Sacaste la fecha adelante sin él, y su club te lo agradece."
+                            "You came through the window without him, and his club is grateful.")
+            | SituationKind.ClubWantsRest _ when well ->
+                struct (es' $"{first} volvió entero" $"{first} went back in one piece",
+                        es' "Se la jugó y salió bien." "You took the risk and it came off.")
+            | SituationKind.ClubWantsRest _ when made = SituationChoice.SpareHim ->
+                struct (es' $"Se notó la falta de {first}" $"{first} was missed",
+                        es'
+                            "Los resultados no acompañaron, y todos saben quién no estaba."
+                            "The results did not come, and everyone knows who was not there.")
+            | SituationKind.ClubWantsRest _ ->
+                struct (es' $"{first} se lesionó con la selección" $"{first} was injured with the national squad",
+                        es'
+                            "Su club te había avisado. La gente está enojada con vos."
+                            "His club had warned you. People are angry with you.")
+            | SituationKind.AsksForCallUp _ when well ->
+                struct (es' $"{first} volvió a ponerse la camiseta" $"{first} wore the shirt again",
+                        es' "Le cumpliste, y no se lo olvida." "You kept your word, and he will not forget it.")
+            | SituationKind.AsksForCallUp _ ->
+                struct (es' $"{first} no jugó con la selección" $"{first} did not play for the national squad",
+                        es'
+                            "Le habías dicho que contabas con él. Dice que le mentiste."
+                            "You had told him you counted on him. He says you lied to him.")
+            | SituationKind.CountryWants _ when well ->
+                struct (es' $"{first} jugó con la mayor" $"{first} has played for the national squad",
+                        es'
+                            "La gente lo vio y te lo reconoce. Él sabe quién confió primero."
+                            "People saw him and give you credit. He knows who trusted him first.")
+            | SituationKind.CountryWants _ ->
+                struct (es' $"{first} miró desde afuera" $"{first} watched from the side",
+                        es'
+                            "Lo citaste y no jugó. La gente esperaba verlo."
+                            "You called him and he did not play. People expected to see him.")
             // These end the day they are answered and send no message later.
+            | SituationKind.ContractTalks _
             | SituationKind.FamilyLeave _
             | SituationKind.BoardOffer _
             | SituationKind.YouthPlea _
@@ -653,6 +766,7 @@ module SituationText =
         | TrialDue(pid, _) ->
             let count = played pid 0 config.TrialMatches
             es' $"Una prueba en serio ({count} partidos)" $"A real trial ({count} matches)"
+        | CallUpDue _ -> es' "Que juegue la próxima fecha de selecciones" "A match in the next international window"
         | BoardSaleDue(_, pid, _) ->
             es'
                 $"Ordenar la caja, con la venta de {playerName gs pid} o sin ella"

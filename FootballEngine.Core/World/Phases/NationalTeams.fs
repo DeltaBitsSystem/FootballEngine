@@ -188,6 +188,52 @@ module NationalTeams =
                 gs
         | _ -> gs
 
+    /// The first Monday of a month in which the user's squad does not play: who has grown most among those near the list,
+    /// and which of the best are hurt.
+    let private monthlyReport (world: WorldConfig) (today: AgendaEvent list) (date: DateTime) (gs: GameState) =
+        let config = world.Engine.NationalTeams
+
+        let playsThisMonth =
+            SeasonCalendar.internationalWindows world.Engine gs.Season
+            |> List.exists (fun (first, last) ->
+                (first.Year = date.Year && first.Month = date.Month)
+                || (last.Year = date.Year && last.Month = date.Month))
+
+        match NationalSquad.managed gs with
+        | Some(_, code) when WorldAgenda.contains WeekStarts today && date.Day <= 7 && not playsThisMonth ->
+            let rising =
+                NationalSquad.candidates code gs
+                |> List.truncate (config.SquadSize * world.Engine.Situations.CallUpReach)
+                |> List.map (fun p -> p.Id, p.CurrentSkill - p.SeasonStartSkill)
+                |> List.filter (fun (_, gain) -> gain > 0)
+                |> List.sortByDescending snd
+                |> List.truncate config.ReportNames
+
+            let injured =
+                gs.Players.Values
+                |> Seq.filter (fun p -> p.Nationality = code && p.Affiliation <> Retired)
+                |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
+                |> Seq.truncate config.SquadSize
+                |> Seq.filter (fun p ->
+                    match p.Status with
+                    | PlayerStatus.Injured _ -> true
+                    | _ -> false)
+                |> Seq.truncate config.ReportNames
+                |> Seq.map _.Id
+                |> List.ofSeq
+
+            if rising.IsEmpty && injured.IsEmpty then
+                gs
+            else
+                GameState.addInboxMessage
+                    (Inbox.create
+                        date
+                        (InboxContent.NationalReport(rising, injured))
+                        InboxMessageCategory.Development
+                        false)
+                    gs
+        | _ -> gs
+
     /// Every squad that plays a series match in the window that opens today gets its call-up list. A squad with no
     /// opponent in the series stays at home, so nobody is named for a match that will not be played.
     let callUp (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
@@ -329,7 +375,10 @@ module NationalTeams =
             else
                 released
 
-        called |> tournamentCallUps world date |> listNotice world date
+        called
+        |> tournamentCallUps world date
+        |> listNotice world date
+        |> monthlyReport world today date
 
     /// Counts the tournament's matches of the season that just ended and publishes its champion. Runs before the roll
     /// replaces the tournament's fixtures.

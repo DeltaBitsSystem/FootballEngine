@@ -19,6 +19,7 @@
     <Compile Include="QuickFit.fs"/>
     <Compile Include="WorldSoak.fs"/>
     <Compile Include="PeopleSoak.fs"/>
+    <Compile Include="NationalSoak.fs"/>
     <Compile Include="CareerSoak.fs"/>
     <Compile Include="MarketSoak.fs"/>
     <Compile Include="FreeAgentSoak.fs"/>

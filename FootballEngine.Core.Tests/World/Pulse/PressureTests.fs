@@ -193,6 +193,66 @@ module PressureTests =
 
                   Expect.isLessThan after.Clubs[strong.Id].FansMood gs0.Clubs[strong.Id].FansMood "loser mood"
 
+              testCase "the day a league ends its champion gains more than the match was worth, and only that day"
+              <| fun _ ->
+                  let gs0 = baseWorld ()
+                  let strong, weak = strongAndWeak gs0
+
+                  // A league of its own, so its last match is the one played today.
+                  let league finished =
+                      let gs, _ = addFixtures strong.Id weak.Id 0 [ (2, 0) ] gs0
+                      let cid = leagueId gs
+
+                      let ours, others =
+                          gs.Competitions[cid].Fixtures
+                          |> Map.partition (fun id _ -> id = MatchId 900_000)
+
+                      let left = others |> Map.toList |> List.truncate (if finished then 0 else 1)
+
+                      { gs with
+                          Competitions =
+                              gs.Competitions
+                              |> Map.add
+                                  cid
+                                  { gs.Competitions[cid] with
+                                      Fixtures = left |> List.fold (fun m (id, f) -> Map.add id f m) ours
+                                      Standings =
+                                          Map.ofList
+                                              [ strong.Id,
+                                                { ClubId = strong.Id
+                                                  Played = 1
+                                                  Won = 1
+                                                  Drawn = 0
+                                                  Lost = 0
+                                                  GoalsFor = 2
+                                                  GoalsAgainst = 0
+                                                  Points = 3 } ] } }
+
+                  let gain title =
+                      let cfg =
+                          if title then
+                              config
+                          else
+                              { config with
+                                  TitleConfidence = 0
+                                  TitleFansMood = 0 }
+
+                      fun finished -> (run cfg (dayAfter 1) (league finished)).Clubs[strong.Id]
+
+                  let crowned, plain = gain true true, gain false true
+
+                  Expect.equal
+                      crowned.BoardConfidence
+                      (min 100 (plain.BoardConfidence + config.TitleConfidence))
+                      "the board is won over"
+
+                  Expect.equal crowned.FansMood (min 100 (plain.FansMood + config.TitleFansMood)) "and so are the fans"
+
+                  Expect.equal
+                      (gain true false).BoardConfidence
+                      (gain false false).BoardConfidence
+                      "with a match left there is no champion yet"
+
               testCase "a fixture moves pressure exactly once"
               <| fun _ ->
                   let gs0 = baseWorld ()

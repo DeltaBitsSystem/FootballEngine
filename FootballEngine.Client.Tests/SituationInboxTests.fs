@@ -175,7 +175,9 @@ let tests =
                     BoardSaleDue(club, a, due)
                     DerbyDue(club, due, due)
                     TrialDue(a, due)
-                    SplitDue([ a; b ], due) ]
+                    SplitDue([ a; b ], due)
+                    RestDue(a, due)
+                    CallUpDue(a, 5, due) ]
 
               Expect.equal
                   followUps.Length

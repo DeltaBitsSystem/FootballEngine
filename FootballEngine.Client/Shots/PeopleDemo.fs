@@ -43,7 +43,11 @@ module PeopleDemo =
           "derby", SituationKind.RivalTalks(rival.Id, soon)
           "trial", SituationKind.TrialRequest(at 10)
           "staff", SituationKind.StaffRequest(at 11)
-          "split", SituationKind.DressingRoomSplit [ at 0; at 1; at 2 ] ]
+          "split", SituationKind.DressingRoomSplit [ at 0; at 1; at 2 ]
+          "stay", SituationKind.ContractTalks gs.UserClubId
+          "rest", SituationKind.ClubWantsRest(at 0, rival.Id)
+          "callup", SituationKind.AsksForCallUp(at 3)
+          "country", SituationKind.CountryWants youth.Id ]
 
     let names (gs: GameState) = kindsOf gs |> List.map fst
 

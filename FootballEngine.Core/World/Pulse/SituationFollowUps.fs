@@ -40,6 +40,7 @@ module SituationFollowUps =
             | Some(PlayingTimePromiseDue(pid, _, _) as f)
             | Some(MovePromised(pid, _, _) as f)
             | Some(FarewellDue(pid, _, _) as f)
+            | Some(CallUpDue(pid, _, _) as f)
             | Some(TrialDue(pid, _) as f) -> promise (Some pid) f
             | Some(BoardSaleDue _ as f) -> promise None f
             | _ -> None)
@@ -324,6 +325,42 @@ module SituationFollowUps =
                 |> moveMoraleOf engine date MoraleCause.DressingRoomTalk config.SplitBrokenMorale group
                 |> badly
 
+        | RestDue(pid, _) ->
+            let state = withoutWord pid gs
+
+            let hurt =
+                gs.Players
+                |> Map.tryFind pid
+                |> Option.exists (fun p ->
+                    match p.Status with
+                    | Injured _ -> true
+                    | _ -> false)
+
+            let results = pointsPerMatch gs.UserClubId answered date gs
+
+            match situation.Resolved, results with
+            | Some SituationChoice.CallHimAnyway, _ when hurt -> state |> moveFans config.SupportersIgnoredFans |> badly
+            | Some SituationChoice.CallHimAnyway, Some _ -> well state
+            // Without him, the results say whether he was missed.
+            | _, Some points when points >= pulse.ExpectedPointsBase -> well state
+            | _, Some _ -> badly state
+            | _, None -> state, Moot
+
+        | CallUpDue(pid, before, _) ->
+            let state = withoutWord pid gs
+            let played = caps gs pid > before
+
+            match situation.Kind, played with
+            | _ when pointsPerMatch gs.UserClubId answered date gs = None -> state, Moot
+            | SituationKind.CountryWants _, true ->
+                state
+                |> remember ManagerMemoryKind.StoodByHim pid
+                |> moveFans config.SupportersHeardFans
+                |> well
+            | SituationKind.CountryWants _, false -> state |> moveFans config.SupportersIgnoredFans |> badly
+            | _, true -> state |> keep config.WageRaiseMorale pid |> well
+            | _, false -> state |> breakIt config.StallMorale pid |> badly
+
         | MovePromised _
         | PlayingTimePromiseDue _
         | BlockedMoveDue _
@@ -347,6 +384,7 @@ module SituationFollowUps =
         | FarewellDue _
         | TrialDue _
         | FeudDue _
+        | CallUpDue _
         | SplitDue _ -> true
         | _ -> false
 

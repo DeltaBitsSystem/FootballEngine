@@ -87,14 +87,17 @@ module PeopleSoak =
         | Ok next -> next
         | Error _ -> gs
 
-    /// Any answer that can be given today, all equally likely, so every option gets its share of the run.
-    let private answerAll (seen: Dictionary<SituationId, Raised>) (gs: GameState) : GameState =
+    /// Any answer that can be given today, all equally likely, so every option gets its share of the run. `told` hears
+    /// each answer that went through.
+    let answerOpen (told: SituationId -> SituationChoice -> unit) (gs: GameState) : GameState =
         gs.Situations
         |> List.filter SituationRules.isOpen
         |> List.fold
             (fun (state: GameState) situation ->
                 let possible =
                     situation.Options
+                    // Leaving at the end of his contract would end the career being measured.
+                    |> List.filter (fun o -> o <> SituationChoice.SeeItOut)
                     |> List.filter (fun o -> (Situations.refusalOf engine pulse state situation o).IsNone)
 
                 if possible.IsEmpty then
@@ -113,10 +116,13 @@ module PeopleSoak =
 
                     match Situations.answer engine pulse situation.Id choice state with
                     | Ok next ->
-                        seen[situation.Id].Answer <- Some(caseName choice)
+                        told situation.Id choice
                         next
                     | Error _ -> state)
             gs
+
+    let private answerAll (seen: Dictionary<SituationId, Raised>) =
+        answerOpen (fun id choice -> seen[id].Answer <- Some(caseName choice))
 
     let private noteRaised (seen: Dictionary<SituationId, Raised>) (gs: GameState) =
         for situation in gs.Situations do

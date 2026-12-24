@@ -63,27 +63,34 @@ module Reputation =
 
         int (Math.Round(performance + float movement + reversion, MidpointRounding.AwayFromZero))
 
-    /// Champions of each competition this season: a league's leader once it has played, a cup's final winner.
+    /// Who has won a competition so far: a league's leader once it has played, a cup's final winner.
+    let championOf (comp: Competition) : ClubId option =
+        match comp.Type with
+        | NationalLeague _ when hasResults comp -> Competition.leader comp
+        | NationalLeague _
+        | NationalTeamSeries _ -> None
+        | NationalCup _
+        | InternationalCup _
+        | NationsCup _ ->
+            comp.KnockoutTies.Values
+            |> Seq.tryFind (fun tie -> tie.Round = Final)
+            |> Option.bind _.WinnerId
+
+    /// The reputation the champions of the season earn.
     let titleBonuses (config: ReputationConfig) (gs: GameState) : Map<ClubId, int> =
         gs.Competitions
         |> Map.values
         |> Seq.fold
             (fun (acc: Map<ClubId, int>) comp ->
-                let finalWinner () =
-                    comp.KnockoutTies.Values
-                    |> Seq.tryFind (fun tie -> tie.Round = Final)
-                    |> Option.bind _.WinnerId
-
-                let winner, bonus =
+                let bonus =
                     match comp.Type with
-                    | NationalLeague _ when hasResults comp -> (Competition.leader comp, config.TitleBonusLeague)
-                    | NationalLeague _ -> (None, 0)
-                    | NationalCup _ -> (finalWinner (), config.TitleBonusDomesticCup)
+                    | NationalLeague _ -> config.TitleBonusLeague
+                    | NationalCup _ -> config.TitleBonusDomesticCup
                     | InternationalCup _
-                    | NationsCup _ -> (finalWinner (), config.TitleBonusContinental)
-                    | NationalTeamSeries _ -> (None, 0)
+                    | NationsCup _ -> config.TitleBonusContinental
+                    | NationalTeamSeries _ -> 0
 
-                match winner with
+                match championOf comp with
                 | Some club -> Map.change club (fun total -> Some(defaultArg total 0 + bonus)) acc
                 | None -> acc)
             Map.empty

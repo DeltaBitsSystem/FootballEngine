@@ -43,6 +43,15 @@ module SeasonCalendar =
             dateOn config season window.FromMonth window.FromDay, dateOn config season window.ToMonth window.ToDay)
         |> List.sortBy fst
 
+    /// The first window that is not over on `date`, the next season's when this one has none left.
+    let nextInternationalWindow
+        (config: WorldEngineConfig)
+        (season: int)
+        (date: DateTime)
+        : (DateTime * DateTime) option =
+        internationalWindows config season @ internationalWindows config (season + 1)
+        |> List.tryFind (fun (_, last) -> last.Date >= date.Date)
+
     /// The days national squads are called up for: each window's start plus the configured match offsets.
     let internationalMatchDays (config: WorldEngineConfig) (season: int) : DateTime list =
         internationalWindows config season

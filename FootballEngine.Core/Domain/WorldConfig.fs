@@ -5,83 +5,88 @@ open FootballEngine
 /// Tuning for the World Pulse story engine: the stories, the board and fans pressure and the job market.
 [<Struct>]
 type WorldPulseConfig =
-    { NewsRetention: int
-      DailyBudgetUserClub: int
-      DailyBudgetUserLeague: int
-      DailyBudgetWorld: int
-      DuplicateWindowDays: int
-      InitialBoardConfidence: int
-      InitialFansMood: int
-      RecentResultsKept: int
-      BigWinMargin: int
-      UpsetReputationGap: int
-      StreakThresholds: int list
-      StreakMajorLength: int
-      NewLeaderMinRound: int
-      HatTrickGoals: int
-      ScoringRunMatches: int
-      ClasicoLookaheadDays: int
-      ClasicoTopReputationCount: int
-      ClasicoMinMeetings: int
-      ClasicoMaxGoalDifference: int
-      ExpectedPointsBase: float
-      ExpectedPointsSpread: float
-      ExpectedPointsMin: float
-      ExpectedPointsMax: float
-      ReputationScale: float
-      HomeAdvantagePoints: float
-      ConfidenceGain: float
-      FansMoodGain: float
-      MeanReversionRate: float
-      BoardWarningThreshold: int
-      UltimatumThreshold: int
-      SackThreshold: int
-      MinMatchesBeforeSack: int
-      HoneymoonConfidence: int
-      ReplacementContractYears: int
-      FansFuriousBelow: int
-      FansRestlessBelow: int
-      FansEuphoricFrom: int
-      RegularStarterRank: int
-      RegularStarRank: int
-      UnrestBenchWeeks: int
-      ContractWarningMonths: int
-      UnrestMoralePerWeek: int
-      TransferRequestWeeks: int
-      BreakoutMaxAge: int
-      BreakoutGain: int
-      DebutMaxAge: int
-      AppearanceMilestones: int list
-      GoalMilestones: int list
-      RetireMinAge: int
-      RetireHardAge: int
-      TransferNewsMinFee: Money
-      StarSaleTopRank: int
-      FansStarSalePenalty: int
-      FansMarqueeBoost: int
-      RumourChance: float
-      AwardMinAppearances: int
-      YoungPlayerMaxAge: int
-      AwardGoalWeight: float
-      AwardAssistWeight: float
-      AwardSkillWeight: float
-      AwardPositionWeight: float
-      SeasonDeskBudget: int
-      SackReputationFactor: float
-      JobReputationReach: int
-      JobOffersPerWeek: int
-      MaxJobOffers: int
-      JobOfferDays: int
-      JobContractYears: int
-      InjuryReturnTopRank: int
-      InjuryReturnRivalTopRank: int
-      LegendSeasons: int
-      LegendAppearances: int
-      LegendPromotions: int
-      GiantReputationGap: int
-      ApproachRankBeat: int
-      ApproachReputationGap: int
-      ApproachDays: int }
+    {
+        NewsRetention: int
+        DailyBudgetUserClub: int
+        DailyBudgetUserLeague: int
+        DailyBudgetWorld: int
+        DuplicateWindowDays: int
+        InitialBoardConfidence: int
+        InitialFansMood: int
+        RecentResultsKept: int
+        BigWinMargin: int
+        UpsetReputationGap: int
+        StreakThresholds: int list
+        StreakMajorLength: int
+        NewLeaderMinRound: int
+        HatTrickGoals: int
+        ScoringRunMatches: int
+        ClasicoLookaheadDays: int
+        ClasicoTopReputationCount: int
+        ClasicoMinMeetings: int
+        ClasicoMaxGoalDifference: int
+        ExpectedPointsBase: float
+        ExpectedPointsSpread: float
+        ExpectedPointsMin: float
+        ExpectedPointsMax: float
+        ReputationScale: float
+        HomeAdvantagePoints: float
+        ConfidenceGain: float
+        FansMoodGain: float
+        MeanReversionRate: float
+        BoardWarningThreshold: int
+        UltimatumThreshold: int
+        SackThreshold: int
+        MinMatchesBeforeSack: int
+        HoneymoonConfidence: int
+        /// Board confidence and fans' mood a champion gains the day it wins a title.
+        TitleConfidence: int
+        TitleFansMood: int
+        ReplacementContractYears: int
+        FansFuriousBelow: int
+        FansRestlessBelow: int
+        FansEuphoricFrom: int
+        RegularStarterRank: int
+        RegularStarRank: int
+        UnrestBenchWeeks: int
+        ContractWarningMonths: int
+        UnrestMoralePerWeek: int
+        TransferRequestWeeks: int
+        BreakoutMaxAge: int
+        BreakoutGain: int
+        DebutMaxAge: int
+        AppearanceMilestones: int list
+        GoalMilestones: int list
+        RetireMinAge: int
+        RetireHardAge: int
+        TransferNewsMinFee: Money
+        StarSaleTopRank: int
+        FansStarSalePenalty: int
+        FansMarqueeBoost: int
+        RumourChance: float
+        AwardMinAppearances: int
+        YoungPlayerMaxAge: int
+        AwardGoalWeight: float
+        AwardAssistWeight: float
+        AwardSkillWeight: float
+        AwardPositionWeight: float
+        SeasonDeskBudget: int
+        SackReputationFactor: float
+        JobReputationReach: int
+        JobOffersPerWeek: int
+        MaxJobOffers: int
+        JobOfferDays: int
+        JobContractYears: int
+        InjuryReturnTopRank: int
+        InjuryReturnRivalTopRank: int
+        LegendSeasons: int
+        LegendAppearances: int
+        LegendPromotions: int
+        GiantReputationGap: int
+        ApproachRankBeat: int
+        ApproachReputationGap: int
+        ApproachDays: int
+    }
 
 module WorldPulseConfig =
 
@@ -136,6 +141,9 @@ module WorldPulseConfig =
           // Above the warning line so a fresh coach is not immediately in unrest, below the initial value
           // because the club just failed.
           HoneymoonConfidence = 55
+          // From an ultimatum back above the warning line: nobody sacks the man who has just lifted the cup.
+          TitleConfidence = 20
+          TitleFansMood = 20
           ReplacementContractYears = 2
           FansFuriousBelow = 20
           FansRestlessBelow = 45
@@ -278,6 +286,8 @@ module WorldPulseConfig =
               yield "WorldPulse.ReputationScale must be > 0"
           if config.HomeAdvantagePoints < 0.0 then
               yield "WorldPulse.HomeAdvantagePoints must be >= 0"
+          if config.TitleConfidence < 0 || config.TitleFansMood < 0 then
+              yield "WorldPulse title gains must be >= 0"
           if config.ConfidenceGain < 0.0 then
               yield "WorldPulse.ConfidenceGain must be >= 0"
           if config.FansMoodGain < 0.0 then
@@ -2174,6 +2184,20 @@ type WorldSituationConfig =
         SplitBrokenMorale: int
         /// Days until it is known.
         SplitReviewDays: int
+        /// Month of a contract's last season from which the board talks to the manager about staying.
+        ContractTalksMonth: int
+        /// Seasons a manager's renewal adds.
+        ContractTalksYears: int
+        /// Days before a national squad gathers on which a club asks for its tired player.
+        RestAskDays: int
+        /// Condition under which a club asks for him to be spared.
+        RestCondition: int
+        /// Best players of a country whose clubs would ask.
+        RestStars: int
+        /// Age up to which the country gets excited about a youngster.
+        CountryWantsAge: int
+        /// Places from the top of the nationality, in list sizes, from which a player can hope for a call.
+        CallUpReach: int
     }
 
 module WorldSituationConfig =
@@ -2383,7 +2407,21 @@ module WorldSituationConfig =
           // Less than a quarrel each, but it is all of them.
           SplitBrokenMorale = -6
           // Six weeks.
-          SplitReviewDays = 45 }
+          SplitReviewDays = 45
+          // March leaves a spring to win back a board that has doubts.
+          ContractTalksMonth = 3
+          // Long enough to build something, short enough to have to earn the next one.
+          ContractTalksYears = 2
+          // Before the list closes, with days left to think of somebody else.
+          RestAskDays = 7
+          // Spent, not merely busy: above this a club asks before every window and the question wears out.
+          RestCondition = 55
+          // An eleven: the others are not missed enough to argue about.
+          RestStars = 11
+          // At twenty two he is no longer a promise.
+          CountryWantsAge = 21
+          // Two lists: the squad and the men who would replace it.
+          CallUpReach = 2 }
 
     let validate (config: WorldSituationConfig) : string list =
         [ if config.ExpiryDays < 1 then
@@ -2450,7 +2488,13 @@ module WorldSituationConfig =
                 "SplitVoices", config.SplitVoices
                 "SplitRank", config.SplitRank
                 "SplitHealedMorale", config.SplitHealedMorale
-                "SplitReviewDays", config.SplitReviewDays ] do
+                "SplitReviewDays", config.SplitReviewDays
+                "ContractTalksYears", config.ContractTalksYears
+                "RestAskDays", config.RestAskDays
+                "RestCondition", config.RestCondition
+                "RestStars", config.RestStars
+                "CountryWantsAge", config.CountryWantsAge
+                "CallUpReach", config.CallUpReach ] do
               if value < 1 then
                   yield $"WorldEngine.Situations.{name} must be >= 1"
           for name, value in
@@ -2485,6 +2529,8 @@ module WorldSituationConfig =
                 "TrialSalaryShare", config.TrialSalaryShare ] do
               if value < 0.0 || value > 1.0 then
                   yield $"WorldEngine.Situations.{name} must be in [0, 1]"
+          if config.ContractTalksMonth < 1 || config.ContractTalksMonth > 5 then
+              yield "WorldEngine.Situations.ContractTalksMonth must be in [1, 5], inside the season's second half"
           if config.TimelyWeight < 1.0 || config.UrgentWeight < config.TimelyWeight then
               yield "WorldEngine.Situations weights must satisfy 1 <= TimelyWeight <= UrgentWeight"
           if config.BoardSaleMonths < 0.0 then
@@ -2773,6 +2819,8 @@ type NationalTeamConfig =
         NationsCupStartDay: int
         /// Days before a squad gathers on which the user, when he coaches it, is told that his list closes.
         ListNoticeDays: int
+        /// Names the monthly report of a national coach brings of each kind.
+        ReportNames: int
     }
 
 module NationalTeamConfig =
@@ -2808,7 +2856,9 @@ module NationalTeamConfig =
           NationsCupStartMonth = 6
           NationsCupStartDay = 1
           // Late enough to know who arrives fit after the last club round, early enough to change the list calmly.
-          ListNoticeDays = 4 }
+          ListNoticeDays = 4
+          // Enough to follow somebody by name; more would be a table.
+          ReportNames = 3 }
 
     let validate (config: NationalTeamConfig) : string list =
         let longest m =
@@ -2843,7 +2893,9 @@ module NationalTeamConfig =
           if config.NationsCupStartMonth < 1 || config.NationsCupStartMonth > 12 then
               yield "WorldEngine.NationalTeams.NationsCupStartMonth must be in [1, 12]"
           if config.ListNoticeDays < 1 then
-              yield "WorldEngine.NationalTeams.ListNoticeDays must be >= 1" ]
+              yield "WorldEngine.NationalTeams.ListNoticeDays must be >= 1"
+          if config.ReportNames < 1 then
+              yield "WorldEngine.NationalTeams.ReportNames must be >= 1" ]
 
 /// How a scouting assignment becomes a report: how wide the ranges are, how judging and time narrow them, and where the
 /// age and form bands that the evidence lines name fall. The range formula is authored here so one number never hides in code.

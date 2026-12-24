@@ -31,15 +31,12 @@ module NationalSquad =
         | PlayerStatus.Available
         | PlayerStatus.Suspended _ -> true
 
-    let private inForm (player: Player) =
-        float player.CurrentSkill * float player.Fitness.Condition / 100.0
-
     /// Every player of the nationality who can answer a call today, the best fit first: a tired star is not the first
     /// choice.
     let candidates (code: CountryCode) (gs: GameState) : Player list =
         gs.Players.Values
         |> Seq.filter (fun player -> player.Nationality = code && player.Affiliation <> Retired && available player)
-        |> Seq.sortBy (fun player -> -(inForm player), player.Id)
+        |> Seq.sortBy (fun player -> -(PlayerHealth.freshSkill player), player.Id)
         |> List.ofSeq
 
     /// `word` holds what the coach has said of each player: true is named, false is left at home. Goalkeepers are taken
@@ -67,7 +64,9 @@ module NationalSquad =
             |> List.filter (fun p -> not (taken.Contains p.Id))
             |> List.truncate (max 0 (config.SquadSize - keepers.Length))
 
-        keepers @ others |> List.sortBy (fun p -> -(inForm p), p.Id) |> List.map _.Id
+        keepers @ others
+        |> List.sortBy (fun p -> -(PlayerHealth.freshSkill p), p.Id)
+        |> List.map _.Id
 
     /// The word that counts for `club`: only the user leaves one; every other coach goes by the ranking.
     let wordFor (club: ClubId) (gs: GameState) : Map<PlayerId, bool> =

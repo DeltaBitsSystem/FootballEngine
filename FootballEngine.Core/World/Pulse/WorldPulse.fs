@@ -17,7 +17,9 @@ module WorldPulse =
         let gs = ResultsLedger.apply config date gs
         let fresh = MatchFacts.newlyPlayed date gs
         // Pressure shares the ledger's fresh set, so a fixture moves confidence exactly once.
+        let gs, contractNews = Pressure.endContract engine config date gs
         let gs, pressureNews = Pressure.apply engine config date fresh gs
+        let gs = Pressure.contractDoubt engine config date gs
 
         // Sackings of today feed the rivalry heat; the mood of today's derby was already set by the heat before it.
         let sacked =
@@ -59,6 +61,7 @@ module WorldPulse =
 
         let candidates =
             memoryNews
+            @ contractNews
             @ pressureNews
             @ rivalryNews
             @ crisisNews

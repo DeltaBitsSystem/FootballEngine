@@ -62,6 +62,14 @@ type SituationChoice =
     | HoldMeeting
     | BackTheVoice
     | ShowTheDoor
+    | ExtendStay
+    | SeeItOut
+    | SpareHim
+    | CallHimAnyway
+    | PromiseCallUp
+    | LeaveHimOut
+    | CallHimUp
+    | NotYet
 
 /// A decision the world puts in front of the user, born from state the detectors read.
 [<RequireQualifiedAccess>]
@@ -104,6 +112,14 @@ type SituationKind =
     | StaffRequest of player: PlayerId
     /// Several key players no longer trust the manager; the first speaks for them.
     | DressingRoomSplit of voices: PlayerId list
+    /// The manager's own contract is in its last season and the board wants him to stay.
+    | ContractTalks of club: ClubId
+    /// A national squad gathers in a week, and the club of a tired player asks for him to be left alone.
+    | ClubWantsRest of player: PlayerId * club: ClubId
+    /// A player outside the national list asks for his place.
+    | AsksForCallUp of player: PlayerId
+    /// The country talks about a youngster the national coach has not called.
+    | CountryWants of player: PlayerId
 
 /// How an answer turned out once its follow-up came due.
 [<RequireQualifiedAccess>]
@@ -152,6 +168,10 @@ type SituationFollowUp =
     | TrialDue of player: PlayerId * due: DateTime
     /// Whether the dressing room came back together.
     | SplitDue of voices: PlayerId list * due: DateTime
+    /// The window a tired player was called or spared for is over.
+    | RestDue of player: PlayerId * due: DateTime
+    /// The next window is over: whoever was told he would be called has played in it, or not.
+    | CallUpDue of player: PlayerId * capsAtPromise: int * due: DateTime
 
 [<Struct>]
 type SituationId = SituationId of int
@@ -233,6 +253,10 @@ module SituationRules =
             [ SituationChoice.HoldMeeting
               SituationChoice.BackTheVoice
               SituationChoice.ShowTheDoor ]
+        | SituationKind.ContractTalks _ -> [ SituationChoice.ExtendStay; SituationChoice.SeeItOut ]
+        | SituationKind.ClubWantsRest _ -> [ SituationChoice.SpareHim; SituationChoice.CallHimAnyway ]
+        | SituationKind.AsksForCallUp _ -> [ SituationChoice.PromiseCallUp; SituationChoice.LeaveHimOut ]
+        | SituationKind.CountryWants _ -> [ SituationChoice.CallHimUp; SituationChoice.NotYet ]
 
     /// The answer a lapsed situation takes. It is the one that changes nothing the user did not choose, except a
     /// request made to the user in person: a player, a former one or a promise left without an answer has had his answer.
@@ -258,6 +282,11 @@ module SituationRules =
         | SituationKind.TrialRequest _ -> SituationChoice.TurnAway
         | SituationKind.StaffRequest _ -> SituationChoice.DeclineStaffJob
         | SituationKind.DressingRoomSplit _ -> SituationChoice.BackTheVoice
+        // A career must not end over a message nobody opened.
+        | SituationKind.ContractTalks _ -> SituationChoice.ExtendStay
+        | SituationKind.ClubWantsRest _ -> SituationChoice.SpareHim
+        | SituationKind.AsksForCallUp _ -> SituationChoice.LeaveHimOut
+        | SituationKind.CountryWants _ -> SituationChoice.NotYet
 
     /// Everyone the situation is about, the one who speaks first.
     let people (kind: SituationKind) : PlayerId list =
@@ -274,12 +303,16 @@ module SituationRules =
         | SituationKind.SupportersAgainst p
         | SituationKind.BoardNeedsSale(_, p)
         | SituationKind.TrialRequest p
-        | SituationKind.StaffRequest p -> [ p ]
+        | SituationKind.StaffRequest p
+        | SituationKind.ClubWantsRest(p, _)
+        | SituationKind.AsksForCallUp p
+        | SituationKind.CountryWants p -> [ p ]
         | SituationKind.TeammatesFallOut(a, b)
         | SituationKind.VeteranMentor(a, b) -> [ a; b ]
         | SituationKind.DressingRoomSplit voices -> voices
         | SituationKind.JournalistTip _
         | SituationKind.BoardOffer _
+        | SituationKind.ContractTalks _
         | SituationKind.RivalTalks _ -> []
 
     let kindPlayer (kind: SituationKind) : PlayerId option = people kind |> List.tryHead
@@ -309,4 +342,6 @@ module SituationRules =
         | BoardSaleDue(_, _, due)
         | DerbyDue(_, _, due)
         | TrialDue(_, due)
-        | SplitDue(_, due) -> due
+        | SplitDue(_, due)
+        | RestDue(_, due)
+        | CallUpDue(_, _, due) -> due
