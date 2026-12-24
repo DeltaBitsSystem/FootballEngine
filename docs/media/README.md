@@ -11,6 +11,7 @@ All captures run inside a headless KWin (`kwin_wayland --virtual`), so they neve
 | Top video and "How a goal is built" | `user-attachments` links in README.md | `goals`, then `upload` | about 2 minutes per take |
 | The ground (stadium and goal net) | `docs/media/match/stadium.webp`, `detail.webp` | `ground` | about 2 minutes |
 | The match for the shop page, 1920x1080 | `artifacts/media/store` (not committed) | `store` | about 2 minutes |
+| The trailer for the shop page, 1080p60 with sound | `artifacts/media/publish/trailer.mp4` (not committed), from `docs/media/store/trailer.json` | `film`, then `shots` and `covers` if they are missing, then `trailer` | about 11 minutes to film, 1 to cut |
 | The cover scene, one render per shape of picture | `artifacts/media/covers` (not committed), from `Tools/KeyArt/author_keyart.py` | `covers [layout]...` | a few minutes per picture |
 | Covers, library pictures and icons for the shop page | `artifacts/media/capsules` (not committed); `FootballEngine.Client/Assets/icon.png` and `icon.ico` | `capsules`, after `covers` | seconds |
 | A week at the club | `docs/media/ui/*.webp` | `shots` | a few minutes |
@@ -28,6 +29,12 @@ dotnet fsi scripts/media.fsx upload goal-01-reading goal-05 goal-05-reading goal
 3. `upload` attaches the MP4s to issue 7 with `gh issue comment --attach` and prints one `user-attachments` link per file, in the order given. No browser and no manual step are needed.
 4. Put each link on its own line in README.md, where the old one was. GitHub plays a bare attachment link as a video. An MP4 committed to the repository does not play in the README; it shows as a link.
 5. Commit README.md and push.
+
+## The trailer
+
+`docs/media/store/trailer.json` holds both halves of it. `shots` are the takes: a match seed, the second of the goal, the seconds to film before and after, and a lens. With the subject `follow` the lens travels with the ball; with `watch` it stands in one place and turns to it. Both are eased, so a touch of the ball does not jerk the picture. `cuts` is the edit: which part of each take, which still, for how long and with which words.
+
+The music is made by `Tools/KeyArt/author_score.py` at 120 beats a minute, so a bar lasts two seconds. Start the cuts and place the goals on whole bars. The sound of the match is the game's own, kept frame by frame while the take is filmed.
 
 ## Stills of the ground
 

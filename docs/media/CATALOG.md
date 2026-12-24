@@ -7,6 +7,6 @@ the match's events. The upload-ready MP4s are written to `artifacts/media/publis
 
 | Goal | Seed | Match second | Previews | The move | Record it again |
 |---|---|---|---|---|---|
-| goal-01 | 44 | 4829 | [as played](clips/goal-01.webp), [reading](clips/goal-01-reading.webp) | Home, ball picked up loose 67 m from goal, 4 passes between 5 players, team pattern: third man, finished by Mauricio Blanco from 7 m | `dotnet fsi scripts/media.fsx clip 44 4829 --lead 12 --reading` |
-| goal-02 | 6 | 2557 | [as played](clips/goal-02.webp), [reading](clips/goal-02-reading.webp) | Away, ball from a goal kick 100 m from goal, 2 passes between 4 players, team pattern: draw and switch, finished by Benicio Gomez from 14 m | `dotnet fsi scripts/media.fsx clip 6 2557 --lead 12 --reading` |
-| goal-03 | 8 | 6393 | [as played](clips/goal-03.webp), [reading](clips/goal-03-reading.webp) | Home, ball from a throw-in 84 m from goal, 2 passes between 4 players, finished by Gabriel Medina from 26 m | `dotnet fsi scripts/media.fsx clip 8 6393 --lead 12 --reading` |
+| goal-01 | 47 | 4424 | [as played](clips/goal-01.webp), [reading](clips/goal-01-reading.webp) | Away, ball picked up loose 60 m from goal, 3 passes between 5 players, team pattern: draw and switch, finished by Emir Sosa from 24 m | `dotnet fsi scripts/media.fsx clip 47 4424 --lead 12 --reading` |
+| goal-02 | 23 | 1408 | [as played](clips/goal-02.webp), [reading](clips/goal-02-reading.webp) | Home, ball won in a tackle 46 m from goal, 7 passes between 5 players, team pattern: run in behind, finished by Mauricio Blanco from 5 m | `dotnet fsi scripts/media.fsx clip 23 1408 --lead 12 --reading` |
+| goal-03 | 1 | 3987 | [as played](clips/goal-03.webp), [reading](clips/goal-03-reading.webp) | Home, ball picked up loose 91 m from goal, 4 passes between 5 players, team pattern: patient build-up, finished by Mauricio Blanco from 10 m | `dotnet fsi scripts/media.fsx clip 1 3987 --lead 12 --reading` |

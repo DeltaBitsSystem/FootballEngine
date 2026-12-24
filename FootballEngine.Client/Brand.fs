@@ -193,6 +193,41 @@ module Brand =
             veil GradientDirection.ToBottom (box 0.0f (0.52f * height) width (0.48f * height))
             name canvas (0.5f * (width - across)) (height - tall - 0.05f * width) across
 
+    /// A line of the trailer, low on the left where the play leaves room, with a short shot under it.
+    let private caption (text: string) (width: float32) (height: float32) (canvas: ICanvas) =
+        let size = 0.105f * height
+        let left, foot = 0.06f * width, 0.86f * height
+
+        canvas.DrawRectGradient(
+            box 0.0f (0.58f * height) width (0.42f * height),
+            { Direction = GradientDirection.ToBottom
+              Stops =
+                [| { Color = night.WithOpacity 0.0f
+                     Offset = 0.0f }
+                   { Color = night.WithOpacity 0.78f
+                     Offset = 1.0f } |] },
+            None
+        )
+
+        canvas.DrawText(text, point left foot, lettering size chalk)
+        let far = left + canvas.MeasureText(text, lettering size chalk).Width
+        let under = foot + 0.036f * height
+
+        let part share =
+            point (left + share * (far - left)) under
+
+        let line = trail (part 0.0f) (part 0.33f) (part 0.67f) (part 1.0f)
+
+        let warming =
+            { Direction = GradientDirection.ToRight
+              Stops =
+                [| { Color = ember.WithOpacity 0.0f
+                     Offset = 0.0f }
+                   { Color = gold; Offset = 1.0f } |] }
+
+        CanvasPaths.drawPathGradient canvas (line (0.010f * height)) warming None
+        canvas.DrawPath(Path.Circle(point far under, 0.011f * height), Some { Color = chalk }, None)
+
     /// The name alone on a clear ground, as large as the picture allows.
     let private logo (width: float32) (height: float32) (canvas: ICanvas) =
         let across = min (0.96f * width) (0.94f * height * boxWidth / boxHeight)
@@ -221,7 +256,7 @@ module Brand =
             file.Write png
 
     /// Writes the icons and the overlays `media.fsx capsules` lays on the photographs. Each request is
-    /// `<kind>:<file>:<width>x<height>`, the kind being icon, ico, title or logo; an ico holds every size up to the one
+    /// `<kind>:<file>:<width>x<height>`, the kind being icon, ico, title, logo or caption, which takes its words after a last colon; an ico holds every size up to the one
     /// asked for.
     let write (directory: string) (requests: string list) =
         use gpu = GpuDevice.Create()
@@ -240,7 +275,8 @@ module Brand =
 
                     side, Png.encode image.Width image.Height image.Pixels)
                 |> writeIco (Path.Combine(directory, file))
-            | [| kind; file; size |] ->
+            | [| kind; file; size |]
+            | [| kind; file; size; _ |] ->
                 let side = size.Split 'x' |> Array.map int
                 let width, height = float32 side[0], float32 side[1]
 
@@ -248,6 +284,7 @@ module Brand =
                     match kind with
                     | "icon" -> icon width
                     | "title" -> title width height
+                    | "caption" -> caption (request.Substring(request.LastIndexOf ':' + 1)) width height
                     | _ -> logo width height
 
                 let image = offscreen.RenderPixels(side[0], side[1], 1.0f, Color.Transparent, paint)

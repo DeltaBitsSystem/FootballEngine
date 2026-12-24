@@ -132,7 +132,12 @@ module ShotsRunner =
                 written <- written + copies
         }
 
-    let private script (ctx: Shots.Context) (presented: unit -> int64) (automation: Auto) : Task<int> =
+    let private script
+        (ctx: Shots.Context)
+        (track: SoundTrack)
+        (presented: unit -> int64)
+        (automation: Auto)
+        : Task<int> =
         task {
             let opts = ctx.Opts
             Directory.CreateDirectory opts.Dir |> ignore
@@ -408,6 +413,13 @@ module ShotsRunner =
                         camera
                         |> Option.iter (fun camera -> dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera)))
 
+                        opts.VideoLens
+                        |> Option.bind (Shots.inspectionShots >> List.tryHead)
+                        |> Option.iter (fun shot ->
+                            ViewerDiagnostics.pinCamera shot.Lens
+                            ViewerDiagnostics.pinSubject shot.Subject
+                            ViewerDiagnostics.pinSky (ValueSome(struct (shot.Night, shot.Rain))))
+
                         if opts.VideoReading then
                             dispatch (LiveMsg(LiveMsg.SetReadPlay true))
 
@@ -518,6 +530,14 @@ module ShotsRunner =
                                 let master = $"{stem}-{clip.Name}-master.mkv"
                                 use recorder = new FrameRecorder(opts.VideoFps, master, masterArgs)
 
+                                // The sounds are made in the background the first time, and a clip does not open in silence.
+                                let! audible = until (fun () -> track.Audible) (TimeSpan.FromSeconds 60.0) 5
+
+                                if not audible then
+                                    eprintfn "[video] warning: the ground was not heard before the clip began"
+
+                                track.Start()
+
                                 // Under the 64 poses the presentation stream keeps, so every frame of a chunk finds its pose.
                                 let chunk = opts.VideoReleaseChunk * 1<subtick>
 
@@ -553,8 +573,10 @@ module ShotsRunner =
 
                                     let! pixels = automation.Capture()
                                     recorder.Write pixels
+                                    track.Advance(1.0 / float opts.VideoFps)
                                     frame <- frame + 1
 
+                                track.Save(Path.ChangeExtension(master, ".wav"))
                                 do! sendAcked (FootballEngine.LiveMatch.HoldAt MatchSession.maxTicks)
                                 ViewerDiagnostics.pinPresentationTick None
                                 ViewerDiagnostics.pinWindSeconds None
@@ -1249,6 +1271,10 @@ module ShotsRunner =
         }
 
     /// `presented` is the 3D scene's count of frames drawn from a bound match; the runner waits on it before it
-    /// captures the pitch.
-    let run (ctx: Shots.Context) (presented: unit -> int64) : (Automation<State, Msg> -> Task<int>) =
-        fun automation -> script ctx presented automation
+    /// captures the pitch. `track` is what the scene plays its match into, for the clips that keep their sound.
+    let run
+        (ctx: Shots.Context)
+        (track: SoundTrack)
+        (presented: unit -> int64)
+        : (Automation<State, Msg> -> Task<int>) =
+        fun automation -> script ctx track presented automation

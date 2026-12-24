@@ -91,4 +91,5 @@ shoes, which come from the player pack above and share its provenance.
 ## Match sounds
 
 Every sound of a match is made when it opens by `FootballEngine.App/Audio/SoundBank.fs`, from noise and vibrating
-modes. The game ships no recordings.
+modes. The game ships no recordings. The trailer uses the same sounds, and its music is made the same way by
+`Tools/KeyArt/author_score.py`.

@@ -1,0 +1,23 @@
+{ "shots": [
+  { "name": "ground", "seed": 10, "second": 60, "lead": 3, "tail": 2, "eye": [-46.0, 21.0, 30.0], "target": [22.0, 6.0, -30.0], "fov": 56, "night": true },
+  { "name": "move", "seed": 10, "second": 881, "lead": 8, "tail": 1, "subject": "follow", "eye": [-7.5, 1.7, 5.5], "target": [1.5, 1.1, 0.0], "fov": 40, "night": true },
+  { "name": "finish", "seed": 10, "second": 881, "lead": 3, "tail": 5, "subject": "watch", "eye": [55.5, 1.7, -13.0], "target": [0.0, 1.2, 0.0], "fov": 36, "night": true },
+  { "name": "box", "seed": 18, "second": 246, "lead": 4, "tail": 4, "subject": "watch", "eye": [47.0, 1.3, 17.0], "target": [0.0, 1.2, 0.0], "fov": 36 },
+  { "name": "rain", "seed": 36, "second": 590, "lead": 4, "tail": 4, "subject": "watch", "eye": [-55.5, 1.7, 13.0], "target": [0.0, 1.2, 0.0], "fov": 38, "night": true, "rain": true },
+  { "name": "strike", "seed": 31, "second": 2006, "lead": 5, "tail": 3, "subject": "follow", "eye": [-7.0, 1.8, -5.5], "target": [1.5, 1.2, 0.0], "fov": 40 }
+],
+  "seconds": 42,
+  "cuts": [
+  { "shot": "ground", "from": 0.5, "seconds": 4, "caption": "EVERY GOAL HAS A CAUSE" },
+  { "shot": "move", "from": 0, "seconds": 7 },
+  { "shot": "finish", "from": 2, "seconds": 3 },
+  { "still": "07_tactics", "zoom": 1.3, "at": [0.55, 0.45], "seconds": 2, "caption": "SHAPE THE TEAM" },
+  { "still": "08_training", "zoom": 1.3, "at": [0.75, 0.25], "seconds": 2, "caption": "SHAPE THE TEAM" },
+  { "shot": "strike", "from": 1, "seconds": 6 },
+  { "still": "06_squad", "zoom": 1.5, "at": [1.0, 0.45], "seconds": 2, "caption": "PEOPLE, NOT JUST NUMBERS" },
+  { "still": "10_transfers", "zoom": 1.4, "at": [1.0, 0.3], "seconds": 2, "caption": "PEOPLE, NOT JUST NUMBERS" },
+  { "still": "04_board", "zoom": 1.4, "at": [0.6, 1.0], "seconds": 2, "caption": "PEOPLE, NOT JUST NUMBERS" },
+  { "shot": "box", "from": 2, "seconds": 4 },
+  { "shot": "rain", "from": 2, "seconds": 4, "caption": "LIVE WITH THE RESULT" },
+  { "cover": "wide", "seconds": 4 }
+] }

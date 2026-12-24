@@ -46,6 +46,7 @@
         <Compile Include="Views\Pages\MatchView.fs"/>
         <Compile Include="Views\Shell.fs"/>
         <Compile Include="Views.fs"/>
+        <Compile Include="Shots\SoundTrack.fs"/>
         <Compile Include="Shots\ShotsRunner.fs"/>
         <Compile Include="Shots\LiveSmoke.fs"/>
         <Compile Include="Shots\StartSmoke.fs"/>

@@ -13,9 +13,13 @@ type SoundPlace =
     { Eye: Vector3
       Right: System.Numerics.Vector2 }
 
-/// Plays a match through a mixer. Everything it plays comes from the frames it is shown.
+/// Plays a match through a mixer. Everything it plays comes from the frames it is shown. `clock` tells the seconds that
+/// pass for whoever listens: those of the wall unless a recording says otherwise.
 [<Sealed>]
-type MatchSound(output: IAudioOutput) =
+type MatchSound(output: IAudioOutput, ?clock: unit -> float) =
+    let clock =
+        defaultArg clock (fun () -> float (Stopwatch.GetTimestamp()) / float Stopwatch.Frequency)
+
     let mixer = output.Mixer
     let listener = MatchListener()
     let random = Random 7
@@ -25,8 +29,8 @@ type MatchSound(output: IAudioOutput) =
 
     let mutable murmur: AudioVoice voption = ValueNone
     let mutable roar: AudioVoice voption = ValueNone
-    let mutable crowdMovedAt = 0L
-    let mutable frameAt = 0L
+    let mutable crowdMovedAt = 0.0
+    let mutable frameAt = 0.0
     let mutable frameTime = 0.0
     let mutable pace = 1.0
     let mutable volume = 1f
@@ -34,9 +38,6 @@ type MatchSound(output: IAudioOutput) =
 
     /// Distances from a television gantry are long: a kick is quieter from there, not inaudible.
     let hearingDistance = 45f
-
-    let seconds (from: int64) (until: int64) =
-        float (until - from) / float Stopwatch.Frequency
 
     let playAt (place: SoundPlace) (clip: AudioClip) gain (point: Vector3) pitch =
         let away = point - place.Eye
@@ -100,7 +101,7 @@ type MatchSound(output: IAudioOutput) =
         match murmur, roar with
         | ValueSome low, ValueSome high ->
             // Four times a second is finer than a crowd changes.
-            if seconds crowdMovedAt now > 0.25 then
+            if now - crowdMovedAt > 0.25 then
                 mixer.Set(low, quiet, 0f, 0.4f)
                 mixer.Set(high, loud, 0f, 0.4f)
                 crowdMovedAt <- now
@@ -134,8 +135,8 @@ type MatchSound(output: IAudioOutput) =
 
     /// Called with every frame the viewer shows.
     member _.Show(frame: RenderFrame, place: SoundPlace) =
-        let now = Stopwatch.GetTimestamp()
-        let wall = seconds frameAt now
+        let now = clock ()
+        let wall = now - frameAt
         let played = frame.TimeSeconds - frameTime
         frameAt <- now
         frameTime <- frame.TimeSeconds

@@ -287,9 +287,17 @@ let main args =
     // The shots runner counts the frames this scene draws, so it needs the instance the window creates.
     let stadium: FootballEngine.Client.Match3D.StadiumScene option ref = ref None
 
-    /// A computer without speakers plays the match in silence, and so do the runs that only take pictures.
+    let soundTrack = new SoundTrack()
+
+    /// A computer without speakers plays the match in silence, and so do the runs that only take pictures. A run that
+    /// films it plays it into the film.
     let matchSound () =
         if
+            shotsContext
+            |> Option.exists (fun (context: Shots.Context) -> context.Opts.VideoStepped)
+        then
+            Some(new FootballEngine.Client.Audio.MatchSound(soundTrack, (fun () -> soundTrack.Seconds)))
+        elif
             shotsContext.IsSome
             || args |> Array.exists (fun flag -> flag.StartsWith "--smoke")
         then
@@ -331,7 +339,8 @@ let main args =
         | Some ctx, _, _ ->
             app
             |> App.withAutomation (
-                ShotsRunner.run ctx (fun () -> stadium.Value |> Option.map _.PresentedFrames |> Option.defaultValue 0L)
+                ShotsRunner.run ctx soundTrack (fun () ->
+                    stadium.Value |> Option.map _.PresentedFrames |> Option.defaultValue 0L)
             )
         | None, true, _ ->
             app

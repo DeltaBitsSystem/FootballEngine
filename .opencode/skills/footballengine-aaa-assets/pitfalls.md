@@ -225,3 +225,6 @@ Read once before starting, and append new entries when a session loses time to s
 - **Game hair does not survive a close camera.** The cards of the player pack read as blocks two metres from the lens.
   The cover grows its own strands over the scalp, with an opaque fibre: the physical hair shader let the rims through and
   turned black hair pink.
+- **The film camera sells the match, the broadcast one explains it.** From the gantry every goal looks the same. The same
+  goal from knee height, with a lens that follows the ball a third of a second late, reads as filmed football, and a
+  player crossing in front of it is a gift, not a fault. Film the shop's pictures with `follow` and `watch`.

@@ -281,6 +281,24 @@ type WebGpuStadiumRenderer
     // The role is resolved once per sequence, so the lens stays on the same man after he loses the ball or slows down.
     let mutable reviewed: struct (string * FootballEngine.PlayerId) voption = ValueNone
 
+    // A film lens has weight: it reaches the ball about this many seconds late instead of jerking at every touch.
+    let lensLag = 0.35
+    let mutable filmed: struct (float * Vector3) voption = ValueNone
+
+    let easedBall (frame: RenderFrame) =
+        let ball =
+            Vector3(float32 frame.Ball.Position.X, 0.0f, -float32 frame.Ball.Position.Y)
+
+        let place =
+            match filmed with
+            | ValueSome(struct (time, place)) when frame.TimeSeconds >= time && frame.TimeSeconds - time < 0.5 ->
+                Vector3.Lerp(place, ball, float32 (1.0 - Math.Exp((time - frame.TimeSeconds) / lensLag)))
+            // A cut, not a pan.
+            | _ -> ball
+
+        filmed <- ValueSome(struct (frame.TimeSeconds, place))
+        place
+
     let reviewCamera (frame: RenderFrame) =
         let beside (x: float) (y: float) (camera: ViewerCameraFrame) =
             let subject = Vector3(float32 x, 0.0f, -float32 y)
@@ -290,6 +308,17 @@ type WebGpuStadiumRenderer
                 Target = camera.Target + subject }
 
         match ViewerDiagnostics.cameraPin (), ViewerDiagnostics.subjectPin () with
+        | Some camera, Some role when role.StartsWith("follow", StringComparison.Ordinal) ->
+            let place = easedBall frame
+
+            Some
+                { camera with
+                    Position = camera.Position + place
+                    Target = camera.Target + place }
+        | Some camera, Some role when role.StartsWith("watch", StringComparison.Ordinal) ->
+            Some
+                { camera with
+                    Target = camera.Target + easedBall frame }
         | Some camera, Some role when role.StartsWith("ball", StringComparison.Ordinal) ->
             Some(beside frame.Ball.Position.X frame.Ball.Position.Y camera)
         | Some camera, Some role when frame.Players.Length > 0 ->

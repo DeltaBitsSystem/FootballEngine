@@ -2,7 +2,7 @@
 
 FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
 
-https://github.com/user-attachments/assets/24d836e5-24ba-4592-85da-10747f8bdc93
+![A goal seen from the main stand camera](docs/media/clips/goal-02.webp)
 
 > **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
 
@@ -18,7 +18,7 @@ Live matches default to key moments, fast forwarding through quiet stretches and
 
 A match is deterministic. The same inputs, seed and decisions produce the same match on Linux and Windows, on x64 and ARM64, and CI checks it on every push, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
 
-The clips below are replays of seeded matches, rendered by the game at 1440p and published in 1080p at 60 frames per second. They were recorded in December 2026, before the current turf, stadiums, animation and sound. The viewer only draws what the engine decided.
+The clips below are previews of replays of seeded matches, recorded in December 2026 by the game itself. The viewer only draws what the engine decided.
 
 ### How a goal is built
 
@@ -26,19 +26,25 @@ Each player reads the pitch and picks a pass, a run, a press or a cover position
 
 The clips below were picked by the game itself. `scripts/media.fsx` plays the same fixture with 48 seeds, reads every goal's events and ranks the moves by where the ball was won, how many players combined, which pattern connected and how far the shot came from. Each goal is recorded twice, once as it plays and once with the play reading on: numbered passes, the pattern and its stage, the defending line, and who presses and who covers.
 
-**From a goal kick: drawing the press and switching play.** The away side restarts from a goal kick 100 metres out and builds through a draw-and-switch pattern. Four players combine in two passes, ending with a cross and a finish from 14 metres.
+**A loose ball, and the play switched.** The away side picks up a loose ball 60 metres from goal. Five players combine in three passes through a draw-and-switch pattern, and Emir Sosa finishes from 24 metres.
 
-https://github.com/user-attachments/assets/80df32a0-eb86-47ee-9e61-77a6850e3900
+![The goal as played](docs/media/clips/goal-01.webp)
 
-https://github.com/user-attachments/assets/aff5d790-e2aa-41d4-bfbd-452f1e765838
+![The same goal with the play reading on](docs/media/clips/goal-01-reading.webp)
 
-**From a throw-in: working space from 84 metres.** The home side restarts from a throw-in 84 metres from goal. Four players combine in two passes before Gabriel Medina finishes from 26 metres.
+**Won in a tackle, finished by a run in behind.** The home side wins the ball 46 metres from goal and keeps it for seven passes between five players before Mauricio Blanco finishes from 5 metres.
 
-https://github.com/user-attachments/assets/37ef961c-47b0-460f-845e-c37fd0428ace
+![The goal as played](docs/media/clips/goal-02.webp)
 
-https://github.com/user-attachments/assets/964a6778-e5aa-4763-aed8-6541c1cc38d5
+![The same goal with the play reading on](docs/media/clips/goal-02-reading.webp)
 
-[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all three recorded goals with their seeds and the command used to record each one. The match engine has changed since, so those seeds now play different matches. Across the 157 goals of those 48 seeds, as recorded, the median move lasted 37 seconds (up to 5 passes).
+**Patient, from the other end.** The home side starts from a loose ball 91 metres out. Four passes between five players end with Mauricio Blanco scoring from 10 metres.
+
+![The goal as played](docs/media/clips/goal-03.webp)
+
+![The same goal with the play reading on](docs/media/clips/goal-03-reading.webp)
+
+[docs/media/CATALOG.md](docs/media/CATALOG.md) lists the three goals with their seeds and the command that records each one again. Across the 173 goals of those 48 seeds the median move lasted 15 seconds, and the longest had 7 passes.
 
 ### The ground
 

@@ -12,6 +12,10 @@
 //                                                         docs/media/match/cameras.json, rendered at 5K and downscaled
 //   dotnet fsi scripts/media.fsx store                     the shop page's 1920x1080 stills of the match, from
 //                                                         docs/media/store/cameras.json, into artifacts/media/store
+//   dotnet fsi scripts/media.fsx film [name]...            film the trailer's shots from docs/media/store/trailer.json into
+//                                                         artifacts/media/trailer-<name>
+//   dotnet fsi scripts/media.fsx trailer                   cut those shots, the stills of `shots` and the covers to the
+//                                                         music of Tools/KeyArt/author_score.py, as the same file says
 //   dotnet fsi scripts/media.fsx covers [layout]...        render the cover scene of Tools/KeyArt/author_keyart.py in
 //                                                         Blender, one picture per layout, into artifacts/media/covers
 //   dotnet fsi scripts/media.fsx capsules                  the shop's covers, library pictures and icons, from those
@@ -255,17 +259,23 @@ let tailFor () =
   option "--tail" |> Option.map int |> Option.defaultValue 4
 
 type Take =
-  { Name: string
+  {
+    Name: string
     Seed: int
     Second: int
     Lead: int
     Tail: int
     Camera: string option
-    Reading: bool }
+    /// A shot list with the lens to film with, instead of a camera of the game.
+    Lens: string option
+    Reading: bool
+  }
 
 let takeArgs (take: Take) (dir: string) =
   [ "--shots"
     dir
+    "--shots-lang"
+    "en"
     "--match-video"
     Path.Combine(dir, $"{take.Name}.mp4")
     "--match-seed"
@@ -288,6 +298,9 @@ let takeArgs (take: Take) (dir: string) =
   @ (match take.Camera with
      | Some camera -> [ "--viewer-camera"; camera ]
      | None -> [])
+  @ (match take.Lens with
+     | Some shot -> [ "--video-lens"; shot ]
+     | None -> [])
   @ (if take.Reading then [ "--video-reading" ] else [])
 
 /// Publishing encodes: an upload-ready 1080p60 file under GitHub's 10 MB attachment limit, and an animated preview
@@ -307,6 +320,12 @@ let publish (take: Take) (master: string) =
         "-hide_banner"
         "-i"
         master
+        "-i"
+        Path.ChangeExtension(master, ".wav")
+        "-c:a"
+        "aac"
+        "-b:a"
+        "192k"
         "-vf"
         "scale=1920:-2:flags=lanczos"
         "-c:v"
@@ -381,12 +400,17 @@ let record (takes: Take list) =
           capture take.Name size 1 (takeArgs take dir)
           let master = Path.Combine(dir, $"{take.Name}-01-master.mkv")
 
-          if File.Exists master then
+          if take.Lens.IsSome && File.Exists master then
+            // A shot of the trailer is cut from its master.
+            printfn "> %s" master
+            Some(take, master, "")
+          elif File.Exists master then
             let mp4, webp = publish take master
 
             // A lossless master runs to gigabytes; the published files are what the docs use.
             if not (flag "--keep-master") then
               File.Delete master
+              File.Delete(Path.ChangeExtension(master, ".wav"))
 
             printfn "> %s: %s, %s" take.Name mp4 webp
             Some(take, mp4, webp)
@@ -518,6 +542,29 @@ let photographs (name: string) (extra: string list) (cameraFile: string) (publis
       | 0, _ -> printfn "  %s" (publish dir shot |> List.last)
       | _, errors -> eprintfn "  %s failed: %s" shot errors
 
+/// The takes of the trailer: a camera list like that of the stills, with the seconds to film before and after each.
+let trailerTakes () =
+  let dir = Path.Combine(work, "trailer")
+  Directory.CreateDirectory dir |> ignore
+
+  use document =
+    Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs", "media", "store", "trailer.json")))
+
+  [ for shot in document.RootElement.GetProperty("shots").EnumerateArray() do
+      let name = shot.GetProperty("name").GetString()
+      let whole (field: string) = shot.GetProperty(field).GetInt32()
+      let lens = Path.Combine(dir, name + ".json")
+      File.WriteAllText(lens, "{ \"shots\": [" + shot.GetRawText() + "] }")
+
+      { Name = "trailer-" + name
+        Seed = whole "seed"
+        Second = whole "second"
+        Lead = whole "lead"
+        Tail = whole "tail"
+        Camera = None
+        Lens = Some lens
+        Reading = false } ]
+
 match positional with
 | "catalog" :: rest ->
   build ()
@@ -525,6 +572,215 @@ match positional with
 
   for row in catalog seeds |> Array.truncate 15 do
     printfn "  %5.1f  seed %3d  %4d s  %s" row.Interest row.Seed row.Second (describe row)
+| "film" :: names ->
+  build ()
+
+  trailerTakes ()
+  |> List.filter (fun take -> names.IsEmpty || List.contains (take.Name.Substring 8) names)
+  |> record
+  |> ignore
+| "trailer" :: _ ->
+  build ()
+  let dir = Path.Combine(work, "trailer")
+  Directory.CreateDirectory dir |> ignore
+
+  use document =
+    Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs", "media", "store", "trailer.json")))
+
+  let film = document.RootElement
+  let length = film.GetProperty("seconds").GetInt32()
+
+  let field (cut: Text.Json.JsonElement) (name: string) =
+    match cut.TryGetProperty name with
+    | true, value -> Some value
+    | _ -> None
+
+  let cuts =
+    film.GetProperty("cuts").EnumerateArray()
+    |> Seq.mapi (fun i cut -> i, cut)
+    |> List.ofSeq
+
+  let words cut =
+    field cut "caption" |> Option.map _.GetString()
+
+  let ffmpeg label arguments =
+    match runQuiet "ffmpeg" ([ "-y"; "-hide_banner"; "-loglevel"; "error" ] @ arguments) with
+    | 0, _ -> ()
+    | _, errors -> fail $"{label} failed: {errors}"
+
+  if
+    run
+      "dotnet"
+      ([ "run"
+         "--project"
+         client
+         "-c"
+         "Release"
+         "--no-build"
+         "--"
+         "--brand"
+         dir
+         "title:name.png:1920x1080" ]
+       @ [ for i, cut in cuts do
+             match words cut with
+             | Some text -> $"caption:caption{i}.png:1920x1080:{text}"
+             | None -> () ])
+    <> 0
+  then
+    fail "the client could not draw the captions"
+
+  let score = Path.Combine(dir, "score.wav")
+
+  if
+    run
+      "python3"
+      [ Path.Combine(root, "Tools", "KeyArt", "author_score.py")
+        score
+        string length ]
+    <> 0
+  then
+    fail "the music was not made"
+
+  let parts =
+    [ for i, cut in cuts do
+        let seconds = cut.GetProperty("seconds").GetInt32()
+        let part = Path.Combine(dir, $"part{i:D2}.mkv")
+
+        // Where a picture is looked at, as shares of its spare width and height, and how close.
+        let zoom = field cut "zoom" |> Option.map _.GetDouble() |> Option.defaultValue 1.0
+
+        let across, down =
+          match field cut "at" with
+          | Some at -> at[0].GetDouble(), at[1].GetDouble()
+          | None -> 0.5, 0.5
+
+        // Slow pushes on a picture; the size it is scaled to first keeps the push from stepping by whole pixels.
+        let push =
+          $"scale=7680:4320:force_original_aspect_ratio=increase:flags=lanczos,crop=7680:4320,zoompan=z='{zoom}*(1+0.03*on/{60 * seconds})':x='{across}*(iw-iw/zoom)':y='{down}*(ih-ih/zoom)':d=1:s=1920x1080:fps=60"
+
+        let picture, sound, shape =
+          match field cut "shot", field cut "still", field cut "cover" with
+          | Some shot, _, _ ->
+            let name = "trailer-" + shot.GetString()
+            let master = Path.Combine(work, name, $"{name}-01-master.mkv")
+
+            if not (File.Exists master) then
+              fail $"{name} has not been filmed; run media.fsx film first"
+
+            let from = string (cut.GetProperty("from").GetDouble())
+
+            [ "-ss"; from; "-i"; master ],
+            [ "-ss"; from; "-i"; Path.ChangeExtension(master, ".wav") ],
+            "scale=1920:1080:flags=lanczos"
+          | _, still, cover ->
+            let file =
+              match still, cover with
+              | Some still, _ -> Path.Combine(work, "shots", still.GetString() + ".png")
+              | None, Some cover -> Path.Combine(work, "covers", cover.GetString() + ".png")
+              | None, None -> fail $"cut {i} shows nothing"
+
+            [ "-loop"; "1"; "-framerate"; "60"; "-i"; file ],
+            [ "-f"; "lavfi"; "-i"; "anullsrc=r=48000:cl=stereo" ],
+            push
+
+        // A caption held over two cuts fades only at its ends.
+        let same other =
+          cuts
+          |> List.tryItem other
+          |> Option.exists (fun (_, next) -> words next = words cut)
+
+        let overlay, filter =
+          match words cut, field cut "cover" with
+          | Some _, _ ->
+            let enter =
+              if i > 0 && same (i - 1) then
+                ""
+              else
+                ",fade=in:st=0.15:d=0.3:alpha=1"
+
+            let leave =
+              if same (i + 1) then
+                ""
+              else
+                $",fade=out:st={float seconds - 0.3}:d=0.3:alpha=1"
+
+            [ "-loop"; "1"; "-framerate"; "60"; "-i"; Path.Combine(dir, $"caption{i}.png") ],
+            $"[0:v]{shape}[p];[2:v]format=rgba{enter}{leave}[c];[p][c]overlay=format=rgb"
+          | None, Some _ ->
+            [ "-loop"; "1"; "-framerate"; "60"; "-i"; Path.Combine(dir, "name.png") ],
+            $"[0:v]{shape}[p];[2:v]format=rgba,fade=in:st=0:d=0.4:alpha=1[c];[p][c]overlay=format=rgb"
+          | None, None -> [], $"[0:v]{shape}"
+
+        ffmpeg
+          $"cut {i}"
+          (picture
+           @ sound
+           @ overlay
+           @ [ "-filter_complex"
+               filter + ",fps=60,format=yuv444p[v]"
+               "-map"
+               "[v]"
+               "-map"
+               "1:a"
+               "-af"
+               // Long enough to hide the click of a cut, too short to hear as a fade.
+               $"afade=in:d=0.04,afade=out:st={float seconds - 0.06}:d=0.06"
+               "-t"
+               string seconds
+               "-c:v"
+               "libx264"
+               "-preset"
+               "fast"
+               "-crf"
+               "8"
+               "-c:a"
+               "pcm_s16le"
+               part ])
+
+        part ]
+
+  let list = Path.Combine(dir, "parts.txt")
+  File.WriteAllLines(list, parts |> List.map (fun part -> $"file '{part}'"))
+  Directory.CreateDirectory publishDir |> ignore
+  let trailer = Path.Combine(publishDir, "trailer.mp4")
+
+  ffmpeg
+    "the trailer"
+    [ "-f"
+      "concat"
+      "-safe"
+      "0"
+      "-i"
+      list
+      "-i"
+      score
+      "-filter_complex"
+      // The match is made for a living room, 15 dB under a mastered piece of music.
+      $"[0:v]fade=in:d=0.6,fade=out:st={float length - 0.7}:d=0.7,format=yuv420p[v];[0:a]volume=13dB[m];[1:a]volume=-5dB[s];[m][s]amix=2:normalize=0,alimiter=limit=0.89:level=0,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[a]"
+      "-map"
+      "[v]"
+      "-map"
+      "[a]"
+      "-c:v"
+      "libx264"
+      "-preset"
+      "slow"
+      // Steam asks for more than 5 Mb/s and encodes again from this file.
+      "-b:v"
+      "20M"
+      "-maxrate"
+      "30M"
+      "-bufsize"
+      "40M"
+      "-c:a"
+      "aac"
+      "-b:a"
+      "320k"
+      "-movflags"
+      "+faststart"
+      trailer ]
+
+  printfn "> %s" trailer
 | "clip" :: seed :: second :: _ ->
   build ()
 
@@ -535,6 +791,7 @@ match positional with
       Lead = option "--lead" |> Option.map int |> Option.defaultValue 10
       Tail = tailFor ()
       Camera = option "--camera"
+      Lens = None
       Reading = flag "--reading" }
 
   record [ take ] |> ignore
@@ -559,6 +816,7 @@ match positional with
           Lead = leadFor row
           Tail = tailFor ()
           Camera = None
+          Lens = None
           Reading = false }
         row,
         { Name = $"{name}-reading"
@@ -567,6 +825,7 @@ match positional with
           Lead = leadFor row
           Tail = tailFor ()
           Camera = None
+          Lens = None
           Reading = true } ])
     |> List.concat
 

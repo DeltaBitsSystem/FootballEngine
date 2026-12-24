@@ -66,4 +66,5 @@ let main argv =
               BoardsTests.tests
               PlayReadingTests.tests
               CrowdMeshTests.tests
-              MatchSoundTests.tests ])
+              MatchSoundTests.tests
+              SoundTrackTests.tests ])

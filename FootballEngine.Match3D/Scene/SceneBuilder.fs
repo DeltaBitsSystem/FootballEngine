@@ -268,6 +268,10 @@ module SceneBuilder =
             | Ok carrier ->
                 let focus = placeActorsInto scratch.Transforms input scratch.Seats carrier
 
+                // The ring and arrow help whoever follows the game; a photographed or filmed pitch is only the pitch.
+                if input.Inspection.IsSome then
+                    scratch.Transforms[SceneRoot.carrierMarker] <- hidden
+
                 GroundContact.packInto
                     scratch.Contacts
                     input.Soles

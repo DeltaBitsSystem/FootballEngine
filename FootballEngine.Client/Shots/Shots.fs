@@ -89,6 +89,8 @@ module Shots =
             ViewerGoalSecond: int
             /// Camera for recorded clips; the viewer default when absent.
             VideoCamera: ViewerCamera option
+            /// A shot list whose first lens and sky the clips are filmed with instead of a camera of the game.
+            VideoLens: string option
             /// Record clips with the play reading drawn over the pitch.
             VideoReading: bool
             /// Keep only the lossless master, for a caller that encodes its own outputs from it.
@@ -409,6 +411,7 @@ module Shots =
                         |> Array.map _.ToLowerInvariant()
                         |> List.ofArray)
                     |> Option.defaultValue []
+                  VideoLens = getValue "--video-lens"
                   VideoCamera =
                     getValue "--viewer-camera"
                     |> Option.bind (fun value ->

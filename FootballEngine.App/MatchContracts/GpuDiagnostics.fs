@@ -84,7 +84,8 @@ module ViewerDiagnostics =
     let cameraPin () = Volatile.Read(&pinnedCamera)
 
     /// Motion review keeps the lens beside one subject while the match runs. The pinned camera is then read as an
-    /// offset from that subject: "ball", or the player who fits the role when the sequence starts.
+    /// offset from that subject: "ball", or the player who fits the role when the sequence starts. Two are for filming,
+    /// with an eased lens: "follow" travels with the ball, "watch" stays where it stands and turns to it.
     let mutable private pinnedSubject: string option = None
 
     let pinSubject (subject: string option) = Volatile.Write(&pinnedSubject, subject)
