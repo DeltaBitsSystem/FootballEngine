@@ -660,7 +660,7 @@ match positional with
 
   photographs
     "covers"
-    [ "--viewer-unmarked" ]
+    [ "--viewer-unmarked"; "--cover-kits" ]
     (Path.Combine(root, "docs", "media", "store", "covers.json"))
     (fun dir shot -> [ Path.Combine(dir, shot + ".png") ])
 
