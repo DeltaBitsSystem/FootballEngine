@@ -1,5 +1,6 @@
 namespace FootballEngine.Client.Match3D
 
+open System.Numerics
 open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.LiveMatch
@@ -84,6 +85,47 @@ module MatchDress =
                 |> Array.map (fun (primary, secondary) -> plainKit primary secondary)
                 |> Array.tryFind (clashes >> not)
                 |> Option.defaultValue swapped
+
+    /// #RRGGBB as the number the panels and boards take; zero, which they replace by a colour of their own, otherwise.
+    let packed (colour: string) =
+        match
+            System.UInt32.TryParse(
+                colour.TrimStart '#',
+                System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture
+            )
+        with
+        | true, value when PlayerLook.isColour colour -> value
+        | _ -> 0u
+
+    // Two dots a few pixels wide need more between them than two shirts do.
+    let private dotDistance = 0.6f
+
+    // The map is a dark panel: under this luminance a dot has to be greyed to show at all.
+    let private dotLuminance = 0.05f
+
+    /// The colour each side has on the map and in the play reading: its shirt where the two can be told apart, otherwise
+    /// the first of the clubs' other colours that can, and a dark one only when nothing brighter serves.
+    let sideColours (home: ClubKit) (away: ClubKit) : struct (string * string) =
+        let pairs =
+            [ for homeColour in [ home.Primary; home.Secondary; home.Trim ] do
+                  for awayColour in [ away.Primary; away.Secondary; away.Trim ] do
+                      homeColour, awayColour ]
+
+        let apart (one, other) =
+            AthleteDress.distance one other >= dotDistance
+
+        let bright colour =
+            AthleteDress.tryLinear colour
+            |> Option.exists (fun linear -> Vector3.Dot(linear, Vector3(0.2126f, 0.7152f, 0.0722f)) >= dotLuminance)
+
+        let homeColour, awayColour =
+            pairs
+            |> List.tryFind (fun pair -> apart pair && bright (fst pair) && bright (snd pair))
+            |> Option.orElse (List.tryFind apart pairs)
+            |> Option.defaultWith (fun () -> pairs |> List.maxBy (fun (one, other) -> AthleteDress.distance one other))
+
+        struct (homeColour, awayColour)
 
     /// What the men who play for neither outfield side wear. The laws ask for five colours nobody confuses: the officials
     /// pick first, then each keeper apart from both teams, the officials and the other keeper.

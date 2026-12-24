@@ -2,8 +2,9 @@
 
 python3 Tools/MatchViewer3D/ProAthlete/promote.py [target-assets-dir ...]
 Without arguments the target is the asset root's FootballEngine.Client/Assets/MatchViewer.
+The spectators sample the player's atlas, so each target's crowd.bin is authored again from the pack it just received.
 """
-import datetime, hashlib, importlib.util, json, shutil, sys
+import datetime, hashlib, importlib.util, json, shutil, subprocess, sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -31,3 +32,9 @@ for target in targets:
     for name in files:
         shutil.copy2(C.OUT / name, target / name)
     print('PROMOTED', target, 'backup', backup, flush=True)
+    author = Path(__file__).parents[1] / 'StadiumKit' / 'author_crowd.py'
+    made = subprocess.run(['blender', '-b', '-t', '1', '--factory-startup', '--python-exit-code', '1', '--python', author,
+                           '--', target / 'player.glb', target / 'crowd.bin'], capture_output=True, text=True)
+    if made.returncode != 0:
+        sys.exit(f'the crowd was not rebuilt and no longer matches the atlas:\n{made.stderr[-2000:]}')
+    print(next(line for line in made.stdout.splitlines() if line.startswith('AUTHORED CROWD')))

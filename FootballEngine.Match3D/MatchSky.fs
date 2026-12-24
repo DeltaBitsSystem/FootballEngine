@@ -10,8 +10,9 @@ module MatchSky =
     // clear the roofs. The other three are in EnvironmentLighting.wgsl.
     let private lampDirection = Vector3.Normalize(Vector3(-0.62f, 0.62f, 0.48f))
 
-    // Four lamps light the grass about as much as the sun does at the same exposure, a touch cooler than daylight.
-    let private lampRadiance = Vector3(0.84f, 0.90f, 0.98f)
+    // Four lamps light the grass a little more than the sun does at the same exposure: against dark stands a pitch lit
+    // exactly like the day read as a dull evening. A touch cooler than daylight.
+    let private lampRadiance = Vector3(1.14f, 1.20f, 1.28f)
 
     // Rain clouds let through a trace of a sun: enough to model a face, too little for a shadow with an edge.
     let private cloudedSun = 0.16f

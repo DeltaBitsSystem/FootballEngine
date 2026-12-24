@@ -118,6 +118,22 @@ let tests =
                                   catalogue.ClashDistance
                                   $"{first} against {second}: {one} {a} and {other} {b}"
 
+          testCase "the two sides have colours a small dot can tell apart, their shirts where those serve"
+          <| fun _ ->
+              let colours home away =
+                  let struct (one, other) = MatchDress.sideColours home away
+                  one, other
+
+              Expect.equal (colours (kit "#C8102E" "#FFFFFF") (kit "#1D428A" "#FFFFFF")) ("#C8102E", "#1D428A") "shirts"
+
+              Expect.equal
+                  (colours (kit "#FFFFFF" "#C8102E") (kit "#F2F2EE" "#16181C"))
+                  ("#C8102E", "#F2F2EE")
+                  "two white shirts: the hosts take their red, since the visitors' black would vanish on the map"
+
+              Expect.equal (MatchDress.packed "#C8102E") 0xC8102Eu "packed"
+              Expect.equal (MatchDress.packed "red") 0u "not a colour"
+
           testCase "every look the domain can name has a part or a colour in the pack"
           <| fun _ ->
               let dress = catalogue.Value

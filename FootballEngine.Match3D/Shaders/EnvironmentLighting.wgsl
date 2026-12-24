@@ -23,7 +23,7 @@ const LUMINANCE: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
 const CLOUD_TINT: vec3<f32> = vec3<f32>(0.95, 1.0, 1.05);
 // After dark nothing but the glow of the city comes from above, while the lit pitch and stands still throw light up.
 const NIGHT_ABOVE: vec3<f32> = vec3<f32>(0.050, 0.062, 0.090);
-const NIGHT_AROUND: vec3<f32> = vec3<f32>(0.19, 0.21, 0.22);
+const NIGHT_AROUND: vec3<f32> = vec3<f32>(0.15, 0.17, 0.19);
 
 fn weathered(day: vec3<f32>, up: f32) -> vec3<f32> {
     let level = dot(day, LUMINANCE);

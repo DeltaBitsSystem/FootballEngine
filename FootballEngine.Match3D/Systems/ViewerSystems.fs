@@ -191,7 +191,8 @@ module ViewerSystems =
     let private carrierMarkerMesh () =
         let vertices = ResizeArray<GpuVertex>()
         let indices = ResizeArray<uint32>()
-        let ringColor = Vector4(0.92f, 1.0f, 0.96f, 1.0f)
+        // Below the white of the lines: a brighter, wider ring outshone the player it points at from a low camera.
+        let ringColor = Vector4(0.62f, 0.70f, 0.66f, 1.0f)
         let markerColor = Vector4(0.12f, 1.0f, 0.42f, 1.0f)
         let ringNormal = Vector3.UnitY
         let markerNormal = Vector3.Normalize(Vector3(-0.38f, 0.88f, 0.28f))
@@ -218,7 +219,7 @@ module ViewerSystems =
             let x = MathF.Cos(angle)
             let z = MathF.Sin(angle)
             addVertex (Vector3(0.88f * x, 0.035f, 0.88f * z)) ringNormal ringColor |> ignore
-            addVertex (Vector3(0.74f * x, 0.035f, 0.74f * z)) ringNormal ringColor |> ignore
+            addVertex (Vector3(0.80f * x, 0.035f, 0.80f * z)) ringNormal ringColor |> ignore
 
         for segment in 0 .. ringSegments - 1 do
             let outer = uint32 (segment * 2)

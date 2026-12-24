@@ -324,7 +324,7 @@ module MatchHudRenderer =
                 let playerY = pitchY + float32 ((player.Position.Y + 34.0) / 68.0) * pitchHeight
 
                 let fillColor = if player.IsHome then homeColor else awayColor
-                drawCircle playerX playerY (if player.HasBall then 4.2f else 2.7f) (Some { Color = fillColor }) None
+                drawCircle playerX playerY (if player.HasBall then 4.2f else 3.2f) (Some { Color = fillColor }) None
 
                 if player.HasBall then
                     drawCircle playerX playerY 6.5f None (Some { Width = px 1.5f; Color = accent })

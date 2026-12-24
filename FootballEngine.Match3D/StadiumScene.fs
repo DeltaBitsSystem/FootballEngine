@@ -379,14 +379,16 @@ module StadiumScene =
     /// The statistics live in the side panel; the pitch carries only the scoreboard, the carrier and the map.
     let hudStats (live: LiveMatchState) =
         let fixture = live.Fixture
+        let home, away = MatchDress.kitOf fixture.Home, MatchDress.kitOf fixture.Away
+        let struct (homeColour, awayColour) = MatchDress.sideColours home away
 
         { HomeShortName = fixture.Home.ShortName
           AwayShortName = fixture.Away.ShortName
           Period = live.Clock.Period
-          HomeColor = fixture.Home.PrimaryColor
-          AwayColor = fixture.Away.PrimaryColor
-          HomeKit = MatchDress.kitOf fixture.Home
-          AwayKit = MatchDress.kitOf fixture.Away
+          HomeColor = MatchDress.packed homeColour
+          AwayColor = MatchDress.packed awayColour
+          HomeKit = home
+          AwayKit = away
           Clock = BroadcastClock.fromLiveClock live.Clock }
 
     let binding (runtimeId: MatchRuntimeId) (live: LiveMatchState) : MatchPitchBinding =

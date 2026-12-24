@@ -569,7 +569,7 @@ type WebGpuStadiumRenderer
                 |> Option.defaultWith (fun () -> startupClock.Elapsed.TotalSeconds)
 
             let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
-            updateBoards frame stats.AwayColor viewing
+            updateBoards frame (MatchDress.packed stats.AwayKit.Primary) viewing
             dressAthletes frame
             uploadAthletes ()
             let scene = buildScene frame palettes viewing

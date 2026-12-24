@@ -249,7 +249,7 @@ def build(glb_path, person):
         v.co.y += person["belly"] * waist * front
         if person.get("standing"):
             # A match shirt hangs past the hips; a spectator's ends at them.
-            v.co.z += 0.45 * max(0.0, 1.08 - v[rest_z])
+            v.co.z += 0.25 * max(0.0, 1.08 - v[rest_z])
     relax(shirt, 1)
     parts.append((SHIRT, SHIRT, shirt))
     if sleeves:

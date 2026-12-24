@@ -854,7 +854,8 @@ fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f
         if h4 < 0.46 {
             let clubLum = dot(clubPrimary, vec3<f32>(0.2126, 0.7152, 0.0722));
             let shirt = mix(clubPrimary, vec3<f32>(clubLum), mix(0.04, 0.34, h3)) * mix(0.62, 1.05, h5);
-            return dyed(mix(shirt, vec3<f32>(0.76, 0.76, 0.74), texel.g)) * shade;
+            // Without the kit's trim: its thin lines do not survive a shirt of a hundred triangles.
+            return dyed(shirt) * shade;
         }
         if h4 < 0.64 {
             return vec3<f32>(0.76, 0.76, 0.74) * mix(0.86, 1.04, h5) * shade;
@@ -893,7 +894,8 @@ fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f
         return mix(skin * shade, hair, texel.b * dressHeader(5u).w);
     }
     if material == ATHLETE_HAIR {
-        return hairOnSkin(texel, skin, hair);
+        // His hairline thins into the skin; the reduced mesh would end it in a sawtooth.
+        return mix(skin, hairOnSkin(texel, skin, hair), smoothstep(0.1, 0.9, texel.a));
     }
     return texel.rgb;
 }

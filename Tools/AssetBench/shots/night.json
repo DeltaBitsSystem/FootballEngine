@@ -1,0 +1,4 @@
+{ "shots": [
+  { "name": "close", "second": 95, "subject": "carrier", "eye": [-3.5, 1.4, -6.0], "target": [0.0, 1.2, 0.0], "fov": 40, "night": true },
+  { "name": "tv", "second": 95, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 26, "night": true }
+] }
