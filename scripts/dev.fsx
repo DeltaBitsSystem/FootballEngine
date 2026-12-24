@@ -20,6 +20,10 @@
 //                                                 builds the client, captures the pages in both languages at the smallest
 //                                                 and the usual window, and joins each run in one sheet under
 //                                                 artifacts/look; further flags go to the capture (--shots-days 60)
+//   dotnet fsi scripts/dev.fsx package [runtime] [version]
+//                                                 the single-file game a release ships, under artifacts/package; on
+//                                                 Linux it also starts a career and plays a match with it, from
+//                                                 an empty folder
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
 //   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
 
@@ -29,13 +33,17 @@ open System.IO
 
 let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))
 
-let run (file: string) (args: string list) =
-  let info = ProcessStartInfo(file, WorkingDirectory = root, UseShellExecute = false)
+let runIn (directory: string) (file: string) (args: string list) =
+  let info =
+    ProcessStartInfo(file, WorkingDirectory = directory, UseShellExecute = false)
+
   args |> List.iter info.ArgumentList.Add
   printfn "> %s %s" file (String.concat " " args)
   use child = Process.Start info
   child.WaitForExit()
   child.ExitCode
+
+let run = runIn root
 
 let rec sequence steps =
   match steps with
@@ -197,9 +205,46 @@ let look (pages: string) (flags: string list) =
                @ [ "-tile"; "2x"; "-geometry"; "960x+4+4"; "-background"; "#555"; sheet ]) ]
     |> sequence
 
+// The game as a player downloads it. A build in the repository finds its native libraries beside the packages it was
+// built from, so only the package itself, started elsewhere and with no saves or settings, shows that nothing is missing.
+let package (runtime: string) (version: string option) =
+  let dir = Path.Combine(root, "artifacts", "package", $"FootballEngine-{runtime}")
+
+  let published =
+    run
+      "dotnet"
+      ([ "publish"; "FootballEngine.Client/FootballEngine.Client.fsproj" ]
+       @ [ "-c"; "Release"; "-r"; runtime; "--self-contained"; "true"; "-o"; dir ]
+       @ [ "--nologo"; "-v"; "q" ]
+       @ [ for flag in
+             [ "PublishSingleFile"
+               "PublishReadyToRun"
+               "IncludeNativeLibrariesForSelfExtract"
+               "EnableCompressionInSingleFile" ] -> $"-p:{flag}=true" ]
+       @ [ match version with
+           | Some version -> $"-p:VersionPrefix={version}"
+           | None -> () ])
+
+  // Only on Linux does the data folder follow a variable; elsewhere the trial career would land among the player's own.
+  if
+    published <> 0
+    || not (OperatingSystem.IsLinux())
+    || runtime <> Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier
+  then
+    published
+  else
+    let elsewhere = Directory.CreateTempSubdirectory("footballengine-package-").FullName
+    Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(elsewhere, "data"))
+
+    let game = Path.Combine(dir, "FootballEngine.Client")
+
+    sequence
+      [ for smoke in [ "start"; "live" ] ->
+          fun () -> runIn elsewhere game [ $"--smoke-{smoke}"; Path.Combine(elsewhere, smoke) ] ]
+
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | look <pages> [flags] | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
 
   2
 
@@ -221,6 +266,9 @@ let code =
   | [ "play-scenarios" ] -> lab [ "play-scenarios" ]
   | "par" :: (_ :: _ as commands) -> par commands
   | "look" :: pages :: flags -> look pages flags
+  | [ "package" ] -> package Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier None
+  | [ "package"; runtime ] -> package runtime None
+  | [ "package"; runtime; version ] -> package runtime (Some version)
   | [ "check" ] -> sequence [ build; fun () -> test false ]
   | [ "builtins" ] -> builtins ()
   | _ -> usage ()
