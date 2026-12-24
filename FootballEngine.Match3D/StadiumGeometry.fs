@@ -338,14 +338,14 @@ module StadiumGeometry =
         h <- h ^^^ (h >>> 16)
         float32 (h &&& 0x00ffffffu) / 16777215.0f
 
-    /// How often each spectator of `crowd.bin` takes a seat (percent), in its order: the five seated ones first, then
-    /// the three on their feet. The rest of the seats stay empty.
-    let private crowdShares = [| 17; 16; 14; 14; 11; 4; 5; 3 |]
+    /// How often each spectator of `crowd.bin` takes a seat (percent), in its order: the eight seated ones first, then
+    /// the four on their feet. The rest of the seats stay empty.
+    let private crowdShares = [| 12; 10; 10; 9; 8; 9; 8; 6; 4; 3; 3; 2 |]
 
     let crowdPeople = crowdShares.Length
 
     /// The first spectator of `crowd.bin` who is standing.
-    let firstStanding = 5
+    let firstStanding = 8
 
     /// Share of spectators who have gone grey: a crowd is older than the squad it takes after.
     let private greyShare = 0.16f

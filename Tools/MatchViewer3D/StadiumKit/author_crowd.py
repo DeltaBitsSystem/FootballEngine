@@ -8,7 +8,7 @@ Output is a ChunkFile (magic FECRWD02, content version 1): chunks VARS, VERT and
 FootballEngine.Match3D/ViewerMesh.fs. Run it again after every change to the player pack: spectators wear the pack's
 heads, hair and cloth and sample its atlas, so a new atlas layout leaves an old crowd wearing scraps of it.
 
-Eight people (PEOPLE below), five men and three women. Each has a build, a haircut, a pose and, for some, long sleeves.
+Twelve people (PEOPLE below), eight men and four women, the seated before those on their feet. Each has a build, a haircut, a pose and, for some, long sleeves.
 An athlete's kit does not dress a spectator, so the shirt is loosened over the build and the shorts and socks give way to
 trousers grown from the legs. Three levels of detail per person, each reduced to a triangle budget.
 """
@@ -58,10 +58,14 @@ PEOPLE = [
     dict(hair="buzz", arms=(KNEES, KNEES), torso=17, head=3, legs=9, belly=0.015, width=0.95, sleeves=True),
     dict(hair="medium", arms=(LAP, PHONE), torso=5, head=-9, legs=1, belly=0.0, width=0.90, female=True),
     dict(hair="bun", arms=(CLAP, CLAP), torso=8, head=2, legs=2, belly=0.005, width=0.90, female=True, sleeves=True),
+    dict(hair="shaved", arms=(CROSSED, KNEES), torso=9, head=11, legs=11, belly=0.065, width=1.04, beard="short"),
+    dict(hair="ponytail", arms=(PHONE, LAP), torso=6, head=8, legs=2, belly=0.010, width=0.91, female=True),
+    dict(hair="afro", arms=(LAP, KNEES), torso=12, head=-13, legs=8, belly=0.010, width=0.94, sleeves=True),
     dict(hair="curly", arms=(FISTS, FISTS), torso=-3, head=0, legs=7, belly=0.020, width=0.95, standing=True),
     dict(hair="short", arms=(CLAP, CLAP), torso=3, head=6, legs=5, belly=0.050, width=1.02, standing=True, sleeves=True,
          beard="short"),
     dict(hair="medium", arms=(WIDE, FISTS), torso=-2, head=-4, legs=4, belly=0.0, width=0.90, female=True, standing=True),
+    dict(hair="quiff", arms=(WIDE, WIDE), torso=1, head=9, legs=9, belly=0.030, width=0.99, standing=True),
 ]
 
 
@@ -220,11 +224,13 @@ def flat_cloth(bm, faces):
             loop[uv].uv = (0.25 + 0.115 + loop.vert.co.x * 0.004, 1 - (0.09 + loop.vert.co.z * 0.004))
 
 
-def trousers(armature, shorts):
+def trousers(armature, shorts, skin, standing):
     """The shorts carried on as trouser legs to the shoe. The athlete has no shins under his socks to grow them from."""
     bm, rest_z, *_ = posed(shorts)
-    # Only the seat of the shorts: their wide mouths would show as a second pair over the trousers.
-    drop(bm, lambda v: v[rest_z] < 0.79)
+    unline(bm, shorts, skin)
+    # Only the seat of the shorts: their wide mouths would show as a second pair over the trousers. Sitting folds them
+    # up at the hip, where what is left of the legs stood out of the lap through the shirt.
+    drop(bm, lambda v: v[rest_z] < (0.79 if standing else 0.88))
     flat_cloth(bm, bm.faces)
     world = FLIP @ armature.matrix_world
     sides = 12
@@ -247,6 +253,17 @@ def trousers(armature, shorts):
         flat_cloth(bm, made)
     bm.normal_update()
     return bm
+
+
+def lay_over(shirt, legs):
+    """Lays a seated shirt on the thighs it hangs across; where the two crossed, scraps of each showed through."""
+    tree = BVHTree.FromBMesh(legs)
+    for v in shirt.verts:
+        place, normal, _, distance = tree.find_nearest(v.co, 0.05)
+        # The hem that runs down behind the thigh stays between it and the seat.
+        if place is not None and normal.z > -0.3 and (v.co - place).dot(normal) < 0.010:
+            v.co = place + normal * 0.012
+    shirt.normal_update()
 
 
 def is_lock(face, uv):
@@ -297,7 +314,7 @@ def build(glb_path, person):
     # The collarbones stay with the head down to where any collar covers them; without them the neck had two holes.
     drop(head, lambda v: v[owner].startswith(arms[1:] + legs) or (v[tucked] > 0.5 and v[rest_z] < 1.40))
     parts.append(("head", SKIN, head))
-    parts.append((TROUSERS, TROUSERS, trousers(armature, objects["FE Shorts"])))
+    parts.append((TROUSERS, TROUSERS, trousers(armature, objects["FE Shorts"], objects["FE Skin"], person.get("standing", False))))
     hands, _, owner, tucked = posed(objects["FE Skin"])
     # Only what lies deep in the sleeve goes: folding the arms draws the cuff up and bares the rest.
     drop(hands, lambda v: not v[owner].startswith(arms[1:]) or v[tucked] > 0.98 or (
@@ -316,6 +333,8 @@ def build(glb_path, person):
         if person.get("standing"):
             # A match shirt hangs past the hips; a spectator's ends at them.
             v.co.z += 0.25 * max(0.0, 1.08 - v[rest_z])
+    if not person.get("standing"):
+        lay_over(shirt, parts[1][2])
     relax(shirt, 1)
     parts.append((SHIRT, SHIRT, shirt))
     if sleeves:
