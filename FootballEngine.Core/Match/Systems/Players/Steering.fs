@@ -237,6 +237,23 @@ module PlayerSteering =
 
         struct (x, y)
 
+    /// How far off the nearest opponent stands in the way he is going, within 60 degrees of it.
+    let private roomAhead (world: World) side (frame: TeamFrame) slot (dx: float) (dy: float) : float =
+        let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+        let px, py = float frame.PosX[slot], float frame.PosY[slot]
+        let heading2 = dx * dx + dy * dy
+        let mutable nearest = System.Double.MaxValue
+
+        for o in MatchWorld.activeSlots opponents do
+            let ox, oy = float opponents.PosX[o] - px, float opponents.PosY[o] - py
+            let distance2 = ox * ox + oy * oy
+            let along = ox * dx + oy * dy
+
+            if along > 0.0 && 4.0 * along * along >= distance2 * heading2 then
+                nearest <- min nearest distance2
+
+        sqrt nearest
+
     let private stepPlayer
         (ctx: MatchContext)
         (clock: SimulationClock)
@@ -445,10 +462,10 @@ module PlayerSteering =
 
             let phaseBoost =
                 match team.Latched.OurPhase with
-                | PhaseKind.Attacking -> max 0.0 (0.25 + tempoEffort)
-                | PhaseKind.TransitionAttack -> max 0.0 (0.35 + tempoEffort)
-                | PhaseKind.Defending -> 0.1
-                | PhaseKind.TransitionDefend -> 0.2
+                | PhaseKind.Attacking -> max 0.0 (cfg.AttackShapeEffort + tempoEffort)
+                | PhaseKind.TransitionAttack -> max 0.0 (cfg.BreakShapeEffort + tempoEffort)
+                | PhaseKind.Defending -> cfg.DefendShapeEffort
+                | PhaseKind.TransitionDefend -> cfg.RetreatShapeEffort
 
             // A man keeping his place eases his pace over a long gap. A marker, a man regrouping and one taking his
             // place at a dead ball ease over a shorter one, the regrouping man from a jog: their duty has a reason to
@@ -472,7 +489,16 @@ module PlayerSteering =
                 | IntentCode.Regroup ->
                     dutyFloor <- ValueSome(float cfg.JogSpeed)
                     ctx.Config.DefensiveTransition.RecoveryEffort
-                | IntentCode.BallCarry -> cfg.CarryEffort
+                | IntentCode.BallCarry ->
+                    let room = roomAhead world side frame slot dx dy
+
+                    let share =
+                        MatchMath.clamp01 (
+                            (room - float cfg.CloseControlDistance)
+                            / float (cfg.CarryOpenRoom - cfg.CloseControlDistance)
+                        )
+
+                    cfg.CarryEffort + (cfg.CarryOpenEffort - cfg.CarryEffort) * share
                 | IntentCode.SetPieceRun when world.State.Flow <> MatchFlow.Live ->
                     dutyFloor <- ValueSome(float cfg.WalkSpeed)
                     1.0

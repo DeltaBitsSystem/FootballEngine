@@ -247,7 +247,11 @@ module AerialPlay =
                     if x0 >= boundMinX && x0 <= boundMaxX && y0 >= boundMinY && y0 <= boundMaxY then
                         let profile = MatchWorld.profileOf ctx.Ctx side slot
                         let pid = team.RosterIds[slot]
-                        let keeperInBox = profile.IsGK && inOwnBox side x0 y0
+
+                        let keeperInBox =
+                            profile.IsGK
+                            && inOwnBox side x0 y0
+                            && not (MatchWorld.handsBarred ctx.Ctx world side)
 
                         // A keeper whose hands are already committed to a dive has no claim left to make.
                         let isLastTouch =
@@ -622,6 +626,12 @@ module AerialPlay =
 
         let targetY =
             MatchMath.clamp (-limitY) limitY (meetY + shift * float aerial.ClearanceLateralShift)
+
+        let struct (targetX, targetY) =
+            if hands || not contested then
+                struct (targetX, targetY)
+            else
+                ClearanceAim.orBehind cfg.Actions side meetX meetY targetX targetY sample.Pvx sample.Pvy
 
         // A head has the error of a header, larger the further the ball is turned from the line it came in on and
         // with a rival at his shoulder; a keeper's punch meets the ball square with both fists and keeps the aim.

@@ -172,11 +172,13 @@ module DecisionValue =
         : float =
         MatchMath.clamp01 (
             e.CarryKeepBase + e.CarrySkillWeight * (dribbling - tackling)
+            // Men in his way cost him the ball only with one of them near enough to take it: counted alone, they made a
+            // carrier in the open fear a loss twice as often as it came.
             - (if opponents = 0 then
                    0.0
                else
-                   e.CarryPressurePenalty * float opponents ** e.CarryCrowdPower)
-            - e.CarryBlockPenalty * float blockers
+                   e.CarryPressurePenalty * float opponents ** e.CarryCrowdPower
+                   + e.CarryBlockPenalty * float blockers)
         )
 
     /// A body at (ox, oy) moved `closing` metres straight toward the ball at (bx, by), stopping on it.

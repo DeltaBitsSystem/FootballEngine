@@ -64,6 +64,11 @@ module BeliefCalibrationTests =
         judged
         |> Array.filter (fun b -> b.Realised > lossRatio * b.Believed || b.Realised * lossRatio < b.Believed)
 
+    let private shown (bands: BeliefAudit.BandCheck[]) =
+        bands
+        |> Array.map (fun b -> sprintf "believed %.6f realised %.6f n=%d" b.Believed b.Realised b.Count)
+        |> String.concat "; "
+
     let private offBands (bands: BeliefAudit.BandCheck[]) =
         bands |> Array.filter (fun b -> b.Count >= minimumCount && abs b.Z > tolerance)
 
@@ -161,18 +166,18 @@ module BeliefCalibrationTests =
                   let judged, off = carries |> carryLoss 1.0 ||> offLoss
                   Expect.isGreaterThan judged.Length 1 "several bands of carry risk hold enough losses to judge"
 
-                  let shown =
+                  Expect.isEmpty
                       off
-                      |> Array.map (fun b -> sprintf "believed %.4f realised %.4f n=%d" b.Believed b.Realised b.Count)
-                      |> String.concat "; "
-
-                  Expect.isEmpty off $"carry loss is within {lossRatio}x of the belief in every judged band: {shown}")
+                      $"carry loss is within {lossRatio}x of the belief in every judged band: {shown off}")
 
               testCase "a ball taken is lost before the next touch as often as believed" (fun _ ->
                   let _, holds, _ = actions.Value
                   let judged, off = holds |> holdLoss 1.0 ||> offLoss
                   Expect.isGreaterThan judged.Length 1 "several bands of hold risk hold enough losses to judge"
-                  Expect.isEmpty off $"hold loss is within {lossRatio}x of the belief in every judged band")
+
+                  Expect.isEmpty
+                      off
+                      $"hold loss is within {lossRatio}x of the belief in every judged band: {shown off}")
 
               testCase "crosses find a team-mate as often as the crosser believes" (fun _ ->
                   let _, _, crosses = actions.Value

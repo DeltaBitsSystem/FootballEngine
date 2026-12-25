@@ -641,6 +641,20 @@ module ConfigValidation =
     let validateMovement (m: MovementConfig) : string list =
         [ if m.CarryEffort < 0.0 || m.CarryEffort > 1.0 then
               yield "Movement.CarryEffort must be in [0, 1]"
+
+          if m.CarryOpenEffort < m.CarryEffort || m.CarryOpenEffort > 1.0 then
+              yield "Movement.CarryOpenEffort must be in [CarryEffort, 1]"
+
+          if m.CarryOpenRoom <= m.CloseControlDistance || m.CarryOpenRoom > 60.0<meter> then
+              yield "Movement.CarryOpenRoom must be above CloseControlDistance and at most 60 m"
+
+          for name, value in
+              [ "AttackShapeEffort", m.AttackShapeEffort
+                "BreakShapeEffort", m.BreakShapeEffort
+                "DefendShapeEffort", m.DefendShapeEffort
+                "RetreatShapeEffort", m.RetreatShapeEffort ] do
+              if not (value >= 0.0 && value <= 1.0) then
+                  yield $"Movement.{name} must be in [0, 1]"
           // Sprint 12 m/s is Bolt, 5 is jogging — outside not football
           if m.SprintSpeed < 5.0<meterPerSecond> || m.SprintSpeed > 12.0<meterPerSecond> then
               yield "Movement.SprintSpeed must be in [5, 12] m/s"
@@ -1257,6 +1271,20 @@ module ConfigValidation =
 
           if not (a.PassOwnLineOverrun >= 0.0<meter> && a.PassOwnLineOverrun <= 50.0<meter>) then
               yield "Actions.PassOwnLineOverrun must be in [0, 50] m"
+
+          if not (a.BackPassPostMargin >= 0.0<meter> && a.BackPassPostMargin <= 10.0<meter>) then
+              yield "Actions.BackPassPostMargin must be in [0, 10] m"
+
+          if
+              not (
+                  a.ClearBehindDistance >= 0.0<meter>
+                  && a.ClearBehindDistance <= Pitch.PenaltyAreaDepth
+              )
+          then
+              yield "Actions.ClearBehindDistance must be in [0, penalty area depth]"
+
+          if not (a.ClearBehindOvershoot > 0.0<meter> && a.ClearBehindOvershoot <= 30.0<meter>) then
+              yield "Actions.ClearBehindOvershoot must be in (0, 30] m"
 
           if
               a.LoftedPassMinDistance <= 0.0<meter>
@@ -1906,6 +1934,10 @@ module ConfigValidation =
               yield "Team.DirectiveHysteresis must be in [0, 1]"
           if t.TransitionWindow < 1<subtick> || t.TransitionWindow > 2000<subtick> then
               yield "Team.TransitionWindow must be in [1, 2000] subticks"
+
+          if t.BreakWindow < t.TransitionWindow || t.BreakWindow > 2000<subtick> then
+              yield "Team.BreakWindow must be in [TransitionWindow, 2000] subticks"
+
           // Emergent steps >0.5 would oscillate team shape each tick
           if t.EmergentCompactnessStep < 0.0 || t.EmergentCompactnessStep > 0.5 then
               yield "Team.EmergentCompactnessStep must be in [0, 0.5]"
@@ -1951,8 +1983,6 @@ module ConfigValidation =
               yield "Team.TacticalFamiliarityGain must be in [0, 1]"
           if t.LooseBallCoverDistance < 2.0<meter> || t.LooseBallCoverDistance > 20.0<meter> then
               yield "Team.LooseBallCoverDistance must be in [2, 20] m"
-          if t.RestDefenseDistance < 5.0<meter> || t.RestDefenseDistance > 40.0<meter> then
-              yield "Team.RestDefenseDistance must be in [5, 40] m"
           if t.WeakSideSeparation < 2.0<meter> || t.WeakSideSeparation > 30.0<meter> then
               yield "Team.WeakSideSeparation must be in [2, 30] m" ]
 
@@ -2027,6 +2057,12 @@ module ConfigValidation =
               yield "Positioning.AttackLineDeepest must be between OwnGoalStandoff and the halfway line"
           if p.AttackLinePush < 0.0<meter> || p.AttackLinePush > 50.0<meter> then
               yield "Positioning.AttackLinePush must be in [0, 50] m"
+
+          if p.OrdinaryLine < 15.0<meter> || p.OrdinaryLine > 70.0<meter> then
+              yield "Positioning.OrdinaryLine must be in [15, 70] m"
+
+          if p.AttackLineShare < 0.0 || p.AttackLineShare > 1.0 then
+              yield "Positioning.AttackLineShare must be in [0, 1]"
           if p.AttackBlockLength < p.BlockLength || p.AttackBlockLength > 105.0<meter> then
               yield "Positioning.AttackBlockLength must be in [BlockLength, 105] m"
           if p.LaneCompaction < 0.0 || p.LaneCompaction > 1.0 then
@@ -2383,8 +2419,7 @@ module ConfigValidation =
                     "CentralHalfWidth", float transition.CentralHalfWidth, float Pitch.HalfWidth
                     "DepthSafety", float transition.DepthSafety, 10.0
                     "DepthConeSlope", transition.DepthConeSlope, 5.0
-                    "RetreatBallGap", float transition.RetreatBallGap, 30.0
-                    "SettledTolerance", float transition.SettledTolerance, 10.0 ] do
+                    "RetreatBallGap", float transition.RetreatBallGap, 30.0 ] do
                   if not (System.Double.IsFinite value) || value <= 0.0 || value > maximum then
                       yield sprintf "DefensiveTransition.%s must be finite and in (0, %.2f]" name maximum
               for name, value in
@@ -2421,6 +2456,9 @@ module ConfigValidation =
                   || transition.MaxPressDuration > 1200<subtick>
               then
                   yield "DefensiveTransition.MaxPressDuration must be in [1, 1200]"
+              if transition.SettledStragglers < 0 || transition.SettledStragglers > 10 then
+                  yield "DefensiveTransition.SettledStragglers must be in [0, 10]"
+
               if
                   transition.StabilizationHold < 1<subtick>
                   || transition.StabilizationHold > 400<subtick>

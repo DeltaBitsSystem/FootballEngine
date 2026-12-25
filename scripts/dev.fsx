@@ -19,6 +19,8 @@
 //   dotnet fsi scripts/dev.fsx versus <commit> '<lab args>' ...
 //                                                 the same Lab commands on an older commit and on the working tree, side by
 //                                                 side: whether a change moved a measurement or only the luck of a seed
+//   dotnet fsi scripts/dev.fsx bake-beliefs <log>
+//                                                 writes the beliefs a `fit-beliefs` log ended on into BalanceConfig
 //   dotnet fsi scripts/dev.fsx look home,squad [flags]
 //                                                 builds the client, captures the pages in both languages at the smallest
 //                                                 and the usual window, and joins each run in one sheet under
@@ -41,6 +43,7 @@
 open System
 open System.Diagnostics
 open System.IO
+open System.Text.RegularExpressions
 
 let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))
 
@@ -261,6 +264,50 @@ let versus (commit: string) (commands: string list) =
   | _, code -> code
 
 // The built-in world is edited as mod workspaces in Content/Builtins; Data/Builtins holds only their packed output.
+let bakeBeliefs (log: string) =
+  let config =
+    Path.Combine(root, "FootballEngine.Core", "Match", "Contracts", "BalanceConfig.fs")
+
+  let text = File.ReadAllText log
+  let last = text.LastIndexOf "beliefs:"
+
+  if last < 0 then
+    eprintfn "%s holds no finished fit" log
+    1
+  else
+    let fitted =
+      Regex.Matches(text.Substring last, @"ExpectedValue\.(\w+)=(\S+)")
+      |> Seq.map (fun m -> m.Groups[1].Value, m.Groups[2].Value)
+      |> Seq.toList
+
+    let source = File.ReadAllText config
+
+    // The value keeps its unit; a name found nowhere or twice means the log and the source are from different versions.
+    let line (name: string) =
+      Regex($@"(?m)^(\s+{name} = )-?[0-9.eE+-]+")
+
+    match fitted |> List.filter (fun (name, _) -> (line name).Matches(source).Count <> 1) with
+    | [] when not fitted.IsEmpty ->
+      let baked =
+        fitted
+        |> List.fold
+          (fun text (name, value: string) ->
+            let value =
+              if value.IndexOfAny [| '.'; 'e' |] < 0 then
+                value + ".0"
+              else
+                value
+
+            (line name).Replace(text, fun (m: Match) -> m.Groups[1].Value + value))
+          source
+
+      File.WriteAllText(config, baked)
+      printfn "baked %d beliefs" fitted.Length
+      0
+    | wrong ->
+      eprintfn "not found exactly once in BalanceConfig: %s" (wrong |> List.map fst |> String.concat ", ")
+      1
+
 let builtins () =
   let workspaces =
     Directory.GetDirectories(Path.Combine(root, "Content", "Builtins"))
@@ -479,6 +526,7 @@ let code =
   | [ "play-film" ] -> lab [ "play-film"; "42"; "--mirror" ]
   | [ "play-scenarios" ] -> lab [ "play-scenarios" ]
   | "par" :: (_ :: _ as commands) -> par commands
+  | [ "bake-beliefs"; log ] -> bakeBeliefs log
   | "versus" :: commit :: (_ :: _ as commands) -> versus commit commands
   | "look" :: pages :: flags -> look pages flags
   | [ "faces" ] -> faces "384"

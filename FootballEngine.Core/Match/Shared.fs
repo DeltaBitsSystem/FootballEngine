@@ -370,6 +370,14 @@ module MatchWorld =
         else
             None
 
+    /// The side in possession in live play: the carrier's, or the passer's while his pass is on its way. A defence that
+    /// read a pass in flight as nobody's ball dropped every mark each time the ball was moved.
+    let sideInPossession (ctx: MatchContext) (world: World) : ClubSide voption =
+        match ballCarrier ctx world, world.State.Ball.Trajectory with
+        | ValueSome(struct (owner, _, _)), _ -> ValueSome owner
+        | ValueNone, Some(TrajectoryIntent.Aimed(passer, _, _)) -> sideOfPlayer ctx passer
+        | _ -> ValueNone
+
     /// Restarts the count of how long the ball has been with one man when another has touched it.
     let trackHolder (world: World) : unit =
         let ball = world.State.Ball
@@ -385,6 +393,25 @@ module MatchWorld =
                 ball.HeldBy <- ValueSome toucher
                 ball.HeldSince <- world.State.Tick
         | None -> ball.HeldBy <- ValueNone
+
+    /// Whether the ball comes from a team-mate's deliberate kick or throw, which `side`'s keeper may not handle
+    /// (Law 12.2). A header, a clearance or anything that touched another player since is his to take.
+    let handsBarred (ctx: MatchContext) (world: World) (side: ClubSide) : bool =
+        let ball = world.State.Ball
+
+        match ball.Impulse with
+        | Some strike when
+            ball.LastTouch = Some strike.ActorId
+            && sideOfPlayer ctx strike.ActorId = ValueSome side
+            ->
+            (match strike.StrikeKind with
+             | StrikeKind.Pass
+             | StrikeKind.Cross
+             | StrikeKind.Restart _ -> true
+             | StrikeKind.Clearance
+             | StrikeKind.Shot
+             | StrikeKind.Header -> false)
+        | _ -> false
 
     /// Seconds the ball has been with the man who has it.
     let heldFor (world: World) : float =

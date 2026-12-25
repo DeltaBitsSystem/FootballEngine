@@ -27,7 +27,14 @@ module TeamPerceive =
         let phase =
             let changedRecently =
                 team.Defense.ControlChangedAt
-                |> Option.exists (fun since -> tick - since < ctx.Config.Team.TransitionWindow)
+                |> Option.exists (fun since ->
+                    let elapsed = tick - since
+
+                    // The break lasts while the other side is still falling back; once its block stands there is nothing
+                    // left to run at.
+                    elapsed < ctx.Config.Team.TransitionWindow
+                    || elapsed < ctx.Config.Team.BreakWindow
+                       && opp.Defense.Episode |> Option.exists (fun episode -> episode.EndedAt.IsNone))
 
             let defendingTransition =
                 team.Defense.Episode |> Option.exists (fun episode -> episode.EndedAt.IsNone)

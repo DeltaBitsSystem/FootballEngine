@@ -33,8 +33,12 @@ module AttackingShape =
         if back < front then
             let deepest = ownGoal + float cfg.AttackLineDeepest
 
+            let height =
+                float cfg.OrdinaryLine
+                + cfg.AttackLineShare * (lineHeight - float cfg.OrdinaryLine)
+
             let line =
-                max deepest (min (ownGoal + lineHeight + float cfg.AttackLinePush) (ballX - float cfg.AttackLineGap))
+                max deepest (min (ownGoal + height + float cfg.AttackLinePush) (ballX - float cfg.AttackLineGap))
 
             let depth =
                 max 0.0 (min (float cfg.AttackBlockLength) (shoulder - line)) / (front - back)

@@ -502,7 +502,84 @@ module KeeperSaveTests =
                   let ball = world.State.Ball.Position
                   let lineY = float ball.Y + float ball.Vy / float ball.Vx * (x - float ball.X)
                   Expect.floatClose { absolute = 0.05; relative = 0.0 } y lineY "he goes to the line the ball is on"
-                  Expect.isGreaterThan ((x - own) * out) 0.5 "in front of the goal line") ]
+                  Expect.isGreaterThan ((x - own) * out) 0.5 "in front of the goal line")
+
+              testCase "a pass hit well wide of its man, far off yet, has him run to its line" (fun _ ->
+                  let own = float (MatchMath.ownGoalX ClubSide.Away)
+                  let out = MatchMath.goalDirection ClubSide.Away
+                  let passer, receiver = ctx.AwayLineup.Profiles[6].Id, ctx.AwayLineup.Profiles[3].Id
+                  // 30 m out along the pitch, so it is with him in about two seconds.
+                  let world = runningIn StrikeKind.Pass passer (own + 50.0 * out) 0.0 17.0
+                  let ball = world.State.Ball.Position
+                  let slot = MatchWorld.slotIndex ctx ClubSide.Away receiver
+                  let frame = world.Away.Frame
+                  let standsX = own + 20.0 * out
+
+                  let lineAt x =
+                      float ball.Y + float ball.Vy / float ball.Vx * (x - float ball.X)
+
+                  frame.PosX[slot] <- float32 standsX
+                  frame.PosY[slot] <- float32 (lineAt standsX + 5.0)
+
+                  let aimed: Vec3 =
+                      { X = standsX * 1.0<meter>
+                        Y = (lineAt standsX + 5.0) * 1.0<meter>
+                        Z = 0.0<meter> }
+
+                  world.State.Ball.Trajectory <- Some(TrajectoryIntent.Aimed(passer, receiver, 1.0))
+                  world.State.Ball.ArrivalGate <- Some(world.State.Tick + 80<subtick>)
+
+                  world.State.Ball.Impulse <-
+                      world.State.Ball.Impulse
+                      |> Option.map (fun strike ->
+                          { strike with
+                              IntendedTarget = Some(Vec2.create aimed.X aimed.Y) })
+
+                  PlayerIntent.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                  let x, y = float frame.Intent.TargetX[slot], float frame.Intent.TargetY[slot]
+                  // What he sees of the ball is a little off, so the line is his to within a stride.
+                  Expect.isLessThan (abs (y - lineAt x)) 1.5 "he meets the ball, not the spot it was meant for")
+
+              testCase "a defender may use his keeper, but never along a line that runs into his own goal" (fun _ ->
+                  let own = float (MatchMath.ownGoalX ClubSide.Away)
+                  let out = MatchMath.goalDirection ClubSide.Away
+                  let world = MatchFactory.create ctx
+                  let frame = world.Away.Frame
+                  let keeper, defender = world.Away.GoalkeeperSlot.Value, 3
+
+                  for slot in MatchWorld.activeSlots world.Home.Frame do
+                      world.Home.Frame.PosX[slot] <- float32 (own + 70.0 * out)
+
+                  for slot in MatchWorld.activeSlots frame do
+                      frame.VelX[slot] <- 0.0f
+                      frame.VelY[slot] <- 0.0f
+                      frame.PerceivedTeammates[slot] <- System.UInt64.MaxValue
+                      frame.FaceCone[slot] <- true
+                      frame.LaneClear[slot] <- true
+
+                  let offered keeperY =
+                      let x, y = own + 22.0 * out, 12.0
+                      frame.PosX[defender] <- float32 x
+                      frame.PosY[defender] <- float32 y
+                      frame.PosX[keeper] <- float32 (own + 7.0 * out)
+                      frame.PosY[keeper] <- keeperY
+
+                      MatchWorld.updateBall world (fun ball ->
+                          { ball with
+                              Control = BallControl.Controlled(ClubSide.Away, world.Away.RosterIds[defender])
+                              Position =
+                                  { ball.Position with
+                                      X = x * 1.0<meter>
+                                      Y = y * 1.0<meter>
+                                      Z = 0.0<meter> } })
+
+                      let cfg = ctx.Config
+                      let race = PassIntercept.passParams cfg.Intercept cfg.Movement cfg.Ball
+                      let line = MatchWorld.offsideLine world ClubSide.Away
+                      (PlayerDecision.passMarginTo ctx world ClubSide.Away defender race line keeper).IsSome
+
+                  Expect.isTrue (offered 12.0f) "played to the side of the goal"
+                  Expect.isFalse (offered 4.0f) "missed, it would run in between the posts") ]
 
     /// The error of a header or first-time clearance.
     let aimTests =
@@ -529,4 +606,30 @@ module KeeperSaveTests =
                           (turned >= -spread - 1e-9 || turned <= -System.Math.PI + spread + 1e-9)
                           $"turned {turned:F2} rad off the incoming line, past it"
 
-                  Expect.isGreaterThan strayed 500 "the error is still an error") ]
+                  Expect.isGreaterThan strayed 500 "the error is still an error")
+
+              testCase "by his own line a hurried defender concedes a corner rather than turn the ball round" (fun _ ->
+                  let actions = BalanceConfig.defaultConfig.Actions
+                  let half = float Pitch.HalfLength
+                  let post = float Pitch.GoalHalfWidth
+
+                  // Home defends -x and would clear 40 m up the pitch; the ball comes in at (vx, vy).
+                  let put fromLine y vx vy =
+                      let x = fromLine - half
+
+                      let struct (aimX, aimY) =
+                          ClearanceAim.orBehind actions ClubSide.Home x y (x + 40.0) (y + 15.0) vx vy
+
+                      aimX < -half, aimY
+
+                  let behind, aimY = put 6.0 (post + 5.0) -12.0 6.0
+                  Expect.isTrue behind "a ball running out behind him is helped on its way"
+                  Expect.isGreaterThan aimY (post + 5.0) "away from the goal"
+                  Expect.isFalse (fst (put 6.0 (post + 5.0) 12.0 6.0)) "one coming off the line goes up the pitch"
+                  Expect.isFalse (fst (put 30.0 (post + 5.0) -12.0 6.0)) "far from the line he has room to turn it"
+                  Expect.isFalse (fst (put 6.0 1.0 -12.0 6.0)) "never from in front of the goal"
+
+                  let struct (mirrored, _) =
+                      ClearanceAim.orBehind actions ClubSide.Away (half - 6.0) -9.0 (half - 46.0) -24.0 12.0 -6.0
+
+                  Expect.isGreaterThan mirrored half "the other end mirrors") ]

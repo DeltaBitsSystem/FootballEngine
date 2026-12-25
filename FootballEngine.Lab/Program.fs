@@ -791,6 +791,9 @@ module Program =
             "  style A [n=16] [--seed-base B]        one philosophy against each other: a fifth of the table, to tune with"
 
         printfn
+            "  reshape A [n=8]                       the same with one dial, the marking or the formation changed at a time"
+
+        printfn
             "  styles [n=10] [--own-formation] [--seed-base B]  each philosophy against each other, both legs per fixture"
 
         printfn
@@ -804,6 +807,10 @@ module Program =
         printfn
             "  box-receptions A B [n=12]             how marked a receiver is when a pass reaches him within 11 m of goal"
 
+        printfn
+            "  breaks A B [n=12]                     what A does with a ball won in its own half in the next ten seconds"
+
+        printfn "  block A B [n=12] [--with-ball]        where A's men stand, against where they are told to"
         printfn "  own-goals [n=24]                      the scorer's last touch before each own goal"
         printfn "  offsides [n=8]                        the receiver's distance past the offside line as passes leave"
         printfn "  crosses [n=8]                         each open-play cross by its first touch and what followed"
@@ -1036,6 +1043,22 @@ module Program =
                 | _ ->
                     eprintfn "unknown philosophy"
                     1
+            | "breaks" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.breaks cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "block" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.block (List.contains "--with-ball" rest) cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
             | "ablate" :: a :: b :: rest ->
                 match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
                 | Some a, Some b ->
@@ -1085,6 +1108,14 @@ module Program =
                 match FootballEngine.Domain.Philosophy.tryParse a with
                 | Some a ->
                     StyleMatrix.row cfg (countArg rest 16) (seedBaseArg rest) a
+                    0
+                | None ->
+                    eprintfn "unknown philosophy"
+                    2
+            | "reshape" :: a :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a with
+                | Some a ->
+                    StyleMatrix.reshape cfg (countArg rest 8) (seedBaseArg rest) a
                     0
                 | None ->
                     eprintfn "unknown philosophy"

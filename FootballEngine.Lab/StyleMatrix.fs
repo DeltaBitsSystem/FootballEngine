@@ -791,6 +791,287 @@ module StyleMatrix =
         for KeyValue(kind, metres) in metresByIntent |> Seq.sortByDescending (fun kv -> kv.Value) do
             printfn "    intent %2d  %6.0f m" kind (metres / float (n * 4))
 
+    /// A philosophy against each other one as defined and with one thing changed at a time: a dial a step either way, its
+    /// marking, or its formation. Says which change of the preset would bring it level.
+    let reshape (cfg: BalanceConfig) (n: int) (seedBase: uint64) (a: Philosophy) =
+        let mine =
+            { Formation = Some(Philosophy.formation a)
+              Instructions = Philosophy.instructions a }
+
+        let edited name instructions =
+            name,
+            { mine with
+                Instructions = instructions }
+
+        let variants =
+            [ yield edited "as defined" mine.Instructions
+              for instruction in TacticalInstructions.all do
+                  let value = TacticalInstructions.get instruction mine.Instructions
+
+                  for level in [ value - 1; value + 1 ] do
+                      if level >= 0 && level <= TacticalInstructions.MaxLevel then
+                          yield
+                              edited
+                                  $"{instruction} {value} to {level}"
+                                  (TacticalInstructions.set instruction level mine.Instructions)
+              for marking in [ Marking.Zonal; Marking.Mixed; Marking.ManToMan ] do
+                  if marking <> mine.Instructions.Marking then
+                      yield
+                          edited
+                              $"Marking {marking}"
+                              { mine.Instructions with
+                                  Marking = marking }
+              for other in Philosophy.all do
+                  if other <> a then
+                      let formation = Philosophy.formation other
+                      yield $"Formation {formation}", { mine with Formation = Some formation } ]
+
+        let results =
+            [| for seed in MatchCorpus.seeds seedBase n do
+                   for index in 0 .. variants.Length - 1 do
+                       for b in Philosophy.all do
+                           if b <> a then
+                               yield seed, index, b, true
+                               yield seed, index, b, false |]
+            |> Array.Parallel.map (fun (seed, index, b, home) ->
+                let plan = snd variants[index]
+
+                let opponent =
+                    { Formation = Some(Philosophy.formation b)
+                      Instructions = Philosophy.instructions b }
+
+                if home then
+                    let scored, conceded = playPlans cfg seed plan opponent
+                    index, scored, conceded
+                else
+                    let conceded, scored = playPlans cfg seed opponent plan
+                    index, scored, conceded)
+
+        printfn "%A against every other philosophy with one thing changed (%d seeds, both legs):" a n
+
+        for index, (name, _) in List.indexed variants do
+            let cell =
+                results
+                |> Array.filter (fun (i, _, _) -> i = index)
+                |> Array.fold
+                    (fun cell (_, scored, conceded) -> StyleCorpus.record cell scored conceded)
+                    StyleCorpus.empty
+
+            printfn "  %-28s %.2f  goals %d-%d" name cell.PointsPerMatch cell.GoalsFor cell.GoalsAgainst
+
+    /// What a philosophy does with a ball won in its own half in open play, over the next ten seconds: how far it gets, how
+    /// it loses it, what its first strike is, and how many men each side has goal side of the ball. A side that sits deep
+    /// lives on these.
+    let breaks (cfg: BalanceConfig) (n: int) (seedBase: uint64) (a: Philosophy) (b: Philosophy) =
+        let play seed =
+            let ctx =
+                MatchCorpus.contextEdited cfg seed (fielding (ofPhilosophy false a) (ofPhilosophy false b))
+
+            let wins =
+                ResizeArray<
+                    {| Start: float
+                       Best: float
+                       Held: float
+                       First: string
+                       Shot: bool
+                       Rivals: int
+                       Mates: int
+                       End: string |}
+                 >()
+
+            let half = float Pitch.HalfLength
+            let mutable since = -1
+            let mutable start, best = 0.0, 0.0
+            let mutable first = "none"
+            let mutable shot = false
+            let mutable rivals, mates = 0, 0
+            let mutable lastImpulse: BallImpulse option = None
+            let mutable was = ValueNone
+
+            let close tick ending =
+                if since >= 0 then
+                    wins.Add
+                        {| Start = start
+                           Best = best
+                           Held = float (tick - since) / 40.0
+                           First = first
+                           Shot = shot
+                           Rivals = rivals
+                           Mates = mates
+                           End = ending |}
+
+                    since <- -1
+
+            MatchCorpus.runObserved ctx seed (fun world _ ->
+                let tick = int world.State.Tick
+                let ball = float world.State.Ball.Position.X + half
+                let holding = MatchWorld.sideInPossession ctx world
+
+                if world.State.Flow <> MatchFlow.Live then
+                    close tick (if shot then "shot" else "dead ball")
+                    was <- ValueNone
+                else
+                    match holding with
+                    | ValueSome side ->
+                        if side = ClubSide.Away then
+                            close tick "lost"
+                        elif was = ValueSome ClubSide.Away && ball < half then
+                            start <- ball
+                            best <- ball
+                            first <- "none"
+                            shot <- false
+                            since <- tick
+
+                            let ahead (team: TeamWorld) =
+                                MatchWorld.activeSlots team.Frame
+                                |> Array.filter (fun slot -> float team.Frame.PosX[slot] + half > ball)
+                                |> Array.length
+
+                            rivals <- ahead world.Away - 1
+                            mates <- ahead world.Home
+
+                        was <- holding
+                    | ValueNone -> ()
+
+                    if since >= 0 then
+                        best <- max best ball
+
+                        match world.State.Ball.Impulse with
+                        | Some impulse when Some impulse <> lastImpulse && int world.State.Tick > since ->
+                            let name = sprintf "%A" impulse.StrikeKind
+
+                            if first = "none" then
+                                first <- name
+
+                            if impulse.StrikeKind = StrikeKind.Shot then
+                                shot <- true
+                                close tick "shot"
+                        | _ -> ()
+
+                    if since >= 0 && tick - since >= 400 then
+                        close tick "kept"
+
+                lastImpulse <- world.State.Ball.Impulse)
+            |> ignore
+
+            wins.ToArray()
+
+        let wins =
+            MatchCorpus.seeds seedBase n |> Seq.toArray |> Array.Parallel.collect play
+
+        let mean f =
+            if wins.Length = 0 then 0.0 else Array.averageBy f wins
+
+        let shares name key =
+            wins
+            |> Array.countBy key
+            |> Array.sortByDescending snd
+            |> Array.truncate 8
+            |> Array.map (fun (k, c) -> sprintf "%s %.0f %%" k (100.0 * float c / float wins.Length))
+            |> String.concat ", "
+            |> printfn "  %s: %s" name
+
+        printfn "%A winning the ball in its own half against %A: %.1f a match" a b (float wins.Length / float n)
+
+        printfn
+            "  won %.1f m from its goal, %.1f rivals and %.1f team-mates ahead of the ball; reaches %.1f m, held %.1f s, crosses halfway %.0f %%, reaches the last third %.0f %%"
+            (mean _.Start)
+            (mean (fun w -> float w.Rivals))
+            (mean (fun w -> float w.Mates))
+            (mean _.Best)
+            (mean _.Held)
+            (100.0 * mean (fun w -> if w.Best > 52.5 then 1.0 else 0.0))
+            (100.0 * mean (fun w -> if w.Best > 70.0 then 1.0 else 0.0))
+
+        shares "ends" _.End
+        shares "first strike" _.First
+
+    /// Where a philosophy's outfielders stand when the other side has the ball, against where they were told to: metres
+    /// from their own goal line, deepest first, for each third the ball is in. A block that is longer than its orders,
+    /// or that has men caught ahead of the ball, shows here.
+    let block (withBall: bool) (cfg: BalanceConfig) (n: int) (seedBase: uint64) (a: Philosophy) (b: Philosophy) =
+        let play seed =
+            let ctx =
+                MatchCorpus.contextEdited cfg seed (fielding (ofPhilosophy true a) (ofPhilosophy true b))
+
+            let stood, told = Array2D.zeroCreate 3 10, Array2D.zeroCreate 3 10
+
+            let samples, ahead, retreating =
+                Array.zeroCreate 3, Array.zeroCreate 3, Array.zeroCreate 3
+
+            MatchCorpus.runObserved ctx seed (fun world _ ->
+                match world.State.Flow, MatchWorld.sideInPossession ctx world with
+                | MatchFlow.Live, ValueSome holder when
+                    int world.State.Tick % 20 = 0 && (holder = ClubSide.Home) = withBall
+                    ->
+                    let team = world.Home
+                    let half = float Pitch.HalfLength
+                    let ball = float world.State.Ball.Position.X + half
+                    let third = min 2 (max 0 (int (ball / 35.0)))
+
+                    let men =
+                        MatchWorld.activeSlots team.Frame
+                        |> Array.filter (TransitionGeometry.outfielder team.Frame)
+
+                    if men.Length = 10 then
+                        let sorted (value: int -> float) = men |> Array.map value |> Array.sort
+
+                        sorted (fun slot -> float team.Frame.PosX[slot] + half)
+                        |> Array.iteri (fun i x -> stood[third, i] <- stood[third, i] + x)
+
+                        sorted (fun slot ->
+                            match team.Defense.Tasks[slot] with
+                            | ValueSome task -> float task.Target.X + half
+                            | ValueNone -> float team.Shape.TargetsX[slot] + half)
+                        |> Array.iteri (fun i x -> told[third, i] <- told[third, i] + x)
+
+                        samples[third] <- samples[third] + 1
+
+                        ahead[third] <-
+                            ahead[third]
+                            + (men
+                               |> Array.filter (fun slot -> float team.Frame.PosX[slot] + half > ball)
+                               |> Array.length)
+
+                        if team.Defense.Episode |> Option.exists _.EndedAt.IsNone then
+                            retreating[third] <- retreating[third] + 1
+                | _ -> ())
+            |> ignore
+
+            stood, told, samples, ahead, retreating
+
+        let runs = MatchCorpus.seeds seedBase n |> Seq.toArray |> Array.Parallel.map play
+
+        printfn
+            "%A %s the ball against %A (%d matches), metres from its own goal line, deepest man first"
+            a
+            (if withBall then "with" else "without")
+            b
+            n
+
+        for third, name in List.indexed [ "own"; "middle"; "last" ] do
+            let count = runs |> Array.sumBy (fun (_, _, s, _, _) -> s[third])
+            let per total = total / float (max 1 count)
+
+            let row pick =
+                String.concat
+                    " "
+                    [ for i in 0..9 ->
+                          sprintf "%5.1f" (per (runs |> Array.sumBy (fun r -> (pick r: float[,])[third, i]))) ]
+
+            let ahead = per (runs |> Array.sumBy (fun (_, _, _, a, _) -> float a[third]))
+            let back = per (runs |> Array.sumBy (fun (_, _, _, _, r) -> float r[third]))
+
+            printfn
+                "  ball in its %s third, %.0f s a match: %.1f men ahead of the ball, falling back %.0f %% of the time"
+                name
+                (float count / float n / 2.0)
+                ahead
+                (100.0 * back)
+
+            printfn "    stood %s" (row (fun (s, _, _, _, _) -> s))
+            printfn "    told  %s" (row (fun (_, t, _, _, _) -> t))
+
     /// How own goals go in: the scorer's last touch before each one, with his intent then and his distance from his
     /// own goal, over `n` corpus matches.
     let ownGoals (cfg: BalanceConfig) (n: int) (seedBase: uint64) =

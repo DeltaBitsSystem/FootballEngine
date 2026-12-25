@@ -317,37 +317,20 @@ module TeamTransition =
         world.Observation.Associate(ev, cause)
         buffer.Events.Add ev
 
-    /// Every outfielder is behind the ball and standing on his retreat task. A loop keeps the tick's allocation
-    /// flat; the short-circuit order is the one `Array.forall` had.
-    let private allSettled (team: TeamWorld) side (ball: Spatial) tolerance (beatenMargin: float<meter>) =
+    /// All but a few outfielders are goal-side of the ball, so the block is standing.
+    let private blockBack (team: TeamWorld) side (ball: Spatial) (stragglers: int) =
         let frame = team.Frame
         let dir = MatchMath.goalDirection side
-        let slots = MatchWorld.activeSlots frame
-        let mutable settled = true
-        let mutable index = 0
+        let mutable ahead = 0
 
-        while settled && index < slots.Length do
-            let slot = slots[index]
+        for slot in MatchWorld.activeSlots frame do
+            if
+                TransitionGeometry.outfielder frame slot
+                && float frame.PosX[slot] * dir > float ball.X * dir
+            then
+                ahead <- ahead + 1
 
-            if TransitionGeometry.outfielder frame slot then
-                match team.Defense.Tasks[slot] with
-                | ValueSome task ->
-                    settled <-
-                        float frame.PosX[slot] * dir <= float ball.X * dir
-                        && MatchMath.dist
-                            (MatchWorld.posX frame slot)
-                            (MatchWorld.posY frame slot)
-                            task.Target.X
-                            task.Target.Y
-                           <= float tolerance
-                // A man holding his zone has no task: he is settled while he is not beaten, the same margin that
-                // would send him back. Requiring a task of everyone meant a retreat that reached its shape could
-                // never be declared organised.
-                | ValueNone -> settled <- float frame.PosX[slot] * dir <= float ball.X * dir + float beatenMargin
-
-            index <- index + 1
-
-        settled
+        ahead <= stragglers
 
     let private update (ctx: MatchContext) (world: World) buffer side =
         let team = MatchWorld.team world side
@@ -472,7 +455,7 @@ module TeamTransition =
                     episode.Mode = Retreat
                     && mode = Retreat
                     && assessment.DepthRunners = 0
-                    && allSettled team side world.State.Ball.Position cfg.SettledTolerance cfg.BeatenMargin
+                    && blockBack team side world.State.Ball.Position cfg.SettledStragglers
 
                 let stabilizing =
                     if settled then

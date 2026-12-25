@@ -1336,9 +1336,14 @@ module TeamPosition =
         let mutable nextPrimary = -1
         let mutable nextCover = -1
 
-        if float team.Tactics.PressIntensity < cfg.MinimumPressIntensity then
+        // How eagerly and how high to press are orders for the rest of the pitch. A ball that has reached a side's own
+        // ground is gone out to by any side, the man on it covered: told to sit back, it only watched there too.
+        let onOwnGround =
+            MatchMath.dist ball.X ball.Y (MatchMath.ownGoalX side) 0.0<meter> < float cfg.EngageGoalDistance
+
+        if not onOwnGround && float team.Tactics.PressIntensity < cfg.MinimumPressIntensity then
             reason <- OrganizedTacticalRestraint
-        elif float ball.X * dir <= pressGate then
+        elif not onOwnGround && float ball.X * dir <= pressGate then
             reason <- OrganizedOutsidePressZone
         elif depthThreat then
             reason <- OrganizedDepthThreat
@@ -1445,9 +1450,8 @@ module TeamPosition =
                         rest1
                         rest2
                 | _ ->
-                    match world.State.Flow, MatchWorld.ballCarrier ctx.Ctx world with
-                    | MatchFlow.Live, ValueSome(struct (owner, _, _)) when owner <> side ->
-                        assignOrganizedDefense ctx.Ctx world side
+                    match world.State.Flow, MatchWorld.sideInPossession ctx.Ctx world with
+                    | MatchFlow.Live, ValueSome owner when owner <> side -> assignOrganizedDefense ctx.Ctx world side
                     | _ -> assignRoles ctx.Ctx world side
 
                 team.LastRoleAssignmentTick <- tick

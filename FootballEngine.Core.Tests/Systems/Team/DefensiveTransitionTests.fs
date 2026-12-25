@@ -208,6 +208,75 @@ module DefensiveTransitionTests =
                   |> ignore
 
                   Expect.isTrue (team.Defense.Tasks |> Array.forall _.IsNone) "recovery clears defensive tasks")
+              testCase "a side told to sit back still goes out to a ball near its own goal" (fun _ ->
+                  let pressedAt (fromGoal: float<meter>) =
+                      let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
+                      let team = world.Home
+                      team.Defense.Episode <- None
+
+                      team.Tactics <-
+                          { team.Tactics with
+                              PressIntensity = 0.0f
+                              PressTriggerZone = 0.0f }
+
+                      let ballX =
+                          MatchMath.ownGoalX ClubSide.Home
+                          + fromGoal * MatchMath.goalDirection ClubSide.Home
+
+                      world.Away.Frame.PosX[9] <- float32 ballX
+                      world.Away.Frame.PosY[9] <- 0.0f
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Position =
+                                          { world.State.Ball.Position with
+                                              X = ballX
+                                              Y = 0.0<meter> }
+                                      Control = BallControl.Controlled(ClubSide.Away, world.Away.RosterIds[9]) } }
+
+                      TeamPosition.step
+                          (DefensiveTransitionFixtures.systemContext ctx)
+                          (Rng.ofSeed 1UL)
+                          world
+                          (DefensiveTransitionFixtures.buffer ())
+                      |> ignore
+
+                      team.Frame.DefensiveRoles
+                      |> Array.exists (function
+                          | DefensiveRole.FirstDefender
+                          | DefensiveRole.Contain
+                          | DefensiveRole.Engage -> true
+                          | _ -> false)
+
+                  let reach = BalanceConfig.defaultConfig.DefensiveTransition.EngageGoalDistance
+                  Expect.isTrue (pressedAt (reach - 5.0<meter>)) "a man goes to the ball on his own ground"
+                  Expect.isFalse (pressedAt (reach + 5.0<meter>)) "further out the order to hold still stands")
+              testCase "our own pass does not call the back line home" (fun _ ->
+                  let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
+                  let team = world.Home
+                  team.Defense.Episode <- None
+
+                  world.State <-
+                      { world.State with
+                          Ball =
+                              { world.State.Ball with
+                                  Control = BallControl.Free
+                                  Trajectory = Some(TrajectoryIntent.Aimed(team.RosterIds[5], team.RosterIds[7], 1.0)) } }
+
+                  for slot in MatchWorld.activeSlots team.Frame do
+                      team.Frame.DefensiveRoles[slot] <- DefensiveRole.Marker
+
+                  PlayerIntent.step
+                      (DefensiveTransitionFixtures.systemContext ctx)
+                      (Rng.ofSeed 1UL)
+                      world
+                      (DefensiveTransitionFixtures.buffer ())
+                  |> ignore
+
+                  for slot in MatchWorld.activeSlots team.Frame do
+                      Expect.notEqual team.Frame.Intent.Kind[slot] IntentCode.Recover "nobody runs back")
               testCase "organized defense records changed responsibilities without capture effects" (fun _ ->
                   let ctx, captured = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
                   let _, silent = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
@@ -1062,6 +1131,87 @@ module DefensiveTransitionTests =
                   decide ctx world
                   Expect.equal (episode world).Outcome (Some Stabilized) "organisation, not window expiry"
                   Expect.isTrue (world.Home.Defense.Tasks |> Array.forall _.IsNone) "finished task namespace is empty")
+              testCase "a retreat ends once the block is behind the ball, though men are off their marks" (fun _ ->
+                  let after ahead =
+                      let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 0.3f
+                      response ctx world
+                      let frame = world.Home.Frame
+                      let ballX = float32 world.State.Ball.Position.X
+                      let mutable placed = 0
+
+                      for slot in MatchWorld.activeSlots frame do
+                          if TransitionGeometry.outfielder frame slot then
+                              frame.PosX[slot] <-
+                                  if placed < ahead then
+                                      ballX + 6.0f
+                                  else
+                                      min frame.PosX[slot] (ballX - 4.0f)
+
+                              frame.PosY[slot] <- frame.PosY[slot] + 5.0f
+                              placed <- placed + 1
+
+                      decide ctx world
+
+                      world.State <-
+                          { world.State with
+                              Tick = 401<subtick> + ctx.Config.DefensiveTransition.StabilizationHold }
+
+                      decide ctx world
+                      (episode world).Outcome, ctx.Config.DefensiveTransition.SettledStragglers
+
+                  let _, allowed = after 0
+                  Expect.equal (fst (after allowed)) (Some Stabilized) "the block is back"
+                  Expect.isNone (fst (after (allowed + 1))) "too many men are still ahead of the ball")
+              testCase "an opponent's pass on its way keeps every man on his task" (fun _ ->
+                  let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
+                  let team, opponent = world.Home, world.Away
+                  team.Defense.Episode <- None
+
+                  team.Tactics <-
+                      { team.Tactics with
+                          PressIntensity = 0.0f }
+
+                  let system = DefensiveTransitionFixtures.systemContext ctx
+
+                  let tasksWith control trajectory =
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Control = control
+                                      Trajectory = trajectory } }
+
+                      TeamPosition.step system (Rng.ofSeed 1UL) world (DefensiveTransitionFixtures.buffer ())
+                      |> ignore
+
+                      PlayerIntent.step system (Rng.ofSeed 1UL) world (DefensiveTransitionFixtures.buffer ())
+                      |> ignore
+
+                      team.Defense.Tasks
+                      |> Array.indexed
+                      |> Array.choose (fun (slot, task) -> if task.IsSome then Some slot else None)
+                      |> Set.ofArray
+
+                  let passer, receiver = opponent.RosterIds[9], opponent.RosterIds[7]
+                  let held = tasksWith (BallControl.Controlled(ClubSide.Away, passer)) None
+                  Expect.isNonEmpty held "the fixture gives the defence tasks"
+
+                  // The passer has no ball now and can be marked, so there may be a task more.
+                  let flying =
+                      tasksWith BallControl.Free (Some(TrajectoryIntent.Aimed(passer, receiver, 1.0)))
+
+                  Expect.isTrue (Set.isSubset held flying) "the pass costs nobody his task"
+
+                  let chaser = MatchWorld.looseBallChaser world ClubSide.Home
+
+                  for slot in MatchWorld.activeSlots team.Frame do
+                      match team.Defense.Tasks[slot] with
+                      | ValueSome task when Some slot <> chaser ->
+                          Expect.equal team.Frame.Intent.TargetX[slot] (float32 task.Target.X) "and he moves on it"
+                      | _ -> ()
+
+                  let own = TrajectoryIntent.Aimed(team.RosterIds[5], team.RosterIds[7], 1.0)
+                  Expect.isEmpty (tasksWith BallControl.Free (Some own)) "our own pass is ours")
               testCase "unchanged geometry produces neither event nor observation spam" (fun _ ->
                   let ctx, world = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
                   let context = DefensiveTransitionFixtures.systemContext ctx

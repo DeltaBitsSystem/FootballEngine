@@ -48,15 +48,32 @@ module LeagueProfileTests =
                           [ Philosophy.Fortress, 2, 1; Philosophy.Pressing, 1, 3; Philosophy.Fluid, 1, 1 ]
                           "the most fielded philosophy leads, each with the points it earned"
 
-                      let pressing =
+                      let fielded =
                           [ Philosophy.Pressing
                             Philosophy.Fortress
                             Philosophy.Fortress
                             Philosophy.Fluid ]
+
+                      let pressing =
+                          fielded
                           |> List.averageBy (fun p -> float (Philosophy.instructions p).PressingIntensity)
 
                       Expect.floatClose Accuracy.high profile.Pressing pressing "pressing is the mean fielded dial"
-                      Expect.floatClose Accuracy.high profile.ManMarking 0.25 "one side in four marked man to man"
+
+                      let manMarking =
+                          fielded
+                          |> List.averageBy (fun p ->
+                              if (Philosophy.instructions p).Marking = Marking.ManToMan then
+                                  1.0
+                              else
+                                  0.0)
+
+                      Expect.floatClose
+                          Accuracy.high
+                          profile.ManMarking
+                          manMarking
+                          "the share of sides that marked man to man"
+
                       Expect.floatClose Accuracy.high profile.FreeMovement 0.25 "one side in four moved freely"
 
                   Expect.isNone

@@ -158,4 +158,26 @@ module MarkingTests =
                   Expect.isLessThan (gapOf true) (gapOf false) "man-marking stands closer"
                   Expect.isTrue (DefensiveShape.holdsMan cfg Marking.ManToMan opponent) "man-to-man always holds"
                   Expect.isFalse (DefensiveShape.holdsMan cfg Marking.Zonal opponent) "zonal never holds"
+              }
+
+              test "a side told to defend deep still walks up behind its own attack" {
+                  let world = TestBuilders.minimalWorld ()
+                  let frame = (MatchWorld.team world ClubSide.Home).Frame
+                  let active = MatchWorld.activeSlots frame
+
+                  let lastLine lineHeight =
+                      let targets =
+                          Array.init frame.SlotCount (fun slot -> FPoint.ofXY (float slot * 4.0 - 30.0) 0.0)
+
+                      AttackingShape.blockInto cfg frame active lineHeight 40.0 35.0 targets
+
+                      active
+                      |> Array.filter (fun slot -> frame.SlotRoles[slot] <> SlotRole.Goalkeeper)
+                      |> Array.map (fun slot -> targets[slot].X)
+                      |> Array.min
+
+                  let ordinary = lastLine (float cfg.OrdinaryLine)
+                  let deep = lastLine (float cfg.OrdinaryLine - 14.0)
+                  Expect.isLessThan deep ordinary "the order still shows"
+                  Expect.isGreaterThan deep (ordinary - 7.0) "but less than half of it holds with the ball"
               } ]

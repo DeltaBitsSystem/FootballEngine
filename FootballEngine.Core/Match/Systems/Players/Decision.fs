@@ -203,6 +203,16 @@ module PlayerDecision =
                 MatchWorld.opponentsNear world side x y (float e.PressureRadius),
                 DecisionValue.blockers e world side x y)
 
+    /// Whether a pass back to the keeper would run on between his posts, or near them, if he missed it: defenders are
+    /// taught to play it to the side of the goal.
+    let private aimsAtOwnGoal (cfg: BalanceConfig) (side: ClubSide) (ball: Spatial) targetX targetY : bool =
+        let line =
+            { ball with
+                Vx = float (targetX - ball.X) * 100.0<meterPerSecond>
+                Vy = float (targetY - ball.Y) * 100.0<meterPerSecond> }
+
+        MatchMath.runsAtOwnGoal side (2.0 * Pitch.HalfLength) cfg.Actions.BackPassPostMargin line
+
     /// The intercept race margin of a pass from `slot` to `s2`, in steps: what the carrier's belief that it arrives
     /// (DecisionValue.passCompletion) is read from. ValueNone when `s2` is no target at all: unseen, behind a lane a
     /// body cuts on the ground, offside, a pass that would run into the passer's own goal area, or a race lost by
@@ -228,7 +238,6 @@ module PlayerDecision =
 
         if
             s2 = slot
-            || s2 = 0
             || not perceived
             || not frame.FaceCone.[s2]
             || offsideRiskFromLine (offsideLine + e.OffsideReadMargin * MatchMath.goalDirection side) side rx
@@ -240,14 +249,17 @@ module PlayerDecision =
 
             if
                 not (frame.LaneClear.[s2] || plan.Lofted)
-                || MatchMath.passEntersOwnGoalArea
-                    side
-                    world.State.Ball.Position.X
-                    world.State.Ball.Position.Y
-                    plan.TargetX
-                    plan.TargetY
-                    ctx.Config.Actions.PassOwnGoalAreaOverrun
-                    ctx.Config.Actions.PassOwnLineOverrun
+                || (if s2 = 0 then
+                        aimsAtOwnGoal ctx.Config side world.State.Ball.Position plan.TargetX plan.TargetY
+                    else
+                        MatchMath.passEntersOwnGoalArea
+                            side
+                            world.State.Ball.Position.X
+                            world.State.Ball.Position.Y
+                            plan.TargetX
+                            plan.TargetY
+                            ctx.Config.Actions.PassOwnGoalAreaOverrun
+                            ctx.Config.Actions.PassOwnLineOverrun)
             then
                 ValueNone
             else

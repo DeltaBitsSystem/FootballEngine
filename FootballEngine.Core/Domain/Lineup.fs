@@ -205,11 +205,11 @@ module Philosophy =
               PressTriggerZone = 3
               Marking = Marking.ManToMan
               Movement = Movement.Fixed }
-        // Give the ball away, sit in a zone and run into the space a committed opponent leaves behind.
+        // Give the ball away, hold a zone that goes out to meet the ball in midfield, and run into the space a committed opponent leaves behind.
         | Philosophy.Counter ->
             { Mentality = 1
               DefensiveLine = 1
-              PressingIntensity = 1
+              PressingIntensity = 2
               Width = 2
               Tempo = 3
               Directness = 3
@@ -227,7 +227,7 @@ module Philosophy =
               PressTriggerZone = 1
               Marking = Marking.Mixed
               Movement = Movement.Fixed }
-        // A deep, narrow, zonal block that concedes the ball and protects the box.
+        // A deep, narrow block that concedes the ball, takes every man near its box and keeps spare men behind them.
         | Philosophy.Fortress ->
             { Mentality = 0
               DefensiveLine = 0
@@ -236,7 +236,9 @@ module Philosophy =
               Tempo = 1
               Directness = 3
               PressTriggerZone = 0
-              Marking = Marking.Zonal
+              // Handing men over at the edge of the box, a side that spends the match there conceded more than one that
+              // did not defend deep at all.
+              Marking = Marking.ManToMan
               Movement = Movement.Fixed }
         // Leave places to gather round the ball and combine short, narrow and patient, winning it back close to where it
         // was lost because everyone is already near it.

@@ -270,6 +270,48 @@ module SteeringTests =
                   Expect.isLessThanOrEqual frame.PosX[slot] (float32 Pitch.HalfLength) "x remains in bounds"
                   Expect.isLessThanOrEqual frame.PosY[slot] (float32 Pitch.HalfWidth) "y remains in bounds")
 
+              testCase "a carrier runs in the open and slows for a man in his way, not for one behind him" (fun _ ->
+                  let paceWith rivalX =
+                      let world = TestBuilders.formationWorld ()
+                      let frame, rivals = world.Home.Frame, world.Away.Frame
+                      let slot = 5
+
+                      for other in MatchWorld.activeSlots frame do
+                          frame.PosX[other] <- -45.0f
+                          frame.PosY[other] <- float32 (other * 3 - 15)
+
+                      for other in MatchWorld.activeSlots rivals do
+                          rivals.PosX[other] <- -48.0f
+                          rivals.PosY[other] <- float32 (other * 3 - 15)
+
+                      rivals.PosX[4] <- rivalX
+                      rivals.PosY[4] <- 0.0f
+                      frame.PosX[slot] <- 0.0f
+                      frame.PosY[slot] <- 0.0f
+                      frame.Intent.Kind[slot] <- IntentCode.BallCarry
+                      frame.Intent.Phase[slot] <- IntentPhase.Executing
+                      frame.Intent.TargetX[slot] <- 20.0f
+                      frame.Intent.TargetY[slot] <- 0.0f
+
+                      world.State <-
+                          { world.State with
+                              Flow = MatchFlow.Live }
+
+                      MatchWorld.updateBall world (fun ball ->
+                          { ball with
+                              Position =
+                                  { ball.Position with
+                                      X = 0.0<meter>
+                                      Y = 0.0<meter> }
+                              Control = BallControl.Controlled(ClubSide.Home, world.Home.RosterIds[slot]) })
+
+                      stepSteering world
+                      frame.TargetVelX[slot]
+
+                  let crowded, chased, opened = paceWith 5.0f, paceWith -5.0f, paceWith -48.0f
+                  Expect.isGreaterThan opened (crowded + 1.0f) "open ground is run at"
+                  Expect.floatClose Accuracy.medium (float chased) (float opened) "a man behind him slows nobody")
+
               testCase "the body steers by the intention latched at the start of the tick" (fun _ ->
                   let world = TestBuilders.formationWorld ()
                   let frame = world.Home.Frame

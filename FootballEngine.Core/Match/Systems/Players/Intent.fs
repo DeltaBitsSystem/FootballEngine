@@ -293,6 +293,42 @@ module PlayerIntent =
             mx
             my
 
+    /// Where `slot` meets a ball rolling free: the first point of its path he gets a foot to, looking as far ahead as a
+    /// ground pass travels. When he is too late for all of it, the point of the path nearest him: running to where
+    /// the ball was meant to go, or to where it is now, let a mis-hit pass roll by.
+    let private meetRolling
+        (ctx: MatchContext)
+        (frame: TeamFrame)
+        (slot: int)
+        (ball: Spatial)
+        : struct (float * float) =
+        // Meeting the ball means getting a foot to it, not entering the decision table's generous kickable area.
+        let p =
+            { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
+                ControlRadius = ctx.Config.ContactAction.FootReach
+                MaxSteps = ctx.Config.Intercept.PassMaxSteps }
+
+        let px, py = MatchWorld.posX frame slot, MatchWorld.posY frame slot
+        let rolled = InterceptTable.RolledBalls.Rent(p, ball)
+        let steps = rolled.StepsFor(px, py)
+        let struct (meetX, meetY) = rolled.PointAt steps
+        InterceptTable.RolledBalls.Return rolled
+
+        if steps < p.MaxSteps then
+            struct (meetX, meetY)
+        else
+            let bx, by = float ball.X, float ball.Y
+            let pathX, pathY = meetX - bx, meetY - by
+            let length2 = pathX * pathX + pathY * pathY
+
+            if length2 < 1e-6 then
+                struct (bx, by)
+            else
+                let share =
+                    MatchMath.clamp 0.0 1.0 (((float px - bx) * pathX + (float py - by) * pathY) / length2)
+
+                struct (bx + pathX * share, by + pathY * share)
+
     let private roleIntent
         (ctx: MatchContext)
         (world: World)
@@ -302,6 +338,7 @@ module PlayerIntent =
         (looseBallChaser: int)
         (looseBall: bool)
         (opponentControlsBall: bool)
+        (opponentHasBall: bool)
         (ownFlight: bool)
         (slot: int)
         (tick: int<subtick>)
@@ -337,7 +374,7 @@ module PlayerIntent =
         let transitionTask =
             match team.Defense.Episode with
             | Some episode when episode.EndedAt.IsNone -> team.Defense.Tasks[slot]
-            | _ when opponentControlsBall && world.State.Flow = MatchFlow.Live -> team.Defense.Tasks[slot]
+            | _ when opponentHasBall && world.State.Flow = MatchFlow.Live -> team.Defense.Tasks[slot]
             | _ -> ValueNone
 
         let attackDuty =
@@ -357,21 +394,9 @@ module PlayerIntent =
         // trails a moving ball forever and lets slow balls roll out of play.
         // Only the loose-ball chaser needs it, and it integrates the ball step by step, so it is not paid per player.
         let chasePoint () =
-            // Meeting the ball means getting a foot to it, not entering the decision table's generous kickable area.
-            let p =
-                { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
-                    ControlRadius = ctx.Config.ContactAction.FootReach }
-
-            let rolled = InterceptTable.RolledBalls.Rent(p, ball)
-            let steps = rolled.StepsFor(MatchWorld.posX frame slot, MatchWorld.posY frame slot)
-            let struct (meetX, meetY) = rolled.PointAt steps
-            InterceptTable.RolledBalls.Return rolled
-
-            if steps < p.MaxSteps then
-                let struct (x, y) = perceived ctx world side slot meetX meetY
-                x, y
-            else
-                bx, by
+            let struct (meetX, meetY) = meetRolling ctx frame slot ball
+            let struct (x, y) = perceived ctx world side slot meetX meetY
+            x, y
 
         // A shot he meets from his angle; any other ball running at his goal he gets in the way of, on its line at the
         // point nearest him, since racing out to meet it left him beside it when he was a stride short.
@@ -436,21 +461,8 @@ module PlayerIntent =
                 let coverX = bx - dir * float ctx.Config.Team.LooseBallCoverDistance
                 let coverY = by + sign * float ctx.Config.Team.WeakSideSeparation * 0.5
                 setRoleIntent frame slot IntentCode.Cover (float32 coverX) (float32 coverY) tick
-            | DefensiveRole.Marker ->
-                let ownGoal = float (MatchMath.ownGoalX side)
-
-                let restX =
-                    ownGoal
-                    + dir
-                      * min (float ctx.Config.Team.RestDefenseDistance) (abs (bx - ownGoal) * 0.65)
-
-                let restY =
-                    shapeY
-                    + (if slot % 2 = 0 then 1.0 else -1.0)
-                      * float ctx.Config.Team.WeakSideSeparation
-                      * 0.25
-
-                setRoleIntent frame slot IntentCode.Recover (float32 restX) (float32 restY) tick
+            // The shape already leaves cover behind the ball. Two men were called back to 18 m from their own goal here on
+            // every pass of their own side, so the back line never came up behind an attack.
             | _ -> setRoleIntent frame slot IntentCode.HoldPosition (float32 shapeX) (float32 shapeY) tick
         elif opponentControlsBall then
             match frame.DefensiveRoles.[slot] with
@@ -501,11 +513,7 @@ module PlayerIntent =
                 |> Option.exists (fun impulse -> impulse.StrikeKind = StrikeKind.Pass)
 
             let p =
-                { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
-                    ControlRadius = ctx.Config.ContactAction.FootReach }
-
-            let steps =
-                InterceptTable.stepsToReach p ball.Position (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
+                InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball
 
             let arrival = InterceptTable.ballInertiaPoint p ball.Position (int (gate - tick))
 
@@ -519,9 +527,9 @@ module PlayerIntent =
                 // The run the passer led is kept, but he stands where the ball actually arrives: the tolerance is wider
                 // than his foot reach, and waiting on the aimed point let a slightly mis-hit pass roll past him and out.
                 | Some target when rolling && onLine target -> float arrival.X, float arrival.Y
-                | _ when rolling && steps < p.MaxSteps ->
-                    let meet = InterceptTable.ballInertiaPoint p ball.Position steps
-                    float meet.X, float meet.Y
+                | _ when rolling ->
+                    let struct (x, y) = meetRolling ctx frame slot ball.Position
+                    x, y
                 | Some target -> float target.X, float target.Y
                 | None ->
                     let remaining = float (gate - tick) / 40.0
@@ -547,6 +555,7 @@ module PlayerIntent =
             let tick = world.State.Tick
 
             let carrier = MatchWorld.ballCarrier ctx.Ctx world
+            let possession = MatchWorld.sideInPossession ctx.Ctx world
 
             let incomingPass =
                 match world.State.Ball.Trajectory, world.State.Ball.ArrivalGate with
@@ -706,6 +715,7 @@ module PlayerIntent =
                                 looseBallChaser
                                 looseBall
                                 opponentControlsBall
+                                (possession <> ValueNone && possession <> ValueSome side)
                                 ownFlight
                                 slot
                                 tick

@@ -133,6 +133,34 @@ module DecideTests =
                       PhaseKind.Attacking
                       "a clear intercept lead outside the transition window commits the phase to Attack")
 
+              testCase "a side breaks for as long as the other is falling back, and no longer" (fun _ ->
+                  let phaseWith rivalEpisode elapsed =
+                      let world = TestBuilders.minimalWorld ()
+
+                      world.State <-
+                          { world.State with
+                              Tick = 1000<subtick>
+                              Possession =
+                                  { world.State.Possession with
+                                      LastGainer = Some ClubSide.Home } }
+
+                      world.Home.Defense.ControlChangedAt <- Some(1000<subtick> - elapsed)
+                      world.Away.Defense.Episode <- rivalEpisode
+                      TeamPerceive.step sctx (Rng.ofSeed 42UL) world (buffer ()) |> ignore
+                      world.Home.Blackboard.OurPhase
+
+                  let team = BalanceConfig.defaultConfig.Team
+                  let _, lost = DefensiveTransitionFixtures.scenario ClubSide.Home false 1.0f
+                  let retreat = lost.Home.Defense.Episode
+                  let late = team.TransitionWindow + 40<subtick>
+                  Expect.equal (phaseWith retreat late) PhaseKind.TransitionAttack "still running back"
+                  Expect.notEqual (phaseWith None late) PhaseKind.TransitionAttack "the block stands"
+
+                  Expect.notEqual
+                      (phaseWith retreat (team.BreakWindow + 1<subtick>))
+                      PhaseKind.TransitionAttack
+                      "no break lasts for ever")
+
               testCase "deterministic: same world yields same phase" (fun _ ->
                   let run () =
                       let w = TestBuilders.minimalWorld ()

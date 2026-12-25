@@ -105,7 +105,7 @@ module OffsideLineTests =
                   world.Home.Blackboard.OurPhase <- PhaseKind.Defending
 
                   // The line sits inside the reach of a compact block's forwards, so there is something to clamp.
-                  setPosX world.Away.Frame 1 [| 0.0f; 1.0f; 2.0f; 3.0f; 4.0f; 5.0f; 5.0f; 5.0f; 5.0f; 5.0f |]
+                  setPosX world.Away.Frame 1 [| -5.0f; -4.0f; -3.0f; -2.0f; -1.0f; 0.0f; 0.0f; 0.0f; 0.0f; 0.0f |]
 
                   world.State <-
                       { world.State with

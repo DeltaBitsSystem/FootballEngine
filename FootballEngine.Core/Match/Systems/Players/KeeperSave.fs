@@ -126,14 +126,9 @@ module KeeperSave =
                 loose
                 && not claimed
                 && MatchMath.runsAtOwnGoal side Pitch.PenaltyAreaDepth ball.Radius ball.Position
+                && not (MatchWorld.handsBarred ctx.Ctx world side)
             then
                 match impulse with
-                | Some strike when
-                    ball.LastTouch = Some strike.ActorId
-                    && strike.StrikeKind <> StrikeKind.Header
-                    && MatchWorld.sideOfPlayer ctx.Ctx strike.ActorId = ValueSome side
-                    ->
-                    ValueNone
                 | Some strike -> ValueSome(max ball.HeldSince (SimTick.value strike.ContactTick))
                 | None -> ValueSome ball.HeldSince
             else
@@ -382,6 +377,7 @@ module KeeperSave =
 
                 sqrt (float v.Vx * float v.Vx + float v.Vy * float v.Vy) < float cfg.LooseBallGatherSpeed
                 && ball.PendingStrike.IsNone
+                && not (MatchWorld.handsBarred ctx.Ctx world side)
                 ->
                 ValueSome ValueNone
             | _ -> ValueNone

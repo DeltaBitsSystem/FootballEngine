@@ -83,9 +83,12 @@ module TacticsConfig =
           PressTriggerZone = trigger
           Marking = marking
           Movement = movement }
-    // A dial step moves the line 10 m, from 20 m (deep) to 60 m (high); every other dial is a quarter of its 0..1 range.
-    let private lineAt (level: int) = 20.0f + float32 level * 10.0f
-    let private levelOfLine (metres: float32) = (metres - 20.0f) / 10.0f
+    // Last lines stand between about 26 m (a low block) and 54 m (a high one) from goal, so a dial step is 7 m; at 20 m the
+    // deepest side defended on the edge of its own box. Every other dial is a quarter of its 0..1 range.
+    let private deepestLine = 26.0f
+    let private lineStep = 7.0f
+    let private lineAt (level: int) = deepestLine + float32 level * lineStep
+    let private levelOfLine (metres: float32) = (metres - deepestLine) / lineStep
     let private intensityAt (level: int) = float32 level / 4.0f
 
     let private clampLevel (value: float32) =

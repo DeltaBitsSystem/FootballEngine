@@ -222,8 +222,7 @@ module BeliefFit =
                      - (if s.Opponents = 0 then
                             0.0
                         else
-                            p[2] * float s.Opponents ** p[4])
-                     - p[3] * float s.Blockers)
+                            p[2] * float s.Opponents ** p[4] + p[3] * float s.Blockers))
                     s.Kept)
 
         let fitted =

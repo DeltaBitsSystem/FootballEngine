@@ -283,6 +283,9 @@ module Actions =
         let aimY =
             MatchMath.clamp (-limitY) limitY (by + shift * float actions.FootClearanceLateralShift)
 
+        let struct (aimX, aimY) =
+            ClearanceAim.orBehind actions side bx by aimX aimY incomingVx incomingVy
+
         let touch =
             MatchMath.clamp01 ((float profile.Dribbling + float profile.Passing) / 200.0)
 
