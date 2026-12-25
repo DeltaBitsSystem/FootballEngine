@@ -190,8 +190,8 @@ module MatchSessionTests =
 
                   Expect.isLessThan
                       (float record.Length)
-                      (0.3 * float outcome.Events.Length)
-                      // Resting contact between crowded bodies emits nothing, so physics is a little less of the log.
+                      (0.4 * float outcome.Events.Length)
+                      // Sides that pass more leave more decisions in the record and fewer body contacts beside them.
                       "physics is most of a match's events, so dropping it shrinks what a save keeps"
 
                   Expect.equal

@@ -182,6 +182,12 @@ type StrikeTechniqueConfig =
         /// Share of the pressure effect a fully composed player ignores.
         ComposureShield: float
         OffBalanceSpread: float
+        /// Angle (radians) between the body and the strike up to which the hips do not get in the way.
+        TurnFree: float
+        /// How many times its spread a strike straight behind the body adds.
+        TurnSpread: float
+        /// Share of the boot's speed lost by a strike straight behind the body.
+        TurnSpeedCost: float
     }
 
 /// What one contact surface of the body does to a ball it meets. `EffectiveMass` is the mass the ball feels
@@ -335,6 +341,10 @@ type KeeperConfig =
         /// Error (one standard deviation, radians) in the direction of an unpositioned keeper's push-off; his hands
         /// miss by it times the distance they travel.
         PushOffError: float
+        /// Ground he makes with his feet, per second, when a shot gives him more time than a full dive needs.
+        StepSpeed: float<meterPerSecond>
+        /// Time over which a hand already there corrects its error by e: a ball seen for longer is met truer.
+        HandCorrection: float<second>
         /// Ticks either side of the planned contact during which the hands are in place.
         HandWindow: int<subtick>
         /// Fastest ball a set keeper with perfect handling holds rather than parries.
@@ -380,8 +390,13 @@ type AerialConfig =
         JumpTimingError: float<second>
         /// Head start a defender meeting the ball in his own area has: set, goal-side and facing the flight.
         OwnBoxSetSeconds: float<second>
+        /// The same head start in the rest of his own half.
+        OwnHalfSetSeconds: float<second>
         /// Time a body of twice the average force wins in the air: the stronger shoulder holds its line.
         StrengthSeconds: float<second>
+        /// How much sooner a man running at RunUpFullPace toward the ball meets it than one who leaps from standing.
+        RunUpSeconds: float<second>
+        RunUpFullPace: float<meterPerSecond>
         /// Most time a higher head reach (stature and jump) buys, at 30 cm over an average man's: meeting the ball
         /// higher on its fall is meeting it sooner.
         ReachSecondsMax: float<second>
@@ -416,6 +431,8 @@ type AerialConfig =
         ClearanceLateralShift: float<meter>
         /// Growth of a headed clearance's direction error per radian the ball is turned from its incoming line.
         ClearanceTurnError: float
+        /// Heading error (rad, one standard deviation) of a headed clearance at Heading 100.
+        ClearanceErrorBase: float
         /// Growth of a header at goal's error per radian the ball is turned toward the goal, and its growth when a
         /// rival contests it.
         HeaderTurnError: float
@@ -528,6 +545,8 @@ type ActionsConfig =
         MaxPassExecutionDistance: float<meter>
         /// How far past its receiver a pass is followed when checking it against the passer's own goal area.
         PassOwnGoalAreaOverrun: float<meter>
+        /// How far past its man a pass toward his own goal line may still be rolling when he misses it.
+        PassOwnLineOverrun: float<meter>
         /// A clearance with the foot: how far up the pitch and how far toward its flank it is sent, the height it
         /// comes down to there, and how hard it is struck.
         FootClearanceMinDistance: float<meter>
@@ -588,6 +607,9 @@ type ActionsConfig =
         ShotRangePlacementFloor: float
         /// Share by which four opponents within 6 m widen the shooter's error (the error grows by up to this share).
         ShotPressureError: float
+        /// How much of itself the error adds for every ShotSideFootDistance past ShotSideFootDistance: the further out, the
+        /// harder a ball has to be hit.
+        ShotRangeError: float
         /// Chance that a world-class finisher, unopposed, mis-hits the strike (skews or scuffs it).
         ShotMisHitBase: float
         /// Extra mis-hit chance of a finisher at 0 rather than 100.
@@ -748,6 +770,11 @@ type SetPieceLayoutConfig =
         CornerCentreRunWidth: float<meter>
         CornerFarEdgeRunDepth: float<meter>
         CornerFarEdgeRunWidth: float<meter>
+        /// Shares of the corners swung to the near post, the centre of the six-yard line and the far post; the rest go to
+        /// the penalty spot.
+        CornerNearPostShare: float
+        CornerCentreShare: float
+        CornerFarPostShare: float
         /// Second-ball players wait on the edge of the area, spread either side of the centre line.
         CornerSecondBallDepth: float<meter>
         CornerSecondBallWidth: float<meter>
@@ -950,6 +977,8 @@ type SetPieceConfig =
         /// fraction of his arm reach.
         PenaltyKeeperSideChance: float
         PenaltyWrongSideReach: float
+        /// A keeper who guessed the side has already pushed off along his line when the ball is struck.
+        PenaltyEarlyStride: float<meter>
         /// A keeper who commits to a side dives toward this fraction of the half goal.
         PenaltyKeeperDiveFraction: float
         /// Throw-in: the hands go back for this long before the release, and the follow-through runs after it.
@@ -1189,6 +1218,14 @@ type ExpectedValueConfig =
         ThreatWidthPower: float
         /// Chance a possession anywhere still ends in a goal.
         ThreatFloor: float
+        /// What the men in the way make of that chance, on a log scale: the bonus of a ball with nobody goal side and
+        /// nobody near, what each outfield opponent goal side takes away, and what one standing on the ball takes away.
+        ThreatOpen: float
+        ThreatGoalSide: float
+        ThreatPressed: float
+        /// What the time the ball has been with one man takes away in the end, and how fast: the defence settles around him.
+        ThreatHeld: float
+        ThreatSettleTime: float<second>
         /// Race margin, in intercept steps, over which a pass turns from the floor to the ceiling.
         PassMarginScale: float
         /// Share of passes that arrive when the race is won by a distance: first touches, deflections and balls that
@@ -1220,6 +1257,8 @@ type ExpectedValueConfig =
         /// How fast that chance falls as the goal angle narrows: the chance is ShotChanceScale times the angle in
         /// radians to this power.
         ShotChanceAnglePower: float
+        /// Distance over which that chance falls by e besides the angle: the flight the keeper has to read and reach it.
+        ShotReach: float<meter>
         /// Share of the chance a finisher of 0 keeps against one of 60; each finishing point moves it linearly.
         ShotFinishingFloor: float
         /// Share of a shot's chance lost when ShotPressureCount opponents are within ShotPressureRadius of the shooter.
@@ -1230,13 +1269,12 @@ type ExpectedValueConfig =
         ShotBlockShare: float
         /// How far outside the ball-to-posts triangle a body still blocks: half a defender's width plus the ball.
         ShotBlockBodyWidth: float<meter>
-        /// Largest angle in radians between the carrier's body facing and the goal at which a shot is an option;
-        /// beyond it the carrier has to turn first.
-        ShotTurnLimit: float
+        /// Share of a shot's chance lost with the goal straight behind the shooter; half of it square of his body.
+        ShotTurnShare: float
+        /// What a shot is worth beyond its own chance: the rebound, the corner, the ball still in the box.
+        ShotFollowUp: float
         /// Smallest believed chance at which a shot is an option at all; below it the carrier keeps the ball.
         ShotMinimumChance: float
-        /// Farthest distance from goal at which a shot is an option.
-        ShotMaximumDistance: float<meter>
         /// Lost keep chance per opponent standing in the carrier's path to goal.
         CarryBlockPenalty: float
         /// How far ahead, inside a cone toward goal, an opponent blocks a carry.
@@ -1259,8 +1297,9 @@ type ExpectedValueConfig =
         /// Share of that loss a teammate within support distance prevents.
         SupportRelief: float
         SupportDistance: float<meter>
-        /// Goal probability per unit of the style terms (tactics, memory, personality, collective intent), which
-        /// still nudge choices between options of similar value.
+        /// What one unit of style (tactics, memory, personality, collective intent, a rehearsed move) is worth, as a
+        /// share of what is at stake where the ball is: enough to settle a choice between options of similar value,
+        /// never enough to beat a plainly better one, whether the ball is in the box or on the halfway line.
         StyleValue: float
         /// Softmax temperature in goal probability: options closer than this are chosen almost evenly.
         Temperature: float
@@ -1616,6 +1655,8 @@ type IntelligenceConfig =
         ScanBuildRate: float
         /// Scan freshness lost per perception update under pressure or ball focus.
         ScanDecayRate: float
+        /// How much of a free man's looking around the man on the ball keeps up while nobody presses him.
+        CarrierScanShare: float
         /// Composure/decision penalty when pressed from outside the player's directional vision cone.
         BlindSidePenalty: float
         /// Valuation bonus for completing an armed 1-2 wall pass, third-man layoff, or overlap combination.
@@ -1648,6 +1689,8 @@ type IntelligenceConfig =
         CausalDiagnosisWindow: int<subtick>
         /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
         JudgmentNoiseScale: float
+        /// How long a misread option keeps being misread by the man on the ball.
+        MisreadDuration: int<subtick>
         /// Additional judgment uncertainty under direct pressure for low-Composure players.
         LowComposureNoiseBoost: float
         /// Anticipation threshold above which receivers pre-plan an oriented first touch or one-touch layoff in flight.
@@ -1656,6 +1699,8 @@ type IntelligenceConfig =
         OneTouchLayoffBonus: float
         /// Utility bonus for carrying into space when ReceptionIntent.TurnIntoSpace was pre-planned before ball arrival.
         OrientedTurnCarryBonus: float
+        /// Style of a pass forward while the opponents are still running back.
+        CounterPassBonus: float
         /// Blend weight for SpatialControl off-ball marginal space value in attacking positioning candidates.
         OffBallValueWeight: float
         /// Radius (metres) within which dragging an opponent marker away from the carrier's lane adds decoy-run value.
@@ -1977,7 +2022,13 @@ module BalanceConfig =
           PressureRadius = 2.5<meter>
           PressureSpreadPerOpponent = 0.4
           ComposureShield = 0.5
-          OffBalanceSpread = 2.0 }
+          OffBalanceSpread = 2.0
+          // The side of the foot plays a ball square of the body cleanly; past that the hips have to open, and a ball
+          // straight behind is a backheel: a few metres of pace and little idea of where it goes. Without the cost a
+          // man with his back to goal shot as well as one facing it.
+          TurnFree = 1.2
+          TurnSpread = 2.5
+          TurnSpeedCost = 0.55 }
 
     let defaultSwing: SwingConfig =
         // An instep drive from an average player is ~21 m/s of boot, which a 0.43 kg ball turns into ~27 m/s; the
@@ -2070,8 +2121,8 @@ module BalanceConfig =
           ReserveRefillSeconds = 30.0<second>
           StaminaDrainGain = 0.8
           // Regulars end a match near 0.74 (Lab `fatigue`), so the last half hour is played by tired men and a change made in time shows.
-          // At 0.00035 they ended near 0.80, above every threshold a manager reacts to, and fresh legs meant little.
-          ConditionDecayPerSecond = 0.00055
+          // At 0.00018 they ended near 0.80, above every threshold a manager reacts to, and fresh legs meant little.
+          ConditionDecayPerSecond = 0.00028
           // A sprint, near the top speed of the squad.
           ConditionEffortSpeed = 8.0<meterPerSecond>
           // High-speed running is what tires a footballer, not distance: squared, a sprint costs about three times a
@@ -2218,12 +2269,17 @@ module BalanceConfig =
           LooseBallGatherSpeed = 8.0<meterPerSecond>
           DiveSetup = 0.06<second>
           DiveSpeed = 5.5<meterPerSecond>
-          MaxDive = 2.0<meter>
+          // The feet leave the ground this far at most; the arm and the steps before the dive do the rest.
+          MaxDive = 1.3<meter>
           HandRadius = 0.15<meter>
-          // A hand pushed 2.7 m to a corner misses by ~35 cm, one beside him by ~9 cm (one sigma, an average keeper).
-          // Calibrated against the top-flight share (~70 %) of shots on target saved: at 0.12 keepers saved 80 %, at
-          // 0.17 about 75 %, at 0.19 about 70 %.
-          PushOffError = 0.19
+          // A hand pushed 2 m to his side misses by about 30 cm, one beside him by a few (one sigma, an average keeper).
+          // Judged with the reach above by what goes in from each distance (`keepers`): about one shot in five from 6 to
+          // 11 m, one in ten to the edge of the box, one in twenty from 20 m and one in thirty-five beyond 25 m.
+          PushOffError = 0.23
+          // The time a full dive leaves over goes into the steps before it, so a ball from 30 m is reached where one from
+          // 15 m is not. Without steps a shot from 30 m brought more than playing on, and players rightly took it.
+          StepSpeed = 2.0<meterPerSecond>
+          HandCorrection = 1.5<second>
           HandWindow = 3<subtick>
           // Driven shots above ~20 m/s are usually parried even by good handlers.
           CatchSpeed = 20.0<meterPerSecond>
@@ -2261,18 +2317,23 @@ module BalanceConfig =
           // A defender who steps into a flight a quarter second after the first contender still challenges it;
           // at 0.25 s that defender was taken for a clear run and the flight went to the attacker.
           ContestWindow = 0.5<second>
-          // Fitted with `aerial-stats` to StatsBomb open data, about 80,000 duels with both heights known
-          // (github.com/lipealiseda/header-quality). An average header (60) mistimes his jump by about 0.055 s, a poor
-          // one (20) by 0.1 s. At 0.06 s the better header won only 51 % of duels; the data ranks heading second.
-          JumpTimingError = 0.12<second>
-          // Defending sides win most first contacts at corners (50-75 %). In the open data a defender wins 59 % of
-          // duels against a man of his height; at 0.15 s it was 54 % here.
-          OwnBoxSetSeconds = 0.2<second>
-          // Strength matters least of jumping, heading and strength in the data. At 0.12 s the stronger man won 61 %.
-          StrengthSeconds = 0.05<second>
-          // The race already meets the ball earlier for a higher head, so this term only adds to it. At 0.12 s a gap
-          // of 2-5 cm won 63 % against 55 % in the data.
-          ReachSecondsMax = 0.06<second>
+          // The best header mistimes his jump by a tenth of this. The open data ranks heading second among what wins a duel;
+          // at 0.12 s ten points of it won 49 % and at 0.3 s 54 % (`aerial-stats 24`).
+          JumpTimingError = 0.3<second>
+          // In the open data a defender wins 59 % of duels against a man of his height, because he is set and faces the ball.
+          // With these two he wins 55 % here and 74 % of first contacts at corners, where 50 to 75 % is usual.
+          OwnBoxSetSeconds = 0.13<second>
+          // Up to halfway he still faces the ball, and the man it is played to has his back to where he goes.
+          OwnHalfSetSeconds = 0.08<second>
+          // Strength matters least of jumping, heading and strength in the data.
+          StrengthSeconds = 0.03<second>
+          // A leap off a run is some ten centimetres higher than one from standing and travels to meet the ball. With
+          // nothing for it, men who attacked a corner lost 83 % of first contacts to defenders waiting under the ball.
+          RunUpSeconds = 0.4<second>
+          RunUpFullPace = 5.0<meterPerSecond>
+          // The race already meets the ball earlier for a higher head, so this term only adds to it. A man 10 cm taller wins
+          // 69 % here and 68.5 % in the open data; at 0.09 s he won 54 %.
+          ReachSecondsMax = 0.22<second>
           KeeperClaimNoise = 12.0
           // A keeper whose hands fail this roll loses his claim, so he cannot win every cross in his box.
           KeeperClaimFloor = 45.0
@@ -2280,7 +2341,8 @@ module BalanceConfig =
           KeeperCatchChance = 0.7
           // Top flights whistle about 3 to 5 aerial fouls a match over 30 to 40 contested headers. Without them every
           // foul came from a ground challenge and a match had about half the real count.
-          AerialFoulChance = 0.12
+          // With 140 duels a match this gives about 25 fouls of every kind.
+          AerialFoulChance = 0.07
           // Most aerial fouls are pushes and holds; an arm into the head is the cautionable minority.
           AerialFoulRecklessShare = 0.15
           // Beyond this range a header is a chance to clear or pass, not a shot at goal: a head cannot put pace on
@@ -2312,8 +2374,12 @@ module BalanceConfig =
           // A header sends the ball well only along roughly the line it came in on; turning a cross back the way it
           // came is a glancing contact. Aimed without error, no headed clearance ever went behind for a corner, and a
           // match had under half the real count. At 0.5 a headed clearance went out over the touchline about seven
-          // times as often as behind and a match had under 5 corners; at 1.0 it has about 7.
-          ClearanceTurnError = 1.0
+          // times as often as behind and a match had under 5 corners. Aimed with the flight, 1.0 gave 17 corners a match,
+          // 0.7 gave 14 and 0.5 gave 13, against about 10.5 in top flights.
+          ClearanceTurnError = 0.4
+          // Getting it away asks less of the head than picking a corner of the goal. With the error of a header at goal
+          // five clearances a match went behind.
+          ClearanceErrorBase = 0.2
           // A cross from the flank has to be turned toward goal off the forehead, and a man at his shoulder unsettles
           // the header: with neither, headers scored one in five on target and over half the goals.
           // At 0.5 and 0.9 headers were 20 to 25 % of goals against about 15 %; 0.8 and 1.3 give about 17 %.
@@ -2382,7 +2448,8 @@ module BalanceConfig =
           NewImpactThreshold = 0.72<meterPerSecond>
           // Bodies now close at the speed real legs reach in a first step, so a contact under a brisk walk is a
           // contest: at 1.2 m/s a match had 34 fouls against the top-flight ~23.
-          CarelessRelativeSpeed = 2.5<meterPerSecond>
+          // Once men passed more and met more often, 2.5 m/s called 38 a match.
+          CarelessRelativeSpeed = 3.5<meterPerSecond>
           // Two players stepping together tangle their feet without either being careless; referees play on, and
           // calling every brush sent the foul count well past the top-flight ~23 per match.
           TripCarelessSpeed = 1.0<meterPerSecond>
@@ -2430,6 +2497,9 @@ module BalanceConfig =
           // fumbled reception or a deflection there is a goal. A ball a team-mate fails to control is usually dead
           // or gathered by the keeper within a few strides of him.
           PassOwnGoalAreaOverrun = 10.0<meter>
+          // A pass reaches its man at about 9 m/s and rolls on some 20 m. Without this three passes back a match rolled
+          // behind for a corner.
+          PassOwnLineOverrun = 20.0<meter>
           // A defender's clearance is hit long and high with the laces, usually 40-55 m and toward the touchline.
           FootClearanceMinDistance = 40.0<meter>
           FootClearanceMaxDistance = 55.0<meter>
@@ -2466,15 +2536,13 @@ module BalanceConfig =
           LoftedPassSpeedMax = 26.0<meterPerSecond>
           // Dropped onto the receiver's thigh or foot, so it falls through head height just before he meets it.
           LoftedPassArrivalHeight = 0.5<meter>
-          // A third of a second: a marker a stride away makes the long ball an even contest, and it brings the
-          // lofted share to about sixty passes a match and aerial duels to the top-flight floor of fifteen.
-          LoftedPassContestSteps = 12
-          // Shots that reach the keeper decide the conversion by distance: 0.22 lands about four in ten on target
-          // (Training validate) and scores 35-40 % inside 6 m but 4-5 % from 20 m, as real strikes do; the skill share
-          // still makes a poor finisher (0.3) spray far wider than a good one (0.9).
+          // Three quarters of a second: a marker two or three strides away still gets up with the receiver. At a third of
+          // a second he counted as out of the contest.
+          LoftedPassContestSteps = 30
           // A clean strike strays a few degrees (an average finisher ~5.5 degrees, where one gaussian of 12.5 degrees
           // sent clean, full-pace strikes metres wide); the wide misses come from the mis-hits below, which also lose
-          // pace and climb, so a miss looks like a bad contact. Validate: 43 % on target, 12.7 % conversion.
+          // pace and climb, so a miss looks like a bad contact. The skill share makes a poor finisher (0.3) spray far
+          // wider than a good one (0.9). Held-out matches put 40 % on target and score one shot in ten.
           ShotErrorBase = 0.06
           ShotErrorSkill = 0.12
           ShotVerticalErrorRatio = 0.6
@@ -2491,16 +2559,17 @@ module BalanceConfig =
           // From this distance on he strikes through the ball with the instep: a placed side-foot shot from range gives
           // the keeper so long that almost every one on target was saved (94 % from 11 to 25 m).
           ShotInstepDistance = 20.0<meter>
-          // Close in a finisher aims anywhere from a quarter of the way to the post outward.
-          ShotPlacementFloor = 0.25
-          // From range he aims for the corner: with the old uniform aim 92 % of mid-range shots on target were saved,
-          // where top-flight keepers save about three in four.
-          // At 0.6 shots from 18 to 25 m scored 14.5 % of those on target, where a keeper set for a long shot concedes
-          // about one in twenty; 0.45 leaves more of them within his dive.
-          ShotRangePlacementFloor = 0.45
+          // Close in a finisher aims anywhere from about halfway to the post outward; from range, nearer the corner. At a
+          // quarter of the way keepers saved nine in ten shots on target from 11 to 16 m, about three in four in top
+          // flights.
+          ShotPlacementFloor = 0.45
+          ShotRangePlacementFloor = 0.6
           // A shot with bodies around the shooter is snatched: at 0.3 shots from inside 11 m went in about half the
           // time, against about a third for close-range chances in top flights.
           ShotPressureError = 0.8
+          // Without it nearly half the shots from beyond 32 m were on target, and with it only past 20 m so were those
+          // from the edge of the box; in top flights it is about one in seven and one in three.
+          ShotRangeError = 0.9
           // About one strike in six is struck poorly by an average finisher; a crowded snatch at it doubles that.
           ShotMisHitBase = 0.08
           ShotMisHitSkill = 0.3
@@ -2540,7 +2609,10 @@ module BalanceConfig =
           DribbleBaseSuccess = 0.375
           TackleBaseSuccess = 0.5
           DecisionSoftmaxTemperature = 1.0
-          PerceptionConeAngle = 0.6
+          // A man on the run sees the passer up to about 140 degrees to either side: the neck turns some 80 and the eyes
+          // cover the rest. At 0.6 in all he had to be running straight at the ball to be a target: a carrier had a pass
+          // on one moment in ten, and near the box there were three passes a match.
+          PerceptionConeAngle = 4.8
           LaneClearBlockRadius = 2.5<meter>
           CognitiveFatigueSteepness = 3.0
           CognitiveFatigueFloor = 0.5
@@ -2658,8 +2730,8 @@ module BalanceConfig =
           PenaltySideChance = 0.45
           PenaltyLowChance = 0.6
           // Shrunk by the taker's penalty skill. At 2.8 m a taker of 50 aimed inside the keeper's dive and a shootout
-          // converted 60 %; at 2.4 m the penalty bench holds its bands and a shootout converts about 65 %.
-          PenaltyPostMargin = 2.4<meter>
+          // converted 60 %; at 3.0 m the penalty bench scores 79 % and saves 12 %.
+          PenaltyPostMargin = 3.0<meter>
           // Shots this low beat a diving keeper on the ground; above it the keeper's hands have time to rise.
           PenaltyLowHeightMax = 0.6<meter>
           // The conversion rate that penalties carry in the expected-goals model.
@@ -2677,6 +2749,9 @@ module BalanceConfig =
           PenaltyKeeperSideChance = 0.45
           // A dive to the wrong side reaches only a fraction of an arm's reach, so it saves only balls beside his body.
           PenaltyWrongSideReach = 0.5
+          // He leaves as the kicker plants his foot. Without it a keeper whose reach is right for open play saved one
+          // guessed penalty in ten, against about one in three; with it 38 %, and 18 % of all penalties.
+          PenaltyEarlyStride = 1.0<meter>
           // Keepers commit to the corner, not to the post: 60 % of the half goal is where a save is made.
           PenaltyKeeperDiveFraction = 0.6
           // The hands go back over the head before the release, and follow through after it.
@@ -2811,6 +2886,11 @@ module BalanceConfig =
               CornerCentreRunWidth = 0.0<meter>
               CornerFarEdgeRunDepth = 9.5<meter>
               CornerFarEdgeRunWidth = 6.0<meter>
+              // Swung to the penalty spot every time, 417 corners gave the keeper nothing to come for and 0.036 headed
+              // shots each. Most top-flight deliveries drop between the posts, five to eight metres out.
+              CornerNearPostShare = 0.3
+              CornerCentreShare = 0.3
+              CornerFarPostShare = 0.25
               // Balls that clear the box land on the edge of the area, where a second ball is won.
               CornerSecondBallDepth = 19.0<meter>
               CornerSecondBallWidth = 7.0<meter>
@@ -3154,84 +3234,73 @@ module BalanceConfig =
           EventWindowCapacity = 1800 }
 
     let defaultExpectedValue: ExpectedValueConfig =
-        { // The possession and pass beliefs below are not tuned by hand: they are the engine's own statistics,
-          // fitted by `FootballEngine.Lab fit-beliefs` (24 matches, 6 damped rounds, after the shot mis-hit model) and
-          // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
-          // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
-          // instead of the damped mean. Refit them after any change that moves outcomes.
-          // The possession value was refitted alone after players began to tire (96 matches, one damped round): the
-          // earlier curve overrated a ball 11 to 20 m out by about half. The other beliefs held on held-out seeds.
-          // What a carry and a held ball are worth was refitted alone (32 matches, 8 rounds) after carriers began to let
-          // the ball run between touches; the rest of that fit moved no match statistic.
-          ThreatPeak = 0.27597
-          ThreatDecay = 11.409<meter>
-          ThreatWidthPower = 0.18557
-          ThreatFloor = 0.0047881
-          PassMarginScale = 0.5
-          PassCompletionCeiling = 0.89462
-          PassCompletionFloor = 0.74958
-          PassSkillSteps = 0.19503
-          PassMarginCentre = 1.1732
+        { // These beliefs are not tuned by hand: they are the engine's own statistics, measured by
+          // `FootballEngine.Lab fit-beliefs 96` from the matches players play and from forks of them in which a shot
+          // is tried from everywhere, and checked on held-out seeds by the BeliefCalibration suite. Refit them after
+          // any change that moves outcomes; a corpus of 24 matches holds too few goals and swings from round to round.
+          ThreatPeak = 0.3344
+          ThreatDecay = 9.514<meter>
+          ThreatWidthPower = 0.9303
+          ThreatFloor = 0.002716
+          ThreatOpen = 0.8092
+          ThreatGoalSide = 0.04553
+          ThreatPressed = 0.8127
+          ThreatHeld = 0.1501
+          // About how long a back line takes to drop, turn and close the gaps around a ball that has stopped moving.
+          ThreatSettleTime = 3.0<second>
+          PassMarginScale = 8.171
+          PassCompletionCeiling = 0.967
+          PassCompletionFloor = 0.6172
+          PassSkillSteps = 1.228
+          PassMarginCentre = 0.0
           PassMinimumMargin = -6
           CarryAdvance = 0.5<meter>
-          CarryKeepBase = 0.99929
+          CarryKeepBase = 0.9993
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
-          CarrySkillWeight = 0.0000061649
-          CarryPressurePenalty = 0.011591
+          CarrySkillWeight = 0.0
+          CarryPressurePenalty = 0.01326
           PressureRadius = 4.0<meter>
-          // Fitted by maximum likelihood on the held-out corpus once mis-hits were in: a shot from 6-11 m scores about
-          // one time in four, which the older, steeper angle power believed at half that, so carriers did not work the
-          // ball into the box.
-          // Fitted at 0.335, players shot 31 times a match against about 28; 0.29 gives 28 shots and 2.7 goals on the
-          // held-out seeds. A fit round pushes it back up, because a believer who shoots more sees more shots go in.
-          ShotChanceScale = 0.29
-          ShotChanceAnglePower = 1.1212
-          ShotFinishingFloor = 0.47233
-          // Fitted (FootballEngine.Lab fit-beliefs): four opponents around the shooter cost him only a few percent of the
-          // chance; in the engine the bodies in the lane decide a shot, not the press around it.
-          ShotPressureShare = 0.13773
+          // Fitted on shots tried by whoever had the ball wherever he had it, so that only trying the good ones does
+          // not flatter the belief. From a tight angle the keeper covers the whole goal, which the angle power carries.
+          ShotChanceScale = 1.082
+          ShotChanceAnglePower = 1.009
+          ShotReach = 10.53<meter>
+          ShotFinishingFloor = 0.4124
+          ShotPressureShare = 0.4673
           ShotPressureRadius = 6.0<meter>
           ShotPressureCount = 4
-          // One body in the lane leaves a shot about a third of its open chance; the engine blocks that often.
-          ShotBlockShare = 0.32346
+          ShotBlockShare = 0.4676
           // A defender's half-width plus a ball radius: a body whose centre is this far outside the lane still gets
           // a foot or a hip to the ball.
           ShotBlockBodyWidth = 0.5<meter>
-          // About 100 degrees: a striker can open the hips across the body, but nobody shoots at a goal behind him.
-          ShotTurnLimit = 1.75
-          // Below about one in seventy a shot gives the ball away for nothing a team-mate could not do better with it.
-          // With the calibrated, flatter shot belief a floor of 0.008 and a 30 m reach let 25-32 m strikes through
-          // (median shot 25.7 m, a quarter inside the box); this floor and reach keep the median near 18 m.
-          ShotMinimumChance = 0.015
-          ShotMaximumDistance = 25.0<meter>
+          ShotTurnShare = 0.7391
+          ShotFollowUp = 0.004284
+          // Played on from the same moment, a shot this poor and keeping the ball bring the same goals (`what-if`), and in
+          // a tie a side keeps the ball. At 0.015 those ties were nine shots a match, most from beyond 22 m.
+          ShotMinimumChance = 0.025
           // Fitted: a settled block in front costs a carry almost nothing in the engine, where the ball is lost to a
           // challenge near it, not to bodies ahead. A prior of 0.025 believed 7 % loss where 1 % happened.
-          CarryBlockPenalty = 0.00046624
+          CarryBlockPenalty = 0.0006286
           CarryBlockRange = 15.0<meter>
-          // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
-          // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates. Lowered from
-          // 0.143 when aerial duels were fitted to open data: fewer crosses are won, and the crosser has to believe it.
-          // Refitted to 0.088 (`fit-beliefs`, 2026-12-19) once a division's big clubs were generated with stronger
-          // squads: wider gaps between sides meet fewer crosses than the evenly drawn squads did.
-          CrossBaseSuccess = 0.088
-          HeaderConversion = 0.13435
-          // A prior until the fit measures it: a cross nobody meets is often still the attack's ball, as a corner,
-          // a throw-in or a second ball. Counting every miss as the ball lost made crossing worth less than holding
-          // the ball out wide, and a refit removed crosses from the game.
-          CrossRetention = 0.60038
-          // A cleared ball is usually won back by the side that cleared it or goes out; it gives up a third of the
-          // threat the opponent held. Too rare in the corpus to fit yet, so it stays at this prior.
-          ClearConcession = 0.18713
+          // About one cross in eight is met by a team-mate, and one met in thirty goes in.
+          CrossBaseSuccess = 0.1815
+          HeaderConversion = 0.04219
+          // A cross nobody meets is often still the attack's ball, as a corner, a throw-in or a second ball. Counting
+          // every miss as the ball lost made crossing worth less than holding the ball out wide.
+          CrossRetention = 0.5748
+          // Most cleared balls are won back by the side that cleared them or go out of play.
+          ClearConcession = 0.1171
           // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
-          LossFloor = 0.20875
-          LossNear = 0.32558
-          LossRange = 4.6605<meter>
-          SupportRelief = 0.17916
+          LossFloor = 0.0002786
+          LossNear = 0.5322
+          LossRange = 5.33<meter>
+          SupportRelief = 0.3857
           SupportDistance = 10.0<meter>
-          // The old utilities spanned ~1 for options a few hundredths of a goal apart.
-          StyleValue = 0.02
+          // Styles add up to about half a unit, so a strong preference is worth a fifth of the stake. In absolute goals
+          // the bonuses for a carry were worth more than the box itself, and men kept the ball with a goal to shoot at.
+          StyleValue = 0.4
           Temperature = 0.0005
           StylePhasePenalty = -0.03
           StyleTeamwork = 0.45
@@ -3510,49 +3579,49 @@ module BalanceConfig =
           StrengthSensitivity = 0.016
           // Fitted by `quick-styles 36 --seed-base 830000`: 432 matches of a fresh side against one starting at 0.65,
           // and 72 per pair of styles, whose edges are held back to the size other seeds confirmed.
-          ConditionSensitivity = 0.87
+          ConditionSensitivity = 0.62
           StyleEdges =
             { Possession =
                 { Possession = 0.000
-                  Pressing = 0.044
-                  Counter = -0.002
-                  Direct = -0.130
-                  Fortress = -0.063
-                  Fluid = 0.060 }
+                  Pressing = -0.035
+                  Counter = -0.035
+                  Direct = -0.040
+                  Fortress = 0.007
+                  Fluid = 0.051 }
               Pressing =
-                { Possession = 0.053
+                { Possession = 0.038
                   Pressing = 0.000
-                  Counter = 0.002
-                  Direct = -0.142
-                  Fortress = -0.068
-                  Fluid = -0.063 }
+                  Counter = -0.040
+                  Direct = 0.007
+                  Fortress = -0.040
+                  Fluid = 0.002 }
               Counter =
-                { Possession = -0.025
-                  Pressing = -0.016
+                { Possession = 0.029
+                  Pressing = -0.099
                   Counter = 0.000
-                  Direct = -0.098
-                  Fortress = -0.016
-                  Fluid = -0.088 }
+                  Direct = -0.007
+                  Fortress = -0.021
+                  Fluid = -0.012 }
               Direct =
-                { Possession = 0.076
-                  Pressing = 0.116
-                  Counter = 0.048
+                { Possession = 0.085
+                  Pressing = 0.064
+                  Counter = -0.016
                   Direct = 0.000
-                  Fortress = 0.091
-                  Fluid = -0.011 }
+                  Fortress = 0.007
+                  Fluid = 0.077 }
               Fortress =
-                { Possession = 0.007
-                  Pressing = 0.048
-                  Counter = -0.147
-                  Direct = -0.195
+                { Possession = -0.025
+                  Pressing = -0.069
+                  Counter = -0.104
+                  Direct = -0.064
                   Fortress = 0.000
-                  Fluid = -0.093 }
+                  Fluid = -0.021 }
               Fluid =
-                { Possession = 0.208
-                  Pressing = 0.060
-                  Counter = 0.002
-                  Direct = 0.076
-                  Fortress = 0.057
+                { Possession = 0.077
+                  Pressing = 0.081
+                  Counter = 0.073
+                  Direct = 0.020
+                  Fortress = -0.035
                   Fluid = 0.000 } }
           AssistedShare = 0.7
           ScorerByRole =
@@ -3623,11 +3692,15 @@ module BalanceConfig =
           // Off-ball players build a fresh 360-degree mental map in ~1 s of unpressed scanning.
           ScanBuildRate = 0.22
           // Under pressure or focused on the ball, spatial memory fades over ~2.5 s.
-          ScanDecayRate = 0.08
+          // At 0.08 it was gone in 1.4 s.
+          ScanDecayRate = 0.045
+          // With the ball at his feet and room to look up he does. When he never did, six team-mates in ten were unseen
+          // and he had a pass on in four moments of ten, so free men in midfield ran with the ball or shot from range.
+          CarrierScanShare = 0.35
           // Being pressed from outside the vision cone costs composure and raises turnover risk.
           BlindSidePenalty = 0.12
-          // Reward for completing an armed 1-2, third-man layoff, or overlap when the lane is open.
-          CombinationPassBonus = 0.18
+          // In units of style: the pass a rehearsed 1-2, layoff or overlap is waiting for.
+          CombinationPassBonus = 0.6
           // ~2.0 s window for a combination runner to receive the return or layoff.
           CombinationWindowTicks = 80<subtick>
           // Minimum pitch control behind the marker to arm a 1-2 wall pass.
@@ -3648,24 +3721,28 @@ module BalanceConfig =
           DuelAdaptThreshold = 2
           // Containment adjustment once adapted to a winger's preferred side.
           DuelAdaptBonus = 0.10
-          // Bounded cognitive archetype bias so playmakers, dribblers and metronomes read differently on the pitch.
-          ArchetypeBiasStrength = 0.06
+          // In units of style: a born dribbler or poacher leans to his game about as much as a brave man does.
+          ArchetypeBiasStrength = 0.25
           // ~5 match minutes rolling window for causal tactical diagnostics.
           // Between the middle and the high line of the instructions (40 and 50 m): only a side that defends far up can be
           // hurt behind it.
           ExposedLineMin = 43.0<meter>
           CausalDiagnosisWindow = 12000<subtick>
-          // Ideal-observer degradation: 99-DecisionMaking players evaluate exact EV; 40-stat players suffer bounded misjudgment
-          // on the goal-probability scale (~0.03-0.06) without turning 30 m prayers into tap-ins.
-          JudgmentNoiseScale = 0.048
-          // Low composure under direct pressure amplifies misreads on the goal-probability scale.
-          LowComposureNoiseBoost = 0.040
+          // How far a man can misread an option, as a share of the stake: a player of 99 reads it as it is, one of 70
+          // is out by up to a quarter of what is at stake.
+          JudgmentNoiseScale = 0.8
+          // A second and a half: about what a man needs to lift his head and look again.
+          MisreadDuration = 60<subtick>
+          // An uncomposed man with two opponents on him misreads as much again.
+          LowComposureNoiseBoost = 0.7
           // Players above 55 Anticipation plan oriented first touches or one-touch layoffs while the pass is in flight.
           PreReceptionMinAnticipation = 55.0
-          // Rewards immediate first-time distribution when a receiver pre-planned a one-touch layoff under pressure.
-          OneTouchLayoffBonus = 0.16
-          // Rewards bursting into space when a receiver pre-oriented his body toward an open pocket before reception.
-          OrientedTurnCarryBonus = 0.08
+          // In units of style: the first-time ball a pressed receiver had already decided on.
+          OneTouchLayoffBonus = 0.5
+          // In units of style: a man who took the ball on the turn is already running into the space.
+          OrientedTurnCarryBonus = 0.3
+          // In units of style: a forward ball while the other side is still running back.
+          CounterPassBonus = 0.3
           // Balances physical pitch-control marginal value against tactical formation structure for off-ball attackers.
           OffBallValueWeight = 0.45
           // Dragging a marker within 8 m of the carrier's central lane opens passing/driving channels.

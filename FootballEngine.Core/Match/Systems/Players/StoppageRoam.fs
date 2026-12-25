@@ -598,86 +598,102 @@ module StoppageRoam =
                 let wy = state.WantY.[index]
                 let vx0 = float frame.VelX.[slot]
                 let vy0 = float frame.VelY.[slot]
-                let cx = wx - vx0
-                let cy = wy - vy0
-                let change = sqrt (cx * cx + cy * cy)
-                let limit = accel * dt
 
-                let struct (vx, vy) =
-                    if change > limit then
-                        struct (vx0 + cx / change * limit, vy0 + cy / change * limit)
-                    else
-                        struct (wx, wy)
+                // Half the men stand through most of a stoppage; a body at rest has nothing to move, turn or step.
+                if
+                    wx = 0.0
+                    && wy = 0.0
+                    && vx0 = 0.0
+                    && vy0 = 0.0
+                    && frame.PosZ.[slot] = 0.0f
+                    && frame.VelZ.[slot] = 0.0f
+                    && frame.BodyAngularVelocity.[slot] = 0.0f
+                then
+                    frame.TargetVelX.[slot] <- 0.0f
+                    frame.TargetVelY.[slot] <- 0.0f
+                    frame.TargetFacing.[slot] <- frame.BodyFacing.[slot]
+                    frame.BodyAngularAcceleration.[slot] <- 0.0f
+                else
+                    let cx = wx - vx0
+                    let cy = wy - vy0
+                    let change = sqrt (cx * cx + cy * cy)
+                    let limit = accel * dt
 
-                // A velocity too small to stride with is a standing body: it must read zero, or the viewer plays
-                // a step on the spot. Half the standing speed, so braking onto a place still ends in a stride.
-                let struct (vx, vy) =
-                    if
-                        wx = 0.0
-                        && wy = 0.0
-                        && vx * vx + vy * vy < float gait.StandingSpeed ** 2.0 * 0.25
-                    then
-                        struct (0.0, 0.0)
-                    else
-                        struct (vx, vy)
+                    let struct (vx, vy) =
+                        if change > limit then
+                            struct (vx0 + cx / change * limit, vy0 + cy / change * limit)
+                        else
+                            struct (wx, wy)
 
-                let x0 = float frame.PosX.[slot]
-                let y0 = float frame.PosY.[slot]
-                let rawX = x0 + vx * dt
-                let rawY = y0 + vy * dt
-                let x = MatchMath.clamp (-halfLength) halfLength rawX
-                let y = MatchMath.clamp (-halfWidth) halfWidth rawY
+                    // A velocity too small to stride with is a standing body: it must read zero, or the viewer plays
+                    // a step on the spot. Half the standing speed, so braking onto a place still ends in a stride.
+                    let struct (vx, vy) =
+                        if
+                            wx = 0.0
+                            && wy = 0.0
+                            && vx * vx + vy * vy < float gait.StandingSpeed ** 2.0 * 0.25
+                        then
+                            struct (0.0, 0.0)
+                        else
+                            struct (vx, vy)
 
-                // A body stopped by the line keeps no pace into it: a stored velocity would carry him on the spot.
-                let vx = if x <> rawX then 0.0 else vx
-                let vy = if y <> rawY then 0.0 else vy
-                frame.PosX.[slot] <- float32 x
-                frame.PosY.[slot] <- float32 y
-                frame.VelX.[slot] <- float32 vx
-                frame.VelY.[slot] <- float32 vy
-                frame.TargetVelX.[slot] <- float32 wx
-                frame.TargetVelY.[slot] <- float32 wy
+                    let x0 = float frame.PosX.[slot]
+                    let y0 = float frame.PosY.[slot]
+                    let rawX = x0 + vx * dt
+                    let rawY = y0 + vy * dt
+                    let x = MatchMath.clamp (-halfLength) halfLength rawX
+                    let y = MatchMath.clamp (-halfWidth) halfWidth rawY
 
-                // A player caught in the air by the whistle (a header that scored) still lands.
-                let z0 = float frame.PosZ.[slot]
-                let vz0 = float frame.VelZ.[slot]
-                let airborne = z0 > 0.0 || vz0 > 0.0
+                    // A body stopped by the line keeps no pace into it: a stored velocity would carry him on the spot.
+                    let vx = if x <> rawX then 0.0 else vx
+                    let vy = if y <> rawY then 0.0 else vy
+                    frame.PosX.[slot] <- float32 x
+                    frame.PosY.[slot] <- float32 y
+                    frame.VelX.[slot] <- float32 vx
+                    frame.VelY.[slot] <- float32 vy
+                    frame.TargetVelX.[slot] <- float32 wx
+                    frame.TargetVelY.[slot] <- float32 wy
 
-                if airborne then
-                    let vz = vz0 - gravity * dt
-                    let z = z0 + vz * dt
+                    // A player caught in the air by the whistle (a header that scored) still lands.
+                    let z0 = float frame.PosZ.[slot]
+                    let vz0 = float frame.VelZ.[slot]
+                    let airborne = z0 > 0.0 || vz0 > 0.0
 
-                    if z <= 0.0 then
-                        frame.PosZ.[slot] <- 0.0f
-                        frame.VelZ.[slot] <- 0.0f
-                    else
-                        frame.PosZ.[slot] <- float32 z
-                        frame.VelZ.[slot] <- float32 vz
+                    if airborne then
+                        let vz = vz0 - gravity * dt
+                        let z = z0 + vz * dt
 
-                let travelled = sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0))
+                        if z <= 0.0 then
+                            frame.PosZ.[slot] <- 0.0f
+                            frame.VelZ.[slot] <- 0.0f
+                        else
+                            frame.PosZ.[slot] <- float32 z
+                            frame.VelZ.[slot] <- float32 vz
 
-                if travelled > 0.0 then
-                    frame.BodyTravelDistance.[slot] <- frame.BodyTravelDistance.[slot] + float32 travelled
+                    let travelled = sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0))
 
-                let speed = sqrt (vx * vx + vy * vy)
-                let facing = float frame.BodyFacing.[slot]
+                    if travelled > 0.0 then
+                        frame.BodyTravelDistance.[slot] <- frame.BodyTravelDistance.[slot] + float32 travelled
 
-                let desired = if speed > float cfg.TurnSpeed then atan2 vy vx else facing
+                    let speed = sqrt (vx * vx + vy * vy)
+                    let facing = float frame.BodyFacing.[slot]
 
-                let error = MatchMath.wrapAngle (desired - facing)
-                let oldRate = float frame.BodyAngularVelocity.[slot]
-                let rate = Locomotion.turnRate movement speed dt oldRate error
-                frame.TargetFacing.[slot] <- float32 desired
-                frame.BodyFacing.[slot] <- float32 (MatchMath.wrapAngle (facing + rate * dt))
-                frame.BodyAngularVelocity.[slot] <- float32 rate
-                frame.BodyAngularAcceleration.[slot] <- float32 ((rate - oldRate) / dt)
+                    let desired = if speed > float cfg.TurnSpeed then atan2 vy vx else facing
 
-                // The stride follows the pace, as in open play, so the feet keep time with the ground covered.
-                if not airborne && speed > float gait.StandingSpeed then
-                    let morphology = (MatchWorld.profileOf ctx.Ctx side slot).Morphology
-                    let cycles = Gait.cyclesPerSecond gait morphology speed
-                    let phase = float32 (Gait.wrap (float frame.GaitPhase.[slot] + cycles * dt))
-                    frame.GaitPhase.[slot] <- if phase >= 1.0f then 0.0f else phase
+                    let error = MatchMath.wrapAngle (desired - facing)
+                    let oldRate = float frame.BodyAngularVelocity.[slot]
+                    let rate = Locomotion.turnRate movement speed dt oldRate error
+                    frame.TargetFacing.[slot] <- float32 desired
+                    frame.BodyFacing.[slot] <- float32 (MatchMath.wrapAngle (facing + rate * dt))
+                    frame.BodyAngularVelocity.[slot] <- float32 rate
+                    frame.BodyAngularAcceleration.[slot] <- float32 ((rate - oldRate) / dt)
+
+                    // The stride follows the pace, as in open play, so the feet keep time with the ground covered.
+                    if not airborne && speed > float gait.StandingSpeed then
+                        let morphology = (MatchWorld.profileOf ctx.Ctx side slot).Morphology
+                        let cycles = Gait.cyclesPerSecond gait morphology speed
+                        let phase = float32 (Gait.wrap (float frame.GaitPhase.[slot] + cycles * dt))
+                        frame.GaitPhase.[slot] <- if phase >= 1.0f then 0.0f else phase
 
     let private settledKey (ctx: MatchContext) (world: World) (stage: Stage) (elapsed: float) =
         let stageCode =
@@ -741,7 +757,8 @@ module StoppageRoam =
 
             // Everyone in place and nothing changed: the bodies would only be rewritten with what they hold.
             if not (state.Settled && state.SettledKey = key) then
-                if int tick % 2 = 0 || state.SettledKey <> key || tick = state.Since then
+                // Ten looks a second are plenty for a walk; the body still moves every tick.
+                if int tick % 4 = 0 || state.SettledKey <> key || tick = state.Since then
                     choose ctx.Ctx ctx.Clock.SubTicksPerSecond world state stage elapsed secondsLeft
 
                 move ctx world state

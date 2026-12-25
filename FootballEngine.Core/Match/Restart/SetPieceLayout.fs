@@ -1077,14 +1077,35 @@ module SetPieceLayout =
                atDepth side (float l.CornerCentreRunDepth) (sY * float l.CornerCentreRunWidth)
                atDepth side (float l.CornerFarEdgeRunDepth) (-sY * float l.CornerFarEdgeRunWidth) |]
 
+        let draw = unitDraw id awardTick
+        let short = float cfg.CornerShortChance
+        // What is left of the draw once the short corner has taken its share picks where a swung one goes.
+        let swung = (draw - short) / max 1e-9 (1.0 - short)
+
+        let delivery =
+            if swung < l.CornerNearPostShare then
+                2
+            elif swung < l.CornerNearPostShare + l.CornerCentreShare then
+                3
+            elif swung < l.CornerNearPostShare + l.CornerCentreShare + l.CornerFarPostShare then
+                1
+            else
+                0
+
+        // The best header attacks the ball: he takes the zone it is swung to and the man who had that zone takes his.
+        let zoneOf i =
+            if i = 0 then zones[delivery]
+            elif i = delivery then zones[0]
+            else zones[i]
+
         runners
-        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome zones.[i])))
+        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome(zoneOf i))))
 
         let shortPoint =
             atDepth side (float l.CornerShortDepth) (sY * (float Pitch.HalfWidth - float l.CornerShortInset))
 
         let shortOption =
-            if unitDraw id awardTick < float cfg.CornerShortChance then
+            if draw < short then
                 own |> free marks |> outfield |> byDistance shortPoint |> Array.tryHead
             else
                 None
@@ -1187,7 +1208,7 @@ module SetPieceLayout =
 
         match shortOption with
         | Some s -> RestartAction.RestartPass s.SeatPlayer
-        | None -> RestartAction.RestartCross(zones.[0].X, zones.[0].Y)
+        | None -> RestartAction.RestartCross(zones[delivery].X, zones[delivery].Y)
 
     // ---- Direct free kick ----
 

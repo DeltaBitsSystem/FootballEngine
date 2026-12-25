@@ -58,6 +58,8 @@
 !/docs/**
 
 # --- CI/CD y scripts ---
+# The limits `dev.fsx perf` holds the engine to.
+!/perf/budget.txt
 !/.github/**
 !/scripts/**
 !/*.sh

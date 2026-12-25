@@ -121,6 +121,7 @@ module MatchMath =
         (rx: float<meter>)
         (ry: float<meter>)
         (overrun: float<meter>)
+        (lineOverrun: float<meter>)
         : bool =
         let line = float (ownGoalX side)
         let edge = line + goalDirection side * float Pitch.GoalAreaDepth
@@ -131,7 +132,13 @@ module MatchMath =
         let ux, uy = (float rx - ox) / length, (float ry - oy) / length
         let inside = ox >= xMin && ox <= xMax && abs oy <= yMax
 
-        if inside then
+        // Missed by its man and still rolling, it goes behind for a corner: three a match were given away like that.
+        let runsBehind =
+            (ox + ux * (length + float lineOverrun) - line) * goalDirection side < 0.0
+
+        if runsBehind then
+            true
+        elif inside then
             let ex, ey = float rx, float ry
 
             ux * goalDirection side < 0.0 || (ex >= xMin && ex <= xMax && abs ey <= yMax)
@@ -152,23 +159,18 @@ module MatchMath =
         let central = 2.0 * atan (float Pitch.GoalHalfWidth / d)
         clamp01 (goalAngle side x y / central)
 
-    /// One xG formula for the whole engine: the carrier's belief (Decision),
-    /// the shot's strike value (Shot), and the planner's expectation must
-    /// agree, or decisions would chase a number physics never delivers.
-    /// Open central chances of top-flight models for an average finisher: ~0.24 at 11 m, ~0.08 at 20 m,
-    /// ~0.025 at 30 m.
-    /// The believed chance a shot scores: distance, the finisher (60 is average) and the share of the chance that
-    /// pressure and bodies in the lane leave open. One formula for the carrier, the planner and the strike.
-    /// The believed chance a shot scores, from the goal angle the shooter sees (`goalAngle`), his Finishing and how
-    /// open the shot is. The angle carries both distance and position: a shot from the byline 8 m out sees as little
-    /// of the goal as one 20 m out in front of it.
-    let xGFrom (e: ExpectedValueConfig) (angle: float) (finishing: float) (openness: float) : float =
+    /// The believed chance a shot scores, one formula for the carrier, the planner and the strike: the goal angle the
+    /// shooter sees (`goalAngle`), the distance the ball has to fly, his skill (60 is average) and the share of the chance
+    /// that pressure, bodies in the lane and his own stance leave open. The angle alone cannot carry the distance: it
+    /// halves from 25 m to 50 m, where the chance of beating a keeper all but vanishes.
+    let xGFrom (e: ExpectedValueConfig) (angle: float) (distance: float) (finishing: float) (openness: float) : float =
         let finisher =
             e.ShotFinishingFloor + (1.0 - e.ShotFinishingFloor) * finishing / 60.0
 
         clamp01 (
             e.ShotChanceScale
             * (max 0.0 angle ** e.ShotChanceAnglePower)
+            * exp (-distance / float e.ShotReach)
             * finisher
             * openness
         )
@@ -353,6 +355,32 @@ module MatchWorld =
             ball.LastStrike
         else
             None
+
+    /// Restarts the count of how long the ball has been with one man when another has touched it.
+    let trackHolder (world: World) : unit =
+        let ball = world.State.Ball
+
+        match ball.LastTouch with
+        | Some toucher ->
+            let same =
+                match ball.HeldBy with
+                | ValueSome holder -> holder = toucher
+                | ValueNone -> false
+
+            if not same then
+                ball.HeldBy <- ValueSome toucher
+                ball.HeldSince <- world.State.Tick
+        | None -> ball.HeldBy <- ValueNone
+
+    /// Seconds the ball has been with the man who has it.
+    let heldFor (world: World) : float =
+        let ball = world.State.Ball
+
+        match ball.HeldBy with
+        | ValueSome _ ->
+            float (max 0<subtick> (world.State.Tick - ball.HeldSince))
+            / float SimulationClock.defaultClock.SubTicksPerSecond
+        | ValueNone -> 0.0
 
     let lastTouchSide (ctx: MatchContext) (world: World) : ClubSide voption =
         match world.State.Ball.LastTouch with

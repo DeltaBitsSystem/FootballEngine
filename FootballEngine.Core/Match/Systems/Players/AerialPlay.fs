@@ -355,7 +355,13 @@ module AerialPlay =
 
     /// Scores a contest. Each contender rolls the aerial rating plus noise and loses points for every tenth of a second
     /// he arrives after the first. A keeper whose hands pass their own roll wins against outfielders outright.
-    let private contest (ctx: SystemContext) (rng: Rng) (contenders: Candidate[]) (earliestTick: int) : int * Rng =
+    let private contest
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (contenders: Candidate[])
+        (earliestTick: int)
+        : int * Rng =
         let aerial = ctx.Ctx.Config.Aerial
         let perSecond = float ctx.Clock.SubTicksPerSecond
         let mutable rng = rng
@@ -380,6 +386,8 @@ module AerialPlay =
             let set =
                 if inOwnBox c.Side c.MeetX c.MeetY then
                     float aerial.OwnBoxSetSeconds
+                elif c.MeetX * float (MatchMath.ownGoalX c.Side) > 0.0 then
+                    float aerial.OwnHalfSetSeconds
                 else
                     0.0
 
@@ -395,7 +403,20 @@ module AerialPlay =
                 * MatchMath.clamp -1.0 1.0 ((headReach - 2.32) / 0.3)
 
             let strength = float aerial.StrengthSeconds * (float profile.Strength - 60.0) / 60.0
-            let meet = arrival + abs timing - set - reach - strength
+
+            let frame = (MatchWorld.team world c.Side).Frame
+            let dx = c.MeetX - float frame.PosX[c.Slot]
+            let dy = c.MeetY - float frame.PosY[c.Slot]
+
+            let closing =
+                (dx * float frame.VelX[c.Slot] + dy * float frame.VelY[c.Slot])
+                / max 0.5 (sqrt (dx * dx + dy * dy))
+
+            let runUp =
+                float aerial.RunUpSeconds
+                * MatchMath.clamp01 (closing / float aerial.RunUpFullPace)
+
+            let meet = arrival + abs timing - set - reach - strength - runUp
 
             let seconds =
                 if c.Keeper then
@@ -594,7 +615,9 @@ module AerialPlay =
 
         let limitX = float Pitch.HalfLength - 1.0
         let limitY = float Pitch.HalfWidth - 1.0
-        let shift = if meetY >= 0.0 then 1.0 else -1.0
+        // Toward the wing the ball is already travelling to: sent back to the one it came from it has to be turned
+        // almost right round off the forehead, and it went behind for a corner twice as often as in top flights.
+        let shift = if sample.Pvy >= 0.0 then 1.0 else -1.0
         let targetX = MatchMath.clamp (-limitX) limitX (meetX + dir * distance)
 
         let targetY =
@@ -618,7 +641,7 @@ module AerialPlay =
                     targetY
                     sample.Pvx
                     sample.Pvy
-                    ((aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
+                    ((aerial.ClearanceErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
                      * (if contested then 1.0 + aerial.HeaderContestError else 1.0))
                     aerial.ClearanceTurnError
                     r3
@@ -970,7 +993,7 @@ module AerialPlay =
 
         let winnerIndex, rng' =
             if contested then
-                contest ctx rng contenders earliestTick
+                contest ctx rng world contenders earliestTick
             else
                 let mutable first = 0
 

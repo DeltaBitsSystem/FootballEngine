@@ -44,6 +44,7 @@ module PlannerTests =
           OurMotion = [||]
           OppMotion = [||]
           Horizon = BalanceConfig.defaultConfig.CollectiveAttack.AnticipationHorizon
+          Held = 0.0
           Confidence = 1.0
           GoalkeeperSlots = SlotMask.add 0 0UL
           OurGoalkeeperSlots = SlotMask.add 0 0UL
@@ -299,10 +300,10 @@ module PlannerTests =
                   Expect.isGreaterThanOrEqual r.[0].Chain.Length 2 "the pass stays playable past the keeper")
 
               testCase "a planned carry gains the believed carry advance, not a sprint at goal" (fun _ ->
-                  // Alone with the keeper 12.5 m out: a carry the search ran at speed reached the goal line and
+                  // Alone with the keeper 8 m out: a carry the search ran at speed reached the goal line and
                   // valued the shot after it far above any shot the carrier could take.
                   let goal = float (MatchMath.goalX ClubSide.Home)
-                  let start = goal - 12.5
+                  let start = goal - 8.0
                   let keeper = goal - 0.5
 
                   let alone =
@@ -316,27 +317,42 @@ module PlannerTests =
 
                   let spot = start + float weights.CarryAdvance
 
+                  // The defenders settle while he carries.
+                  let carrySeconds =
+                      float (
+                          min cfg.DribbleDuration (BalanceConfig.defaultConfig.CollectiveAttack.AnticipationHorizon)
+                      )
+
                   let xG =
                       MatchMath.xGFrom
                           weights
                           (MatchMath.goalAngle ClubSide.Home (spot * 1.0<meter>) 0.0<meter>)
+                          (goal - spot)
                           weights.ChainFinishing
-                          (DecisionValue.shotOpenness weights 0 0)
+                          (DecisionValue.shotOpenness weights 0 0 0.0)
 
                   let held =
-                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> (keeper - spot) false
+                      DecisionValue.held
+                          weights
+                          ClubSide.Home
+                          (spot * 1.0<meter>)
+                          0.0<meter>
+                          { GoalSide = 0
+                            Nearest = keeper - spot
+                            Held = carrySeconds }
+                          false
 
                   Expect.floatClose
                       Accuracy.veryHigh
                       r.[0].Value
-                      (alone.Confidence * (xG - held))
+                      (alone.Confidence * (xG + weights.ShotFollowUp - held))
                       "the shot is valued from one believed carry ahead of the carrier")
 
               testCase "a defender beside a planned shot has closed on it by the time it is struck" (fun _ ->
                   // Projected opponents keep their own velocity; one standing beside the shooter's spot never
                   // pressed a planned shot, so every shot at the end of a chain looked unpressed.
                   let goal = float (MatchMath.goalX ClubSide.Home)
-                  let start = goal - 12.5
+                  let start = goal - 8.0
                   let keeper = goal - 0.5
                   let spot = start + float weights.CarryAdvance
 
@@ -362,16 +378,25 @@ module PlannerTests =
                       MatchMath.xGFrom
                           weights
                           (MatchMath.goalAngle ClubSide.Home (spot * 1.0<meter>) 0.0<meter>)
+                          (goal - spot)
                           weights.ChainFinishing
-                          (DecisionValue.shotOpenness weights 1 0)
+                          (DecisionValue.shotOpenness weights 1 0 0.0)
 
                   let held =
-                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> aside false
+                      DecisionValue.held
+                          weights
+                          ClubSide.Home
+                          (spot * 1.0<meter>)
+                          0.0<meter>
+                          { GoalSide = 0
+                            Nearest = aside
+                            Held = elapsed }
+                          false
 
                   Expect.floatClose
                       Accuracy.veryHigh
                       r.[0].Value
-                      (pressed.Confidence * (xG - held))
+                      (pressed.Confidence * (xG + weights.ShotFollowUp - held))
                       "the shot is valued with the closing defender pressing it")
 
               testCase "a later pass in a chain is worth only its expected value" (fun _ ->
@@ -399,8 +424,9 @@ module PlannerTests =
                       MatchMath.xGFrom
                           weights
                           (MatchMath.goalAngle ClubSide.Home (receiver * 1.0<meter>) 0.0<meter>)
+                          (goal - receiver)
                           weights.ChainFinishing
-                          (DecisionValue.shotOpenness weights 0 0)
+                          (DecisionValue.shotOpenness weights 0 0 0.0)
 
                   let held =
                       DecisionValue.held
@@ -408,7 +434,9 @@ module PlannerTests =
                           ClubSide.Home
                           (carried * 1.0<meter>)
                           0.0<meter>
-                          (keeper - carried)
+                          { GoalSide = 0
+                            Nearest = keeper - carried
+                            Held = 0.0 }
                           (receiver - carried < float weights.SupportDistance)
 
                   let cutOut =
@@ -419,7 +447,8 @@ module PlannerTests =
                           0.0<meter>
 
                   let worth completion =
-                      open'.Confidence * (completion * xG - (1.0 - completion) * cutOut - held)
+                      open'.Confidence
+                      * (completion * (xG + weights.ShotFollowUp) - (1.0 - completion) * cutOut - held)
 
                   Expect.isLessThanOrEqual
                       r.[0].Value

@@ -259,12 +259,19 @@ module InterceptTable =
     type private ReachTables =
         static let tables = System.Collections.Concurrent.ConcurrentDictionary<ReachKey, float[]>()
 
-        // The last table a thread used: a match keeps one parameter set, so the dictionary is rarely consulted.
+        // The last two tables a thread used: a match races with two control radii, the kickable area and the boot of the
+        // man chasing a loose ball, and with one place they evicted each other on every race.
         [<System.ThreadStatic; DefaultValue>]
         static val mutable private lastKey: ReachKey
 
         [<System.ThreadStatic; DefaultValue>]
         static val mutable private lastTable: float[]
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private otherKey: ReachKey
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private otherTable: float[]
 
         static member For(p: InterceptParams) : float[] =
             let key =
@@ -275,7 +282,12 @@ module InterceptTable =
 
             if not (isNull ReachTables.lastTable) && ReachTables.lastKey = key then
                 ReachTables.lastTable
+            elif not (isNull ReachTables.otherTable) && ReachTables.otherKey = key then
+                ReachTables.otherTable
             else
+                ReachTables.otherKey <- ReachTables.lastKey
+                ReachTables.otherTable <- ReachTables.lastTable
+
                 let table =
                     tables.GetOrAdd(
                         key,
@@ -453,6 +465,11 @@ module InterceptTable =
 
                 result
 
+        /// Where the ball has rolled to after n steps.
+        member _.PointAt(n: int) : struct (float * float) =
+            fillTo n
+            struct (xs[n], ys[n])
+
         /// min(limit, the smallest `StepsFor` over the first `count` bodies): every body that can still reach is
         /// checked at each step, so the scan stops at the first arrival instead of running each body to its end.
         member _.FirstArrival(px: float[], py: float[], count: int, limit: int) : int =
@@ -527,7 +544,7 @@ module InterceptTable =
     let compute (p: InterceptParams) (world: World) (side: ClubSide) : InterceptState =
         let ball = world.State.Ball.Position
         let maxSteps = p.MaxSteps
-        let rolled = RolledBall(p, ball)
+        let rolled = RolledBalls.Rent(p, ball)
 
         let sideInfo (side: ClubSide) : int[] * int * int * int =
             // Single pass: fill SlotSteps and track the team aggregate minima
@@ -557,6 +574,7 @@ module InterceptTable =
 
         let ourSteps, selfStep, _, teammateStep = sideInfo side
         let _, opponentStep, _, _ = sideInfo (MatchWorld.oppOf side)
+        RolledBalls.Return rolled
 
         let ballStep = min selfStep (min teammateStep opponentStep)
 

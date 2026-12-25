@@ -67,7 +67,8 @@ module MatchFactory =
         let mutable shape =
             { TargetsX = Array.zeroCreate<float32> n
               TargetsY = Array.zeroCreate<float32> n
-              Marks = Array.create n -1 }
+              Marks = Array.create n -1
+              BoxRuns = 0UL }
 
         for i in 0 .. n - 1 do
             shape.TargetsX.[i] <- frame.PosX.[i]
@@ -99,7 +100,8 @@ module MatchFactory =
               OpponentShape =
                 { TargetsX = Array.zeroCreate<float32> n
                   TargetsY = Array.zeroCreate<float32> n
-                  Marks = Array.create n -1 }
+                  Marks = Array.create n -1
+                  BoxRuns = 0UL }
               OpponentPressure = 0
               ThreatZone = 0.5f
               WeaknessZone = 0.5f
@@ -222,6 +224,8 @@ module MatchFactory =
                   Control = BallControl.Free
                   Trajectory = None
                   LastTouch = None
+                  HeldBy = ValueNone
+                  HeldSince = 0<subtick>
                   LastStrike = None
                   StationarySince = None
                   GKHoldSince = None

@@ -347,11 +347,21 @@ module PlayerSteering =
                 && targetDistSq <= offBallWatchDist * offBallWatchDist
                 && speedSq <= slowAdjustSpeed * slowAdjustSpeed)
 
+        // A man winding up a kick turns his hips into it, whatever way he was running.
+        let strikeFacing =
+            match world.State.Ball.PendingStrike with
+            | Some pending when pending.Side = side && pending.Slot = slot && not pending.Hands ->
+                let velocity = pending.Impulse.LinearVelocity
+                ValueSome(float32 (atan2 (float velocity.Y) (float velocity.X)))
+            | _ -> ValueNone
+
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px
             let targetDy = ty - py
 
-            if not watchesBall && targetDx * targetDx + targetDy * targetDy > facingDistSq then
+            if strikeFacing.IsSome then
+                strikeFacing.Value
+            elif not watchesBall && targetDx * targetDx + targetDy * targetDy > facingDistSq then
                 float32 (atan2 targetDy targetDx)
             else
                 // Small shape corrections must not turn an otherwise settled player away from play.
@@ -559,85 +569,8 @@ module PlayerSteering =
         then
             frame.SteerExit.[slot] <- ExitTrigger.ReachedTarget
 
-    let private decayCondition
-        (ctx: MatchContext)
-        (clock: SimulationClock)
-        (world: World)
-        (tick: int<subtick>)
-        (buffer: EventBuffer)
-        : unit =
-        let dt = float (SimulationClock.dt clock)
-        let cfg = ctx.Config.Movement
-        let signal = cfg.FatigueSignalCondition
-        let decay = float cfg.ConditionDecayPerSecond * dt
-        let recover = float cfg.RecoveryPerSecond * dt
-
-        let ticking =
-            world.State.Clock.Tick > 0<subtick>
-            && world.State.Clock.Phase <> ClockPhase.HalfTime
-
-        let critical = float cfg.CriticalSpeed
-        let reserveDistance = float cfg.ReserveDistance
-        let refillSeconds = float cfg.ReserveRefillSeconds
-        let effortSpeed = float cfg.ConditionEffortSpeed
-        let effortSpeedSq = effortSpeed * effortSpeed
-        let effortExp = cfg.ConditionEffortExponent
-
-        for side in MatchWorld.sides do
-            let team = MatchWorld.team world side
-            let frame = team.Frame
-
-            for slot in MatchWorld.activeSlots frame do
-                let c = float frame.Condition.[slot]
-                let vx0 = float frame.VelX.[slot]
-                let vy0 = float frame.VelY.[slot]
-                let speed = sqrt (vx0 * vx0 + vy0 * vy0)
-
-                // The fast reserve (D'): running above critical speed spends it metre by metre; below, it refills
-                // toward full, faster the easier he runs.
-                let reserve = float frame.Reserve.[slot]
-
-                let nextReserve =
-                    if speed > critical then
-                        reserve - (speed - critical) * dt / reserveDistance
-                    else
-                        reserve + (1.0 - reserve) * (1.0 - speed / critical) * dt / refillSeconds
-
-                frame.Reserve.[slot] <- float32 (MatchMath.clamp01 nextReserve)
-
-                if ticking then
-                    // Tiredness follows effort: condition decays by actual
-                    // running speed, and stops (halftime) recover it.
-                    let running =
-                        let vx = float frame.VelX.[slot]
-                        let vy = float frame.VelY.[slot]
-                        let speedSq = vx * vx + vy * vy
-
-                        let effort =
-                            if effortExp = 2.0 then speedSq / effortSpeedSq
-                            elif effortExp = 1.0 then sqrt speedSq / effortSpeed
-                            else (sqrt speedSq / effortSpeed) ** effortExp
-
-                        MatchMath.clamp cfg.ConditionEffortFloor 1.0 effort
-
-                    // A fitter man pays less for the same running.
-                    let stamina = float (MatchWorld.profileOf ctx side slot).Stamina / 100.0
-                    let cost = max 0.2 (1.0 + float cfg.StaminaDrainGain * (0.6 - stamina))
-                    let stored = float32 (MatchMath.clamp01 (c - decay * running * cost))
-                    let next = float stored
-                    frame.Condition.[slot] <- stored
-
-                    // Reported on the crossing, not while below, so the record says when he was spent. The crossing is
-                    // read from the stored single, or a value rounded back up over the signal crosses it again.
-                    if c >= signal && next < signal then
-                        buffer.Events.Add
-                            { Tick = tick
-                              Data = EventData.ConditionCritical(side, team.RosterIds[slot], int (round (next * 100.0))) }
-                elif c < 1.0 then
-                    frame.Condition.[slot] <- float32 (min 1.0 (c + recover))
-
     let step: SystemStep =
-        fun ctx rng world buffer ->
+        fun ctx rng world _ ->
             let tick = world.State.Tick
             let mutable hasFallingBody = false
 
@@ -656,5 +589,4 @@ module PlayerSteering =
                 for slot in MatchWorld.activeSlots frame do
                     stepPlayer ctx.Ctx ctx.Clock world side slot tick hasFallingBody
 
-            decayCondition ctx.Ctx ctx.Clock world tick buffer
             rng

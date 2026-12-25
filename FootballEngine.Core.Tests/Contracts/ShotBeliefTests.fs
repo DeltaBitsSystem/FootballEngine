@@ -14,8 +14,10 @@ module ShotBeliefTests =
     let private angle (x, y) =
         MatchMath.goalAngle ClubSide.Home (x * 1.0<meter>) (y * 1.0<meter>)
 
+    let private range (x, y) = sqrt ((x - goal) ** 2.0 + y ** 2.0)
+
     let private chance spot =
-        MatchMath.xGFrom e (angle spot) 60.0 1.0
+        MatchMath.xGFrom e (angle spot) (range spot) 60.0 1.0
 
     let tests =
         testList

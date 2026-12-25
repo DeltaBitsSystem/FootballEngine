@@ -129,6 +129,10 @@ type BallState =
         mutable Control: BallControl
         mutable Trajectory: TrajectoryIntent option
         mutable LastTouch: PlayerId option
+        /// The man the ball has been with, and since when: until another player touches it. What a ball is worth falls as
+        /// the defence settles around the man who keeps it.
+        mutable HeldBy: PlayerId voption
+        mutable HeldSince: int<subtick>
         /// The strike the last touch made, kept only while that same player still holds the ball: a goal straight
         /// from an indirect free kick needs to know whether any other player has touched it since the kick.
         mutable LastStrike: StrikeKind option
@@ -155,6 +159,8 @@ module BallState =
         dst.Control <- src.Control
         dst.Trajectory <- src.Trajectory
         dst.LastTouch <- src.LastTouch
+        dst.HeldBy <- src.HeldBy
+        dst.HeldSince <- src.HeldSince
         dst.LastStrike <- src.LastStrike
         dst.ShotStoppedBy <- src.ShotStoppedBy
         dst.StationarySince <- src.StationarySince
@@ -175,6 +181,8 @@ module BallState =
           Control = src.Control
           Trajectory = src.Trajectory
           LastTouch = src.LastTouch
+          HeldBy = src.HeldBy
+          HeldSince = src.HeldSince
           LastStrike = src.LastStrike
           ShotStoppedBy = src.ShotStoppedBy
           StationarySince = src.StationarySince

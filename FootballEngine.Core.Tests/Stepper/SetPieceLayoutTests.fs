@@ -602,6 +602,50 @@ module SetPieceLayoutTests =
                   let second = planOn ctx world SetPieceKind.Corner ClubSide.Home 52.5 (-34.0)
                   Expect.equal first.Action second.Action "replanning changed the action")
 
+              testCase "corner: deliveries vary and the best header attacks the zone they are swung to" (fun _ ->
+                  let ctx = TestBuilders.defaultCtx ()
+
+                  let crosses =
+                      [ for i in 1..80 do
+                            let world = TestBuilders.minimalWorld ()
+                            planOn ctx world SetPieceKind.Corner ClubSide.Home 52.5 34.0 |> ignore
+
+                            let plan =
+                                RestartPlanner.plan
+                                    ctx
+                                    world
+                                    (RestartId(uint64 i))
+                                    (RestartCause.Foul(None, None))
+                                    SetPieceKind.Corner
+                                    ClubSide.Home
+                                    52.5<meter>
+                                    34.0<meter>
+                                    (i * 977<subtick>)
+                                |> Result.defaultWith (fun error -> failtestf "corner planning failed: %A" error)
+
+                            match plan.Action with
+                            | RestartAction.RestartCross(x, y) -> yield x, y, plan
+                            | _ -> () ]
+
+                  let zones = crosses |> List.countBy (fun (x, y, _) -> x, y)
+                  Expect.hasLength zones 4 "near post, centre, far post and penalty spot"
+
+                  for _, count in zones do
+                      Expect.isLessThan count (crosses.Length * 2 / 3) "no zone takes most of them"
+
+                  let attackers =
+                      crosses
+                      |> List.map (fun (x, y, plan) ->
+                          withRole RestartRole.Runner ClubSide.Home plan
+                          |> Array.minBy (fun t ->
+                              match t.Run with
+                              | ValueSome z -> MatchMath.dist z.X z.Y x y
+                              | ValueNone -> infinity)
+                          |> _.Player)
+                      |> List.distinct
+
+                  Expect.hasLength attackers 1 "the same man goes to every one of them")
+
               testCase "direct free kick: the wall size follows the table by distance and lateral position" (fun _ ->
                   let ctx = TestBuilders.defaultCtx ()
 

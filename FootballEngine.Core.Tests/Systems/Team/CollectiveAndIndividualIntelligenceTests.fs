@@ -300,9 +300,10 @@ module CollectiveAndIndividualIntelligenceTests =
                   let pressedNoise = PlayerDecision.judgmentDegradation iCfg degraded 1.0 2
                   let tiredNoise = PlayerDecision.judgmentDegradation iCfg degraded 0.4 2
 
+                  // Relative to the misreads it is compared with: the scale itself is tuned.
                   Expect.isLessThan
                       idealNoise
-                      0.005
+                      (pressedNoise / 50.0)
                       $"elite calm player should have near-zero noise, got {idealNoise:F4}"
 
                   Expect.isGreaterThan

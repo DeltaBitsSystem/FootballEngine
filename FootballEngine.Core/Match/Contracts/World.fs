@@ -352,10 +352,14 @@ type PlanOptions() =
     /// A new first option: the carry, the clearance and the cross go ahead of the passes.
     member this.InsertFirst(utility: float, code: int, target: int) =
         this.Add(utility, code, target)
-        let last = this.Count - 1
-        System.Array.Copy(this.Utility, 0, this.Utility, 1, last)
-        System.Array.Copy(this.Code, 0, this.Code, 1, last)
-        System.Array.Copy(this.Target, 0, this.Target, 1, last)
+        let utilities, codes, targets = this.Utility, this.Code, this.Target
+
+        // A handful of entries: overlapping Array.Copy calls leave managed code each time and cost more than the shift.
+        for i = this.Count - 1 downto 1 do
+            utilities[i] <- utilities[i - 1]
+            codes[i] <- codes[i - 1]
+            targets[i] <- targets[i - 1]
+
         this.Utility[0] <- utility
         this.Code[0] <- code
         this.Target[0] <- target
@@ -377,6 +381,7 @@ type ChainRoot() =
     member val OffsideLine = 0.0 with get, set
     member val Dir = 1.0 with get, set
     member val Horizon = 0.0 with get, set
+    member val Held: float = 0.0 with get, set
     /// The pace the side's passes arrive at, which its tempo sets.
     member val PassArrivalSpeed = 0.0<meterPerSecond> with get, set
     member val Confidence = 0.0 with get, set

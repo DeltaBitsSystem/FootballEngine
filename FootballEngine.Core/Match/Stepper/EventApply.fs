@@ -460,7 +460,7 @@ module EventApply =
             |> ignore
         | None -> ()
 
-    let private applyPhysicalContact (ctx: MatchContext) (world: World) (contact: ContactRecord) =
+    let private applyPhysicalContact (ctx: MatchContext) (world: World) buffer (contact: ContactRecord) =
         match MatchWorld.sideOfPlayer ctx contact.Actor with
         | ValueSome side ->
             match MatchWorld.slotOf ctx side contact.Actor with
@@ -480,16 +480,30 @@ module EventApply =
                             Some ownerSide, Some player
                         | _ -> None, None
 
+                    // A caught ball is already in his hands. Read as a first touch it was dropped at his feet, where a man
+                    // still on the ground cannot play it, and the shooter ran onto his own saved shot.
+                    let caught =
+                        match world.State.Ball.GKHoldSince, world.State.Ball.Control with
+                        | Some _, BallControl.Controlled(owner, holder) -> owner = side && holder = contact.Actor
+                        | _ -> false
+
                     MatchWorld.updateBall world (fun ball ->
                         { ball with
                             LastTouch = Some contact.Actor
                             LastStrike = MatchWorld.touchStrike ball contact.Actor
                             Control =
                                 match acquiredSide, acquiredPlayer with
+                                | _ when caught -> ball.Control
                                 | Some ownerSide, Some player -> BallControl.Receiving(ownerSide, player, contact.Tick)
                                 | _ -> BallControl.Free
-                            GKHoldSince = None
+                            GKHoldSince = if caught then ball.GKHoldSince else None
                             StationarySince = None })
+
+                    if caught then
+                        emit
+                            buffer
+                            { Tick = contact.Tick
+                              Data = EventData.Possession(side, contact.Actor) }
             | ValueNone -> ()
         | ValueNone -> ()
 
@@ -731,7 +745,7 @@ module EventApply =
             | EventData.CollectiveAttack _ -> ()
             | EventData.TeamInstruction _ -> ()
             | EventData.ManagerShift _ -> ()
-            | EventData.PhysicalContact contact -> applyPhysicalContact ctx world contact
+            | EventData.PhysicalContact contact -> applyPhysicalContact ctx world buffer contact
             | EventData.BallLoose(x, y) ->
                 world.Home.Proposals.Clear()
                 world.Home.PendingActions.Clear()

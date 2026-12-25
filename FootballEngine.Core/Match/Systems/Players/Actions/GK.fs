@@ -54,6 +54,7 @@ module GK =
                                 (MatchWorld.posX frame s2)
                                 (MatchWorld.posY frame s2)
                                 cfg.Actions.PassOwnGoalAreaOverrun
+                                cfg.Actions.PassOwnLineOverrun
                         )
                     then
                         let tx = MatchWorld.posX frame s2

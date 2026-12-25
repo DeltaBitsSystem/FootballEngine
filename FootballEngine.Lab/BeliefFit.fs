@@ -13,22 +13,31 @@ open FootballEngine.Core.Tests.World
 module BeliefFit =
 
     type private Corpus =
-        { Possessions: BeliefAudit.PossessionSample[]
-          Shots: BeliefAudit.ShotSample[]
-          Passes: BeliefAudit.PassSample[]
-          Carries: BeliefAudit.CarrySample[]
-          Holds: BeliefAudit.HoldSample[]
-          Crosses: BeliefAudit.CrossSample[]
-          Clears: BeliefAudit.ClearSample[]
-          ShotEvents: int
-          Goals: int
-          Matches: int }
+        {
+            Possessions: BeliefAudit.PossessionSample[]
+            Shots: BeliefAudit.ShotSample[]
+            /// Shots tried at every attacking moment, not only where a player chose one.
+            Tried: WhatIf.Moment[]
+            Passes: BeliefAudit.PassSample[]
+            Carries: BeliefAudit.CarrySample[]
+            Holds: BeliefAudit.HoldSample[]
+            Crosses: BeliefAudit.CrossSample[]
+            Clears: BeliefAudit.ClearSample[]
+            ShotEvents: int
+            Goals: int
+            Matches: int
+        }
 
-    let private collect (cfg: BalanceConfig) (n: int) (seedBase: uint64) : Corpus =
+    /// Matches the shots of one round are tried in.
+    let private triedMatches = 48
+    let private triedReplays = 2
+
+    let private collect (cfg: BalanceConfig) (tried: WhatIf.Moment[]) (n: int) (seedBase: uint64) : Corpus =
         let played = MatchCorpus.beliefSamples cfg seedBase n
 
         { Possessions = played |> Array.collect (fun (r, _) -> r.Possessions.ToArray())
           Shots = played |> Array.collect (fun (r, _) -> r.Shots.ToArray())
+          Tried = tried
           Passes = played |> Array.collect (fun (r, _) -> r.Passes.ToArray())
           Carries = played |> Array.collect (fun (r, _) -> r.Carries.ToArray())
           Holds = played |> Array.collect (fun (r, _) -> r.Holds.ToArray())
@@ -37,6 +46,28 @@ module BeliefFit =
           ShotEvents = played |> Array.sumBy (fun (r, _) -> r.ShotEvents)
           Goals = played |> Array.sumBy snd
           Matches = n }
+
+    /// A log likelihood over every sample, on every core: the fits spent longer than the matches they were fitted to.
+    /// The blocks are fixed and added in order, so the sum does not depend on how the work was shared out.
+    let private total (samples: 'T[]) (one: 'T -> float) =
+        let size = 512
+        let blocks = (samples.Length + size - 1) / size
+        let sums = Array.zeroCreate<float> blocks
+
+        System.Threading.Tasks.Parallel.For(
+            0,
+            blocks,
+            fun b ->
+                let mutable sum = 0.0
+
+                for i in b * size .. min samples.Length ((b + 1) * size) - 1 do
+                    sum <- sum + one samples[i]
+
+                sums[b] <- sum
+        )
+        |> ignore
+
+        Array.sum sums
 
     /// Grid points spaced evenly on a log scale: scales and lengths are positive and span an order of magnitude.
     let private logGrid (low: float) (high: float) (count: int) =
@@ -52,7 +83,7 @@ module BeliefFit =
         let x = Array.mapi (fun i v -> min (snd bounds[i]) (max (fst bounds[i]) v)) start
         let ratio = (sqrt 5.0 - 1.0) / 2.0
 
-        for _ in 1..6 do
+        for _ in 1..10 do
             for i in 0 .. x.Length - 1 do
                 let at v =
                     x[i] <- v
@@ -86,25 +117,19 @@ module BeliefFit =
     /// three at the current power, which keeps the search from a poor local optimum, then a joint ascent of all four.
     let private fitThreat (e: ExpectedValueConfig) (corpus: Corpus) =
         let likelihood (floor: float) (peak: float) (decay: float) (power: float) =
-            let mutable total = 0.0
-
-            for s in corpus.Possessions do
-                total <-
-                    total
-                    + bernoulli (floor + peak * exp (-s.Distance / decay) * s.Share ** power) s.Scored
-
-            total
+            total corpus.Possessions (fun s ->
+                bernoulli (floor + peak * exp (-s.Distance / decay) * s.Share ** power) s.Scored)
 
         let mutable best = (nan, nan, nan, -infinity)
 
         for floor in logGrid 0.0005 0.05 25 do
             for peak in logGrid 0.005 1.0 40 do
                 for decay in logGrid 2.0 60.0 40 do
-                    let total = likelihood floor peak decay e.ThreatWidthPower
+                    let sum = likelihood floor peak decay e.ThreatWidthPower
                     let _, _, _, bestScore = best
 
-                    if total > bestScore then
-                        best <- (floor, peak, decay, total)
+                    if sum > bestScore then
+                        best <- (floor, peak, decay, sum)
 
         let floor, peak, decay, _ = best
 
@@ -116,38 +141,82 @@ module BeliefFit =
 
         p[0], p[1], p[2], p[3]
 
+    /// What the men in the way make of that value [open; goal side; pressed; held], by maximum likelihood over the same
+    /// possessions with the spot's own value held at the fit above; `held` is the share of the settling already done.
+    let private fitGuard (e: ExpectedValueConfig) (struct (floor, peak, decay, power)) (corpus: Corpus) =
+        let samples =
+            corpus.Possessions
+            |> Array.map (fun s ->
+                struct (floor + peak * exp (-s.Distance / decay) * s.Share ** power,
+                        float s.GoalSide,
+                        exp (-s.Nearest / float e.PressureRadius),
+                        1.0 - exp (-s.Held / float e.ThreatSettleTime),
+                        s.Scored))
+
+        let score (p: float[]) =
+            total samples (fun (struct (spot, goalSide, pressed, held, scored)) ->
+                bernoulli (spot * exp (p[0] - p[1] * goalSide - p[2] * pressed - p[3] * held)) scored)
+
+        ascend
+            [| (-3.0, 3.0); (0.0, 1.0); (0.0, 5.0); (0.0, 5.0) |]
+            [| e.ThreatOpen; e.ThreatGoalSide; e.ThreatPressed; e.ThreatHeld |]
+            score
+
     /// The shooter's chance as MatchMath.xGFrom reads it, from the parameters [scale; angle power; finishing floor;
-    /// pressure share; block share].
-    let private shotChance (e: ExpectedValueConfig) (p: float[]) (s: BeliefAudit.ShotSample) =
+    /// pressure share; block share; turn share; reach].
+    let private shotChance (e: ExpectedValueConfig) (p: float[]) (s: WhatIf.Moment) =
         let finisher = p[2] + (1.0 - p[2]) * s.Finishing / 60.0
 
         let openness =
             (1.0 - p[3] * min 1.0 (float s.Near / float e.ShotPressureCount))
             * pown (1.0 - p[4]) s.Blocked
+            * (1.0 - p[5] * (1.0 - cos s.Turn) / 2.0)
 
-        min 1.0 (p[0] * (max 0.0 s.Angle ** p[1]) * finisher * openness)
+        min
+            1.0
+            (p[0]
+             * (max 0.0 s.Angle ** p[1])
+             * exp (-s.Distance / p[6])
+             * finisher
+             * openness)
 
-    /// The shot belief by maximum likelihood over the decided shots: goal angle, finishing, pressure and lane together.
+    /// The shot belief by maximum likelihood over shots tried at every attacking moment: goal angle, finishing, pressure,
+    /// lane and turn together. The shots players chose cannot teach it: they only know the chances they already liked,
+    /// and a man who believes the box is hopeless never finds out.
     let private fitShots (e: ExpectedValueConfig) (corpus: Corpus) =
         let score (p: float[]) =
-            corpus.Shots
-            |> Array.sumBy (fun s -> bernoulli (shotChance e p s) (s.Result = ShotResult.OnTarget false))
+            total corpus.Tried (fun s ->
+                let chance = shotChance e p s
+
+                s.ShotScored * bernoulli chance true
+                + (1.0 - s.ShotScored) * bernoulli chance false)
 
         ascend
-            [| (0.05, 3.0); (0.1, 6.0); (0.0, 1.0); (0.0, 1.0); (0.0, 0.95) |]
+            [| (0.05, 3.0)
+               (0.1, 6.0)
+               (0.0, 1.0)
+               (0.0, 1.0)
+               (0.0, 0.95)
+               (0.0, 1.0)
+               (3.0, 200.0) |]
             [| e.ShotChanceScale
                e.ShotChanceAnglePower
                e.ShotFinishingFloor
                e.ShotPressureShare
-               e.ShotBlockShare |]
+               e.ShotBlockShare
+               e.ShotTurnShare
+               float e.ShotReach |]
             score
+
+    /// What a shot brings beyond its own goal, less what the counter costs.
+    let private fitFollowUp (corpus: Corpus) =
+        corpus.Tried |> Array.averageBy (fun s -> s.ShotNet - s.ShotScored) |> max 0.0
 
     /// The carry belief [base; skill weight; pressure penalty; block penalty] by maximum likelihood, and the metres a
     /// carry that kept the ball gained before the next decision.
     let private fitCarries (e: ExpectedValueConfig) (corpus: Corpus) =
         let score (p: float[]) =
-            corpus.Carries
-            |> Array.sumBy (fun s ->
+            total corpus.Carries (fun s ->
                 bernoulli
                     (p[0] + p[1] * (s.Dribbling - s.Tackling)
                      - p[2] * float s.Opponents
@@ -176,8 +245,7 @@ module BeliefFit =
     /// The hold belief [loss at contact; range; support relief] by maximum likelihood over the balls taken.
     let private fitHolds (e: ExpectedValueConfig) (corpus: Corpus) =
         let score (p: float[]) =
-            corpus.Holds
-            |> Array.sumBy (fun s ->
+            total corpus.Holds (fun s ->
                 bernoulli
                     (p[3]
                      + p[0] * exp (-s.Nearest / p[1]) * (if s.Supported then 1.0 - p[2] else 1.0))
@@ -243,10 +311,7 @@ module BeliefFit =
             corpus.Passes
             |> Array.groupBy (fun p -> p.Margin, int (round p.Passing))
             |> Array.map (fun ((margin, passing), ps) ->
-                struct (float margin,
-                        float passing,
-                        float ps.Length,
-                        float (ps |> Array.filter _.Completed |> Array.length)))
+                struct (float margin, float passing, float ps.Length, float (ps |> Array.filter _.Kept |> Array.length)))
 
         let likelihood (scale: float) (ceiling: float) (floor: float) (steps: float) (centre: float) =
             if floor >= ceiling then
@@ -272,11 +337,11 @@ module BeliefFit =
                 for centre in [| for k in 0..8 -> -1.0 + 0.5 * float k |] do
                     for ceiling in [| for k in 0..15 -> 0.7 + 0.02 * float k |] do
                         for floor in [| for k in 0..18 -> 0.05 * float k |] do
-                            let total = likelihood scale ceiling floor steps centre
+                            let sum = likelihood scale ceiling floor steps centre
                             let _, _, _, _, _, bestScore = best
 
-                            if total > bestScore then
-                                best <- (scale, ceiling, floor, steps, centre, total)
+                            if sum > bestScore then
+                                best <- (scale, ceiling, floor, steps, centre, sum)
 
         let scale, ceiling, floor, steps, centre, _ = best
 
@@ -501,8 +566,14 @@ module BeliefFit =
                         (100.0 * float (band |> Array.filter _.Completed |> Array.length)
                          / float band.Length)
 
+        printfn
+            "  passes %d: to their man %.3f, kept by the side %.3f"
+            corpus.Passes.Length
+            (corpus.Passes |> Array.averageBy (fun p -> if p.Completed then 1.0 else 0.0))
+            (corpus.Passes |> Array.averageBy (fun p -> if p.Kept then 1.0 else 0.0))
+
         printBands
-            "pass completion (bands of believed completion)"
+            "pass kept by the side (bands of believed completion)"
             (BeliefAudit.passBands [| 0.0; 0.5; 0.6; 0.7; 0.8; 0.9; 0.95; 1.01 |] corpus.Passes)
 
         let chances = [| 0.0; 0.05; 0.1; 0.2; 0.3; 0.5; 0.7; 0.8; 0.9; 0.95; 1.01 |]
@@ -555,7 +626,7 @@ module BeliefFit =
             (corpus.Clears |> Array.filter _.Conceded |> Array.length)
 
     /// Audits the beliefs and the shot outcomes of `n` corpus matches without fitting anything.
-    let report (cfg: BalanceConfig) (n: int) (seedBase: uint64) = summary (collect cfg n seedBase)
+    let report (cfg: BalanceConfig) (n: int) (seedBase: uint64) = summary (collect cfg [||] n seedBase)
 
     let private overrides (cfg: BalanceConfig) =
         let e = cfg.ExpectedValue
@@ -565,11 +636,18 @@ module BeliefFit =
               "ThreatPeak", e.ThreatPeak
               "ThreatDecay", float e.ThreatDecay
               "ThreatWidthPower", e.ThreatWidthPower
+              "ThreatOpen", e.ThreatOpen
+              "ThreatGoalSide", e.ThreatGoalSide
+              "ThreatPressed", e.ThreatPressed
+              "ThreatHeld", e.ThreatHeld
               "ShotChanceScale", e.ShotChanceScale
               "ShotChanceAnglePower", e.ShotChanceAnglePower
               "ShotFinishingFloor", e.ShotFinishingFloor
               "ShotPressureShare", e.ShotPressureShare
               "ShotBlockShare", e.ShotBlockShare
+              "ShotTurnShare", e.ShotTurnShare
+              "ShotReach", float e.ShotReach
+              "ShotFollowUp", e.ShotFollowUp
               "PassMarginScale", e.PassMarginScale
               "PassCompletionCeiling", e.PassCompletionCeiling
               "PassCompletionFloor", e.PassCompletionFloor
@@ -597,25 +675,71 @@ module BeliefFit =
     /// halfway toward the fit. Prints each round and the final values as overrides.
     let run (cfg: BalanceConfig) (n: int) (rounds: int) (seedBase: uint64) =
         let mutable current = cfg
+        // What a tried shot brings does not depend on who would have chosen it, so every round adds matches of its own
+        // to those before. A single round holds about a hundred goals, too few: its fit swung between sides that shot
+        // 23 and 44 times a match.
+        let mutable tried: WhatIf.Moment[] = [||]
 
         for round in 1..rounds do
             if round > 1 then
                 printfn "round %d plays: %s" round (overrides current)
 
-            let corpus = collect current n seedBase
+            let triedBase = seedBase + uint64 ((round - 1) * triedMatches) * 1013UL
+            tried <- Array.append tried (WhatIf.shots current triedBase triedMatches triedReplays)
+            let corpus = collect current tried n seedBase
             let e = current.ExpectedValue
             printf "round %d: " round
             summary corpus
             let floor, peak, threatDecay, widthPower = fitThreat e corpus
+            let guard = fitGuard e (struct (floor, peak, threatDecay, widthPower)) corpus
             let shot = fitShots e corpus
+            let followUp = fitFollowUp corpus
             let passScale, ceiling, passFloor, steps, centre = fitPasses corpus
             let carry, advance = fitCarries e corpus
             let hold = fitHolds e corpus
             let crossScale, conversion, retention = fitCrosses e corpus
             let clear = fitClears e corpus
 
+            printfn "  shots tried: chance, what is believed and what follows, by distance"
+
+            for low, high in Array.pairwise [| 0.0; 9.0; 14.0; 20.0; 25.0; 32.0; 40.0; 60.0 |] do
+                let band =
+                    corpus.Tried |> Array.filter (fun m -> m.Distance >= low && m.Distance < high)
+
+                if band.Length > 0 then
+                    printfn
+                        "    %-10s %6d  scored %.4f  fitted %.4f  follows %+.4f"
+                        $"{low}-{high}"
+                        band.Length
+                        (band |> Array.averageBy _.ShotScored)
+                        (band |> Array.averageBy (shotChance e shot))
+                        (band |> Array.averageBy (fun m -> m.ShotNet - m.ShotScored))
+
+            printfn "  shots tried within 25 m: chance by the angle the goal is seen at (rad), and what was believed"
+
+            for low, high in Array.pairwise [| 0.0; 0.05; 0.1; 0.15; 0.2; 0.3; 0.4; 0.6; 3.2 |] do
+                let band =
+                    corpus.Tried
+                    |> Array.filter (fun m -> m.Distance < 25.0 && m.Angle >= low && m.Angle < high)
+
+                if band.Length > 0 then
+                    printfn
+                        "    %-10s %6d  scored %.4f  fitted %.4f  mean distance %.1f"
+                        $"{low}-{high}"
+                        band.Length
+                        (band |> Array.averageBy _.ShotScored)
+                        (band |> Array.averageBy (shotChance e shot))
+                        (band |> Array.averageBy _.Distance)
+
             printfn
-                "  fit: threat floor %.4f peak %.4f decay %.1f m width %.2f | shot scale %.3f decay %.1f m finishing floor %.2f pressure %.2f block %.2f"
+                "  fit: threat with men in the way: open %.2f goal side %.3f pressed %.2f held %.2f"
+                guard[0]
+                guard[1]
+                guard[2]
+                guard[3]
+
+            printfn
+                "  fit: threat floor %.4f peak %.4f decay %.1f m width %.2f | shot scale %.3f angle power %.2f finishing floor %.2f pressure %.2f block %.2f turn %.2f reach %.1f m follow-up %.4f"
                 floor
                 peak
                 threatDecay
@@ -625,6 +749,9 @@ module BeliefFit =
                 shot[2]
                 shot[3]
                 shot[4]
+                shot[5]
+                shot[6]
+                followUp
 
             printfn
                 "  fit: pass scale %.2f ceiling %.3f floor %.3f skill steps %.1f centre %.2f"
@@ -656,6 +783,7 @@ module BeliefFit =
             // Half a step on a log scale: the policy reacts to the beliefs, and a full step swings between a side
             // that never shoots and one that shoots from anywhere. Shares that can be zero move arithmetically, where
             // a geometric step would never leave zero.
+            // The shot is the exception: tried everywhere, its outcomes do not depend on who chose it, so it is taken whole.
             let halfway (a: float) (b: float) = sqrt (a * b)
             let mean (a: float) (b: float) = 0.5 * (a + b)
             let nextCeiling = halfway e.PassCompletionCeiling ceiling
@@ -667,12 +795,19 @@ module BeliefFit =
                             ThreatFloor = halfway e.ThreatFloor floor
                             ThreatPeak = halfway e.ThreatPeak peak
                             ThreatDecay = halfway (float e.ThreatDecay) threatDecay * 1.0<meter>
-                            ThreatWidthPower = halfway e.ThreatWidthPower widthPower
-                            ShotChanceScale = halfway e.ShotChanceScale shot[0]
-                            ShotChanceAnglePower = halfway e.ShotChanceAnglePower shot[1]
-                            ShotFinishingFloor = mean e.ShotFinishingFloor shot[2]
-                            ShotPressureShare = mean e.ShotPressureShare shot[3]
-                            ShotBlockShare = mean e.ShotBlockShare shot[4]
+                            ThreatWidthPower = mean e.ThreatWidthPower widthPower
+                            ThreatOpen = mean e.ThreatOpen guard[0]
+                            ThreatGoalSide = mean e.ThreatGoalSide guard[1]
+                            ThreatPressed = mean e.ThreatPressed guard[2]
+                            ThreatHeld = mean e.ThreatHeld guard[3]
+                            ShotChanceScale = shot[0]
+                            ShotChanceAnglePower = shot[1]
+                            ShotFinishingFloor = shot[2]
+                            ShotPressureShare = shot[3]
+                            ShotBlockShare = shot[4]
+                            ShotTurnShare = shot[5]
+                            ShotReach = shot[6] * 1.0<meter>
+                            ShotFollowUp = followUp
                             PassMarginScale = halfway e.PassMarginScale passScale
                             PassCompletionCeiling = nextCeiling
                             PassCompletionFloor = min (mean e.PassCompletionFloor passFloor) (nextCeiling - 0.01)

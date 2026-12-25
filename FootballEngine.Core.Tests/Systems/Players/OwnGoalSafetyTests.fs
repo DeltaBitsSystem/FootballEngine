@@ -24,12 +24,13 @@ module OwnGoalSafetyTests =
           Applied = ResizeArray() }
 
     let private overrun = ctx.Config.Actions.PassOwnGoalAreaOverrun
+    let private lineOverrun = ctx.Config.Actions.PassOwnLineOverrun
 
     let private entersHome ox oy rx ry =
-        MatchMath.passEntersOwnGoalArea ClubSide.Home (m ox) (m oy) (m rx) (m ry) overrun
+        MatchMath.passEntersOwnGoalArea ClubSide.Home (m ox) (m oy) (m rx) (m ry) overrun lineOverrun
 
     let private entersAway ox oy rx ry =
-        MatchMath.passEntersOwnGoalArea ClubSide.Away (m ox) (m oy) (m rx) (m ry) overrun
+        MatchMath.passEntersOwnGoalArea ClubSide.Away (m ox) (m oy) (m rx) (m ry) overrun lineOverrun
 
     let private unwrap result =
         match result with
@@ -84,6 +85,7 @@ module OwnGoalSafetyTests =
 
                   Expect.isTrue (entersHome -51.0 -4.0 -50.0 2.0) "along the goal line to a man still inside the area"
 
+                  Expect.isTrue (entersHome -25.0 25.0 -38.0 26.0) "a pass back a miss would roll behind for a corner"
                   Expect.isFalse (entersHome 0.0 0.0 -25.0 -5.0) "back to a centre-back well clear of the area"
                   Expect.isFalse (entersHome -40.0 30.0 -40.0 10.0) "square outside the box"
                   Expect.isTrue (entersAway 48.0 1.0 51.5 -1.0) "mirrored: keeper to a man on his line"
@@ -186,7 +188,7 @@ module OwnGoalSafetyTests =
               <| fun _ ->
                   // Seeds 1-12 gave 7 own goals in 26 goals. Top leagues see about one goal in twenty-five go in off
                   // the defending side, and 120 held-out matches gave 18 in 388. Twelve matches cannot tell that rate
-                  // from twice it, so the corpus is three times the one the defect was found in and the bound is a
+                  // from twice it, so the corpus is five times the one the defect was found in and the bound is a
                   // share of its goals: far above chance at the healthy rate, far below the quarter it caught.
                   let playOne seed =
                       let input =
@@ -220,7 +222,7 @@ module OwnGoalSafetyTests =
                           | _ -> None)
                       |> Array.ofSeq
 
-                  let goals = [| 1UL .. 36UL |] |> Array.Parallel.collect playOne
+                  let goals = [| 1UL .. 60UL |] |> Array.Parallel.collect playOne
                   let own = goals |> Array.filter id |> Array.length
 
                   Expect.isGreaterThan goals.Length 60 "the corpus still has goals to judge"

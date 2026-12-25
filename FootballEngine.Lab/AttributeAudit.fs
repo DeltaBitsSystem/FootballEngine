@@ -6,21 +6,26 @@ open FootballEngine.Core.Match
 
 /// Evaluates how player attributes affect match outcomes once collective play is fixed:
 /// 1) Strength gap battery (85 vs 70, 70 vs 55, 85 vs 55, home & away legs)
-/// 2) Single-attribute ablation (+15 on one attribute vs flat-70, measuring dominance ratio)
+/// 2) Single-attribute ablation (one attribute at 85 against 55 between flat-70 sides, measuring dominance ratio)
 /// 3) Tier sanity check (flat-62 mid-tier vs flat-75 elite shooting & tempo)
 module AttributeAudit =
 
     type MatchupResult =
-        { Label: string
-          Matches: int
-          PointsPerMatch: float
-          WinPct: float
-          GoalDiffPerMatch: float }
+        {
+            Label: string
+            Matches: int
+            PointsPerMatch: float
+            WinPct: float
+            GoalDiffPerMatch: float
+            /// One standard error of the goal difference: a smaller value than this says nothing.
+            GoalDiffError: float
+        }
 
     type AblationRow =
         { Attribute: string
           PointsDelta: float
-          GoalDiffPerMatch: float }
+          GoalDiffPerMatch: float
+          GoalDiffError: float }
 
     type AuditSummary =
         { Gaps: MatchupResult[]
@@ -79,18 +84,25 @@ module AttributeAudit =
         let wins = 100.0 * (legResults |> Array.sumBy (fun struct (_, w, _) -> w)) / total
         let gd = (legResults |> Array.sumBy (fun struct (_, _, d) -> d)) / total
 
+        let spread = legResults |> Array.sumBy (fun struct (_, _, d) -> (d - gd) * (d - gd))
+
         { Label = label
           Matches = legResults.Length
           PointsPerMatch = pts
           WinPct = wins
-          GoalDiffPerMatch = gd }
+          GoalDiffPerMatch = gd
+          GoalDiffError = sqrt (spread / max 1.0 (total - 1.0) / total) }
 
     let private flat (skill: float32) (p: PlayerProfile) = CollectiveAudit.flattenProfile skill p
 
-    let private bump (setter: PlayerProfile -> float32 -> PlayerProfile) (p: PlayerProfile) = setter p 85.0f
+    /// Raised on one side and lowered on the other: twice the signal of a one-sided change for the same matches.
+    let private raised = 85.0f
+    let private lowered = 55.0f
 
     let private ablationsList: (string * (PlayerProfile -> float32 -> PlayerProfile)) list =
-        [ "Pace", (fun p v -> { p with Pace = v })
+        // The control: whatever it reads is luck.
+        [ "(none)", (fun p _ -> p)
+          "Pace", (fun p v -> { p with Pace = v })
           "Vision", (fun p v -> { p with Vision = v })
           "Passing", (fun p v -> { p with Passing = v })
           "DecisionMaking", (fun p v -> { p with DecisionMaking = v })
@@ -100,7 +112,19 @@ module AttributeAudit =
           "Dribbling", (fun p v -> { p with Dribbling = v })
           "Finishing", (fun p v -> { p with Finishing = v })
           "Tackling", (fun p v -> { p with Tackling = v })
-          "Stamina", (fun p v -> { p with Stamina = v }) ]
+          "Stamina", (fun p v -> { p with Stamina = v })
+          "Composure", (fun p v -> { p with Composure = v })
+          "Strength", (fun p v -> { p with Strength = v })
+          "Agility", (fun p v -> { p with Agility = v })
+          "Marking", (fun p v -> { p with Marking = v })
+          "Crossing", (fun p v -> { p with Crossing = v })
+          "Heading", (fun p v -> { p with Heading = v })
+          "JumpingReach", (fun p v -> { p with JumpingReach = v })
+          "LongShots", (fun p v -> { p with LongShots = v })
+          "Aggression", (fun p v -> { p with Aggression = v })
+          "Flair", (fun p v -> { p with Flair = v })
+          "Handling", (fun p v -> { p with Handling = v })
+          "AerialReach", (fun p v -> { p with AerialReach = v }) ]
 
     let measure (cfg: BalanceConfig) (seedBase: uint64) (n: int) : AuditSummary =
         let gaps =
@@ -112,17 +136,13 @@ module AttributeAudit =
             ablationsList
             |> List.mapi (fun idx (name, setter) ->
                 let res =
-                    playLegs
-                        (sprintf "%s +15" name)
-                        cfg
-                        (seedBase + uint64 (300 + idx * 37))
-                        n
-                        (bump setter)
-                        (flat 70.0f)
+                    playLegs name cfg (seedBase + uint64 (300 + idx * 37)) n (fun p -> setter p raised) (fun p ->
+                        setter p lowered)
 
                 { Attribute = name
                   PointsDelta = res.PointsPerMatch - 1.5
-                  GoalDiffPerMatch = res.GoalDiffPerMatch })
+                  GoalDiffPerMatch = res.GoalDiffPerMatch
+                  GoalDiffError = res.GoalDiffError })
             |> Array.ofList
 
         let absDeltas = ablations |> Array.map (fun r -> abs r.PointsDelta) |> Array.sort
@@ -145,13 +165,24 @@ module AttributeAudit =
         printfn "Strength gaps:"
 
         for g in s.Gaps do
-            printfn "  %-10s  pts/m %.2f  win %5.1f%%  gd %+5.2f" g.Label g.PointsPerMatch g.WinPct g.GoalDiffPerMatch
+            printfn
+                "  %-10s  pts/m %.2f  win %5.1f%%  gd %+5.2f ±%.2f"
+                g.Label
+                g.PointsPerMatch
+                g.WinPct
+                g.GoalDiffPerMatch
+                g.GoalDiffError
 
         printfn ""
-        printfn "Single-attribute ablation (+15 over flat 70):"
+        printfn "One attribute at 85 against 55, everything else level at 70:"
 
         for a in s.Ablations |> Array.sortByDescending _.PointsDelta do
-            printfn "  %-15s  ptsDelta %+5.2f  gd %+5.2f" a.Attribute a.PointsDelta a.GoalDiffPerMatch
+            printfn
+                "  %-15s  ptsDelta %+5.2f  gd %+5.2f ±%.2f"
+                a.Attribute
+                a.PointsDelta
+                a.GoalDiffPerMatch
+                a.GoalDiffError
 
         printfn "  dominance ratio (max/median |ptsDelta|): %.2f (target <= 3.00)" s.DominanceRatio
         printfn ""

@@ -26,6 +26,7 @@ module PlannerEvaluatorTests =
           OurMotion = [||]
           OppMotion = [||]
           Horizon = 1.5<second>
+          Held = 0.0
           Confidence = 1.0
           GoalkeeperSlots = SlotMask.add 0 0UL
           OurGoalkeeperSlots = SlotMask.add 0 0UL

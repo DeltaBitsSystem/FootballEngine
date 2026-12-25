@@ -60,6 +60,11 @@ module StrikeTechnique =
         * (1.0 + pressure)
         * (if offBalance then cfg.OffBalanceSpread else 1.0)
 
+    /// How far behind the body a strike goes: 0 while the hips do not get in the way, 1 straight behind.
+    let turned (cfg: StrikeTechniqueConfig) (facing: float) (direction: float) =
+        let angle = abs (atan2 (sin (direction - facing)) (cos (direction - facing)))
+        MatchMath.clamp01 ((angle - cfg.TurnFree) / (System.Math.PI - cfg.TurnFree))
+
     let offBalance (frame: TeamFrame) slot =
         let state = frame.ContactState[slot]
 
@@ -128,6 +133,14 @@ module StrikeTechnique =
 
         let vx, vy = float impulse.LinearVelocity.X, float impulse.LinearVelocity.Y
         let planar = sqrt (vx * vx + vy * vy)
+
+        // A header carries its own turn error, and the taker of a dead ball sets himself before he strikes it.
+        let behind =
+            match impulse.StrikeKind with
+            | StrikeKind.Header
+            | StrikeKind.Restart _ -> 0.0
+            | _ -> turned cfg.StrikeTechnique (float frame.BodyFacing[slot]) (atan2 vy vx)
+
         let onTurf = float ball.Position.Z < 0.01
 
         // A boot cannot spin a ball as fast as a ball rolls; the turf does that under a ball struck flat along it. A
@@ -169,6 +182,9 @@ module StrikeTechnique =
 
         let fastest =
             Swing.maxSpeed cfg.Swing swingSurface (float profile.Strength) (skill * 100.0) unbalanced
+            * (1.0 - cfg.StrikeTechnique.TurnSpeedCost * behind)
+
+        let sigma = sigma * (1.0 + cfg.StrikeTechnique.TurnSpread * behind)
 
         let radius = float cfg.Ball.Radius
 

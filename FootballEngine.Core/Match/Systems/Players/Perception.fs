@@ -182,13 +182,14 @@ module PlayerPerception =
             let coneCos = cos halfAngle
             frame.VisionConeCos.[slot] <- float32 coneCos
 
-            // Spatial scan freshness: unpressed off-ball players shoulder-check and refresh their mental map;
-            // ball focus and direct pressure let that memory decay over ~2-3 seconds.
+            // Spatial scan freshness: a man nobody presses looks around and refreshes his mental map, the man on the ball
+            // less often than the rest; under pressure he watches the ball and the map fades.
             let prevScan = float frame.ScanFreshness.[slot]
 
             let nextScan =
-                if not isCarrier && pressing = 0 then
-                    MatchMath.clamp01 (prevScan + iCfg.ScanBuildRate * (0.6 + 0.8 * visionSkill))
+                if pressing = 0 then
+                    let looks = if isCarrier then iCfg.CarrierScanShare else 1.0
+                    MatchMath.clamp01 (prevScan + looks * iCfg.ScanBuildRate * (0.6 + 0.8 * visionSkill))
                 else
                     MatchMath.clamp01 (prevScan - iCfg.ScanDecayRate * (1.0 + 0.5 * float pressing))
 

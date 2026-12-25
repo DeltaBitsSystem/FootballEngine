@@ -755,6 +755,14 @@ module Program =
             "  beliefs [n=24] [--seed-base B]        believed against realised possession, shot and pass beliefs; shot outcomes and pass failures"
 
         printfn
+            "  what-if [n=24] [--seed-base B]        attacking moments played on many times: shooting at once against going on"
+
+        printfn
+            "  what-if-pass [n=12] [--seed-base B]   the best pass at each attacking moment against the best thing to do without passing"
+
+        printfn "  fork-check [copies=12] [--seed-base B]  a copied match must end as its original did"
+
+        printfn
             "  attack [n=8] [--seed-base B]          carrier decisions by distance: shot option, value against the best other, choice"
 
         printfn "  quick-styles [n=40] [--seed-base B]   fit what style and tiredness are worth in a background match"
@@ -1089,6 +1097,20 @@ module Program =
                 0
             | "philosophy-audit" :: rest ->
                 CollectiveAudit.philosophyAudit cfg (seedBaseArg rest) (countArg rest 2)
+                0
+            | "fork-check" :: rest ->
+                match MatchFork.verify cfg (seedBaseArg rest) (countArg rest 12) with
+                | [] ->
+                    printfn "every copy finished as its original did"
+                    0
+                | ticks ->
+                    printfn "copies taken at these ticks ended differently: %A" ticks
+                    1
+            | "what-if" :: rest ->
+                WhatIf.run cfg (seedBaseArg rest) (countArg rest 24) 4
+                0
+            | "what-if-pass" :: rest ->
+                WhatIf.passes cfg (seedBaseArg rest) (countArg rest 12) 4
                 0
             | "stat-audit" :: rest ->
                 AttributeAudit.run cfg (seedBaseArg rest) (countArg rest 2)

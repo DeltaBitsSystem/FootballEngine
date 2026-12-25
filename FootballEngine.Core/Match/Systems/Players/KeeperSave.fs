@@ -7,31 +7,38 @@ namespace FootballEngine.Core.Match
 module KeeperSave =
 
     [<Struct>]
-    type private Crossing = { Y: float; Z: float; Seconds: float }
+    type private Crossing =
+        { X: float
+          Y: float
+          Z: float
+          Seconds: float }
 
     let private maximumPredictionSeconds = 3.0
 
-    /// First crossing of the plane x = planeX by the ball centre, interpolated within the step.
-    let private crossingAt (cfg: BallConfig) dt tick (ball: BallState) planeX : Crossing voption =
+    /// First crossing by the ball centre of the upright plane through (atX, atY) facing (facingX, facingY), interpolated
+    /// within the step.
+    let private crossingAt (cfg: BallConfig) dt tick (ball: BallState) atX atY facingX facingY : Crossing voption =
         let radius = float ball.Radius
         let mutable state = BallDynamics.motionOf ball
         let mutable elapsed = 0.0
         let mutable result = ValueNone
 
         while result.IsNone && elapsed < maximumPredictionSeconds do
-            let before = state.X - planeX
+            let before = (state.X - atX) * facingX + (state.Y - atY) * facingY
+            let startX = state.X
             let startY = state.Y
             let startZ = state.Z
             // Stepped in place: this predicts up to 3 s of flight per shot and built a ball per step.
             BallDynamics.advance cfg dt tick &state |> ignore
-            let after = state.X - planeX
+            let after = (state.X - atX) * facingX + (state.Y - atY) * facingY
 
             if before * after <= 0.0 && before <> after then
                 let f = before / (before - after)
 
                 result <-
                     ValueSome
-                        { Y = startY + (state.Y - startY) * f
+                        { X = startX + (state.X - startX) * f
+                          Y = startY + (state.Y - startY) * f
                           Z = startZ + (state.Z - startZ) * f + radius
                           Seconds = elapsed + f * dt }
 
@@ -52,7 +59,13 @@ module KeeperSave =
         | StillReacting of remaining: float
         | NotCrossing
         | OutOfReach of required: float * reach: float * seconds: float
-        | CanReach of slot: int * crossingY: float * crossingZ: float * required: float * seconds: float
+        | CanReach of
+            slot: int *
+            crossingX: float *
+            crossingY: float *
+            crossingZ: float *
+            required: float *
+            seconds: float
 
     /// A guess to the middle covers the ball while it is within arm's reach of his body; a dive to a side covers
     /// the ball that goes to that side.
@@ -61,6 +74,26 @@ module KeeperSave =
             abs crossingY <= armReach
         else
             sign crossingY = sign guess.Y
+
+    /// Where he meets the shot. He goes square to its path, the shortest way to it, as long as that is in front of his
+    /// goal line; otherwise, and for a penalty, along his line. Waiting for every ball along his line, a shot from the
+    /// byline passed an arm's length in front of him and went in as often as one from in front of goal.
+    let private meeting (cfg: BallConfig) dt tick (ball: BallState) side kx ky penalty : Crossing voption =
+        let vx, vy = float ball.Position.Vx, float ball.Position.Vy
+        let pace = sqrt (vx * vx + vy * vy)
+
+        let alongLine () =
+            crossingAt cfg dt tick ball kx ky 1.0 0.0
+
+        if penalty || pace < 1e-6 then
+            alongLine ()
+        else
+            match crossingAt cfg dt tick ball kx ky (vx / pace) (vy / pace) with
+            | ValueSome crossing when
+                (crossing.X - float (MatchMath.ownGoalX side)) * MatchMath.goalDirection side > float ball.Radius
+                ->
+                ValueSome crossing
+            | _ -> alongLine ()
 
     let assess (ctx: SystemContext) (world: World) (side: ClubSide) : Assessment =
         let team = MatchWorld.team world side
@@ -103,7 +136,17 @@ module KeeperSave =
             if not (inOwnBox side kx ky) then
                 OutsideHisArea
             else
-                match crossingAt ctx.Ctx.Config.Ball (float (SimulationClock.dt ctx.Clock)) tick ball kx with
+                match
+                    meeting
+                        ctx.Ctx.Config.Ball
+                        (float (SimulationClock.dt ctx.Clock))
+                        tick
+                        ball
+                        side
+                        kx
+                        ky
+                        penaltyKick.IsSome
+                with
                 | ValueNone when sinceStrike < reaction -> StillReacting(reaction - sinceStrike)
                 | ValueNone -> NotCrossing
                 | ValueSome crossing ->
@@ -113,15 +156,17 @@ module KeeperSave =
                         else
                             1.88
 
-                    let lateral = crossing.Y - ky
+                    let lateral =
+                        sqrt ((crossing.X - kx) * (crossing.X - kx) + (crossing.Y - ky) * (crossing.Y - ky))
+
                     // Between the ground and the top of his head the keeper meets a ball with whatever part of him
                     // is at that height, so only the sideways distance counts; above his head he must stretch up too.
                     let over = max 0.0 (crossing.Z - (float frame.PosZ[slot] + stature))
                     let required = sqrt (lateral * lateral + over * over)
 
                     // A ball into his body is stopped by the body itself: no reaction is needed to be in the way.
-                    if abs lateral <= float cfg.BodyBlockHalfWidth && over = 0.0 && penaltyKick.IsNone then
-                        CanReach(slot, crossing.Y, crossing.Z, required, crossing.Seconds)
+                    if lateral <= float cfg.BodyBlockHalfWidth && over = 0.0 && penaltyKick.IsNone then
+                        CanReach(slot, crossing.X, crossing.Y, crossing.Z, required, crossing.Seconds)
                     elif sinceStrike < reaction && penaltyKick.IsNone then
                         StillReacting(reaction - sinceStrike)
                     else
@@ -137,15 +182,26 @@ module KeeperSave =
                         if not guessedRight && sinceStrike < reaction then
                             StillReacting(reaction - sinceStrike)
                         else
+                            // He is a stride nearer than where he stood, so his hands have less far to go and stray less.
+                            let required =
+                                if guessedRight then
+                                    max 0.0 (required - float ctx.Ctx.Config.SetPiece.PenaltyEarlyStride)
+                                else
+                                    required
+
                             let agility = float profile.Agility / 100.0
                             let setup = if guessedRight then 0.0 else float cfg.DiveSetup
 
+                            let speed = float cfg.DiveSpeed * (0.75 + 0.5 * agility)
+                            let time = max 0.0 (crossing.Seconds - setup)
+                            let full = float cfg.MaxDive / speed
+
+                            // Whatever time a full dive leaves over goes into the steps before it.
                             let dive =
-                                min
-                                    (float cfg.MaxDive)
-                                    (float cfg.DiveSpeed
-                                     * (0.75 + 0.5 * agility)
-                                     * max 0.0 (crossing.Seconds - setup))
+                                if time <= full then
+                                    speed * time
+                                else
+                                    float cfg.MaxDive + float cfg.StepSpeed * (time - full)
 
                             let reach =
                                 if guessedWrong then
@@ -156,7 +212,7 @@ module KeeperSave =
                             if required > reach then
                                 OutOfReach(required, reach, crossing.Seconds)
                             else
-                                CanReach(slot, crossing.Y, crossing.Z, required, crossing.Seconds)
+                                CanReach(slot, crossing.X, crossing.Y, crossing.Z, required, crossing.Seconds)
         | _ -> NotAShotAtHim
 
     let private react (ctx: SystemContext) (rng: Rng) (world: World) (buffer: EventBuffer) (side: ClubSide) : Rng =
@@ -176,9 +232,8 @@ module KeeperSave =
         | _ -> ()
 
         match assess ctx world side with
-        | CanReach(slot, crossingY, crossingZ, required, seconds) ->
+        | CanReach(slot, crossingX, crossingY, crossingZ, required, seconds) ->
             let profile = MatchWorld.profileOf ctx.Ctx side slot
-            let kx = float (MatchWorld.posX team.Frame slot)
             let perSecond = float ctx.Clock.SubTicksPerSecond
 
             let stretch =
@@ -190,17 +245,22 @@ module KeeperSave =
             // The hands go where the push-off sends them: an error in its direction misplaces them in proportion to
             // how far they travel, so a full-stretch save is less precise than one beside him. A well-set keeper
             // pushes off truer.
+            let spare =
+                let speed = float cfg.DiveSpeed * (0.75 + 0.5 * float profile.Agility / 100.0)
+                max 0.0 (seconds - float cfg.DiveSetup - max 0.0 (required - float cfg.ArmReach) / speed)
+
             let sigma =
                 float cfg.PushOffError
                 * required
                 * (1.0 - 0.5 * float profile.Positioning / 100.0)
+                * exp (-spare / float cfg.HandCorrection)
 
             let struct (errorY, rng1) = Rng.normal 0.0 sigma rng
             let struct (errorZ, rng2) = Rng.normal 0.0 sigma rng1
             let contactAt = tick + int (round (seconds * perSecond)) * 1<subtick>
 
             let hand: Vec3 =
-                { X = kx * 1.0<meter>
+                { X = crossingX * 1.0<meter>
                   Y = (crossingY + errorY) * 1.0<meter>
                   Z = max (float cfg.HandRadius) (crossingZ + errorZ) * 1.0<meter> }
 

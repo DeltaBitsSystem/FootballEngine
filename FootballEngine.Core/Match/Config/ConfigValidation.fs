@@ -19,6 +19,11 @@ module ConfigValidation =
                 "ThreatDecay", float e.ThreatDecay, 1.0, 100.0
                 "ThreatWidthPower", e.ThreatWidthPower, 0.0, 6.0
                 "ThreatFloor", e.ThreatFloor, 0.0, 0.1
+                "ThreatOpen", e.ThreatOpen, -3.0, 3.0
+                "ThreatGoalSide", e.ThreatGoalSide, 0.0, 1.0
+                "ThreatPressed", e.ThreatPressed, 0.0, 5.0
+                "ThreatHeld", e.ThreatHeld, 0.0, 5.0
+                "ThreatSettleTime", float e.ThreatSettleTime, 0.5, 30.0
                 "PassMarginScale", e.PassMarginScale, 0.5, 40.0
                 "PassCompletionCeiling", e.PassCompletionCeiling, 0.3, 1.0
                 "PassCompletionFloor", e.PassCompletionFloor, 0.0, 0.95
@@ -31,14 +36,15 @@ module ConfigValidation =
                 "PressureRadius", float e.PressureRadius, 0.5, 15.0
                 "ShotChanceScale", e.ShotChanceScale, 0.0, 3.0
                 "ShotChanceAnglePower", e.ShotChanceAnglePower, 0.1, 6.0
+                "ShotReach", float e.ShotReach, 2.0, 200.0
                 "ShotFinishingFloor", e.ShotFinishingFloor, 0.0, 1.0
                 "ShotPressureShare", e.ShotPressureShare, 0.0, 1.0
                 "ShotPressureRadius", float e.ShotPressureRadius, 0.5, 20.0
                 "ShotBlockShare", e.ShotBlockShare, 0.0, 1.0
                 "ShotBlockBodyWidth", float e.ShotBlockBodyWidth, 0.0, 3.0
-                "ShotTurnLimit", e.ShotTurnLimit, 0.5, System.Math.PI
+                "ShotTurnShare", e.ShotTurnShare, 0.0, 1.0
+                "ShotFollowUp", e.ShotFollowUp, 0.0, 0.1
                 "ShotMinimumChance", e.ShotMinimumChance, 0.0, 0.2
-                "ShotMaximumDistance", float e.ShotMaximumDistance, 11.0, 50.0
                 "CarryBlockPenalty", e.CarryBlockPenalty, 0.0, 1.0
                 "CarryBlockRange", float e.CarryBlockRange, 1.0, 40.0
                 "CrossBaseSuccess", e.CrossBaseSuccess, 0.0, 1.0
@@ -591,7 +597,13 @@ module ConfigValidation =
           if t.ComposureShield < 0.0 || t.ComposureShield > 1.0 then
               yield "StrikeTechnique.ComposureShield must be in [0, 1]"
           if t.OffBalanceSpread < 1.0 || t.OffBalanceSpread > 5.0 then
-              yield "StrikeTechnique.OffBalanceSpread must be in [1, 5]" ]
+              yield "StrikeTechnique.OffBalanceSpread must be in [1, 5]"
+          if not (t.TurnFree >= 0.0 && t.TurnFree < System.Math.PI) then
+              yield "StrikeTechnique.TurnFree must be in [0, pi) rad"
+          if not (t.TurnSpread >= 0.0 && t.TurnSpread <= 10.0) then
+              yield "StrikeTechnique.TurnSpread must be in [0, 10]"
+          if not (t.TurnSpeedCost >= 0.0 && t.TurnSpeedCost <= 0.9) then
+              yield "StrikeTechnique.TurnSpeedCost must be in [0, 0.9]" ]
 
     let validateSwing (w: SwingConfig) : string list =
         [ for name, s in [ "Instep", w.Instep; "Inside", w.Inside; "Outside", w.Outside; "Head", w.Head ] do
@@ -1030,6 +1042,8 @@ module ConfigValidation =
                 "MaxDive", float k.MaxDive, 0.0, 2.5
                 "HandRadius", float k.HandRadius, 0.05, 0.3
                 "PushOffError", k.PushOffError, 0.0, 0.3
+                "StepSpeed", float k.StepSpeed, 0.0, 6.0
+                "HandCorrection", float k.HandCorrection, 0.05, 10.0
                 "CatchSpeed", float k.CatchSpeed, 0.0, 45.0
                 "ParryRestitution", k.ParryRestitution, 0.0, 1.0
                 "ParryTurnAtStretch", k.ParryTurnAtStretch, 0.0, 1.2
@@ -1169,6 +1183,8 @@ module ConfigValidation =
           positive "KeeperClaimNoise" a.KeeperClaimNoise 50.0
           positive "JumpTimingError" (float a.JumpTimingError) 0.5
           positive "StrengthSeconds" (float a.StrengthSeconds) 0.5
+          positive "RunUpSeconds" (float a.RunUpSeconds) 0.5
+          positive "RunUpFullPace" (float a.RunUpFullPace) 12.0
           positive "ReachSecondsMax" (float a.ReachSecondsMax) 0.5
           positive "HeaderShotRange" (float a.HeaderShotRange) 30.0
           positive "HeaderGoalVisibleY" (float a.HeaderGoalVisibleY) 20.0
@@ -1186,6 +1202,7 @@ module ConfigValidation =
           probability "AerialFoulRecklessShare" a.AerialFoulRecklessShare
           probability "HeaderIncomingShare" a.HeaderIncomingShare
           positive "ClearanceTurnError" a.ClearanceTurnError 5.0
+          positive "ClearanceErrorBase" a.ClearanceErrorBase 5.0
           positive "HeaderTurnError" a.HeaderTurnError 5.0
           positive "HeaderContestError" a.HeaderContestError 5.0
           ordered "HeaderAimHeight" (float a.HeaderAimHeightLow) (float a.HeaderAimHeightHigh)
@@ -1198,8 +1215,11 @@ module ConfigValidation =
               not (System.Double.IsFinite(float a.OwnBoxSetSeconds))
               || a.OwnBoxSetSeconds < 0.0<second>
               || a.OwnBoxSetSeconds > 1.0<second>
+              || not (System.Double.IsFinite(float a.OwnHalfSetSeconds))
+              || a.OwnHalfSetSeconds < 0.0<second>
+              || a.OwnHalfSetSeconds > 1.0<second>
           then
-              Some "Aerial.OwnBoxSetSeconds must be finite and in [0, 1] s"
+              Some "Aerial.OwnBoxSetSeconds and OwnHalfSetSeconds must be finite and in [0, 1] s"
           if
               not (System.Double.IsFinite a.KeeperClaimFloor)
               || a.KeeperClaimFloor < 0.0
@@ -1229,6 +1249,9 @@ module ConfigValidation =
               || a.PassOwnGoalAreaOverrun < 0.0<meter>
           then
               yield "Actions.PassOwnGoalAreaOverrun must be finite and non-negative"
+
+          if not (a.PassOwnLineOverrun >= 0.0<meter> && a.PassOwnLineOverrun <= 50.0<meter>) then
+              yield "Actions.PassOwnLineOverrun must be in [0, 50] m"
 
           if
               a.LoftedPassMinDistance <= 0.0<meter>
@@ -1372,6 +1395,8 @@ module ConfigValidation =
               || a.ShotPressureError > 1.0
           then
               yield "Actions.ShotPressureError must be in [0, 1]"
+          if not (a.ShotRangeError >= 0.0 && a.ShotRangeError <= 10.0) then
+              yield "Actions.ShotRangeError must be in [0, 10]"
           for name, value, minimum, maximum in
               [ "ShotMisHitBase", a.ShotMisHitBase, 0.0, 1.0
                 "ShotMisHitSkill", a.ShotMisHitSkill, 0.0, 1.0
@@ -1434,8 +1459,8 @@ module ConfigValidation =
           // Temperature 0 would div/0, >5 flattens decisions to random
           if a.DecisionSoftmaxTemperature < 0.1 || a.DecisionSoftmaxTemperature > 5.0 then
               yield "Actions.DecisionSoftmaxTemperature must be in [0.1, 5]"
-          if a.PerceptionConeAngle < 0.0 || a.PerceptionConeAngle > 3.1416 then
-              yield "Actions.PerceptionConeAngle must be in [0, pi]"
+          if a.PerceptionConeAngle < 0.0 || a.PerceptionConeAngle > 6.2832 then
+              yield "Actions.PerceptionConeAngle must be in [0, 2 pi]"
           if a.LaneClearBlockRadius < 0.5<meter> || a.LaneClearBlockRadius > 10.0<meter> then
               yield "Actions.LaneClearBlockRadius must be in [0.5, 10] m"
           if a.CognitiveFatigueSteepness < 0.1 || a.CognitiveFatigueSteepness > 10.0 then
@@ -1546,26 +1571,41 @@ module ConfigValidation =
               yield "SetPiece.Layout.CornerRunners must be in [1, 4]"
           if l.CornerLateRunners < l.CornerRunners || l.CornerLateRunners > 5 then
               yield "SetPiece.Layout.CornerLateRunners must be in [CornerRunners, 5]"
+          let shares = [ l.CornerNearPostShare; l.CornerCentreShare; l.CornerFarPostShare ]
+
+          if not (List.forall (fun share -> share >= 0.0) shares && List.sum shares <= 1.0) then
+              yield "SetPiece.Layout corner delivery shares must be >= 0 and add up to at most 1"
+
           if l.CornerLateMinute < 0<matchMin> || l.CornerLateMinute > 120<matchMin> then
               yield "SetPiece.Layout.CornerLateMinute must be in [0, 120] min"
+
           if l.CrossedWallPlayers < 0 || l.CrossedWallPlayers > 5 then
               yield "SetPiece.Layout.CrossedWallPlayers must be in [0, 5]"
+
           if l.CrossRunners < 1 || l.CrossRunners > 4 then
               yield "SetPiece.Layout.CrossRunners must be in [1, 4]"
+
           if l.RestDefenceCount < 0 || l.RestDefenceCount > 4 then
               yield "SetPiece.Layout.RestDefenceCount must be in [0, 4]"
+
           if l.CornerZonalCount < 0 || l.CornerZonalCount > 5 then
               yield "SetPiece.Layout.CornerZonalCount must be in [0, 5]"
+
           if l.CornerSecondBallCount < 0 || l.CornerSecondBallCount > 4 then
               yield "SetPiece.Layout.CornerSecondBallCount must be in [0, 4]"
+
           if l.BoxRunnerCount < 0 || l.BoxRunnerCount > 5 then
               yield "SetPiece.Layout.BoxRunnerCount must be in [0, 5]"
+
           if l.WallKeptFree < 0 || l.WallKeptFree > 5 then
               yield "SetPiece.Layout.WallKeptFree must be in [0, 5]"
+
           if l.WallCentralNear < l.WallCentralMid || l.WallCentralMid < l.WallCentralFar then
               yield "SetPiece.Layout central wall sizes must step down with distance"
+
           if l.WallHalfWideNear < l.WallHalfWideFar || l.WallWideNear < l.WallWideFar then
               yield "SetPiece.Layout wide wall sizes must step down with distance"
+
           for name, count in
               [ "WallCentralNear", l.WallCentralNear
                 "WallCentralMid", l.WallCentralMid
@@ -1576,17 +1616,24 @@ module ConfigValidation =
                 "WallWideFar", l.WallWideFar ] do
               if count < 0 || count > 10 then
                   yield $"SetPiece.Layout.{name} must be in [0, 10]"
+
           if l.ShortPassCandidates < 1 || l.ShortPassCandidates > 10 then
               yield "SetPiece.Layout.ShortPassCandidates must be in [1, 10]"
+
           yield! inMeters "SetPiece.Layout.ShortPassMinDistance" 0.0 40.0 l.ShortPassMinDistance
           yield! inMeters "SetPiece.Layout.ShortPassMaxDistance" 0.0 60.0 l.ShortPassMaxDistance
+
           if l.ShortPassMinDistance > l.ShortPassMaxDistance then
               yield "SetPiece.Layout.ShortPassMinDistance must not exceed ShortPassMaxDistance"
+
           if l.CrossLineMinDepth > l.CrossLineMaxDepth then
               yield "SetPiece.Layout.CrossLineMinDepth must not exceed CrossLineMaxDepth"
+
           if l.WallNearRange > l.WallMidRange then
               yield "SetPiece.Layout.WallNearRange must not exceed WallMidRange"
+
           yield! inUnit "SetPiece.Layout.DirectKeeperFarPost" l.DirectKeeperFarPost
+
           for name, value, lo, hi in
               [ "CornerRunnerStartDepth", l.CornerRunnerStartDepth, 0.0, 16.5
                 "RunnerStartSpread", l.RunnerStartSpread, 0.0, 20.0
@@ -1768,6 +1815,7 @@ module ConfigValidation =
           if 2.0 * s.PenaltyKeeperSideChance > 1.0 then
               yield "SetPiece.PenaltyKeeperSideChance must leave room for staying (2 * side <= 1)"
           yield! inUnit "SetPiece.PenaltyWrongSideReach" s.PenaltyWrongSideReach
+          yield! inMeters "SetPiece.PenaltyEarlyStride" 0.0 2.0 s.PenaltyEarlyStride
           yield! inUnit "SetPiece.PenaltyKeeperDiveFraction" s.PenaltyKeeperDiveFraction
           if s.ThrowInWindUpSeconds < 0.0<second> || s.ThrowInWindUpSeconds > 5.0<second> then
               yield "SetPiece.ThrowInWindUpSeconds must be in [0, 5] s"
@@ -2420,6 +2468,9 @@ module ConfigValidation =
                 then
                     yield "Intelligence.ScanBuildRate and ScanDecayRate must be in (0, 1]"
 
+                if not (i.CarrierScanShare >= 0.0 && i.CarrierScanShare <= 1.0) then
+                    yield "Intelligence.CarrierScanShare must be in [0, 1]"
+
                 if i.BlindSidePenalty < 0.0 || i.BlindSidePenalty > 0.5 then
                     yield "Intelligence.BlindSidePenalty must be in [0, 0.5]"
 
@@ -2461,8 +2512,8 @@ module ConfigValidation =
                 if i.DuelAdaptBonus < 0.0 || i.DuelAdaptBonus > 0.5 then
                     yield "Intelligence.DuelAdaptBonus must be in [0, 0.5]"
 
-                if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 0.3 then
-                    yield "Intelligence.ArchetypeBiasStrength must be in [0, 0.3]"
+                if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 1.0 then
+                    yield "Intelligence.ArchetypeBiasStrength must be in [0, 1]"
 
                 if not (i.ExposedLineMin >= 20.0<meter> && i.ExposedLineMin <= 60.0<meter>) then
                     yield "Intelligence.ExposedLineMin must be in [20, 60] metres"
@@ -2473,20 +2524,26 @@ module ConfigValidation =
                 then
                     yield "Intelligence.CausalDiagnosisWindow must be in [100, 60000] subticks"
 
-                if i.JudgmentNoiseScale < 0.0 || i.JudgmentNoiseScale > 0.5 then
-                    yield "Intelligence.JudgmentNoiseScale must be in [0, 0.5]"
+                if i.JudgmentNoiseScale < 0.0 || i.JudgmentNoiseScale > 2.0 then
+                    yield "Intelligence.JudgmentNoiseScale must be in [0, 2]"
 
-                if i.LowComposureNoiseBoost < 0.0 || i.LowComposureNoiseBoost > 0.5 then
-                    yield "Intelligence.LowComposureNoiseBoost must be in [0, 0.5]"
+                if i.MisreadDuration < 1<subtick> || i.MisreadDuration > 400<subtick> then
+                    yield "Intelligence.MisreadDuration must be in [1, 400] subticks"
+
+                if i.LowComposureNoiseBoost < 0.0 || i.LowComposureNoiseBoost > 2.0 then
+                    yield "Intelligence.LowComposureNoiseBoost must be in [0, 2]"
 
                 if i.PreReceptionMinAnticipation < 0.0 || i.PreReceptionMinAnticipation > 100.0 then
                     yield "Intelligence.PreReceptionMinAnticipation must be in [0, 100]"
 
-                if i.OneTouchLayoffBonus < 0.0 || i.OneTouchLayoffBonus > 0.5 then
-                    yield "Intelligence.OneTouchLayoffBonus must be in [0, 0.5]"
+                if i.OneTouchLayoffBonus < 0.0 || i.OneTouchLayoffBonus > 1.0 then
+                    yield "Intelligence.OneTouchLayoffBonus must be in [0, 1]"
 
-                if i.OrientedTurnCarryBonus < 0.0 || i.OrientedTurnCarryBonus > 0.5 then
-                    yield "Intelligence.OrientedTurnCarryBonus must be in [0, 0.5]"
+                if i.OrientedTurnCarryBonus < 0.0 || i.OrientedTurnCarryBonus > 1.0 then
+                    yield "Intelligence.OrientedTurnCarryBonus must be in [0, 1]"
+
+                if not (i.CounterPassBonus >= 0.0 && i.CounterPassBonus <= 1.0) then
+                    yield "Intelligence.CounterPassBonus must be in [0, 1]"
 
                 if i.OffBallValueWeight < 0.0 || i.OffBallValueWeight > 2.0 then
                     yield "Intelligence.OffBallValueWeight must be in [0, 2]"

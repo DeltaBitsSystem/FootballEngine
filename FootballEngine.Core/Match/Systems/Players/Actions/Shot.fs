@@ -32,7 +32,10 @@ module Shot =
         let radius = float cfg.Ball.Radius
         let goalLineX = float (MatchMath.goalX side)
         let goalDistanceX = abs (goalLineX - float x)
-        let finishing = float p.Finishing / 100.0
+
+        let finishing =
+            DecisionValue.shotSkill cfg.Actions p (sqrt (goalDistanceX * goalDistanceX + float y * float y))
+            / 100.0
 
         // The finisher picks the corner with more room beside the keeper; where he lands is aim plus execution
         // error, so on-target rate, woodwork and misses all come from the same strike rather than a dice roll.
@@ -90,6 +93,8 @@ module Shot =
             (a.ShotErrorBase + a.ShotErrorSkill * (1.0 - finishing))
             * (2.0 - openness)
             * (if misHit then a.ShotMisHitSpread else 1.0)
+            * (1.0
+               + a.ShotRangeError * max 0.0 (goalDistanceX / float a.ShotSideFootDistance - 1.0))
 
         let reach = sqrt (goalDistanceX * goalDistanceX + (intendedY - float y) ** 2.0)
         let lift = if misHit then a.ShotMisHitLift * reach else 0.0

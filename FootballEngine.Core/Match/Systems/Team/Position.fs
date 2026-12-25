@@ -695,6 +695,11 @@ module TeamPosition =
                     else
                         Array.sub result 0 count
 
+            team.Shape.BoxRuns <- 0UL
+
+            for slot, _ in boxRuns do
+                team.Shape.BoxRuns <- team.Shape.BoxRuns ||| (1UL <<< slot)
+
             let boxRun i =
                 let mutable found = None
                 let mutable idx = 0

@@ -1097,8 +1097,11 @@ module ContactDynamics =
         let vx = float frame.TargetVelX[slot]
         let vy = float frame.TargetVelY[slot]
 
-        if vx = 0.0 && vy = 0.0 then
-            struct (0.0, 0.0)
+        let slowest = float (min movement.SidestepSpeed movement.BackpedalSpeed)
+
+        // Slower than every bound no facing can limit it, and most of a match is run at that pace.
+        if vx * vx + vy * vy < 0.999 * slowest * slowest then
+            struct (vx, vy)
         else
             let struct (fy, fx) = sinCos (float frame.BodyFacing[slot])
             let forward = vx * fx + vy * fy
@@ -2311,24 +2314,28 @@ module ContactDynamics =
                             let struct (targetX, targetY) = gaitLimited movementCfg frame slot
 
                             let struct (ax, ay, magnitude) =
-                                committedAcceleration
-                                    agency
-                                    movementCfg
-                                    wrongFootCos
-                                    frame
-                                    slot
-                                    world.State.Tick
-                                    ctx.Clock.SubTicksPerSecond
-                                    vx
-                                    vy
-                                    targetX
-                                    targetY
-                                    (scratch.Tau[count]
-                                     / max
-                                         0.05
-                                         (scale * Locomotion.freshness movementCfg conditions[slot] frame.Reserve[slot]))
-                                    (turfGrip * scale)
-                                    dtBound
+                                if vx = 0.0 && vy = 0.0 && targetX = 0.0 && targetY = 0.0 then
+                                    struct (0.0, 0.0, 0.0)
+                                else
+                                    committedAcceleration
+                                        agency
+                                        movementCfg
+                                        wrongFootCos
+                                        frame
+                                        slot
+                                        world.State.Tick
+                                        ctx.Clock.SubTicksPerSecond
+                                        vx
+                                        vy
+                                        targetX
+                                        targetY
+                                        (scratch.Tau[count]
+                                         / max
+                                             0.05
+                                             (scale
+                                              * Locomotion.freshness movementCfg conditions[slot] frame.Reserve[slot]))
+                                        (turfGrip * scale)
+                                        dtBound
 
                             scratch.AccelerationX[count] <- ax
                             scratch.AccelerationY[count] <- ay

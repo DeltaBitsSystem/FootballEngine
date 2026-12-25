@@ -45,6 +45,17 @@ module InterceptTableTests =
                   // From rest toward 8 m/s with a push of 8 m/s² the time constant is 1 s: 7.5 m solve
                   // t - (1 - e^-t) = 0.9375, t = 1.768 s = 70.7 ticks -> 71. Top speed from the first step would claim 38.
                   Expect.equal near 71 "stationary ball closed-form step is exact")
+              testCase "a rolled ball lies where the stepped roll leaves it, however far it was raced" (fun _ ->
+                  for vx in [ 0.0; 1.5; 9.0; 24.0 ] do
+                      let b = ball 3.0<meter> -4.0<meter> (vx * 1.0<meterPerSecond>) 2.0<meterPerSecond>
+                      let rolled = InterceptTable.RolledBall(testParams, b)
+
+                      for n in [ 0; 7; 40; 80 ] do
+                          let struct (x, y) = rolled.PointAt n
+                          let stepped = InterceptTable.ballInertiaPoint testParams b n
+                          Expect.isLessThan (abs (x - float stepped.X)) 1e-3 $"x after {n} steps at {vx}"
+                          Expect.isLessThan (abs (y - float stepped.Y)) 1e-3 $"y after {n} steps at {vx}")
+
               testCase "a race from a standstill is slower than one at top speed" (fun _ ->
                   let b = ball 10.0<meter> 0.0<meter> 0.0<meterPerSecond> 0.0<meterPerSecond>
 

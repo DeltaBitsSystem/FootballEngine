@@ -332,6 +332,8 @@ type ShapeTargets =
         /// The opponent slot each player marks while his side defends, or -1: the shape's target for him is the
         /// marking spot, and the task that sends him there names the man.
         mutable Marks: int[]
+        /// The slots running at the posts for a cross: they are not called back to support the man on the ball.
+        mutable BoxRuns: uint64
     }
 
 type FormationSample =

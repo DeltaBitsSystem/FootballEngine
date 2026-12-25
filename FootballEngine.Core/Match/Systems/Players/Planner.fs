@@ -15,6 +15,8 @@ type ChainState =
         OurMotion: struct (int * float<meterPerSecond> * float<meterPerSecond>)[]
         OppMotion: struct (int * float<meterPerSecond> * float<meterPerSecond>)[]
         Horizon: float<second>
+        /// Seconds the carrier has had the ball: none for the man a planned pass finds.
+        Held: float
         Confidence: float
         /// Bit per slot; the search tests membership for every projected player, which a tree set made costly.
         GoalkeeperSlots: uint64
@@ -58,9 +60,17 @@ module Planner =
     /// safer with a teammate in support (DecisionValue.held), the same scale the carrier's options are valued on.
     let value (e: ExpectedValueConfig) (s: ChainState) : float =
         let mutable nearest = System.Double.PositiveInfinity
+        let mutable goalSide = 0
+        let ball = MatchMath.distanceToGoal s.Side s.BallX s.BallY
 
-        for struct (_, ox, oy) in s.OppPos do
+        for struct (slot, ox, oy) in s.OppPos do
             let d = MatchMath.dist s.BallX s.BallY ox oy
+
+            if
+                not (SlotMask.contains slot s.GoalkeeperSlots)
+                && MatchMath.distanceToGoal s.Side ox oy < ball
+            then
+                goalSide <- goalSide + 1
 
             if d < nearest then
                 nearest <- d
@@ -75,7 +85,15 @@ module Planner =
             then
                 supported <- true
 
-        DecisionValue.held e s.Side s.BallX s.BallY nearest supported
+        DecisionValue.held
+            e
+            s.Side
+            s.BallX
+            s.BallY
+            { GoalSide = goalSide
+              Nearest = nearest
+              Held = s.Held }
+            supported
 
     let private moved
         (motions: struct (int * float<meterPerSecond> * float<meterPerSecond>)[])
@@ -149,7 +167,12 @@ module Planner =
             OurPos = ours
             OppPos = opponents
             OffsideLine = line
-            Horizon = max 0.0<second> (s.Horizon - flight) }
+            Horizon = max 0.0<second> (s.Horizon - flight)
+            Held =
+                if carrier = s.CarrierSlot then
+                    s.Held + float flight
+                else
+                    0.0 }
 
     let private passOf (s: ChainState) distance =
         BallAero.pass s.PassBall s.PassArrivalSpeed s.PassArrivalSpeedGain (float distance)
@@ -241,6 +264,7 @@ module Planner =
         member val Carrier: int[] = [||] with get, set
         member val Line: float[] = [||] with get, set
         member val Horizon: float[] = [||] with get, set
+        member val Held: float[] = [||] with get, set
         member val Visited: uint64[] = [||] with get, set
         member val Parent: int[] = [||] with get, set
         /// 1 pass, 2 shoot, 3 dribble, 4 clear, 5 cross
@@ -283,6 +307,7 @@ module Planner =
             this.Carrier <- sized this.Carrier capacity
             this.Line <- sized this.Line capacity
             this.Horizon <- sized this.Horizon capacity
+            this.Held <- sized this.Held capacity
             this.Visited <- sized this.Visited capacity
             this.Parent <- sized this.Parent capacity
             this.ActKind <- sized this.ActKind capacity
@@ -466,6 +491,7 @@ module Planner =
         arena.Carrier[root] <- carrierSlot
         arena.Line[root] <- r.OffsideLine
         arena.Horizon[root] <- r.Horizon
+        arena.Held[root] <- r.Held
         arena.Parent[root] <- -1
 
         let ourMotionX = r.OurVx
@@ -483,6 +509,7 @@ module Planner =
 
             if i < n then i else -1
 
+        let goal = float (MatchMath.goalX side)
         let hasOppMotion = r.HasOppMotion
         let halfL, halfW = float Pitch.HalfLength, float Pitch.HalfWidth
 
@@ -525,6 +552,7 @@ module Planner =
 
             arena.Line[next] <- if hasOppMotion then deepest * dir else arena.Line[from]
             arena.Horizon[next] <- max 0.0 (arena.Horizon[from] - flight)
+            arena.Held[next] <- arena.Held[from] + flight
             arena.Parent[next] <- from
             next
 
@@ -533,11 +561,20 @@ module Planner =
             let b = st * players
             let bx, by = arena.BallX[st], arena.BallY[st]
             let mutable nearestSq = System.Double.PositiveInfinity
+            let mutable goalSide = 0
+            let ball = (goal - bx) * (goal - bx) + by * by
 
             for i in 0 .. m - 1 do
-                let dx = bx - arena.OppX[b + i]
-                let dy = by - arena.OppY[b + i]
+                let ox, oy = arena.OppX[b + i], arena.OppY[b + i]
+                let dx = bx - ox
+                let dy = by - oy
                 let d2 = dx * dx + dy * dy
+
+                if
+                    (goal - ox) * (goal - ox) + oy * oy < ball
+                    && not (SlotMask.contains oppSlots[i] gk)
+                then
+                    goalSide <- goalSide + 1
 
                 if d2 < nearestSq then
                     nearestSq <- d2
@@ -557,7 +594,15 @@ module Planner =
                     if dx * dx + dy * dy < supportDistSq then
                         supported <- true
 
-            DecisionValue.held e side (bx * 1.0<meter>) (by * 1.0<meter>) nearest supported
+            DecisionValue.held
+                e
+                side
+                (bx * 1.0<meter>)
+                (by * 1.0<meter>)
+                { GoalSide = goalSide
+                  Nearest = nearest
+                  Held = arena.Held[st] }
+                supported
 
         /// What a shot from this state keeps of its chance: the projected opponents pressing the ball and standing in
         /// its lane, by the rule the carrier's own shot uses. A planned shot with nobody in the way was worth far more
@@ -584,7 +629,8 @@ module Planner =
                 if not keeper && DecisionValue.inShotLane e side bx by ox oy then
                     blocked <- blocked + 1
 
-            DecisionValue.shotOpenness e near blocked
+            // He takes a planned ball already turned to the goal; turning is what the pass or the carry buys him.
+            DecisionValue.shotOpenness e near blocked 0.0
 
         /// The intercept race margin in steps, as PassIntercept.margin counts it: the first opponent's step less the
         /// receiver's. A pass is feasible when it is positive, the ball reaching the receiver before any opponent can.
@@ -715,6 +761,7 @@ module Planner =
                             arena.BallX[next] <- arena.OurX[nb + i]
                             arena.BallY[next] <- arena.OurY[nb + i]
                             arena.Carrier[next] <- slot
+                            arena.Held[next] <- 0.0
                             arena.ActKind[next] <- 1
                             arena.ActSlot[next] <- slot
                             arena.ActX[next] <- arena.BallX[next]
@@ -877,11 +924,13 @@ module Planner =
                                     utility
                                     + confidence
                                       * (arena.Reach[st]
-                                         * MatchMath.xGFrom
-                                             e
-                                             (MatchMath.goalAngle side (bx * 1.0<meter>) (by * 1.0<meter>))
-                                             e.ChainFinishing
-                                             (shotOpennessAt st)
+                                         * (e.ShotFollowUp
+                                            + MatchMath.xGFrom
+                                                e
+                                                (MatchMath.goalAngle side (bx * 1.0<meter>) (by * 1.0<meter>))
+                                                goalDistance
+                                                e.ChainFinishing
+                                                (shotOpennessAt st))
                                          - arena.Lost[st]
                                          - rootValues[index])
 
@@ -981,6 +1030,7 @@ module Planner =
         r.OffsideLine <- float s.OffsideLine
         r.Dir <- s.Dir
         r.Horizon <- float s.Horizon
+        r.Held <- s.Held
         r.Confidence <- s.Confidence
         r.GoalkeeperSlots <- s.GoalkeeperSlots
         r.OurGoalkeeperSlots <- s.OurGoalkeeperSlots
@@ -1125,6 +1175,7 @@ module Planner =
           OurMotion = motion frame
           OppMotion = motion oppFrame
           Horizon = ctx.Config.CollectiveAttack.AnticipationHorizon
+          Held = MatchWorld.heldFor world
           Confidence = confidence
           GoalkeeperSlots =
             MatchWorld.activeSlots oppFrame
@@ -1156,6 +1207,7 @@ module Planner =
         root.OffsideLine <- float (MatchWorld.offsideLine world side)
         root.Dir <- MatchMath.goalDirection side
         root.Horizon <- float ctx.Config.CollectiveAttack.AnticipationHorizon
+        root.Held <- MatchWorld.heldFor world
         root.PassArrivalSpeed <- MatchWorld.passArrivalSpeed ctx.Config world side
         root.HasOppMotion <- opponents.Length > 0
 

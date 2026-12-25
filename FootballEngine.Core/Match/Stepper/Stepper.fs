@@ -339,6 +339,8 @@ module Stepper =
         if pendingCount > 0 then
             buffer.Events.RemoveRange(0, pendingCount)
 
+        MatchWorld.trackHolder world
+
         buffer.Flags <- flags
 
         // Most ticks sit in a flow that never counts down or emits; skipping the call spares a tuple and a state copy.

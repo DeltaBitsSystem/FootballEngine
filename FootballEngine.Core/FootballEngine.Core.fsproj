@@ -166,6 +166,7 @@
     <Compile Include="Match\Systems\Ball\Outcome.fs"/>
      <Compile Include="Match\Systems\Ball\Possession.fs"/>
      <Compile Include="Match\Systems\Players\Steering.fs"/>
+     <Compile Include="Match\Systems\Players\Fatigue.fs"/>
      <Compile Include="Match\Systems\ContactDynamics.fs"/>
      <Compile Include="Match\Systems\Players\Perception.fs"/>
     <Compile Include="Match\Systems\Team\InterceptTable.fs"/>

@@ -29,6 +29,8 @@
     <Compile Include="Systems\Ball\StrikeTechniqueTests.fs"/>
     <Compile Include="Systems\Ball\SwingTests.fs"/>
     <Compile Include="Systems\Players\KeeperSaveTests.fs"/>
+    <Compile Include="Systems\Players\CarrierBeliefTests.fs"/>
+    <Compile Include="Systems\Players\FatigueTests.fs"/>
     <Compile Include="Systems\Players\ShotBlockTests.fs"/>
     <Compile Include="Systems\Players\AerialPlayTests.fs"/>
     <Compile Include="Stepper\SchedulerTests.fs"/>

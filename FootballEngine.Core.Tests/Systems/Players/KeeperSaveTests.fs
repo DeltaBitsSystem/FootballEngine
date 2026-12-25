@@ -331,6 +331,68 @@ module KeeperSaveTests =
                   let never, _ = contestAtFeet 1.0
                   Expect.isEmpty never "a carrier with the ball at his feet is never beaten to it")
 
+              testCase "a shot from the byline is met where it passes him, not where it would cross his line" (fun _ ->
+                  let world = MatchFactory.create ctx
+
+                  let keeper =
+                      ctx.AwayLineup.Profiles
+                      |> Array.findIndex (fun p -> p.Role = SlotRole.Goalkeeper)
+
+                  let goalX = float (MatchMath.ownGoalX ClubSide.Away)
+                  let out = MatchMath.goalDirection ClubSide.Away
+                  let frame = world.Away.Frame
+                  // Two metres out and level with the near post; the shot comes from 14 m wide, 3 m from the byline.
+                  frame.PosX[keeper] <- float32 (goalX + 2.0 * out)
+                  frame.PosY[keeper] <- 3.0f
+                  let originX, originY = goalX + 3.0 * out, 14.0
+                  let shooter = ctx.HomeLineup.Profiles[9].Id
+                  let dx, dy = goalX - originX, 0.0 - originY
+                  let length = sqrt (dx * dx + dy * dy)
+
+                  let origin: Vec3 =
+                      { X = originX * 1.0<meter>
+                        Y = originY * 1.0<meter>
+                        Z = 0.0<meter> }
+
+                  MatchWorld.updateBall world (fun b ->
+                      { b with
+                          Control = BallControl.Free
+                          Position =
+                              { b.Position with
+                                  X = origin.X
+                                  Y = origin.Y
+                                  Z = origin.Z } })
+
+                  let impulse =
+                      BallPhysics.createImpulse
+                          shooter
+                          origin
+                          { X = dx / length * 22.0<meterPerSecond>
+                            Y = dy / length * 22.0<meterPerSecond>
+                            Z = 0.0<meterPerSecond> }
+                          { Top = 0.0<radianPerSecond>
+                            Side = 0.0<radianPerSecond>
+                            Roll = 0.0<radianPerSecond> }
+                          None
+                          StrikeKind.Shot
+                          (SimTick.ofSubTicks world.State.Tick)
+                          ExecutionContext.OpenPlay
+
+                  BallPhysics.applyImpulse
+                      world
+                      impulse
+                      (TrajectoryIntent.Struck(shooter, 22.0<meterPerSecond>, Vec2.create origin.X origin.Y, 0.05))
+                      None
+
+                  world.State <-
+                      { world.State with
+                          Tick = world.State.Tick + int (0.3 * float sctx.Clock.SubTicksPerSecond) * 1<subtick> }
+
+                  match KeeperSave.assess sctx world ClubSide.Away with
+                  | KeeperSave.CanReach(_, _, _, _, required, _) ->
+                      Expect.isLessThan required 2.0 "the path runs within two metres of him"
+                  | other -> failtestf "the shot goes past within his reach, got %A" other)
+
               testCase "a keeper gathers a slow loose ball in his box but not a driven one" (fun _ ->
                   let slow, held = contest 1.0 false 2.0
 

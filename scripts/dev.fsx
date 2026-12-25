@@ -118,14 +118,25 @@ let labRun (bin: string) (log: string) (command: string) =
     command.Split(' ', StringSplitOptions.RemoveEmptyEntries)
     |> Array.iter info.ArgumentList.Add
 
-    use child = Process.Start info
-    let errors = child.StandardError.ReadToEndAsync()
-    let! output = child.StandardOutput.ReadToEndAsync() |> Async.AwaitTask
-    let! errors = errors |> Async.AwaitTask
-    child.WaitForExit()
     Directory.CreateDirectory(Path.GetDirectoryName(log: string)) |> ignore
-    File.WriteAllText(log, output + errors)
-    let lines = (output + errors).TrimEnd().Split '\n'
+    // Written line by line, so a run of minutes can be read while it goes.
+    use file = new StreamWriter(log, false, AutoFlush = true)
+    let kept = Collections.Generic.List<string>()
+
+    let keep (line: string) =
+      if not (isNull line) then
+        lock kept (fun () ->
+          kept.Add line
+          file.WriteLine line)
+
+    use child = new Process(StartInfo = info)
+    child.OutputDataReceived.Add(fun e -> keep e.Data)
+    child.ErrorDataReceived.Add(fun e -> keep e.Data)
+    child.Start() |> ignore
+    child.BeginOutputReadLine()
+    child.BeginErrorReadLine()
+    do! child.WaitForExitAsync() |> Async.AwaitTask
+    let lines = kept.ToArray()
 
     let judged =
       lines |> Array.filter (fun line -> line.Contains "FAIL" || line.Contains "PASS")

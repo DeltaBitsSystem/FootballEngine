@@ -11,7 +11,7 @@ open System.Collections.Generic
 /// writes it, so a recorded match is the same match.
 module BeliefAudit =
 
-    /// One possession seen from one distance band: the first carrier decision it made there, what the carrier believed
+    /// One possession seen from one distance band: one of the carrier decisions it made there, what the carrier believed
     /// it was worth, and whether the possession ended in a goal for his side. A possession counts once per band it
     /// passed through: its decisions are many and share one outcome.
     [<Struct>]
@@ -20,6 +20,11 @@ module BeliefAudit =
             Distance: float
             /// MatchMath.angleShare at the spot.
             Share: float
+            /// The spot's own threat, before the men in the way.
+            Open: float
+            GoalSide: int
+            Nearest: float
+            Held: float
             Believed: float
             Scored: bool
         }
@@ -28,13 +33,17 @@ module BeliefAudit =
     /// Finishing, the opponents pressing him and those in the lane), the believed chance and the result.
     [<Struct>]
     type ShotSample =
-        { Distance: float
-          Angle: float
-          Finishing: float
-          Near: int
-          Blocked: int
-          Believed: float
-          Result: ShotResult }
+        {
+            Distance: float
+            Angle: float
+            Finishing: float
+            Near: int
+            Blocked: int
+            /// Radians between where the shooter's body faces and the goal.
+            Turn: float
+            Believed: float
+            Result: ShotResult
+        }
 
     /// One carry a carrier decided on: what its keep belief is read from, the believed chance, and whether his side
     /// still had the ball at his next decision. `Advance` is the metres gained toward goal by then.
@@ -102,6 +111,8 @@ module BeliefAudit =
             Passing: float
             Believed: float
             Completed: bool
+            /// The passer's side has the ball, whoever in it does: what the carrier's belief is about.
+            Kept: bool
             Failure: PassFailure
         }
 
@@ -153,13 +164,15 @@ module BeliefAudit =
         let possessions = ResizeArray<PossessionSample>()
         let shots = ResizeArray<ShotSample>()
         let seen = HashSet<struct (ClubSide * int * int<subtick>)>()
-        // Per side: the possession's first decision in each band, until the possession ends.
+        // Per side: one of the possession's decisions in each band, until the possession ends.
         let pending =
-            [| Dictionary<int, struct (float * float * float)>()
-               Dictionary<int, struct (float * float * float)>() |]
+            [| Dictionary<int, struct (int * PossessionSample)>()
+               Dictionary<int, struct (int * PossessionSample)>() |]
 
         let deciding = Dictionary<PlayerId, ShotSample>()
         let passes = ResizeArray<PassSample>()
+        /// Passes a team-mate touched without controlling, until somebody has the ball.
+        let loose = ResizeArray<struct (ClubSide * PassSample)>()
         let passing = Dictionary<PlayerId, PendingPass>()
         let carries = ResizeArray<CarrySample>()
         let carrying = Dictionary<PlayerId, PendingCarry>()
@@ -177,12 +190,8 @@ module BeliefAudit =
         let index side = if side = ClubSide.Home then 0 else 1
 
         let resolve side scored =
-            for KeyValue(_, struct (distance, share, believed)) in pending[index side] do
-                possessions.Add
-                    { Distance = distance
-                      Share = share
-                      Believed = believed
-                      Scored = scored }
+            for KeyValue(_, struct (_, sample: PossessionSample)) in pending[index side] do
+                possessions.Add { sample with Scored = scored }
 
             pending[index side].Clear()
 
@@ -420,7 +429,7 @@ module BeliefAudit =
                         let bx = float world.State.Ball.Position.X - pass.OriginX
                         let by = float world.State.Ball.Position.Y - pass.OriginY
 
-                        passes.Add
+                        let sample =
                             { Margin = pass.Margin
                               Lofted = pass.Lofted
                               Reach = (bx * lx + by * ly) / max 1e-6 (lx * lx + ly * ly)
@@ -429,14 +438,37 @@ module BeliefAudit =
                               Passing = pass.Passing
                               Believed = pass.Believed
                               Completed = completed
+                              Kept = completed
                               Failure =
                                 if completed then PassFailure.Arrived
                                 elif intercepted then PassFailure.Intercepted
                                 elif stopped then PassFailure.Stopped
                                 elif toucher = passerSide then PassFailure.TouchedByTeammate
                                 else PassFailure.TouchedByOpponent }
+
+                        match passerSide with
+                        | ValueSome side when sample.Failure = PassFailure.TouchedByTeammate ->
+                            loose.Add(struct (side, sample))
+                        | _ -> passes.Add sample
                     | _ -> ()
                 | _ -> ()
+
+            if loose.Count > 0 then
+                let settled =
+                    match world.State.Flow, world.State.Ball.Control with
+                    | MatchFlow.Live, BallControl.Controlled(side, _) -> ValueSome(ValueSome side)
+                    | MatchFlow.Live, _ -> ValueNone
+                    | _ -> ValueSome ValueNone
+
+                match settled with
+                | ValueSome holder ->
+                    for struct (side, sample) in loose do
+                        passes.Add
+                            { sample with
+                                Kept = (holder = ValueSome side) }
+
+                    loose.Clear()
+                | ValueNone -> ()
 
             for pass in passing.Values do
                 let frame = (MatchWorld.team world pass.Side).Frame
@@ -492,9 +524,31 @@ module BeliefAudit =
                         let distance = MatchMath.distanceToGoal side x y
                         let band = bandOf distance
 
-                        if not (pending[index side].ContainsKey band) then
+                        let count =
+                            match pending[index side].TryGetValue band with
+                            | true, struct (n, _) -> n + 1
+                            | _ -> 1
+
+                        // One decision per band and possession, each as likely as any other. Taking the first kept only
+                        // men arriving there, never one who had been standing in front of a set defence for seconds.
+                        let draw = (uint32 (int world.State.Tick) * 2654435761u) >>> 8
+
+                        if draw % uint32 count = 0u then
+                            let guard = DecisionValue.guardAt world side x y (MatchWorld.heldFor world)
+
                             pending[index side][band] <-
-                                struct (distance, MatchMath.angleShare side x y, DecisionValue.threat e side x y)
+                                struct (count,
+                                        { Distance = distance
+                                          Share = MatchMath.angleShare side x y
+                                          Open = DecisionValue.threat e side x y
+                                          GoalSide = guard.GoalSide
+                                          Nearest = guard.Nearest
+                                          Held = guard.Held
+                                          Believed = DecisionValue.threatAgainst e side x y guard
+                                          Scored = false })
+                        else
+                            let struct (_, kept) = pending[index side][band]
+                            pending[index side][band] <- struct (count, kept)
 
                         match proposal.Choice with
                         | DeliverPass target ->
@@ -560,7 +614,7 @@ module BeliefAudit =
 
                         match proposal.Choice with
                         | TakeShot ->
-                            let struct (shotDistance, angle, finishing, near, blocked) =
+                            let struct (shotDistance, angle, finishing, near, blocked, turn) =
                                 PlayerDecision.shotInputs ctx world side slot
 
                             deciding[pid] <-
@@ -569,6 +623,7 @@ module BeliefAudit =
                                   Finishing = finishing
                                   Near = near
                                   Blocked = blocked
+                                  Turn = turn
                                   Believed = PlayerDecision.xGValue ctx world side slot
                                   Result = ShotResult.OffTarget }
                         | ContestDuel ->
@@ -713,4 +768,4 @@ module BeliefAudit =
                    edges[k]
                    edges[k + 1]
                    (inBand |> Array.map _.Believed)
-                   (inBand |> Array.filter _.Completed |> Array.length) |]
+                   (inBand |> Array.filter _.Kept |> Array.length) |]

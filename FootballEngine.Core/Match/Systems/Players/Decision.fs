@@ -11,30 +11,38 @@ module PlayerDecision =
     /// One formula for xG, shared with the shot system: the carrier's belief
     /// and the strike's value must agree, or decisions would chase a different
     /// number than physics delivers.
-    /// What a shot from `slot` is judged on: its distance to goal, the shooter's Finishing, the opponents pressing him
-    /// and those in the lane. The carrier's options and BeliefAudit both read it.
+    /// What a shot from `slot` is judged on: its distance to goal, the goal angle, the shooter's skill at that range, the
+    /// opponents pressing him, those in the lane and how far his body is turned from goal. The carrier's options and
+    /// BeliefAudit both read it.
     let shotInputs
         (ctx: MatchContext)
         (world: World)
         (side: ClubSide)
         (slot: int)
-        : struct (float * float * float * int * int) =
+        : struct (float * float * float * int * int * float) =
         let frame = (MatchWorld.team world side).Frame
         let x, y = MatchWorld.posX frame slot, MatchWorld.posY frame slot
         let e = ctx.Config.ExpectedValue
+        let distance = MatchMath.distanceToGoal side x y
+        let toGoal = atan2 (-(float y)) (float (MatchMath.goalX side) - float x)
+        let turn = toGoal - float frame.BodyFacing[slot]
 
-        struct (MatchMath.distanceToGoal side x y,
+        struct (distance,
                 MatchMath.goalAngle side x y,
-                float (MatchWorld.profileOf ctx side slot).Finishing,
+                DecisionValue.shotSkill ctx.Config.Actions (MatchWorld.profileOf ctx side slot) distance,
                 MatchWorld.opponentsNear world side x y (float e.ShotPressureRadius),
-                DecisionValue.shotBlockers e world side x y)
+                DecisionValue.shotBlockers e world side x y,
+                abs (atan2 (sin turn) (cos turn)))
 
     let xGValue (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : float =
         let e = ctx.Config.ExpectedValue
-        let struct (_, angle, finishing, near, blocked) = shotInputs ctx world side slot
-        MatchMath.xGFrom e angle finishing (DecisionValue.shotOpenness e near blocked)
 
-    let private offsideRiskFromLine (line: float<meter>) (side: ClubSide) (rx: float<meter>) : bool =
+        let struct (distance, angle, finishing, near, blocked, turn) =
+            shotInputs ctx world side slot
+
+        MatchMath.xGFrom e angle distance finishing (DecisionValue.shotOpenness e near blocked turn)
+
+    let offsideRiskFromLine (line: float<meter>) (side: ClubSide) (rx: float<meter>) : bool =
         let dir = MatchMath.goalDirection side
 
         if dir > 0.0 then
@@ -129,8 +137,8 @@ module PlayerDecision =
         else
             Balanced
 
-    /// Ideal-observer judgment degradation: returns the bounded evaluation noise amplitude (on the goal-probability
-    /// scale) for a player given DecisionMaking, Composure under pressure, and cognitive vitality. An ideal 99-stat
+    /// Ideal-observer judgment degradation: returns the bounded evaluation noise amplitude (as a share of
+    /// what is at stake) for a player given DecisionMaking, Composure under pressure, and cognitive vitality. An ideal 99-stat
     /// fresh player evaluates exact expected value (~0 noise); lower stats or high pressure induce human misreads.
     let judgmentDegradation (cfg: IntelligenceConfig) (p: PlayerProfile) (cognitive: float) (pressure: int) : float =
         let dmLoss = MatchMath.clamp01 (1.0 - float p.DecisionMaking / 100.0)
@@ -239,6 +247,7 @@ module PlayerDecision =
                     plan.TargetX
                     plan.TargetY
                     ctx.Config.Actions.PassOwnGoalAreaOverrun
+                    ctx.Config.Actions.PassOwnLineOverrun
             then
                 ValueNone
             else
@@ -330,6 +339,7 @@ module PlayerDecision =
         let offsideLine = MatchWorld.offsideLine world side
 
         let passing = float p.Passing
+        let styleValue = e.StyleValue * DecisionValue.stake e side x y
 
         for s2 in MatchWorld.activeSlots frame do
             match passPlanAndMargin ctx world side slot pparams offsideLine s2 with
@@ -389,17 +399,14 @@ module PlayerDecision =
                         team.Blackboard.OurPhase = PhaseKind.TransitionAttack
                         && float (rx - x) * MatchMath.goalDirection side > 6.0
                     then
-                        0.035
+                        ctx.Config.Intelligence.CounterPassBonus
                     else
                         0.0
 
                 let value =
-                    DecisionValue.pass e side completion x y rx ry
+                    DecisionValue.pass e side completion x y rx ry (DecisionValue.guardAt world side rx ry 0.0)
                     + spaceBonus
-                    + comboBonus
-                    + layoffBonus
-                    + counterUrgency
-                    + e.StyleValue * style
+                    + styleValue * (style + comboBonus + layoffBonus + counterUrgency)
 
                 options.Add(value, 1, s2)
             | ValueNone -> ()
@@ -457,7 +464,6 @@ module PlayerDecision =
         let mem = team.Memory.[slot]
 
         let pressure = MatchWorld.opponentsNear world side x y 4.0
-        let distToGoal = MatchMath.distanceToGoal side x y
         let attacking = phase = PhaseKind.Attacking || phase = PhaseKind.TransitionAttack
         let inOwnThird = float x * dir < -20.0
 
@@ -487,18 +493,12 @@ module PlayerDecision =
             | _ -> 0.0
 
         let xg = xGValue ctx world side slot
-
-        let facingGoal =
-            let toGoal = atan2 (-(float y)) (float (MatchMath.goalX side) - float x)
-            let facing = float frame.BodyFacing.[slot]
-            abs (atan2 (sin (toGoal - facing)) (cos (toGoal - facing))) <= e.ShotTurnLimit
+        let stake = DecisionValue.stake e side x y
+        let guard = DecisionValue.guardAt world side x y (MatchWorld.heldFor world)
+        let styleValue = e.StyleValue * stake
 
         // Style moves a choice only between options of near-equal value; the value itself decides who shoots.
-        if
-            distToGoal < float e.ShotMaximumDistance
-            && xg >= e.ShotMinimumChance
-            && facingGoal
-        then
+        if xg >= e.ShotMinimumChance then
             let style =
                 e.StyleShotBravery * (bravery - 0.5)
                 + e.StyleFlair * ((float p.Flair - 60.0) / 100.0)
@@ -506,7 +506,7 @@ module PlayerDecision =
                 + riskShift
 
             hasShot <- true
-            shotUtility <- xg + e.StyleValue * style + shotArchBias
+            shotUtility <- xg + e.ShotFollowUp + styleValue * (style + shotArchBias)
 
         passOptionsInto ctx world side slot options
         options.ReverseFrom 0
@@ -528,8 +528,8 @@ module PlayerDecision =
             let style = channelBias + e.StyleCrossWidth * float team.Directive.Params.Width
 
             options.InsertFirst(
-                DecisionValue.cross e ctx.Config.Actions side crossing x y
-                + e.StyleValue * style,
+                DecisionValue.cross e ctx.Config.Actions side crossing x y guard
+                + styleValue * style,
                 5,
                 -1
             )
@@ -596,10 +596,8 @@ module PlayerDecision =
                 | ReceptionIntent.PlainTrap -> 0.0
 
         options.InsertFirst(
-            DecisionValue.carry e side keep x y
-            + e.StyleValue * carryStyle
-            + carryArchBias
-            + receptionCarryAdj,
+            DecisionValue.carry e side keep x y guard
+            + styleValue * (carryStyle + carryArchBias + receptionCarryAdj),
             3,
             -1
         )
@@ -649,21 +647,24 @@ module PlayerDecision =
                             )
                             |> ignore
 
-                        options.Utility[index] <- options.Utility[index] + ctx.Config.ExpectedValue.StyleValue * bias
+                        options.Utility[index] <- options.Utility[index] + styleValue * bias
         | _ -> ()
 
         // Ideal-observer -> stat degradation: apply bounded deterministic judgment noise scaled by DecisionMaking,
         // Composure under pressure, and fatigue so low-stat or stressed players make realistic human misreads.
-        let noiseAmp = judgmentDegradation iCfg p cognitive pressure
+        let noiseAmp = stake * judgmentDegradation iCfg p cognitive pressure
 
         if noiseAmp > 1e-6 then
+            // What he misreads he goes on misreading until he has had the ball long enough to look again. Drawn afresh at
+            // every decision, sooner or later one look made the shot from 22 m seem right, and he took it.
+            let look =
+                let held = tick - world.State.Ball.HeldSince
+                world.State.Ball.HeldSince + held / iCfg.MisreadDuration * iCfg.MisreadDuration
+
             for index in 0 .. options.Count - 1 do
                 let code = options.Code.[index]
-                let u = deterministicUnitNoise tick slot code options.Target.[index]
-                // Shot xG lives on a tighter absolute scale than open-play passes/carries, so damp shot noise by half
-                // to prevent low-xG long shots from being hallucinated as high-probability tap-ins.
-                let scale = if code = 2 then 0.5 else 1.0
-                options.Utility.[index] <- options.Utility.[index] + u * noiseAmp * scale
+                let u = deterministicUnitNoise look slot code options.Target.[index]
+                options.Utility.[index] <- options.Utility.[index] + u * noiseAmp
 
         plan.Cognitive <- cognitive
         plan.Pressure <- pressure

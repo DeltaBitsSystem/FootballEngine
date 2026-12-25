@@ -239,7 +239,7 @@ module KeeperReport =
                                 f.ReactedAt <- elapsed
                                 f.FirstRequired <- required
                                 f.FirstReach <- reach
-                            | KeeperSave.CanReach(_, _, _, required, _) when Double.IsNaN f.ReactedAt ->
+                            | KeeperSave.CanReach(_, _, _, _, required, _) when Double.IsNaN f.ReactedAt ->
                                 f.ReactedAt <- elapsed
                                 f.FirstRequired <- required
                                 f.FirstReach <- nan

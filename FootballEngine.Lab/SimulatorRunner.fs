@@ -27,6 +27,9 @@ module SimulatorRunner =
     let private session (systems: SystemSpec list) (cfg: BalanceConfig) (seed: uint64) =
         sessionOf systems (corpusContext cfg seed) seed
 
+    /// A corpus match at its kick-off, for a tool that advances it itself.
+    let openSession (cfg: BalanceConfig) (seed: uint64) : MatchSession = session Scheduler.systems cfg seed
+
     /// A whole match between the context's lineups, with every event it recorded.
     let runContext (ctx: MatchContext) (seed: uint64) : MatchOutcome =
         match MatchSession.finish (sessionOf Scheduler.systems ctx seed) with

@@ -1,0 +1,37 @@
+# One headless match after two warm-up matches, seed 42, held by `dotnet fsi scripts/dev.fsx perf`.
+# Allocation per system (MB) is machine independent for one build, so the limits sit 10 % over the last
+# measurement: a regression shows, run-to-run noise does not. Lower a limit in the commit that earns it.
+# wall-ms is the whole match on the reference machine (Ryzen 5 5600X); other machines adjust it locally.
+wall-ms 2700
+ContactDynamics 9
+PlayerDecision 1
+TeamPosition 5
+PlayerSteering 1
+BallPossession 3
+PlayerIntent 3
+PlayerPerception 1
+TeamTransition 2
+KeeperSave 1
+AerialPlay 2
+ShotBlock 1
+StoppageRoam 1
+PlayerFatigue 1
+Actions 3
+TeamAttack 2
+BallContact 2
+# Every touch and every announced touch of a carry leaves its evidence for the viewer: the total follows the touches.
+BallFootContact 4
+PlayerDeliberation 3
+RestartController 3
+BallOutcome 1
+TeamPerceive 1
+# RestartPlanning allocates when a restart is planned, about 100 times a match, never per tick: its total
+# follows the number of fouls, corners and throw-ins the balance produces.
+RestartPlanning 2
+TeamEmergent 1
+PlayerReflex 1
+BallDeadFlight 1
+ManagerSystem 1
+RefereeFouls 1
+TeamDecide 1
+RefereeCards 1

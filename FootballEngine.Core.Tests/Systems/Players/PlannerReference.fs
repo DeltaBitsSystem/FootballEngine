@@ -41,13 +41,22 @@ module PlannerReference =
             |> Array.filter (fun (keeper, x, y) -> not keeper && DecisionValue.inShotLane e s.Side bx by x y)
             |> Array.length
 
-        DecisionValue.shotOpenness e near blocked
+        DecisionValue.shotOpenness e near blocked 0.0
 
     let value (e: ExpectedValueConfig) (s: ChainState) : float =
         let mutable nearest = System.Double.PositiveInfinity
 
-        for struct (_, ox, oy) in s.OppPos do
+        let mutable goalSide = 0
+        let ball = MatchMath.distanceToGoal s.Side s.BallX s.BallY
+
+        for struct (slot, ox, oy) in s.OppPos do
             let d = MatchMath.dist s.BallX s.BallY ox oy
+
+            if
+                not (SlotMask.contains slot s.GoalkeeperSlots)
+                && MatchMath.distanceToGoal s.Side ox oy < ball
+            then
+                goalSide <- goalSide + 1
 
             if d < nearest then
                 nearest <- d
@@ -62,7 +71,15 @@ module PlannerReference =
             then
                 supported <- true
 
-        DecisionValue.held e s.Side s.BallX s.BallY nearest supported
+        DecisionValue.held
+            e
+            s.Side
+            s.BallX
+            s.BallY
+            { GoalSide = goalSide
+              Nearest = nearest
+              Held = s.Held }
+            supported
 
     let private moved
         (motions: struct (int * float<meterPerSecond> * float<meterPerSecond>)[])
@@ -136,7 +153,12 @@ module PlannerReference =
             OurPos = ours
             OppPos = opponents
             OffsideLine = line
-            Horizon = max 0.0<second> (s.Horizon - flight) }
+            Horizon = max 0.0<second> (s.Horizon - flight)
+            Held =
+                if carrier = s.CarrierSlot then
+                    s.Held + float flight
+                else
+                    0.0 }
 
     let private passOf (s: ChainState) distance =
         BallAero.pass s.PassBall s.PassArrivalSpeed s.PassArrivalSpeedGain (float distance)
@@ -410,11 +432,13 @@ module PlannerReference =
                                     utility
                                     + s.Confidence
                                       * (reach
-                                         * MatchMath.xGFrom
-                                             e
-                                             (MatchMath.goalAngle state.Side state.BallX state.BallY)
-                                             e.ChainFinishing
-                                             (shotOpenness e (s.Horizon - state.Horizon) state)
+                                         * (e.ShotFollowUp
+                                            + MatchMath.xGFrom
+                                                e
+                                                (MatchMath.goalAngle state.Side state.BallX state.BallY)
+                                                (MatchMath.distanceToGoal state.Side state.BallX state.BallY)
+                                                e.ChainFinishing
+                                                (shotOpenness e (s.Horizon - state.Horizon) state))
                                          - lost
                                          - rootValues[index])
 

@@ -68,7 +68,7 @@ module PlannerEquivalenceTests =
             // Long enough for the 2000 carrier decisions the comparison needs; long balls in the air, kick-offs held
             // until both teams are in their own halves and passes that are now received at the first touch leave
             // the ball at a carrier's feet less of the time.
-            match MatchSession.advanceTo 50000<subtick> session with
+            match MatchSession.advanceTo 65000<subtick> session with
             | Error error -> failtestf "match did not advance: %A" error
             | Ok _ -> ()
 
@@ -165,6 +165,7 @@ module PlannerEquivalenceTests =
                             OurMotion = [||]
                             OppMotion = [||]
                             Horizon = cfg.CollectiveAttack.AnticipationHorizon
+                            Held = 1.5
                             Confidence = 1.0
                             GoalkeeperSlots = SlotMask.add 0 0UL
                             OurGoalkeeperSlots = SlotMask.add 0 0UL

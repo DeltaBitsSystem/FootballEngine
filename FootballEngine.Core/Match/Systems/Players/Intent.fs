@@ -157,7 +157,11 @@ module PlayerIntent =
             let mutable rearDistance = System.Double.MaxValue
 
             for candidate in MatchWorld.activeSlots frame do
-                if candidate <> carrierSlot && frame.SlotRoles.[candidate] <> SlotRole.Goalkeeper then
+                if
+                    candidate <> carrierSlot
+                    && frame.SlotRoles.[candidate] <> SlotRole.Goalkeeper
+                    && (team.Shape.BoxRuns &&& (1UL <<< candidate)) = 0UL
+                then
                     let relativeForward = (float (MatchWorld.posX frame candidate) - carrierX) * dir
 
                     let distance =
@@ -355,12 +359,13 @@ module PlayerIntent =
                 { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
                     ControlRadius = ctx.Config.ContactAction.FootReach }
 
-            let steps =
-                InterceptTable.stepsToReach p ball (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
+            let rolled = InterceptTable.RolledBalls.Rent(p, ball)
+            let steps = rolled.StepsFor(MatchWorld.posX frame slot, MatchWorld.posY frame slot)
+            let struct (meetX, meetY) = rolled.PointAt steps
+            InterceptTable.RolledBalls.Return rolled
 
             if steps < p.MaxSteps then
-                let meet = InterceptTable.ballInertiaPoint p ball steps
-                let struct (x, y) = perceived ctx world side slot (float meet.X) (float meet.Y)
+                let struct (x, y) = perceived ctx world side slot meetX meetY
                 x, y
             else
                 bx, by
