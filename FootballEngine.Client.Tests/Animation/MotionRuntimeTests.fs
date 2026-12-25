@@ -106,7 +106,13 @@ module MotionRuntimeTests =
                       let reception = find true 10 40 |> Option.get
                       Expect.equal reception.Tick 20 "a touch already made is behind"
                       Expect.equal reception.Family MotionFamily.Reception "the touch says what it is"
-                      Expect.floatClose Accuracy.medium (float reception.Power) 6.0 "and how fast the ball leaves"
+
+                      Expect.floatClose
+                          Accuracy.medium
+                          (float (reception.Outgoing.Length()))
+                          6.0
+                          "and how fast the ball leaves"
+
                       Expect.isNone (find true 10 19) "the window closes on its last tick"
                       Expect.isNone (find true 20 40) "a header or an unconfirmed strike is no touch of a foot"
 

@@ -1,5 +1,9 @@
 # A4, first step: captured kicks timed to Core's strike
 
+> Superseded on 2026-12-24. The CMU kicks and the detection of strikes by foot speed described here are gone: the kicks
+> are authored, their touch frame is marked in the clip, and the player turns to the ball's line before he strikes it.
+> See `docs/MATCH_VIEWER_LIFE.md`. What follows records the first version.
+
 Before this change a pass or a shot was drawn as locomotion plus an IK swing of one leg. The torso stayed upright,
 the arms hung, and there was no plant foot or follow-through. Now, when Core announces a strike, the matcher plays a
 captured kick from the CMU data, and the kick's contact frame lands on Core's commit.

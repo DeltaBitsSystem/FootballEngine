@@ -52,6 +52,24 @@ type private RootState =
           Velocity = Vector3.Zero
           Guard = GuardStance.Relaxed }
 
+/// How a man sets himself to kick a ball: which way he has to face and where he has to be when his boot meets it.
+[<Struct>]
+type private KickAddress =
+    {
+        Tick: int
+        /// Which way Core has him facing at the touch, and how far he turns from there.
+        Facing: float32
+        Turn: float32
+        /// How far (m) he moves off Core's place, on the pitch.
+        Shift: Vector3
+    }
+
+    static member None =
+        { Tick = Int32.MinValue / 2
+          Facing = 0.0f
+          Turn = 0.0f
+          Shift = Vector3.Zero }
+
 type private Chain(start: int, joints: int) =
     member val Start = start
     member val Tick = start with get, set
@@ -96,6 +114,11 @@ type private Chain(start: int, joints: int) =
     member val ActionContact = 0.0f with get, set
     /// The task last played, so a strike's own recovery does not start it a second time.
     member val ActionTask = 0UL with get, set
+    /// The kick he is setting himself for or coming out of, and how far he is off Core's root for it at FeetTick and the
+    /// tick before: metres in X and Z, radians in Y, and in W how much of him the kick has.
+    member val Address = KickAddress.None with get, set
+    member val Set = FootReach.None with get, set
+    member val SetBefore = FootReach.None with get, set
     member val Posture = PostureState.Zero with get, set
     member val PostureBefore = PostureState.Zero with get, set
     member val Brace = BraceState.None with get, set
@@ -519,8 +542,62 @@ type MotionMatcher
                 chain.Switched <- true
                 true
 
+    let strikeNotice = int (config.StrikeMinLeadSeconds / animation.TickSeconds)
     let strikeLead = int (config.StrikeLeadSeconds / animation.TickSeconds)
     let touchLead = int (config.TouchLeadSeconds / animation.TickSeconds)
+
+    /// How far he turns from Core's facing to look along the line the ball leaves on.
+    let kickTurn (root: RootState) (touch: BallTouch) =
+        if touch.Outgoing.X * touch.Outgoing.X + touch.Outgoing.Z * touch.Outgoing.Z < 1.0f then
+            0.0f
+        else
+            Math.Clamp(
+                Rotation.wrap (MathF.Atan2(touch.Outgoing.X, touch.Outgoing.Z) - root.Yaw),
+                -config.AddressMaxTurn,
+                config.AddressMaxTurn
+            )
+
+    /// Where the boot meets the ball: Core's point, and for a kick the side of the ball away from where it goes.
+    let contactPoint (touch: BallTouch) =
+        let line = Vector3(touch.Outgoing.X, 0.0f, touch.Outgoing.Z)
+
+        if touch.Family <> MotionFamily.FootStrike || line.LengthSquared() < 1.0f then
+            touch.Point
+        else
+            let toCentre = touch.Centre - touch.Point
+            let across = Vector2(toCentre.X, toCentre.Z).Length()
+            let point = touch.Centre - Vector3.Normalize line * across
+            Vector3(point.X, touch.Point.Y, point.Z)
+
+    /// Core's root with the kick's turn and shift on it.
+    let setRoot (offset: Vector4) (root: RootState) =
+        { root with
+            Position = root.Position + Vector3(offset.X, 0.0f, offset.Z)
+            Yaw = root.Yaw + offset.Y }
+
+    /// Where he has to be at the touch of the kick he is setting himself for.
+    let addressAt (address: KickAddress) (root: RootState) =
+        Vector4(address.Shift.X, address.Turn + Rotation.wrap (address.Facing - root.Yaw), address.Shift.Z, 1.0f)
+
+    /// One tick of setting himself for a kick: there a little before the touch, held through it, and back to Core's root.
+    let settle (chain: Chain) (root: RootState) tick =
+        let address = chain.Address
+        let after = float32 (tick - address.Tick) * animation.TickSeconds
+        chain.SetBefore <- chain.Set
+
+        let struct (seconds, target) =
+            if after <= config.AddressHoldSeconds then
+                struct (-config.AddressSettleSeconds - after, addressAt address root)
+            else
+                struct (config.AddressHoldSeconds + config.AddressReleaseSeconds - after, Vector4.Zero)
+
+        chain.Set <-
+            FootReach.advance
+                animation.TickSeconds
+                (max animation.TickSeconds (seconds + animation.TickSeconds))
+                target
+                Vector4.Zero
+                chain.Set
 
     /// The next strike or reception whose contact falls within the lead from this step.
     let strikeAhead (source: IMotionPlanSource) actor (chain: Chain) =
@@ -539,6 +616,7 @@ type MotionMatcher
                      || touch.Family = MotionFamily.Trap
                      || touch.Family = MotionFamily.Reception)
                     && touch.TaskId <> chain.ActionTask
+                    && touch.Tick - chain.Tick >= strikeNotice
                 then
                     match found with
                     | ValueSome(struct (_, known: BallTouch)) when known.Tick <= touch.Tick -> ()
@@ -548,22 +626,31 @@ type MotionMatcher
 
         found
 
-    /// The captured strike of this foot closest to the swing Core's ball speed asks for and to the speed the
-    /// player arrives at; ties keep the earlier strike, so the choice is a pure function of the inputs. A reception
-    /// is chosen by its approach alone, and only within ReceptionMaxSpeedMismatch of the receiver's speed.
+    /// The kick of this foot closest to the swing Core's ball speed asks for and to the way the player arrives at the
+    /// ball, seen from the line it leaves on; ties keep the earlier one, so the choice is a pure function of the inputs.
+    /// A reception is chosen by its approach alone, and only within ReceptionMaxSpeedMismatch of the receiver's speed.
     let chooseStrike source actor (chain: Chain) foot (touch: BallTouch) =
-        let swing = touch.Power / config.StrikeBallPerFootSpeed
+        let swing = touch.Outgoing.Length() / config.StrikeBallPerFootSpeed
+        let kick = touch.Family = MotionFamily.FootStrike
 
         let family =
-            if touch.Family = MotionFamily.FootStrike then
+            if kick then
                 MotionFamily.FootStrike
             else
                 MotionFamily.Reception
 
-        let arriving =
+        let speed =
             match rootAt source actor (float32 chain.Tick) with
             | ValueSome root -> Vector2(root.Velocity.X, root.Velocity.Z).Length()
             | ValueNone -> 0.0f
+
+        let arriving =
+            match rootAt source actor (float32 touch.Tick) with
+            | ValueSome root when kick ->
+                let line = root.Yaw + kickTurn root touch
+                let local = MotionFeatures.toLocal line root.Velocity
+                Vector2(local.X, local.Z)
+            | _ -> Vector2.Zero
 
         let mutable best = -1
         let mutable bestCost = Single.MaxValue
@@ -572,23 +659,73 @@ type MotionMatcher
             let strike = features.Strikes[index]
 
             if strike.Foot = foot && strike.Family = family then
-                let approach = features.Speed[(strike.Entry + strike.Contact) / 2]
-                let mismatch = abs (approach - arriving)
-
                 let cost =
-                    if family = MotionFamily.Reception then
+                    if kick then
+                        max 0.0f (abs (strike.FootSpeed - swing) - config.StrikeSwingTolerance)
+                        + config.StrikeApproachWeight * Vector2.Distance(strike.Approach, arriving)
+                    else
+                        let mismatch = abs (features.Speed[(strike.Entry + strike.Contact) / 2] - speed)
+
                         if mismatch <= config.ReceptionMaxSpeedMismatch then
                             mismatch
                         else
                             Single.MaxValue
-                    else
-                        abs (strike.FootSpeed - swing) + config.StrikeApproachWeight * mismatch
 
                 if cost < bestCost then
                     best <- index
                     bestCost <- cost
 
         best
+
+    /// How he sets himself for a kick: turned to the line the ball leaves on, and moved so that it lies where the clip's
+    /// boot meets it. The legs then keep the clip's shape instead of stretching after the ball.
+    let addressFor source actor (chain: Chain) (scratch: EvalScratch) (strike: MotionStrike) (touch: BallTouch) =
+        let mutable plan = template
+
+        match rootAt source actor (float32 touch.Tick) with
+        | ValueSome root when tryPlan source actor chain.Tick &plan ->
+            let seconds =
+                float32 (touch.Tick - chain.Tick) * animation.TickSeconds
+                - config.AddressSettleSeconds
+
+            let stature = plan.Root.Morphology.Height / 1.8f
+            let most = max 0.0f seconds * config.AddressTurnRate
+            let turn = Math.Clamp(kickTurn root touch, -most, most)
+            let yaw = root.Yaw + turn
+            MotionFeatures.framePose db rig nodes stature strike.Contact scratch.GoalLocal
+            MotionFeatures.forward rig scratch.GoalLocal scratch.GoalWorld
+            let leg = leg strike.Foot
+            let ankle = scratch.GoalWorld[leg.End]
+
+            let sole =
+                FootReach.sole
+                    config.BootLength
+                    config.BootHalfWidth
+                    config.BootContactHeight
+                    stature
+                    (yaw + FootContact.yaw leg ankle)
+                    (contactPoint touch)
+                    touch.Centre
+
+            let played =
+                MotionFeatures.toWorld root.Position.X root.Position.Z yaw (FootContact.place leg ankle stature)
+
+            let away = Vector3(sole.X - played.X, 0.0f, sole.Z - played.Z)
+
+            let furthest =
+                min (config.AddressMaxShift * stature) (max 0.0f seconds * config.AddressShiftRate)
+
+            let distance = away.Length()
+
+            { Tick = touch.Tick
+              Facing = root.Yaw
+              Turn = turn
+              Shift =
+                if distance > furthest then
+                    away * (furthest / distance)
+                else
+                    away }
+        | _ -> KickAddress.None
 
     /// Rate that brings `frame` to the strike's contact frame exactly at Core's commit.
     let strikeRate (chain: Chain) (strike: MotionStrike) =
@@ -602,33 +739,47 @@ type MotionMatcher
     /// Plays a strike in place of the search: entered when one is ahead, warped onto its contact, and left
     /// after the follow-through, when the search takes over again through the usual inertialized switch.
     /// Returns whether the action owns this step, and whether it switched clips.
-    let actionStep source actor (chain: Chain) =
-        if chain.Action >= 0 then
-            let strike = features.Strikes[chain.Action]
+    let actionStep (scratch: EvalScratch) source actor (chain: Chain) =
+        let follow () =
+            chain.Rate <- strikeRate chain features.Strikes[chain.Action]
+            struct (true, false)
 
-            if chain.Frame < float32 strike.Exit then
+        let playing =
+            chain.Action >= 0 && chain.Frame < float32 features.Strikes[chain.Action].Exit
+
+        // Once he has played this ball the next one may cut its follow-through short: a ball taken down is passed on.
+        if
+            playing
+            && (float32 chain.Tick - chain.ActionContact) * animation.TickSeconds
+               <= config.AddressHoldSeconds
+        then
+            follow ()
+        else
+            let next =
+                match strikeAhead source actor chain with
+                | ValueSome(struct (foot, touch)) -> struct (chooseStrike source actor chain foot touch, foot, touch)
+                | ValueNone -> struct (-1, 0, chain.Balls[0])
+
+            match next with
+            | struct (index, _, touch) when index >= 0 ->
+                let strike = features.Strikes[index]
+                let need = float32 (touch.Tick - chain.Tick) * framesPerTick
+                let lead = min need (float32 (strike.Contact - strike.Entry))
+                switchTo chain (strike.Contact - int (MathF.Round lead))
+                Interlocked.Increment(&strikes) |> ignore
+                chain.Action <- index
+                chain.ActionContact <- float32 touch.Tick
+                chain.ActionTask <- touch.TaskId
+
+                if touch.Family = MotionFamily.FootStrike then
+                    chain.Address <- addressFor source actor chain scratch strike touch
+
                 chain.Rate <- strikeRate chain strike
-                struct (true, false)
-            else
+                struct (true, true)
+            | _ when playing -> follow ()
+            | _ ->
                 chain.Action <- -1
                 struct (false, false)
-        else
-            match strikeAhead source actor chain with
-            | ValueSome(struct (foot, touch)) ->
-                match chooseStrike source actor chain foot touch with
-                | index when index >= 0 ->
-                    let strike = features.Strikes[index]
-                    let need = float32 (touch.Tick - chain.Tick) * framesPerTick
-                    let lead = min need (float32 (strike.Contact - strike.Entry))
-                    switchTo chain (strike.Contact - int (MathF.Round lead))
-                    Interlocked.Increment(&strikes) |> ignore
-                    chain.Action <- index
-                    chain.ActionContact <- float32 touch.Tick
-                    chain.ActionTask <- touch.TaskId
-                    chain.Rate <- strikeRate chain strike
-                    struct (true, true)
-                | _ -> struct (false, false)
-            | ValueNone -> struct (false, false)
 
     let step (scratch: EvalScratch) source actor (chain: Chain) =
         let advanced =
@@ -643,7 +794,7 @@ type MotionMatcher
         let exhausted = float32 continuing + horizon >= float32 (clipLast (int chain.Frame))
         chain.Frame <- min advanced (float32 (clipLast (int chain.Frame)))
 
-        let struct (acting, actionSwitched) = actionStep source actor chain
+        let struct (acting, actionSwitched) = actionStep scratch source actor chain
 
         // A leg about to meet the ball finishes the swing it is on.
         let touching =
@@ -778,7 +929,15 @@ type MotionMatcher
 
         let struct (seconds, offset, lunge) =
             if ball.Tick >= tick then
-                match rootAt source actor (float32 ball.Tick) with
+                let standsAt =
+                    rootAt source actor (float32 ball.Tick)
+                    |> ValueOption.map (fun root ->
+                        if ball.Tick = chain.Address.Tick then
+                            setRoot (addressAt chain.Address root) root
+                        else
+                            root)
+
+                match standsAt with
                 | ValueNone -> struct (config.TouchRecoverSeconds, Vector4.Zero, Vector4.Zero)
                 | ValueSome root ->
                     let seconds = float32 (ball.Tick - tick + 1) * dt
@@ -813,7 +972,7 @@ type MotionMatcher
                             config.BootContactHeight
                             stature
                             (root.Yaw + yaw)
-                            ball.Point
+                            (contactPoint ball)
                             ball.Centre
 
                     let leg = leg foot
@@ -867,7 +1026,9 @@ type MotionMatcher
     let feet source actor (chain: Chain) (scratch: EvalScratch) tick (goals: FootGoal[]) =
         match rootAt source actor (float32 tick) with
         | ValueNone -> false
-        | ValueSome root ->
+        | ValueSome core ->
+            settle chain core tick
+            let root = setRoot chain.Set.Offset core
             let time = float32 tick
             let mutable plan = template
             tryPlan source actor tick &plan |> ignore
@@ -1017,7 +1178,8 @@ type MotionMatcher
                 if plan.Body.Active && plan.Body.Kind <> BodyKind.Brace then
                     struct (Vector3.Zero, Vector2.Zero)
                 else
-                    struct (acceleration, plan.Gaze)
+                    // A man who kicks a ball looks at it, as his clip does.
+                    struct (acceleration, plan.Gaze * (1.0f - Math.Clamp(chain.Set.Offset.W, 0.0f, 1.0f)))
 
             chain.PostureBefore <- chain.Posture
 
@@ -1157,8 +1319,10 @@ type MotionMatcher
         | _ -> ValueNone
 
     member _.Features = features
+    /// Name of the clip a pose came from; the mirrored ones are numbered after the database's own.
+    member _.ClipName(clip: int) = db.Clips[clip].Name
     member _.Searches = searches
-    /// Captured strikes entered on Core's announcement, for the corpus meter.
+    /// Kicks and receptions entered on Core's announcement, for the corpus meter.
     member _.Strikes = strikes
     /// Costs of the latest search step: continuing, best candidate, and whether continuing was impossible.
     member _.LastSearch = struct (lastStay, lastBest, lastForced)
@@ -1202,6 +1366,13 @@ type MotionMatcher
         match main with
         | ValueNone -> ValueNone
         | ValueSome main ->
+            // Everything below is posed on the root the kick has turned and moved, and handed back on Core's.
+            let set =
+                FootReach.offsetBetween animation.TickSeconds main.SetBefore main.Set time.Fraction
+
+            let coreFacing = facing
+            let facing = facing + set.Y
+            let rootPosition = rootPosition + Vector3(set.X, 0.0f, set.Z)
             let mainLocal = evalScratch.MainLocal
             let mainFrame = frameAt main now
             poseInto main mainFrame now stature mainLocal
@@ -1970,6 +2141,16 @@ type MotionMatcher
             | ValueSome(struct (arm, effector, goal, weight)) ->
                 BodyFall.solveArmBlended rig world actor effector arm goal weight
             | ValueNone -> ()
+
+            if set <> Vector4.Zero then
+                let onCore =
+                    Matrix4x4.CreateRotationY set.Y
+                    * Matrix4x4.CreateTranslation(
+                        Vector3.Transform(Vector3(set.X, 0.0f, set.Z), Matrix4x4.CreateRotationY -coreFacing)
+                    )
+
+                for node = 0 to world.Length - 1 do
+                    world[node] <- world[node] * onCore
 
             let inverseBind =
                 match body with

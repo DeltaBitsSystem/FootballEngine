@@ -170,7 +170,7 @@ module MotionMatchingTests =
           Tick = tick
           Point = point
           Centre = point + Vector3(0.1f, 0.03f, 0.0f)
-          Power = power }
+          Outgoing = Vector3(power, 0.0f, 0.0f) }
 
     let private steady speed =
         Path(400, (fun _ -> speed), (fun _ -> 0.0f), Vector2.Zero)
@@ -808,6 +808,74 @@ module MotionMatchingTests =
                               $"contact frame {played.Contact}, played {pose.Frame} at the commit"
 
                           Expect.equal matcher.Strikes 1L "one announcement, one kick")
+              testCase
+                  "the ball's speed and line choose the kick, and the boot meets the ball under upright hips"
+                  (fun _ ->
+                      let rig, _ = loaded.Force()
+                      let commit = 240
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+
+                      for speed in [ 0.0f; 3.0f; 5.5f ] do
+                          for power, kind in [ 9.0f, "pass"; 16.0f, "firm"; 26.0f, "drive" ] do
+                              for degrees in [ 0.0f; 80.0f; -80.0f; 130.0f ] do
+                                  let matcher = matcher ()
+                                  let path = steady speed
+                                  let line = degrees * MathF.PI / 180.0f
+                                  let outgoing = Vector3(MathF.Cos line, 0.0f, MathF.Sin line) * power
+
+                                  let touch =
+                                      { touchAt path commit 1 MotionFamily.FootStrike power with
+                                          Outgoing = outgoing }
+
+                                  let source = path.SourceWith [| touch |]
+                                  let name = $"{speed} m/s, {power} m/s at {degrees} degrees"
+
+                                  // A quarter of a second before the touch the body is already on its way round.
+                                  for time in commit - 60 .. commit do
+                                      evaluate matcher path source actor (float time) scratch palette |> ignore
+
+                                  let pose, rootPosition, facing =
+                                      evaluate matcher path source actor (float commit) scratch palette
+
+                                  let clip = matcher.ClipName pose.Clip
+                                  Expect.stringStarts clip kind $"{name}: played {clip}"
+
+                                  let place (point: Vector3) =
+                                      Vector3.Transform(point, Matrix4x4.CreateRotationY facing) + rootPosition
+
+                                  let ankle = scratch.World[rig.RightLeg.End]
+
+                                  let boot =
+                                      [| rig.RightLeg.Socket; rig.RightLeg.BallSocket |]
+                                      |> Array.map (fun socket ->
+                                          Vector3.Distance(
+                                              place (ankle.Translation + Vector3.TransformNormal(socket, ankle)),
+                                              touch.Centre
+                                          ))
+                                      |> Array.min
+
+                                  Expect.isLessThan boot 0.24f $"{name}: the boot is on the ball"
+
+                                  let hips = scratch.World[rig.RightLeg.Upper].Translation.Y
+                                  Expect.isGreaterThan hips 0.8f $"{name}: hips {hips:F2} m up"
+
+                                  let across =
+                                      scratch.World[rig.LeftLeg.Upper].Translation
+                                      - scratch.World[rig.RightLeg.Upper].Translation
+
+                                  let ahead =
+                                      Vector3.TransformNormal(
+                                          Vector3.Cross(across, Vector3.UnitY),
+                                          Matrix4x4.CreateRotationY facing
+                                      )
+
+                                  let off =
+                                      Vector3.Dot(Vector3.Normalize ahead, Vector3.Normalize outgoing) |> MathF.Acos
+
+                                  // A clip played right across the body leaves its hips up to 48 degrees open; unturned they
+                                  // would be 80 or 130 off.
+                                  Expect.isLessThan off 0.9f $"{name}: the hips face the ball's line, {off:F2} rad off")
               yield!
                   [ for speed, foot, expectPlayed in
                         [ 0.0f, 1, true; 1.5f, 0, true; 3.0f, 1, true; 5.5f, 0, true; 8.5f, 1, false ] ->
@@ -888,7 +956,7 @@ module MotionMatchingTests =
                                Tick = commit
                                Point = ball - Vector3(0.1f, 0.03f, 0.0f)
                                Centre = ball
-                               Power = 4.0f } |]
+                               Outgoing = Vector3(4.0f, 0.0f, 0.0f) } |]
 
                   let source = path.SourceWith touches
                   let scratch = PoseScratch rig

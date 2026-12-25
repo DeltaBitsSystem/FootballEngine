@@ -64,9 +64,11 @@ replace it through the same pipeline.
 - Trials, per-file SHA-256 of the raw ASF/AMC inputs and descriptions: `Tools/MatchViewer3D/Mocap/cmu-selection.txt`,
   `cmu-manifest.json`, `cmu-trials.json`. Each clip in the database also carries its CMU trial id as its source.
 - Output hash, per-clip statistics and coverage: `Tools/MatchViewer3D/Mocap/motion-db-report.json`.
-- Mirrored kicks: at load time the matcher appends every clip of the `kick` family reflected across the body's
-  sagittal plane, named `<clip>~mirror`, so either foot can strike. These are derived from the same CMU trials and
-  carry the same terms; they are never written to disk.
+- Authored kicks: the 39 clips `drive*`, `firm*` and `pass*` (family `kick`) are original FootballEngine motion, not
+  capture. `Tools/MatchViewer3D/Mocap/author_kick.py` keys instep drives and side-foot passes in the same Blender
+  pipeline, for each pace and side a player arrives at the ball from. They replaced the CMU kicks, of which none is
+  left in the database. At load time the matcher appends each one reflected across the body's sagittal plane, named
+  `<clip>~mirror`, so either foot can strike; the reflections are never written to disk.
 - Authored runs: the six clips `jog_30`, `jog_40` and `run_55` to `run_85` (3 to 8.5 m/s) are original
   FootballEngine motion, not capture. `Tools/MatchViewer3D/Mocap/author_run.py` keys them in Blender on the player rig
   (IK legs aimed at foot empties, keyed trunk and arms, a visual-keying bake) from published running and sprint

@@ -20,11 +20,13 @@ The live viewer shows the match one second behind the engine. That second lets a
 
 The engine publishes two things only for the viewer. `Match/Simulator/Attention.fs` says where each player looks: at the ball, over a shoulder, at the nearest rival or up the pitch when he carries it. `GuardConfig` says when a defender or a keeper goes low and ready. Neither draws from a random stream of the match.
 
+The engine lets a man strike the ball whichever way he faces: on 2026-12-24, over 113 kicks of four matches, half of them left at more than 80 degrees from his chest. So the viewer has him set himself first. Over the last half second before the touch he turns to the line the ball will leave on and moves up to 40 cm, so that it lies where the clip's boot meets it, and half a second later he is back on the engine's root. `MotionMatching.fs` picks one of 39 kicks by the speed of the ball and by the side and pace he arrives from: a pass with the side of the foot, a driven one, or a shot with the instep. The `Address*` and `Strike*` values of `MotionMatchingConfig.fs` hold the times and limits.
+
 A player with nothing to do stands up straight: legs almost straight, weight on one leg and then the other, hands at his sides or on his hips. Each man keeps his own timing. When he defends he goes back to a ready crouch. `CarriageConfig` in `FootballEngine.App/Animation/Carriage.fs` holds the angles and times.
 
 Turning has a cost in the engine itself: a player at a sprint cannot turn as fast as one who stands, so he brakes before a sharp turn. That does change play, and `MovementConfig` in `BalanceConfig.fs` holds the rates.
 
-The motion database, `motion-db.bin`, mixes motion capture with clips keyed for this project: runs, walks, sideways and backward steps, turns, starts, stops, guards and keeper footwork. `FootballEngine.Client/Assets/MatchViewer/LICENSES.md` lists which is which.
+The motion database, `motion-db.bin`, mixes motion capture with clips keyed for this project: runs, walks, sideways and backward steps, turns, starts, stops, guards, kicks and keeper footwork. `FootballEngine.Client/Assets/MatchViewer/LICENSES.md` lists which is which.
 
 ## The ball
 
@@ -64,6 +66,7 @@ A number does not replace looking. `FootballEngine.Client --viewer-scenes <folde
 ## What is missing
 
 * The eyes do not move on their own: the player rig has no eye bones, so a glance is the head and the shoulders.
-* In about one kick in four the ball is more than 15 cm behind the hips when it is struck. The engine chooses the moment of contact and the pose follows.
+* The engine chooses where the ball is struck. When that is more than 40 cm from where a man could kick it, his leg reaches for the rest and his hips sink.
+* A ball taken down and struck by the same foot within a quarter of a second leaves no time for a backswing, and the knee jerks. It was 2 kicks in 113.
 * Nobody has judged the sounds with a panel of listeners. The tests check that they are whole, never clip and loop without a seam.
 * Players do not celebrate a goal or protest a decision with their bodies.

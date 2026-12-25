@@ -46,7 +46,7 @@ type MotionFeatures =
         /// Whether the capture has a foot down (left, right per frame), judged on whichever end of the boot is lowest: a
         /// walker's push-off is still a stance, though his midfoot left the grass long before.
         Down: bool[]
-        /// Strikes in the action families, ordered by clip and contact frame.
+        /// Kicks and receptions, ordered by clip and contact frame.
         Strikes: MotionStrike[]
     }
 
@@ -117,18 +117,11 @@ module MotionFeatures =
                     phase[frame] <- value - MathF.Floor value
                     rate[frame] <- perFrame
 
-    let internal drivenNodes (db: MotionDatabase) (rig: RigDefinition) =
+    let drivenNodes (db: MotionDatabase) (rig: RigDefinition) =
         db.DrivenJoints |> Array.map (fun name -> Array.IndexOf(rig.Names, name))
 
     /// Joint-local pose of a database frame at the given stature; undriven joints keep their bind.
-    let internal framePose
-        (db: MotionDatabase)
-        (rig: RigDefinition)
-        (nodes: int[])
-        stature
-        frame
-        (local: RigLocalPose[])
-        =
+    let framePose (db: MotionDatabase) (rig: RigDefinition) (nodes: int[]) stature frame (local: RigLocalPose[]) =
         for node = 0 to rig.Bind.Length - 1 do
             local[node] <-
                 { rig.Bind[node] with
@@ -143,7 +136,7 @@ module MotionFeatures =
             { local[rig.Pelvis] with
                 Translation = db.Pelvis[frame] * stature }
 
-    let internal forward (rig: RigDefinition) (local: RigLocalPose[]) (world: Matrix4x4[]) =
+    let forward (rig: RigDefinition) (local: RigLocalPose[]) (world: Matrix4x4[]) =
         for node = 0 to rig.Bind.Length - 1 do
             let pose = local[node]
 
@@ -721,73 +714,47 @@ module MotionFeatures =
             let index = MotionFeatureIndex.create d values candidates chunkSize groupSize
 
             let strikes =
-                let families = Set.ofArray config.StrikeFamilies
                 let receptions = Set.ofArray config.ReceptionFamilies
-                let separation = int (config.StrikeSeparationSeconds * float32 db.RateHz)
                 let lead = int (config.StrikeLeadSeconds * float32 db.RateHz)
                 let follow = int (config.StrikeFollowSeconds * float32 db.RateHz)
 
+                let footSpeed frame foot =
+                    (soles[(frame + 1) * 2 + foot] - soles[(frame - 1) * 2 + foot]).Length()
+                    / (2.0f * dt)
+
                 [| for clipIndex = 0 to db.Clips.Length - 1 do
                        let clip = db.Clips[clipIndex]
+                       let kick = clip.Family = config.StrikeFamily
 
-                       if families.Contains clip.Family then
-                           let first, last = clip.Start + 1, clip.Start + clip.Count - 2
-
-                           let footSpeed frame foot =
-                               (soles[(frame + 1) * 2 + foot] - soles[(frame - 1) * 2 + foot]).Length()
-                               / (2.0f * dt)
-
-                           for foot = 0 to 1 do
-                               let planted frame =
-                                   (int db.Contacts[frame] >>> (1 - foot)) &&& 1 = 1
-
-                               let mutable lastContact = ValueNone
-
-                               let swingHeight frame foot =
-                                   let mutable highest = 0.0f
-
-                                   for at = max clip.Start (frame - lead) to min last (frame + follow) do
-                                       highest <- max highest soles[at * 2 + foot].Y
-
-                                   highest
-
-                               for frame = first + 1 to last - 1 do
-                                   let v = footSpeed frame foot
-
-                                   if
-                                       v >= config.StrikeMinFootSpeed
-                                       && v >= footSpeed (frame - 1) foot
-                                       && v > footSpeed (frame + 1) foot
-                                       && planted frame
-                                       && soles[frame * 2 + foot].Y <= config.StrikeMaxContactHeight
-                                       && swingHeight frame foot <= config.StrikeMaxSwingHeight
-                                       && (match lastContact with
-                                           | ValueSome previous -> frame - previous >= separation
-                                           | ValueNone -> true)
-                                   then
-                                       lastContact <- ValueSome frame
-
-                                       yield
-                                           { Family = MotionFamily.FootStrike
-                                             Clip = clipIndex
-                                             Entry = max clip.Start (frame - lead)
-                                             Contact = frame
-                                             Exit = min (clip.Start + clip.Count - 1) (frame + follow)
-                                             Foot = foot
-                                             FootSpeed = v }
-
-                       if receptions.Contains clip.Family then
-                           for frame = clip.Start to clip.Start + clip.Count - 1 do
+                       if kick || receptions.Contains clip.Family then
+                           for frame = clip.Start + 1 to clip.Start + clip.Count - 2 do
                                for foot = 0 to 1 do
                                    if (int db.Contacts[frame] >>> (2 + foot)) &&& 1 = 1 then
+                                       let entry = max clip.Start (frame - lead)
+
+                                       let run =
+                                           toLocal
+                                               db.Yaw[frame]
+                                               (Vector3(
+                                                   db.GroundX[frame] - db.GroundX[entry],
+                                                   0.0f,
+                                                   db.GroundZ[frame] - db.GroundZ[entry]
+                                                )
+                                                / (float32 (max 1 (frame - entry)) * dt))
+
                                        yield
-                                           { Family = MotionFamily.Reception
+                                           { Family =
+                                               if kick then
+                                                   MotionFamily.FootStrike
+                                               else
+                                                   MotionFamily.Reception
                                              Clip = clipIndex
-                                             Entry = max clip.Start (frame - lead)
+                                             Entry = entry
                                              Contact = frame
                                              Exit = min (clip.Start + clip.Count - 1) (frame + follow)
                                              Foot = foot
-                                             FootSpeed = 0.0f } |]
+                                             FootSpeed = if kick then footSpeed frame foot else 0.0f
+                                             Approach = Vector2(run.X, run.Z) } |]
                 |> Array.sortBy (fun strike -> strike.Clip, strike.Contact)
 
             { Dimensions = d

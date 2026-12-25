@@ -419,10 +419,10 @@ type MotionRuntime
                       Point =
                         MotionInput.vector (record.ConfirmedPoint |> ValueOption.defaultValue record.PredictedPoint)
                       Centre = MotionInput.vector record.BallCenter
-                      Power =
+                      Outgoing =
                         record.OutgoingVelocity
-                        |> ValueOption.map _.Length()
-                        |> ValueOption.defaultValue 0.0f }
+                        |> ValueOption.map MotionInput.vector
+                        |> ValueOption.defaultValue Vector3.Zero }
 
             // Retired participation still consumes journal sequence without reserving a new actor's limbs.
             cursor <- record.Sequence + 1UL

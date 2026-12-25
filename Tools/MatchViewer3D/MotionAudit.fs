@@ -49,10 +49,19 @@ module MotionAudit =
             |> require
 
         // The matcher appends its mirrored action clips, so a pose's clip number indexes this extended list.
-        let clips =
-            (MotionFeatures.withMirroredActions database rig MatchingConfig.defaultConfig.MirrorFamilies
-             |> require)
-                .Clips
+        let extended =
+            MotionFeatures.withMirroredActions database rig MatchingConfig.defaultConfig.MirrorFamilies
+            |> require
+
+        let clips = extended.Clips
+
+        File.WriteAllLines(
+            Path.Combine(directory, "strikes.csv"),
+            [| "clip,family,foot,speed,left,ahead"
+               for strike in matcher.Features.Strikes do
+                   FormattableString.Invariant
+                       $"{clips[strike.Clip].Name},{strike.Family},{strike.Foot},{strike.FootSpeed:F2},{strike.Approach.X:F2},{strike.Approach.Y:F2}" |]
+        )
 
         let identity =
             { PlannerVersion = MotionIdentity.plannerVersion
@@ -78,6 +87,9 @@ module MotionAudit =
         let headJoint = Array.IndexOf(rig.JointNodes, rig.Head)
         let chestJoint = Array.IndexOf(rig.JointNodes, node "chest")
         let scratch = PoseScratch rig
+        let driven = MotionFeatures.drivenNodes extended rig
+        let clipLocal = Array.zeroCreate<RigLocalPose> rig.Bind.Length
+        let clipWorld = Array.create rig.Bind.Length Matrix4x4.Identity
         let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
         let joints = Dictionary<PlayerId, Vector3[]>()
         let velocities = Dictionary<PlayerId, Vector3[]>()
@@ -100,7 +112,7 @@ module MotionAudit =
         use tasks = new StreamWriter(Path.Combine(directory, "tasks.csv"))
 
         poses.WriteLine
-            "t,actor,speed,course,turn,along,across,clip,rate,switched,groundL,groundR,lowL,lowR,slideL,slideR,body,taskL,taskR,worst,joint,headYaw,headPitch,chestYaw,ballYaw,ballDist,leanAlong,leanAcross,frame,facing,heelLx,heelLy,heelLz,ballLx,ballLy,ballLz,heelRx,heelRy,heelRz,ballRx,ballRy,ballRz,px,pz"
+            "t,actor,speed,course,turn,along,across,clip,rate,switched,groundL,groundR,lowL,lowR,slideL,slideR,body,taskL,taskR,worst,joint,headYaw,headPitch,chestYaw,ballYaw,ballDist,leanAlong,leanAcross,frame,facing,heelLx,heelLy,heelLz,ballLx,ballLy,ballLz,heelRx,heelRy,heelRz,ballRx,ballRy,ballRz,px,pz,hips,chestPitch,clipHips,clipChestPitch"
 
         ball.WriteLine "tick,x,y,z,vx,vy,vz,sx,sy,sz,control,touch,flow"
         tasks.WriteLine "tick,actor,family,effector,phase,task,available,start,commit,ends,px,py,pz,bx,by,bz,out,in"
@@ -173,11 +185,20 @@ module MotionAudit =
                             let at (offset: Vector3) = Vector3.Transform(offset, ankle).Y
                             min (at leg.Socket) (at leg.BallSocket)
 
-                        let forward joint =
+                        let forwardIn (world: Matrix4x4[]) joint =
                             Vector3.TransformNormal(
                                 Vector3.UnitZ,
-                                rig.InverseBind[joint] * scratch.World[rig.JointNodes[joint]]
+                                rig.InverseBind[joint] * world[rig.JointNodes[joint]]
                             )
+
+                        let forward joint = forwardIn scratch.World joint
+
+                        // The clip as it was recorded, to tell what it brings from what the solve makes of it.
+                        MotionFeatures.framePose extended rig driven 1.0f (int pose.Frame) clipLocal
+                        MotionFeatures.forward rig clipLocal clipWorld
+
+                        let pitch (direction: Vector3) =
+                            MathF.Asin(Math.Clamp(-direction.Y, -1.0f, 1.0f))
 
                         let head, chest = forward headJoint, forward chestJoint
                         let mutable centre = Vector3.Zero
@@ -270,7 +291,11 @@ module MotionAudit =
                                number ballR.Y
                                number ballR.Z
                                number root.X
-                               number root.Z |]
+                               number root.Z
+                               number (scratch.World[rig.Pelvis].Translation.Y)
+                               number (pitch chest)
+                               number (clipWorld[rig.Pelvis].Translation.Y)
+                               number (pitch (forwardIn clipWorld chestJoint)) |]
                         )
                         |> poses.WriteLine
                     | ValueNone -> ()

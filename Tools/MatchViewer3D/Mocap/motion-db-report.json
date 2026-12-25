@@ -24,9 +24,9 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 15092110,
- "sha256": "0cc1a33f982238233c0c2bdfe9f66e2be18ff0cb0ff9e2714f53ce284370cda2",
- "frames": 78098,
+ "bytes": 14258235,
+ "sha256": "b078267e20ce6f9907baca7b7d7a2591fe7eb209a3e2a9e5c127722fec315990",
+ "frames": 73750,
  "families": {
   "locomotion": {
    "clips": 94,
@@ -40,13 +40,13 @@
    "clips": 32,
    "frames": 30341
   },
-  "kick": {
-   "clips": 11,
-   "frames": 8833
-  },
   "reach": {
    "clips": 18,
    "frames": 9967
+  },
+  "kick": {
+   "clips": 39,
+   "frames": 4485
   },
   "guard": {
    "clips": 13,
@@ -2305,215 +2305,6 @@
    "description": "short sidestep to right"
   },
   {
-   "trial": "10_01",
-   "family": "kick",
-   "frames": 401,
-   "seconds": 6.683,
-   "rootScale": 1.0148,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0671,
-   "lowestFootMetres": -0.0039,
-   "contactFraction": [
-    0.94,
-    0.761
-   ],
-   "repairedSpikeFrames": 0,
-   "sourceHeadPitchDownDegrees": 21.4,
-   "sourceHeadRollDegrees": -8.5,
-   "meanSpeed": 0.299,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "10_02",
-   "family": "kick",
-   "frames": 295,
-   "seconds": 4.917,
-   "rootScale": 1.0148,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0618,
-   "lowestFootMetres": -0.003,
-   "contactFraction": [
-    0.807,
-    0.658
-   ],
-   "repairedSpikeFrames": 2,
-   "sourceHeadPitchDownDegrees": 21.0,
-   "sourceHeadRollDegrees": -9.5,
-   "meanSpeed": 0.42,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "10_03",
-   "family": "kick",
-   "frames": 181,
-   "seconds": 3.017,
-   "rootScale": 1.0148,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0611,
-   "lowestFootMetres": -0.0097,
-   "contactFraction": [
-    0.558,
-    0.569
-   ],
-   "repairedSpikeFrames": 10,
-   "sourceHeadPitchDownDegrees": 37.3,
-   "sourceHeadRollDegrees": -7.9,
-   "meanSpeed": 1.074,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "10_05",
-   "family": "kick",
-   "frames": 218,
-   "seconds": 3.633,
-   "rootScale": 1.0148,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0567,
-   "lowestFootMetres": -0.0018,
-   "contactFraction": [
-    0.491,
-    0.528
-   ],
-   "repairedSpikeFrames": 6,
-   "sourceHeadPitchDownDegrees": 21.8,
-   "sourceHeadRollDegrees": -7.1,
-   "meanSpeed": 0.962,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "10_06",
-   "family": "kick",
-   "frames": 286,
-   "seconds": 4.767,
-   "rootScale": 1.0148,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0623,
-   "lowestFootMetres": -0.0078,
-   "contactFraction": [
-    0.465,
-    0.497
-   ],
-   "repairedSpikeFrames": 5,
-   "sourceHeadPitchDownDegrees": 31.3,
-   "sourceHeadRollDegrees": -3.2,
-   "meanSpeed": 0.871,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "11_01",
-   "family": "kick",
-   "frames": 299,
-   "seconds": 4.983,
-   "rootScale": 1.0245,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0681,
-   "lowestFootMetres": -0.0104,
-   "contactFraction": [
-    0.729,
-    0.622
-   ],
-   "repairedSpikeFrames": 2,
-   "sourceHeadPitchDownDegrees": 33.7,
-   "sourceHeadRollDegrees": -0.1,
-   "meanSpeed": 0.683,
-   "description": "soccer - kick ball"
-  },
-  {
-   "trial": "143_24",
-   "family": "kick",
-   "frames": 503,
-   "seconds": 8.383,
-   "rootScale": 1.184,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0599,
-   "lowestFootMetres": -0.0143,
-   "contactFraction": [
-    0.636,
-    0.656
-   ],
-   "repairedSpikeFrames": 1,
-   "sourceHeadPitchDownDegrees": 15.5,
-   "sourceHeadRollDegrees": 3.5,
-   "meanSpeed": 0.494,
-   "description": "Kicking"
-  },
-  {
-   "trial": "144_05",
-   "family": "kick",
-   "frames": 1393,
-   "seconds": 23.217,
-   "rootScale": 1.1743,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0532,
-   "lowestFootMetres": -0.0092,
-   "contactFraction": [
-    0.831,
-    0.38
-   ],
-   "repairedSpikeFrames": 7,
-   "sourceHeadPitchDownDegrees": 38.6,
-   "sourceHeadRollDegrees": -0.9,
-   "meanSpeed": 0.465,
-   "description": "Front_Kicking"
-  },
-  {
-   "trial": "144_06",
-   "family": "kick",
-   "frames": 1817,
-   "seconds": 30.283,
-   "rootScale": 1.1743,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0523,
-   "lowestFootMetres": -0.0048,
-   "contactFraction": [
-    0.864,
-    0.488
-   ],
-   "repairedSpikeFrames": 1,
-   "sourceHeadPitchDownDegrees": 34.1,
-   "sourceHeadRollDegrees": 2.0,
-   "meanSpeed": 0.38,
-   "description": "Front_Kicking001"
-  },
-  {
-   "trial": "144_09",
-   "family": "kick",
-   "frames": 1691,
-   "seconds": 28.183,
-   "rootScale": 1.1743,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0627,
-   "lowestFootMetres": -0.0084,
-   "contactFraction": [
-    0.407,
-    0.968
-   ],
-   "repairedSpikeFrames": 61,
-   "sourceHeadPitchDownDegrees": 34.7,
-   "sourceHeadRollDegrees": 3.6,
-   "meanSpeed": 0.376,
-   "description": "Left_Front_Kicking"
-  },
-  {
-   "trial": "144_10",
-   "family": "kick",
-   "frames": 1749,
-   "seconds": 29.15,
-   "rootScale": 1.1743,
-   "maxDirectionErrorDegrees": 0.0,
-   "floorOffsetMetres": 0.0411,
-   "lowestFootMetres": -0.0072,
-   "contactFraction": [
-    0.373,
-    0.934
-   ],
-   "repairedSpikeFrames": 51,
-   "sourceHeadPitchDownDegrees": 34.6,
-   "sourceHeadRollDegrees": 4.8,
-   "meanSpeed": 0.38,
-   "description": "Left_Front_Kicking001"
-  },
-  {
    "trial": "144_11",
    "family": "reach",
    "frames": 1715,
@@ -3270,6 +3061,631 @@
    ]
   },
   {
+   "trial": "driveacross10_62",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.122,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.561,
+   "description": "FootballEngine authored: instep drive at 6.2 m/s, arriving -10 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross120_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 5,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving -120 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross20_06",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.217,
+    0.209
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.543,
+   "description": "FootballEngine authored: instep drive at 0.6 m/s, arriving -20 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross20_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving -20 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross25_22",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.261,
+    0.191
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.974,
+   "description": "FootballEngine authored: instep drive at 2.2 m/s, arriving -25 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross70_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving -70 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveacross80_22",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.261,
+    0.191
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.974,
+   "description": "FootballEngine authored: instep drive at 2.2 m/s, arriving -80 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen130_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving 130 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen30_62",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.122,
+    0.13
+   ],
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.561,
+   "description": "FootballEngine authored: instep drive at 6.2 m/s, arriving 30 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen35_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving 35 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen40_22",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.261,
+    0.191
+   ],
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.974,
+   "description": "FootballEngine authored: instep drive at 2.2 m/s, arriving 40 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen85_42",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.191,
+    0.113
+   ],
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.767,
+   "description": "FootballEngine authored: instep drive at 4.2 m/s, arriving 85 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "driveopen95_22",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.261,
+    0.191
+   ],
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 6.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.974,
+   "description": "FootballEngine authored: instep drive at 2.2 m/s, arriving 95 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firm_06",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.235,
+    0.209
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.543,
+   "description": "FootballEngine authored: driven side-foot pass at 0.6 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firm_20",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.287,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.795,
+   "description": "FootballEngine authored: driven side-foot pass at 2.0 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firm_40",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.209,
+    0.122
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.588,
+   "description": "FootballEngine authored: driven side-foot pass at 4.0 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firm_58",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.139,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.202,
+   "description": "FootballEngine authored: driven side-foot pass at 5.8 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmacross100_40",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.209,
+    0.122
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.588,
+   "description": "FootballEngine authored: driven side-foot pass at 4.0 m/s, arriving -100 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmacross40_58",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.139,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.202,
+   "description": "FootballEngine authored: driven side-foot pass at 5.8 m/s, arriving -40 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmacross50_40",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.209,
+    0.122
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.588,
+   "description": "FootballEngine authored: driven side-foot pass at 4.0 m/s, arriving -50 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmacross70_20",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.287,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.795,
+   "description": "FootballEngine authored: driven side-foot pass at 2.0 m/s, arriving -70 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmopen100_40",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.209,
+    0.122
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.588,
+   "description": "FootballEngine authored: driven side-foot pass at 4.0 m/s, arriving 100 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmopen40_58",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.139,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.202,
+   "description": "FootballEngine authored: driven side-foot pass at 5.8 m/s, arriving 40 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmopen50_40",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.209,
+    0.122
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.588,
+   "description": "FootballEngine authored: driven side-foot pass at 4.0 m/s, arriving 50 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "firmopen70_20",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.287,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.795,
+   "description": "FootballEngine authored: driven side-foot pass at 2.0 m/s, arriving 70 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
    "trial": "guardback_12",
    "family": "guard",
    "frames": 315,
@@ -3934,6 +4350,356 @@
    "touchFrames": [
     [],
     []
+   ]
+  },
+  {
+   "trial": "pass_06",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.252,
+    0.217
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.543,
+   "description": "FootballEngine authored: side-foot pass at 0.6 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "pass_18",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.313,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.616,
+   "description": "FootballEngine authored: side-foot pass at 1.8 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "pass_36",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.235,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.229,
+   "description": "FootballEngine authored: side-foot pass at 3.6 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "pass_55",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.148,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 4.933,
+   "description": "FootballEngine authored: side-foot pass at 5.5 m/s, arriving 0 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passacross100_36",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.235,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.229,
+   "description": "FootballEngine authored: side-foot pass at 3.6 m/s, arriving -100 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passacross110_18",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.313,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.616,
+   "description": "FootballEngine authored: side-foot pass at 1.8 m/s, arriving -110 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passacross50_55",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.148,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 4.933,
+   "description": "FootballEngine authored: side-foot pass at 5.5 m/s, arriving -50 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passacross55_18",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.313,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.616,
+   "description": "FootballEngine authored: side-foot pass at 1.8 m/s, arriving -55 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passacross55_36",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.235,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.229,
+   "description": "FootballEngine authored: side-foot pass at 3.6 m/s, arriving -55 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passopen100_36",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.235,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.229,
+   "description": "FootballEngine authored: side-foot pass at 3.6 m/s, arriving 100 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passopen110_18",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.313,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.616,
+   "description": "FootballEngine authored: side-foot pass at 1.8 m/s, arriving 110 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passopen50_55",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.148,
+    0.113
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 4.933,
+   "description": "FootballEngine authored: side-foot pass at 5.5 m/s, arriving 50 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passopen55_18",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.313,
+    0.2
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.616,
+   "description": "FootballEngine authored: side-foot pass at 1.8 m/s, arriving 55 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "passopen55_36",
+   "family": "kick",
+   "frames": 115,
+   "seconds": 1.917,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.004,
+   "contactFraction": [
+    0.235,
+    0.13
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.229,
+   "description": "FootballEngine authored: side-foot pass at 3.6 m/s, arriving 55 degrees off the ball's line, Blender IK (author_kick.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
    ]
   },
   {

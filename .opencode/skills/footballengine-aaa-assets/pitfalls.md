@@ -231,3 +231,10 @@ Read once before starting, and append new entries when a session loses time to s
 - **Hair strips need a clear end.** A strip whose tip reaches the edge of its tile samples the tile below, and every lock
   ends in a dash that floats on the skin. `PAINTED` in `hair_groom.py` leaves a margin. Look at a fringe over a pale
   forehead, enlarged without smoothing: at normal size the dashes pass for stray hairs.
+- **A bad pose may come from what is asked of it.** The kicks looked seated. The captured clips were crouched, but the
+  larger fault was that half the balls left sideways or backwards from the chest, and the legs stretched to reach them.
+  New clips alone would have been bent the same way. Measure the direction and place of the contact before animating.
+- **Author the action around its one exact instant.** `author_kick.py` fits the leg to the ball at the touch and eases
+  that fit out over a tenth of a second, so the keys describe a free swing and the contact is still exact.
+- **A clip left out says nothing.** The packer takes `<name>_NN` only. Thirty-one of 39 kicks were skipped without a
+  word, and the choice looked like a tuning fault. Count what went in; `strikes.csv` of the motion audit lists them.

@@ -404,6 +404,9 @@ module FootReach =
         + b * (3.0f * u2 - 2.0f * u3)
         + vb * (dt * (u3 - u2))
 
+    let offsetBetween dt (a: FootReach) (b: FootReach) u =
+        hermite dt a.Offset a.OffsetVelocity b.Offset b.OffsetVelocity u
+
     let shareBetween dt (a: FootReach) (b: FootReach) u =
         Math.Clamp((hermite dt a.Offset a.OffsetVelocity b.Offset b.OffsetVelocity u).W, 0.0f, 1.0f)
 

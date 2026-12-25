@@ -138,8 +138,8 @@ type BallTouch =
         Tick: int
         Point: Vector3
         Centre: Vector3
-        /// Speed (m/s) the ball leaves the foot at.
-        Power: float32
+        /// Velocity (m/s) the ball leaves the foot with.
+        Outgoing: Vector3
     }
 
 type IMotionPlanSource =

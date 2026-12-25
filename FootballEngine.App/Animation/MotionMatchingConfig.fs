@@ -76,18 +76,23 @@ type MatchingConfig =
         /// The searched families of a defender on guard and of a goalkeeper set for a shot.
         GuardFamily: string
         GoalkeeperFamily: string
-        /// Families whose clips are scanned for strikes the viewer can play in place of a leg-only swing.
-        StrikeFamilies: string[]
-        /// Sole speed (m/s) a swing must peak above, with the other foot planted, to count as a strike.
-        StrikeMinFootSpeed: float32
-        /// Shortest gap between two strikes of the same foot; closer peaks are one swing measured twice.
-        StrikeSeparationSeconds: float32
+        /// Family whose clips are kicks of the ball, played in place of a leg-only swing.
+        StrikeFamily: string
         /// Capture played before the contact frame (approach and backswing) and after it (follow-through).
         StrikeLeadSeconds: float32
         StrikeFollowSeconds: float32
-        /// Sole height (m) above which a peak is not a ball strike: at contact, and anywhere in the swing.
-        StrikeMaxContactHeight: float32
-        StrikeMaxSwingHeight: float32
+        /// Shortest notice a clip is entered with; a ball played sooner than that is a leg-only swing.
+        StrikeMinLeadSeconds: float32
+        /// A man about to kick turns to the ball's line and moves to where the clip has it: how long before the touch he
+        /// is there, how long after it he stays, and how long he takes back to where Core has him.
+        AddressSettleSeconds: float32
+        AddressHoldSeconds: float32
+        AddressReleaseSeconds: float32
+        /// Furthest (radians) he turns and (m at standard stature) he moves for it, and how fast at most.
+        AddressMaxTurn: float32
+        AddressMaxShift: float32
+        AddressTurnRate: float32
+        AddressShiftRate: float32
         /// Action families also played reflected, so either foot has the same repertoire.
         MirrorFamilies: string[]
         /// Families whose clips mark the frame a foot meets a received ball (contact bits 2 and 3).
@@ -97,7 +102,9 @@ type MatchingConfig =
         ReceptionMaxSpeedMismatch: float32
         /// Ball speed per unit of sole speed at contact; turns Core's strike power into the swing to look for.
         StrikeBallPerFootSpeed: float32
-        /// Cost of a capture approach one m/s off Core's speed, against one m/s of swing speed.
+        /// How far (m/s of boot) a swing may be from the one asked for and still read as the same kick.
+        StrikeSwingTolerance: float32
+        /// Cost of an approach whose velocity is one m/s off Core's, against one m/s of swing speed.
         StrikeApproachWeight: float32
         /// Time-warp an action may take to land its contact frame on Core's commit.
         StrikeMinRate: float32
@@ -152,18 +159,21 @@ type MatchingConfig =
         IdleTorsoYaw: float32
     }
 
-/// One strike found in the capture: its contact frame is the swing foot's peak speed with the other foot planted,
-/// which is where a kick meets the ball. Entry and Exit bound the approach and the follow-through inside the clip.
-/// An authored reception is held the same way, at the touch frame its clip marks.
+/// One kick or reception, held at the touch frame its clip marks. Entry and Exit bound the approach and the
+/// follow-through inside the clip.
 [<Struct>]
 type MotionStrike =
-    { Family: MotionFamily
-      Clip: int
-      Entry: int
-      Contact: int
-      Exit: int
-      Foot: int
-      FootSpeed: float32 }
+    {
+        Family: MotionFamily
+        Clip: int
+        Entry: int
+        Contact: int
+        Exit: int
+        Foot: int
+        FootSpeed: float32
+        /// Velocity (m/s) he arrives at the ball with, to his left and ahead as he faces at the touch.
+        Approach: System.Numerics.Vector2
+    }
 
 [<Struct>]
 type MatchedPose =
@@ -234,28 +244,39 @@ module MatchingConfig =
           Families = [| "locomotion"; "walking"; "footwork"; "guard"; "goalkeeper" |]
           GuardFamily = "guard"
           GoalkeeperFamily = "goalkeeper"
-          StrikeFamilies = [| "kick" |]
-          // A side-foot pass swings the sole at ~5 m/s; walking swing peaks near 3 m/s, so this separates the two.
-          StrikeMinFootSpeed = 4.5f
-          // Shorter than a real double kick takes to reload the leg, longer than one swing's speed wobble.
-          StrikeSeparationSeconds = 0.6f
+          StrikeFamily = "kick"
           // About two steps of approach and the backswing; the follow-through settles in under half a second.
           StrikeLeadSeconds = 0.6f
           StrikeFollowSeconds = 0.45f
-          // A ball sits 0.11 m up; a volley still meets it below the knee. Martial-arts front kicks in the capture
-          // pass the speed test with the sole at hip height and have to be told apart.
-          StrikeMaxContactHeight = 0.3f
-          StrikeMaxSwingHeight = 0.9f
+          // Entered later than this the leg is already on its way back or through, and the body has to jump to it.
+          StrikeMinLeadSeconds = 0.3f
+          // The standing foot lands about an eighth of a second before the touch and has to land where it will stand.
+          AddressSettleSeconds = 0.15f
+          // The boot is through the ball and past it before he starts back.
+          AddressHoldSeconds = 0.1f
+          AddressReleaseSeconds = 0.5f
+          // Core lets a man kick behind himself; past about 140 degrees he hooks the ball round rather than spin.
+          AddressMaxTurn = 2.4f
+          // Core meets the ball anywhere within a leg of the hips. More than this off his place he would brush past men
+          // Core has clear of him; the leg reaches for the rest.
+          AddressMaxShift = 0.4f
+          // A sharp turn on the ball is about 360 degrees a second, and a side step about a metre and a half.
+          AddressTurnRate = 6.5f
+          AddressShiftRate = 1.5f
           // The capture's footballers kick almost only with the right foot.
           MirrorFamilies = [| "kick"; "receive" |]
           ReceptionFamilies = [| "receive" |]
           // The authored receptions are 3 and 5.5 m/s runs. One m/s either way is what the strike warp and the foot
           // lock absorb; a walking receiver played at a jog's stride would slide his planted foot.
           ReceptionMaxSpeedMismatch = 1.0f
-          // A struck ball leaves faster than the boot: ~1.2-1.4 for an instep drive, near 1 for a side-foot pass.
-          StrikeBallPerFootSpeed = 1.3f
-          // An approach at the wrong speed slides the support foot; a swing at the wrong speed only reads as effort.
-          StrikeApproachWeight = 2.0f
+          // The authored boots meet the ball at about 5, 9 and 15 m/s at the sole; at this ratio a ball under 11 m/s is
+          // passed, one Core calls a side-foot strike (under 20) is driven with the side of the foot, and the rest is the instep.
+          StrikeBallPerFootSpeed = 1.6f
+          // Clips of one kind differ by about this between ways of arriving, and which way he comes shows far more.
+          StrikeSwingTolerance = 1.5f
+          // Every kind of kick has a clip for each way of arriving: this only chooses among them, and stays small enough
+          // that a pass is not played as a shot for coming from the wrong side.
+          StrikeApproachWeight = 0.5f
           // A kick read at ±40 % still reads as the same kick; beyond it the backswing visibly lunges or drags.
           StrikeMinRate = 0.6f
           StrikeMaxRate = 1.4f
@@ -397,15 +418,20 @@ module MatchingConfig =
             || config.StrikeMaxRate < 1.0f
             || not (
                 positive
-                    [| config.StrikeMinFootSpeed
-                       config.StrikeBallPerFootSpeed
+                    [| config.StrikeBallPerFootSpeed
+                       config.StrikeSwingTolerance
+                       config.AddressSettleSeconds
+                       config.AddressHoldSeconds
+                       config.AddressReleaseSeconds
+                       config.AddressMaxTurn
+                       config.AddressMaxShift
+                       config.AddressTurnRate
+                       config.AddressShiftRate
                        config.StrikeMinRate
                        config.StrikeMaxRate
-                       config.StrikeMaxContactHeight
-                       config.StrikeMaxSwingHeight
-                       config.StrikeSeparationSeconds
                        config.StrikeLeadSeconds
                        config.StrikeFollowSeconds
+                       config.StrikeMinLeadSeconds
                        config.ReceptionMaxSpeedMismatch
                        config.GroundLiftSeconds
                        config.FlightFreeSpeed
