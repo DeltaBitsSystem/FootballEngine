@@ -928,6 +928,7 @@ module ShotsRunner =
                                     record.ActionKind
                                     |> Option.map (fun kind ->
                                         $"{secondOf event.Tick} {kind} actor={record.Actor} other={record.Other} ball={record.BallTouched} support={record.SupportAfter}")
+                                | EventData.PlayerDown(player, _) -> Some $"{secondOf event.Tick} Down actor={player}"
                                 | _ -> None)
 
                         File.WriteAllLines(Path.Combine(opts.Dir, "contacts.txt"), lines)

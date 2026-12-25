@@ -259,14 +259,14 @@ def quat_mix(a, b, weight):
 
 
 def write(out, name, family, source, frames, touch=None, yaw=None):
-    """touch is (frame, 'L' or 'R'); yaw a function of the frame, in degrees."""
+    """touch maps a marked frame to 'L' or 'R'; yaw a function of the frame, in degrees."""
     data = {
         "name": name, "rateHz": RATE, "family": family, "asKeyed": True, "source": f"FootballEngine authored: {source}",
         "frames": [
             {"rotations": {n: [round(float(v), 6) for v in matrix_to_quat(m)] for n, m in since.items()},
              "pelvis": [round(float(v), 6) for v in hips], "yaw": math.radians(yaw(i)) if yaw else 0.0,
              "contacts": contacts,
-             "touches": [touch == (i, "L"), touch == (i, "R")]}
+             "touches": [(touch or {}).get(i) == side for side in "LR"]}
             for i, (since, hips, contacts) in enumerate(frames)
         ],
     }

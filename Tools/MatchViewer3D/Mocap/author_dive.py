@@ -123,7 +123,7 @@ def main():
             gloves = 0.5 * (places[poser.index["middle_01.L"]] + places[poser.index["middle_01.R"]])
             print(f"dive{height}_{reach:02d}", "gloves", gloves.round(2), "down after", round(lands, 2), "s,", len(frames), "frames")
             write(out, f"dive{height}_{reach:02d}", "dive", f"goalkeeper's dive to a ball {REACHES[reach]} m to his right and "
-                  f"{HEIGHTS[height]} m up (author_dive.py)", frames, (touch, "R"))
+                  f"{HEIGHTS[height]} m up (author_dive.py)", frames, {touch: "R"})
 
 
 if __name__ == "__main__":

@@ -348,9 +348,10 @@ type WebGpuStadiumRenderer
                             let dx = p.Position.X - frame.Ball.Position.X
                             let dy = p.Position.Y - frame.Ball.Position.Y
                             (if p.VisualSlot = 0 then 0 else 1), dx * dx + dy * dy)
+                    // "#12345" is that player, as contacts.txt names him; a bare number is a shirt slot.
                     | slot ->
                         frame.Players
-                        |> Array.tryFind (fun p -> string p.VisualSlot = slot)
+                        |> Array.tryFind (fun p -> string p.VisualSlot = slot || $"#{int p.Id}" = slot)
                         |> Option.defaultValue frame.Players[0])
 
             reviewed <- ValueSome(struct (role, player.Id))

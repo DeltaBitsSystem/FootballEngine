@@ -2,15 +2,6 @@ namespace FootballEngine.Client.Animation
 
 open System
 
-/// One held shape of the get-up: the body's topple angle toward the push, and the hip and knee flexion in radians.
-/// The legs are set by their own angles rather than folding with the topple, so the thighs can stay on the pitch
-/// while the chest rises, or stand vertical under hips held over the knees.
-[<Struct>]
-type GetUpPose =
-    { Pitch: float32
-      Hip: float32
-      Knee: float32 }
-
 [<Struct>]
 type AnimationConfig =
     {
@@ -48,36 +39,8 @@ type AnimationConfig =
         ThrowHandSpacing: float32
         ThrowLoadingArch: float32
         ThrowReleaseLean: float32
-        FallToGroundSeconds: float32
-        FallGetUpSeconds: float32
-        FallClampAngle: float32
-        FallPronePitch: float32
-        FallSupinePitch: float32
-        FallYawLimit: float32
         FallProneThreshold: float32
-        FallLegBuckleShare: float32
-        FallHipFlex: float32
-        FallKneeFlex: float32
-        FallArmReach: float32
-        FallArmSpread: float32
         FallHandFloor: float32
-        FallSupinePivotBack: float32
-        /// The get-up in four stages, as shares of FallGetUpSeconds: the push off the pitch ends at the first share,
-        /// the legs tucked under the body at the second, the crouch over the feet at the third, and he stands at the end.
-        FallPushUpShare: float32
-        FallTuckShare: float32
-        FallCrouchShare: float32
-        /// Prone: on straight arms with the toes on the pitch, then on hands and knees.
-        FallPushUpPose: GetUpPose
-        FallKneelPose: GetUpPose
-        /// Supine: sitting up on the hands with the legs along the pitch, then with the feet drawn in to the hips.
-        FallSitUpPose: GetUpPose
-        FallSitTuckPose: GetUpPose
-        /// Both rise through the same crouch over the feet; a supine body rolls forward into it, against the push.
-        FallCrouchPose: GetUpPose
-        /// A prone hand pushes from this far ahead of its shoulder; a supine hand from this far behind it.
-        FallSupportReach: float32
-        FallSitUpBack: float32
         StaggerPitch: float32
         /// Body contacts: chest lean (radians) into the other player, the turn that leads with the near shoulder,
         /// the hip drop (metres at 1.8 m stature) and how far the near hand goes out toward him.
@@ -181,71 +144,10 @@ module AnimationConfig =
           ThrowLoadingArch = 0.2094f
           // 15 degrees: the forward drive through the release, kept modest because the feet stay planted.
           ThrowReleaseLean = 0.2618f
-          // Matches the Core fall timing: the body reaches the ground this long after the contact.
-          FallToGroundSeconds = 0.45f
-          // Pushing up, tucking the legs and standing takes about a second and a half. The rise ends with Core's task,
-          // so it begins in Core's time on the ground (at least a second) before Core's 0.9 s GetUpSeconds.
-          FallGetUpSeconds = 1.5f
-          // The toes are carried clear of the pitch only once the topple is well under way: a clamp from the first
-          // subtick would lift the whole body and the head would rise before it fell. 30 degrees is the angle at
-          // which the lift is complete and the toes are on the pitch.
-          FallClampAngle = 0.5236f
-          // 85 degrees prone: the body lies on its front with the hips a few degrees off the ground.
-          FallPronePitch = 1.4835f
-          // 80 degrees supine: a backward fall stops a little earlier because the head rests on the pitch first.
-          FallSupinePitch = 1.3963f
-          // 45 degrees: a fall turns the body toward the push, but a larger turn would read as a spin.
-          FallYawLimit = 0.7854f
           // A push within about 107 degrees of the facing lands the body face down; beyond it the body falls on its back.
           FallProneThreshold = -0.3f
-          // Knees buckle in the first half of the topple, before the body has tipped far enough to fall.
-          FallLegBuckleShare = 0.5f
-          // 30 degrees of hip flexion: the legs fold under the falling pelvis without the thighs leaving the topple.
-          FallHipFlex = 0.5236f
-          // 50 degrees of knee flexion: the shins fold back so the feet trail the knees to the ground.
-          FallKneeFlex = 0.8727f
-          // 0.45 m: the prone hands land ahead of the shoulders, about where an outstretched arm meets the pitch.
-          FallArmReach = 0.45f
-          // 0.5 m: supine hands land out to the sides, clear of the torso so the body does not roll onto them.
-          FallArmSpread = 0.5f
           // A hand flat on the pitch sits about its own thickness above it; the arms are solved to this height.
           FallHandFloor = 0.06f
-          // A supine body starts with its head a few centimetres behind the root along the push, so a pivot at the
-          // root would lift the head before it fell. Shifting the pivot back by this much keeps the head falling
-          // from the contact, the same as the prone topple.
-          FallSupinePivotBack = 0.06f
-          // Over half the rise is spent on the pitch, the hands bearing weight; the last quarter is the stand itself.
-          FallPushUpShare = 0.3f
-          FallTuckShare = 0.55f
-          FallCrouchShare = 0.75f
-          // 69 degrees: the chest is high enough for straight arms to reach the pitch while the toes stay on it.
-          FallPushUpPose =
-            { Pitch = 1.2f
-              Hip = 0.0f
-              Knee = 0.0f }
-          // A flat back over vertical thighs and shins along the pitch: the hip flexion cancels the topple, the knee
-          // is a right angle.
-          FallKneelPose =
-            { Pitch = 1.25f
-              Hip = 1.25f
-              Knee = 1.5708f }
-          // 43 degrees back, with the hip flexed by as much so the legs stay along the pitch.
-          FallSitUpPose =
-            { Pitch = 0.75f
-              Hip = 0.75f
-              Knee = 0.0f }
-          // Knees up and heels drawn to the hips: the shape a seated player rocks forward from onto his feet.
-          FallSitTuckPose =
-            { Pitch = 0.85f
-              Hip = 1.6f
-              Knee = 2.8f }
-          // Thighs near level and the chest 34 degrees forward over the feet: the crouch a player stands out of.
-          FallCrouchPose =
-            { Pitch = 0.6f
-              Hip = 2.1f
-              Knee = 2.1f }
-          FallSupportReach = 0.15f
-          FallSitUpBack = 0.3f
           // 13 degrees: a stagger is a visible lean against the push, small enough that the feet stay planted.
           StaggerPitch = 0.2269f
           // 15 degrees: enough to read as weight put into the other player, little enough to keep the feet under him.
@@ -290,16 +192,6 @@ module AnimationConfig =
           LandingDurationSeconds = 0.25f }
 
     // A pitch past a right angle would bury the head, and a joint folded past 165 degrees passes through the limb.
-    let private getUpPose (pose: GetUpPose) =
-        Single.IsFinite pose.Pitch
-        && Single.IsFinite pose.Hip
-        && Single.IsFinite pose.Knee
-        && abs pose.Pitch < MathF.PI * 0.5f
-        && pose.Hip >= 0.0f
-        && pose.Hip <= 2.88f
-        && pose.Knee >= 0.0f
-        && pose.Knee <= 2.88f
-
     let validate config =
         if
             config.Version <> 4
@@ -340,25 +232,8 @@ module AnimationConfig =
                 && Single.IsFinite config.ThrowHandSpacing
                 && Single.IsFinite config.ThrowLoadingArch
                 && Single.IsFinite config.ThrowReleaseLean
-                && Single.IsFinite config.FallToGroundSeconds
-                && Single.IsFinite config.FallGetUpSeconds
-                && Single.IsFinite config.FallClampAngle
-                && Single.IsFinite config.FallPronePitch
-                && Single.IsFinite config.FallSupinePitch
-                && Single.IsFinite config.FallYawLimit
                 && Single.IsFinite config.FallProneThreshold
-                && Single.IsFinite config.FallLegBuckleShare
-                && Single.IsFinite config.FallHipFlex
-                && Single.IsFinite config.FallKneeFlex
-                && Single.IsFinite config.FallArmReach
-                && Single.IsFinite config.FallArmSpread
                 && Single.IsFinite config.FallHandFloor
-                && Single.IsFinite config.FallSupinePivotBack
-                && Single.IsFinite config.FallPushUpShare
-                && Single.IsFinite config.FallTuckShare
-                && Single.IsFinite config.FallCrouchShare
-                && Single.IsFinite config.FallSupportReach
-                && Single.IsFinite config.FallSitUpBack
                 && Single.IsFinite config.StaggerPitch
                 && Single.IsFinite config.BracePitch
                 && Single.IsFinite config.BraceTwist
@@ -424,45 +299,10 @@ module AnimationConfig =
             || config.ThrowLoadingArch >= MathF.PI * 0.5f
             || config.ThrowReleaseLean < 0.0f
             || config.ThrowReleaseLean >= MathF.PI * 0.5f
-            || config.FallToGroundSeconds <= 0.0f
-            || config.FallGetUpSeconds <= 0.0f
-            || config.FallClampAngle <= 0.0f
-            || config.FallClampAngle >= MathF.PI * 0.5f
-            || config.FallPronePitch <= 0.0f
-            || config.FallPronePitch >= MathF.PI * 0.5f
-            || config.FallSupinePitch <= 0.0f
-            || config.FallSupinePitch >= MathF.PI * 0.5f
-            || config.FallYawLimit < 0.0f
-            || config.FallYawLimit >= MathF.PI * 0.5f
             || config.FallProneThreshold < -1.0f
             || config.FallProneThreshold > 1.0f
-            || config.FallLegBuckleShare <= 0.0f
-            || config.FallLegBuckleShare > 1.0f
-            || config.FallHipFlex < 0.0f
-            || config.FallHipFlex >= MathF.PI * 0.5f
-            || config.FallKneeFlex < 0.0f
-            || config.FallKneeFlex >= MathF.PI * 0.5f
-            || config.FallArmReach < 0.0f
-            || config.FallArmReach > 1.0f
-            || config.FallArmSpread < 0.0f
-            || config.FallArmSpread > 1.0f
             || config.FallHandFloor < 0.0f
             || config.FallHandFloor > 0.3f
-            || config.FallSupinePivotBack < 0.0f
-            || config.FallSupinePivotBack > 0.2f
-            || config.FallPushUpShare <= 0.0f
-            || config.FallTuckShare <= config.FallPushUpShare
-            || config.FallCrouchShare <= config.FallTuckShare
-            || config.FallCrouchShare >= 1.0f
-            || not (getUpPose config.FallPushUpPose)
-            || not (getUpPose config.FallKneelPose)
-            || not (getUpPose config.FallSitUpPose)
-            || not (getUpPose config.FallSitTuckPose)
-            || not (getUpPose config.FallCrouchPose)
-            || config.FallSupportReach < 0.0f
-            || config.FallSupportReach > 0.6f
-            || config.FallSitUpBack < 0.0f
-            || config.FallSitUpBack > 0.6f
             || config.StaggerPitch < 0.0f
             || config.StaggerPitch >= MathF.PI * 0.5f
             // Leans past 45 degrees would topple a standing player; drops past 25 cm fold the knee through the thigh.

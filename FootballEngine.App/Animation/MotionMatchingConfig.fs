@@ -80,6 +80,8 @@ type MatchingConfig =
         StrikeFamily: string
         /// Family whose clips are a goalkeeper's dives, each marking the frame his gloves reach the ball.
         DiveFamily: string
+        /// Family whose clips are falls, each marking the frame he is down at and the one he gets up from.
+        FallFamily: string
         /// Most a dive's path is moved (m) to bring the gloves onto the ball; the arms reach for the rest.
         DiveMaxShift: float32
         /// Time (s) a diver takes to turn from the way Core has him facing to square to the ball's line.
@@ -183,9 +185,11 @@ type MotionStrike =
         Entry: int
         Contact: int
         Exit: int
+        /// Where a fall lies still until it is time to get up; the exit of every other clip.
+        Rise: int
         Foot: int
         FootSpeed: float32
-        /// Velocity (m/s) he arrives at the ball with, to his left and ahead as he faces at the touch.
+        /// Velocity (m/s) he arrives at the ball with, to his left and ahead as he faces at the touch; for a fall the way he goes over.
         Approach: System.Numerics.Vector2
         /// Where a dive's gloves are at the ball, from the man's root and facing there, on standard stature.
         Gloves: System.Numerics.Vector3
@@ -262,6 +266,7 @@ module MatchingConfig =
           GoalkeeperFamily = "goalkeeper"
           StrikeFamily = "kick"
           DiveFamily = "dive"
+          FallFamily = "fall"
           // The dives are 60 cm apart in distance, so half of that is the most one is out, and Core's keeper moves a step.
           DiveMaxShift = 0.6f
           // The step he takes before the push-off.
@@ -291,7 +296,7 @@ module MatchingConfig =
           AddressTurnRate = 6.5f
           AddressShiftRate = 1.5f
           // The capture's footballers kick almost only with the right foot.
-          MirrorFamilies = [| "kick"; "receive"; "dive" |]
+          MirrorFamilies = [| "kick"; "receive"; "dive"; "fall" |]
           ReceptionFamilies = [| "receive" |]
           // The authored receptions are 3 and 5.5 m/s runs. One m/s either way is what the strike warp and the foot
           // lock absorb; a walking receiver played at a jog's stride would slide his planted foot.

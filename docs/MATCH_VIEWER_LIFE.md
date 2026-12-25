@@ -4,7 +4,7 @@ The match engine decides everything that happens. The viewer turns what the engi
 
 ## Who decides what
 
-The engine owns where every player is, how fast he goes, which way he faces, when a boot meets the ball and where the ball is. The viewer owns joints and sounds. Apart from a kick's half step and a goalkeeper's dive, both below, it never moves a player from where the engine put him, never delays a kick and never changes a result. A match gives the same event hash whether or not anybody watches it.
+The engine owns where every player is, how fast he goes, which way he faces, when a boot meets the ball and where the ball is. The viewer owns joints and sounds. Apart from a kick's half step, a goalkeeper's dive and a fall, all below, it never moves a player from where the engine put him, never delays a kick and never changes a result. A match gives the same event hash whether or not anybody watches it.
 
 The live viewer shows the match one second behind the engine. That second lets a player prepare a kick the viewer already knows about, so the foot arrives when the ball leaves.
 
@@ -16,13 +16,15 @@ The live viewer shows the match one second behind the engine. That second lets a
 | Pose | `MotionMatching.fs` | Picks the stretch of the motion database closest to what the engine asks for; the database holds 60 poses a second |
 | Feet | `Footwork.fs` | A foot that lands stays exactly where it landed until it leaves |
 | Weight and gaze | `MotionBiomechanics.fs` | Leans the body with its acceleration, turns head and shoulders towards what he looks at |
-| Falls | `BodyFall.fs` | Falls, staggers and the arm that holds a rival off |
+| Contacts | `BodyFall.fs` | Staggers, slides and the arm that holds a rival off |
 
 The engine publishes two things only for the viewer. `Match/Simulator/Attention.fs` says where each player looks: at the ball, over a shoulder, at the nearest rival or up the pitch when he carries it. `GuardConfig` says when a defender or a keeper goes low and ready. Neither draws from a random stream of the match.
 
 The engine lets a man strike the ball whichever way he faces: on 2026-12-24, over 113 kicks of four matches, half of them left at more than 80 degrees from his chest. So the viewer has him set himself first. Over the last half second before the touch he turns to the line the ball will leave on and moves up to 40 cm, so that it lies where the clip's boot meets it, and half a second later he is back on the engine's root. `MotionMatching.fs` picks one of 39 kicks by the speed of the ball and by the side and pace he arrives from: a pass with the side of the foot, a driven one, or a shot with the instep. The `Address*` and `Strike*` values of `MotionMatchingConfig.fs` hold the times and limits.
 
 A goalkeeper's dive is the viewer's own flight. The engine commits his gloves to a point about 0.6 seconds ahead and leaves him almost where he stood, so the viewer picks the nearest of 24 authored dives, mirrored for the other side, turns it to the ball and carries him along it: a step, a push-off, a free fall at real gravity, a landing on his side. Up again he goes back to where the engine has him at a jog. For those three or four seconds he can be drawn up to about 2.5 metres from the engine's position. Nothing in the match reads the drawn one.
+
+A fall is authored too: forward onto the hands, onto the side, or back onto the seat. The viewer picks the one nearest the push, turns him the rest of the way and starts it on the tick of the contact. The engine still carries him while he goes over; he lies until it lets him up, which after an injury can be a minute, and then gets up through hands and knees. There are three falls, so two men who go down together can fall alike.
 
 A player with nothing to do stands up straight: legs almost straight, weight on one leg and then the other, hands at his sides or on his hips. Each man keeps his own timing. When he defends he goes back to a ready crouch. `CarriageConfig` in `FootballEngine.App/Animation/Carriage.fs` holds the angles and times.
 

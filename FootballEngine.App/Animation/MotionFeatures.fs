@@ -739,7 +739,37 @@ module MotionFeatures =
                        let kick = clip.Family = config.StrikeFamily
                        let dive = clip.Family = config.DiveFamily
 
-                       if kick || dive || receptions.Contains clip.Family then
+                       let fall = clip.Family = config.FallFamily
+                       let last = clip.Start + clip.Count - 1
+
+                       let marks =
+                           [| for frame in clip.Start .. last do
+                                  if (int db.Contacts[frame] >>> 2) &&& 3 <> 0 then
+                                      frame |]
+
+                       if fall && marks.Length = 2 then
+                           let over =
+                               toLocal
+                                   db.Yaw[clip.Start]
+                                   (Vector3(
+                                       db.GroundX[marks[0]] - db.GroundX[clip.Start],
+                                       0.0f,
+                                       db.GroundZ[marks[0]] - db.GroundZ[clip.Start]
+                                   ))
+
+                           yield
+                               { Family = MotionFamily.Fall
+                                 Clip = clipIndex
+                                 Entry = clip.Start
+                                 Contact = marks[0]
+                                 Exit = last
+                                 Rise = marks[1]
+                                 // The side the clip was authored down to, so a mirrored fall is told from its source.
+                                 Foot = if (int db.Contacts[marks[0]] >>> 2) &&& 1 = 1 then 0 else 1
+                                 FootSpeed = 0.0f
+                                 Approach = Vector2(over.X, over.Z)
+                                 Gloves = Vector3.Zero }
+                       elif kick || dive || receptions.Contains clip.Family then
                            for frame = clip.Start + 1 to clip.Start + clip.Count - 2 do
                                for foot = 0 to 1 do
                                    if (int db.Contacts[frame] >>> (2 + foot)) &&& 1 = 1 then
@@ -768,6 +798,7 @@ module MotionFeatures =
                                                    clip.Start + clip.Count - 1
                                                else
                                                    min (clip.Start + clip.Count - 1) (frame + follow)
+                                             Rise = last
                                              Foot = foot
                                              FootSpeed = if kick then footSpeed frame foot else 0.0f
                                              Approach = Vector2(run.X, run.Z)

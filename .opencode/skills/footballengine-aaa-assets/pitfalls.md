@@ -240,3 +240,4 @@ Read once before starting, and append new entries when a session loses time to s
   word, and the choice looked like a tuning fault. Count what went in; `strikes.csv` of the motion audit lists them.
 - A clip that travels (a dive, a fall) has to end on a whole tick of the match. One that ended between two ticks never handed back, and the man snapped two metres to his place.
 - A test that seeks to each instant cannot see how a motion ends. Play it through with one matcher (`watched` in `FallPoseTests.fs`).
+- To film a fall, search with `--video-contacts` and read the `Down` lines of `contacts.txt`; `"subject": "#<id>"` in a lens file follows that player.

@@ -67,6 +67,8 @@ replace it through the same pipeline.
 - Authored dives: the 24 clips `dive*` (family `dive`) are original FootballEngine motion, not capture.
   `Tools/MatchViewer3D/Mocap/author_dive.py` keys them as whole-body poses with ballistic flight on `posing.py`, for
   each height and distance of the ball.
+- Authored falls: the clips `fall*` (family `fall`) are original FootballEngine motion, not capture, keyed by
+  `Tools/MatchViewer3D/Mocap/author_fall.py` on the same `posing.py`.
 - Authored kicks: the 39 clips `drive*`, `firm*` and `pass*` (family `kick`) are original FootballEngine motion, not
   capture. `Tools/MatchViewer3D/Mocap/author_kick.py` keys instep drives and side-foot passes in the same Blender
   pipeline, for each pace and side a player arrives at the ball from. They replaced the CMU kicks, of which none is

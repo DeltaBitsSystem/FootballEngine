@@ -59,9 +59,12 @@ module FallPoseTests =
     let private groundTick = contactTick + 18
     let private finishTick = groundTick + 40 + 36
 
+    /// How long the authored falls take from the pitch to standing.
+    let private getUpSeconds = 1.5f
+
     /// The viewer's get-up is longer than Core's tail: it starts on the hands while Core still has the body down.
     let private riseTick (finish: int) =
-        finish - int (MathF.Round(config.FallGetUpSeconds / config.TickSeconds))
+        finish - int (MathF.Round(getUpSeconds / config.TickSeconds))
 
     /// The viewer's horizontal push (x, z) reaches Core as (x, -z), the inverse of MotionInput.vector.
     let private impulse (push: Vector2) = Vector3(push.X, -push.Y, 0.0f)
@@ -230,21 +233,39 @@ module FallPoseTests =
                   Expect.isLessThan headHeight 0.5f "the head is down by the ground"
                   Expect.isLessThan pelvisHeight 0.35f "the hips are down by the ground"
                   Expect.isGreaterThanOrEqual (lowestNode lying) -1e-4f "no node sinks into the pitch")
-              testCase "the body lies still between the ground and the get-up" (fun _ ->
+              testCase "kept down, the body comes to rest and lies still until the get-up" (fun _ ->
+                  // Core keeps an injured man down; an ordinary fall is up again as soon as he has come to rest.
+                  let ends = finishTick + 80
+
+                  let kept =
+                      watched
+                          [| { fallRecord push with
+                                 EndsAt = ends * 1<subtick> } |]
+                          ends
+
+                  let rested = groundTick + 30
+
                   Expect.isLessThan
-                      (maxDifference (world (float groundTick + 2.0)) (world (float (riseTick finishTick) - 2.0)))
-                      1e-4f
+                      (maxDifference kept[rested] kept[riseTick ends - 2])
+                      2e-3f
                       "a lying body does not drift while it lies")
               testCase "the get-up lifts the head back up" (fun _ ->
                   let lying = (world 70.0).[rig.Head].Translation.Y
                   let risen = (world 100.0).[rig.Head].Translation.Y
 
                   Expect.isGreaterThan risen lying "the head rises during the get-up")
-              testCase "once he has settled after the get-up the pose is the base pose" (fun _ ->
+              testCase "up again he steps back to where Core has him and the pose is the base pose" (fun _ ->
+                  // He gets up where he fell, most of a metre away, and walks that back at about 1.3 m/s.
+                  let after = finishTick + 80
+                  let played = watched [| fallRecord push |] after
+                  let alone = watched [||] after
+
                   Expect.isLessThan
-                      (maxDifference (world ((float finishTick + settle))) (baseline ((float finishTick + settle))))
-                      1e-3f
-                      "the clip has the body back")
+                      (Vector3.Distance(played[after].[rig.Pelvis].Translation, alone[after].[rig.Pelvis].Translation))
+                      0.05f
+                      "he is back in his place"
+
+                  Expect.isLessThan (maxDifference played[after] alone[after]) 0.25f "and stands as he would have")
               testCase "a cancelled fall leaves the base pose" (fun _ ->
                   let cancelled =
                       solo
@@ -426,7 +447,7 @@ module FallPoseTests =
                                   $"a hand is on the pitch at {r} of the get-up")
 
                   testCase $"the hips stay low until the crouch is reached ({landing})" (fun _ ->
-                      for r in [ 0.2f; 0.4f; config.FallTuckShare - 0.05f ] do
+                      for r in [ 0.2f; 0.4f; 0.5f ] do
                           Expect.isLessThan
                               (world r).[rig.Pelvis].Translation.Y
                               0.65f

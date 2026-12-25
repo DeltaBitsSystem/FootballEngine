@@ -82,7 +82,7 @@ rows = []
 for file in files:
     clip = json.loads(gzip.decompress(pathlib.Path(file).read_bytes()))
     frames = clip["frames"]
-    touch = next((i for i, f in enumerate(frames) if any(f["touches"])), None)
+    touch = None if clip["family"] != "dive" else next((i for i, f in enumerate(frames) if any(f["touches"])), None)
     ball.hide_render = touch is None
     if touch is not None:
         at = pose(frames[touch])
