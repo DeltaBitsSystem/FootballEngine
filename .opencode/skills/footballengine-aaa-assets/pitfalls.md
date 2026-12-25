@@ -238,3 +238,5 @@ Read once before starting, and append new entries when a session loses time to s
   that fit out over a tenth of a second, so the keys describe a free swing and the contact is still exact.
 - **A clip left out says nothing.** The packer takes `<name>_NN` only. Thirty-one of 39 kicks were skipped without a
   word, and the choice looked like a tuning fault. Count what went in; `strikes.csv` of the motion audit lists them.
+- A clip that travels (a dive, a fall) has to end on a whole tick of the match. One that ended between two ticks never handed back, and the man snapped two metres to his place.
+- A test that seeks to each instant cannot see how a motion ends. Play it through with one matcher (`watched` in `FallPoseTests.fs`).

@@ -64,6 +64,9 @@ replace it through the same pipeline.
 - Trials, per-file SHA-256 of the raw ASF/AMC inputs and descriptions: `Tools/MatchViewer3D/Mocap/cmu-selection.txt`,
   `cmu-manifest.json`, `cmu-trials.json`. Each clip in the database also carries its CMU trial id as its source.
 - Output hash, per-clip statistics and coverage: `Tools/MatchViewer3D/Mocap/motion-db-report.json`.
+- Authored dives: the 24 clips `dive*` (family `dive`) are original FootballEngine motion, not capture.
+  `Tools/MatchViewer3D/Mocap/author_dive.py` keys them as whole-body poses with ballistic flight on `posing.py`, for
+  each height and distance of the ball.
 - Authored kicks: the 39 clips `drive*`, `firm*` and `pass*` (family `kick`) are original FootballEngine motion, not
   capture. `Tools/MatchViewer3D/Mocap/author_kick.py` keys instep drives and side-foot passes in the same Blender
   pipeline, for each pace and side a player arrives at the ball from. They replaced the CMU kicks, of which none is

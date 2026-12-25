@@ -341,6 +341,13 @@ type WebGpuStadiumRenderer
                     | "walker" -> frame.Players |> Array.minBy (fun p -> abs (speed p - 1.3))
                     | "jogger" -> frame.Players |> Array.minBy (fun p -> abs (speed p - 3.0))
                     | "stander" -> frame.Players |> Array.minBy speed
+                    // Each side starts with its goalkeeper in the first slot.
+                    | "keeper" ->
+                        frame.Players
+                        |> Array.minBy (fun p ->
+                            let dx = p.Position.X - frame.Ball.Position.X
+                            let dy = p.Position.Y - frame.Ball.Position.Y
+                            (if p.VisualSlot = 0 then 0 else 1), dx * dx + dy * dy)
                     | slot ->
                         frame.Players
                         |> Array.tryFind (fun p -> string p.VisualSlot = slot)

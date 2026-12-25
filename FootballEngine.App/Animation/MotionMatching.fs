@@ -70,6 +70,40 @@ type private KickAddress =
           Turn = 0.0f
           Shift = Vector3.Zero }
 
+/// A dive the viewer plays: Core commits the gloves to a point and hardly moves the man, so the clip carries him from
+/// where he stood to the ball and onto the grass, and afterwards he goes back to where Core has him.
+[<Struct>]
+type private Dive =
+    {
+        TaskId: uint64
+        /// The clip's frame, and the tick it is played at, when he sets off.
+        Frame: float32
+        From: float32
+        Contact: float32
+        /// The tick he is on his feet again.
+        Until: float32
+        /// Where he sets off from, and the way he faces the ball's line.
+        Origin: Vector3
+        Yaw: float32
+        /// What the clip's gloves would miss the ball by, on the pitch.
+        Miss: Vector3
+        /// Until when he is on his way back, and what he is off Core's root by as he starts.
+        Home: float32
+        Away: Vector4
+    }
+
+    static member None =
+        { TaskId = 0UL
+          Frame = 0.0f
+          From = Single.MinValue
+          Contact = Single.MinValue
+          Until = Single.MinValue
+          Origin = Vector3.Zero
+          Yaw = 0.0f
+          Miss = Vector3.Zero
+          Home = Single.MinValue
+          Away = Vector4.Zero }
+
 type private Chain(start: int, joints: int) =
     member val Start = start
     member val Tick = start with get, set
@@ -119,6 +153,7 @@ type private Chain(start: int, joints: int) =
     member val Address = KickAddress.None with get, set
     member val Set = FootReach.None with get, set
     member val SetBefore = FootReach.None with get, set
+    member val Dive = Dive.None with get, set
     member val Posture = PostureState.Zero with get, set
     member val PostureBefore = PostureState.Zero with get, set
     member val Brace = BraceState.None with get, set
@@ -260,6 +295,34 @@ type MotionMatcher
                         { first with
                             Position = first.Position + first.Velocity * (fraction * animation.TickSeconds) }
 
+    /// What he is still off Core's root by at a time on his way back from a dive, and how fast that closes.
+    let homeward (dive: Dive) (time: float32) =
+        if time < dive.Until || time >= dive.Home then
+            struct (Vector4.Zero, Vector4.Zero)
+        else
+            let span = dive.Home - dive.Until
+            let u = (time - dive.Until) / span
+            let slope = -6.0f * u * (1.0f - u) / (span * animation.TickSeconds)
+            struct (dive.Away * (1.0f - eased u), dive.Away * slope)
+
+    /// Core's root, or on the way back from a dive the place he has actually got to.
+    let standsAt (source: IMotionPlanSource) actor (chain: Chain) (time: float32) =
+        rootAt source actor time
+        |> ValueOption.map (fun root ->
+            let struct (away, closing) = homeward chain.Dive time
+
+            { root with
+                Position = root.Position + Vector3(away.X, 0.0f, away.Z)
+                Yaw = root.Yaw + away.Y
+                Velocity = root.Velocity + Vector3(closing.X, 0.0f, closing.Z) })
+
+    /// How much of the body a dive has: all of it from the push-off until he is on his feet.
+    let diveWeight (dive: Dive) (time: float32) =
+        let within (ticks: float32) =
+            eased (Math.Clamp(ticks * animation.TickSeconds / config.DiveBlendSeconds, 0.0f, 1.0f))
+
+        min (within (time - dive.From)) (within (dive.Until - time))
+
     let decay (x0: Vector3) (v0: Vector3) seconds =
         SpringDamper.decayVec3 x0 v0 damping seconds
 
@@ -392,8 +455,10 @@ type MotionMatcher
         for dim = 12 to 23 do
             query[dim] <- features.Values[row + dim]
 
-    let trajectoryQuery (query: float32[]) source actor (tick: int) =
-        match rootAt source actor (float32 tick) with
+    let trajectoryQuery (query: float32[]) source actor (chain: Chain) =
+        let tick = chain.Tick
+
+        match standsAt source actor chain (float32 tick) with
         | ValueNone -> false
         | ValueSome now ->
             let mutable complete = true
@@ -401,7 +466,7 @@ type MotionMatcher
             for k = 0 to MotionFeatures.futureFrames.Length - 1 do
                 let ahead = float32 MotionFeatures.futureFrames[k] / framesPerTick
 
-                match rootAt source actor (float32 tick + ahead) with
+                match standsAt source actor chain (float32 tick + ahead) with
                 | ValueSome future ->
                     let offset =
                         MotionFeatures.toLocal
@@ -442,8 +507,10 @@ type MotionMatcher
         | ValueSome root -> Vector2(root.Velocity.X, root.Velocity.Z).Length() > config.CyclingSpeed
         | ValueNone -> false
 
-    let playbackRate source actor tick frame =
-        match rootAt source actor (float32 tick) with
+    let playbackRate source actor (chain: Chain) frame =
+        let tick = chain.Tick
+
+        match standsAt source actor chain (float32 tick) with
         | ValueSome root ->
             let core = Vector2(root.Velocity.X, root.Velocity.Z).Length()
             let captured = features.Speed[frame]
@@ -462,7 +529,7 @@ type MotionMatcher
 
             let rate =
                 if
-                    core > config.CyclingSpeed
+                    cycling source actor tick
                     && captureCycles > 0.0f
                     && not (Single.IsNaN features.Phase[frame])
                 then
@@ -518,7 +585,7 @@ type MotionMatcher
         chain.Frame <- float32 target
 
     let start (scratch: EvalScratch) source actor (chain: Chain) =
-        if not (trajectoryQuery scratch.QueryPadded source actor chain.Tick) then
+        if not (trajectoryQuery scratch.QueryPadded source actor chain) then
             false
         else
             Interlocked.Increment(&searches) |> ignore
@@ -538,7 +605,7 @@ type MotionMatcher
                 chain.Frame <- float32 best
                 chain.SwitchTick <- chain.Tick
 
-                chain.Rate <- slew chain.Rate (playbackRate source actor chain.Tick best)
+                chain.Rate <- slew chain.Rate (playbackRate source actor chain best)
                 chain.Switched <- true
                 true
 
@@ -578,6 +645,79 @@ type MotionMatcher
     /// Where he has to be at the touch of the kick he is setting himself for.
     let addressAt (address: KickAddress) (root: RootState) =
         Vector4(address.Shift.X, address.Turn + Rotation.wrap (address.Facing - root.Yaw), address.Shift.Z, 1.0f)
+
+    /// Where a dive has him at a time.
+    let divePlace (dive: Dive) stature (time: float32) =
+        let frame =
+            min (dive.Frame + (time - dive.From) * framesPerTick) (float32 (clipLast (int dive.Frame)))
+
+        let first = int dive.Frame
+        let before = int frame
+        let after = min (before + 1) (clipLast before)
+
+        let ground index =
+            Vector3(db.GroundX[index], 0.0f, db.GroundZ[index])
+
+        let path =
+            Vector3.Lerp(ground before, ground after, frame - float32 before) - ground first
+
+        let closed =
+            eased (Math.Clamp((time - dive.From) / max 1.0f (dive.Contact - dive.From), 0.0f, 1.0f))
+
+        MotionFeatures.toWorld dive.Origin.X dive.Origin.Z dive.Yaw (path * stature)
+        + dive.Miss * closed
+
+    /// One tick of a dive, or of the way back from one: he is where the clip takes him, whatever Core's root does.
+    let settleDive (chain: Chain) (root: RootState) stature tick =
+        let dive = chain.Dive
+        let time = float32 tick
+        chain.SetBefore <- chain.Set
+
+        let struct (offset, velocity) =
+            if time <= dive.Until then
+                let place = divePlace dive stature time
+                let known = chain.Set.Offset.Y
+
+                let turned =
+                    eased (Math.Clamp((time - dive.From) * animation.TickSeconds / config.DiveTurnSeconds, 0.0f, 1.0f))
+
+                let yaw = known + Rotation.wrap (dive.Yaw - root.Yaw - known) * turned
+
+                let offset =
+                    Vector4(place.X - root.Position.X, yaw, place.Z - root.Position.Z, 1.0f)
+
+                struct (offset, (offset - chain.Set.Offset) / animation.TickSeconds)
+            else
+                homeward dive time
+
+        chain.Set <-
+            { chain.Set with
+                Offset = offset
+                OffsetVelocity = velocity }
+
+        if time >= dive.Until && dive.Home <= dive.Until then
+            let away = Vector4(offset.X, Rotation.wrap offset.Y, offset.Z, 0.0f)
+            let distance = Vector2(away.X, away.Z).Length()
+
+            let seconds =
+                max
+                    config.AddressReleaseSeconds
+                    (max (distance / config.DiveReturnSpeed) (abs away.Y / config.AddressTurnRate * 2.0f))
+
+            chain.Set <-
+                { chain.Set with
+                    Offset = away
+                    OffsetVelocity = Vector4.Zero }
+
+            chain.SetBefore <-
+                { chain.SetBefore with
+                    Offset = chain.SetBefore.Offset + Vector4(0.0f, away.Y - offset.Y, 0.0f, 0.0f) }
+
+            chain.Dive <-
+                { dive with
+                    Until = time
+                    Home = time + seconds / animation.TickSeconds
+                    Away = away }
 
     /// One tick of setting himself for a kick: there a little before the touch, held through it, and back to Core's root.
     let settle (chain: Chain) (root: RootState) tick =
@@ -727,6 +867,106 @@ type MotionMatcher
                     away }
         | _ -> KickAddress.None
 
+    /// The dive Core has announced that he has not gone for yet, once it is time to set off for it.
+    let diveAhead (source: IMotionPlanSource) actor (chain: Chain) (plan: byref<ActorPlan>) =
+        tryPlan source actor chain.Tick &plan
+        && plan.Body.Active
+        && plan.Body.Kind = BodyKind.Dive
+        && plan.Body.TaskId <> chain.Dive.TaskId
+        && plan.Hands.IsKeeper
+        && plan.Hands.TaskId = plan.Body.TaskId
+
+    /// Which dive takes him nearest the ball from where he stands, and how he has to be turned and moved for it.
+    let diveFor source actor (chain: Chain) (plan: ActorPlan) =
+        let stature = plan.Root.Morphology.Height / 1.8f
+        let contact = max plan.Body.Ground (plan.Body.Start + 1.0f)
+
+        let longest =
+            let mutable frames = 0
+
+            for strike in features.Strikes do
+                if strike.Family = MotionFamily.Goalkeeper then
+                    frames <- max frames (strike.Contact - strike.Entry)
+
+            float32 frames / framesPerTick
+
+        let due = max plan.Body.Start (contact - longest)
+        let now = float32 chain.Tick
+
+        if now < due - 0.5f * float32 config.SearchIntervalTicks then
+            struct (-1, Dive.None)
+        else
+            // Joined half way through, after a seek, the dive is the one he set off on.
+            let late = now - due > 2.0f * float32 config.SearchIntervalTicks
+            let from = if late then due else now
+
+            let origin =
+                match rootAt source actor from with
+                | ValueSome root when late -> root
+                | ValueSome root -> setRoot chain.Set.Offset root
+                | ValueNone -> rootOf plan
+
+            let lead = max 0.0f (contact - from) * framesPerTick
+            let ball: Vector3 = plan.Hands.Ball - origin.Position
+            let bearing (v: Vector3) = MathF.Atan2(v.X, v.Z)
+
+            let gloves (strike: MotionStrike) =
+                let first = max strike.Entry (strike.Contact - int (MathF.Round lead))
+
+                stature
+                * (strike.Gloves
+                   + Vector3(
+                       db.GroundX[strike.Contact] - db.GroundX[first],
+                       0.0f,
+                       db.GroundZ[strike.Contact] - db.GroundZ[first]
+                   ))
+
+            let mutable best = -1
+            let mutable bestCost = Single.MaxValue
+
+            for index = 0 to features.Strikes.Length - 1 do
+                let strike = features.Strikes[index]
+
+                if strike.Family = MotionFamily.Goalkeeper then
+                    let reach = gloves strike
+                    let turn = Rotation.wrap (bearing ball - bearing reach - origin.Yaw)
+
+                    let cost =
+                        abs (reach.Y - ball.Y)
+                        + abs (Vector2(reach.X, reach.Z).Length() - Vector2(ball.X, ball.Z).Length())
+                        + config.DiveTurnWeight * abs turn
+
+                    if cost < bestCost then
+                        best <- index
+                        bestCost <- cost
+
+            if best < 0 then
+                struct (-1, Dive.None)
+            else
+                let strike = features.Strikes[best]
+                let reach = gloves strike
+                let yaw = bearing ball - bearing reach
+                let played = Vector3.Transform(reach, Matrix4x4.CreateRotationY yaw)
+                let miss = Vector3(ball.X - played.X, 0.0f, ball.Z - played.Z)
+                let distance = miss.Length()
+                let first = max strike.Entry (strike.Contact - int (MathF.Round lead))
+
+                struct (best,
+                        { Dive.None with
+                            TaskId = plan.Body.TaskId
+                            Frame = float32 first
+                            From = from
+                            Contact = contact
+                            // A whole tick, since the way back starts on the one he is up at.
+                            Until = MathF.Ceiling(contact + float32 (strike.Exit - strike.Contact) / framesPerTick)
+                            Origin = origin.Position
+                            Yaw = yaw
+                            Miss =
+                                if distance > config.DiveMaxShift then
+                                    miss * (config.DiveMaxShift / distance)
+                                else
+                                    miss })
+
     /// Rate that brings `frame` to the strike's contact frame exactly at Core's commit.
     let strikeRate (chain: Chain) (strike: MotionStrike) =
         let remaining = (chain.ActionContact - float32 chain.Tick) * framesPerTick
@@ -744,11 +984,33 @@ type MotionMatcher
             chain.Rate <- strikeRate chain features.Strikes[chain.Action]
             struct (true, false)
 
+        let mutable plan = template
+
+        let struct (diving, dive) =
+            if diveAhead source actor chain &plan then
+                diveFor source actor chain plan
+            else
+                struct (-1, Dive.None)
+
         let playing =
             chain.Action >= 0 && chain.Frame < float32 features.Strikes[chain.Action].Exit
 
-        // Once he has played this ball the next one may cut its follow-through short: a ball taken down is passed on.
-        if
+        if diving >= 0 && float32 chain.Tick < dive.Until then
+            let strike = features.Strikes[diving]
+            let past = (float32 chain.Tick - dive.From) * framesPerTick
+            switchTo chain (min strike.Exit (int (MathF.Round(dive.Frame + past))))
+            Interlocked.Increment(&strikes) |> ignore
+            chain.Action <- diving
+            chain.ActionContact <- dive.Contact
+            chain.ActionTask <- dive.TaskId
+            chain.Dive <- dive
+            chain.Rate <- strikeRate chain strike
+            struct (true, true)
+        // A man in the air or on the grass finishes that. Once he has played a ball with his feet the next one may cut its
+        // follow-through short: a ball taken down is passed on.
+        elif playing && features.Strikes[chain.Action].Family = MotionFamily.Goalkeeper then
+            follow ()
+        elif
             playing
             && (float32 chain.Tick - chain.ActionContact) * animation.TickSeconds
                <= config.AddressHoldSeconds
@@ -807,7 +1069,7 @@ type MotionMatcher
         let switched =
             if acting then
                 actionSwitched
-            elif trajectoryQuery scratch.QueryPadded source actor chain.Tick then
+            elif trajectoryQuery scratch.QueryPadded source actor chain then
                 poseQuery scratch.QueryPadded chain.Frame
                 Interlocked.Increment(&searches) |> ignore
 
@@ -878,7 +1140,7 @@ type MotionMatcher
 
         // An action's rate is its time-warp onto Core's commit; slewing it would land the contact late.
         if not acting then
-            chain.Rate <- slew chain.Rate (playbackRate source actor chain.Tick (int chain.Frame))
+            chain.Rate <- slew chain.Rate (playbackRate source actor chain (int chain.Frame))
 
     let xyz (v: Vector4) : Vector3 = Vector3(v.X, v.Y, v.Z)
 
@@ -1027,12 +1289,26 @@ type MotionMatcher
         match rootAt source actor (float32 tick) with
         | ValueNone -> false
         | ValueSome core ->
-            settle chain core tick
-            let root = setRoot chain.Set.Offset core
-            let time = float32 tick
             let mutable plan = template
             tryPlan source actor tick &plan |> ignore
             let stature = plan.Root.Morphology.Height / 1.8f
+
+            if
+                chain.Dive.TaskId <> 0UL
+                && (float32 tick <= chain.Dive.Until || float32 tick < chain.Dive.Home)
+            then
+                settleDive chain core stature tick
+            else
+                settle chain core tick
+
+            let root =
+                let struct (_, closing) = homeward chain.Dive (float32 tick)
+                let root = setRoot chain.Set.Offset core
+
+                { root with
+                    Velocity = root.Velocity + Vector3(closing.X, 0.0f, closing.Z) }
+
+            let time = float32 tick
             let speed = Vector2(root.Velocity.X, root.Velocity.Z).Length()
 
             let still =
@@ -1103,7 +1379,9 @@ type MotionMatcher
 
             // Off the ground, or with the body thrown about, no foot stands; the ball task owns the foot it uses.
             let supported =
-                root.Position.Y < 0.02f && BodyFall.fallWeight animation time plan.Body < 0.5f
+                root.Position.Y < 0.02f
+                && BodyFall.fallWeight animation time plan.Body < 0.5f
+                && diveWeight chain.Dive time < 0.5f
 
             for foot = 0 to 1 do
                 let leg = leg foot
@@ -1378,8 +1656,12 @@ type MotionMatcher
             poseInto main mainFrame now stature mainLocal
 
             let uprightInit = 1.0f - BodyFall.fallWeight animation now plan.Body
-            let airInit = BodyFall.airborneWeight rootPosition.Y
-            let throwFade = 1.0f - PoseEvaluation.throwMix animation now plan.Hands
+            let diving = diveWeight main.Dive now
+            // In a dive as in a jump the legs are the clip's, and nothing that keeps a standing man upright applies.
+            let airInit = max diving (BodyFall.airborneWeight rootPosition.Y)
+
+            let throwFade =
+                (1.0f - PoseEvaluation.throwMix animation now plan.Hands) * (1.0f - diving)
 
             let rested =
                 eased (Single.Lerp(main.HangBefore, main.Hang, time.Fraction))
@@ -2098,6 +2380,15 @@ type MotionMatcher
                         (MotionInput.localPoint rootPosition facing plan.Hands.Ball)
                 with
                 | ValueSome(struct (leftGoal, rightGoal, weight)) ->
+                    let weight =
+                        // The clip has the gloves near the ball only as he meets it; held to the point any longer his
+                        // arms would stay behind in the air while he falls.
+                        if diving > 0.0f || now <= main.Dive.Until then
+                            let away = abs (now - main.Dive.Contact) * animation.TickSeconds
+                            weight * (1.0f - eased (min 1.0f (away / config.DiveHandSeconds)))
+                        else
+                            weight
+
                     BodyFall.solveArmBlended rig world actor MotionEffector.LeftHand rig.LeftArm leftGoal weight
                     BodyFall.solveArmBlended rig world actor MotionEffector.RightHand rig.RightArm rightGoal weight
                     true

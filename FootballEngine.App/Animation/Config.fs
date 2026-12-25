@@ -104,11 +104,8 @@ type AnimationConfig =
         ContactRampSeconds: float32
         /// Time an arm holding another player off stays out after the last contact.
         BraceHoldSeconds: float32
-        /// Goalkeeper dive: horizontal topple angle (radians), leg flexions while stretched, get-up duration (s),
-        /// horizontal reach threshold (m) above which a keeper dives rather than catching upright, and half-spacing between palms (m).
-        DivePitch: float32
-        DiveHipFlex: float32
-        DiveKneeFlex: float32
+        /// Goalkeeper: least time (s) on the pitch after the ball that makes a save a dive, how far (m) the ball has to be
+        /// for him to dive rather than catch it upright, and half the spacing between his palms (m).
         DiveGetUpSeconds: float32
         DiveMinReachMeters: float32
         KeeperHandSpacing: float32
@@ -280,11 +277,6 @@ module AnimationConfig =
           ContactRampSeconds = 0.2f
           // Core tells of a shield's contacts 0.45 s apart; shorter than that the arm would flap between them.
           BraceHoldSeconds = 0.35f
-          // 81 degrees: stretched nearly flat toward the post without burying the face in the pitch.
-          DivePitch = 1.42f
-          // Extended athletic dive legs, unlike a crumpled fall.
-          DiveHipFlex = 0.15f
-          DiveKneeFlex = 0.25f
           DiveGetUpSeconds = 0.85f
           // Shots within 65 cm of the keeper's centre are gathered on his feet; wider shots draw a dive.
           DiveMinReachMeters = 0.65f
@@ -383,9 +375,6 @@ module AnimationConfig =
                 && Single.IsFinite config.SlideGetUpSeconds
                 && Single.IsFinite config.ContactRampSeconds
                 && Single.IsFinite config.BraceHoldSeconds
-                && Single.IsFinite config.DivePitch
-                && Single.IsFinite config.DiveHipFlex
-                && Single.IsFinite config.DiveKneeFlex
                 && Single.IsFinite config.DiveGetUpSeconds
                 && Single.IsFinite config.DiveMinReachMeters
                 && Single.IsFinite config.KeeperHandSpacing
@@ -507,12 +496,6 @@ module AnimationConfig =
             || config.ContactRampSeconds > 1.0f
             || config.BraceHoldSeconds < 0.0f
             || config.BraceHoldSeconds > 2.0f
-            || config.DivePitch <= 0.0f
-            || config.DivePitch >= MathF.PI * 0.5f
-            || config.DiveHipFlex < 0.0f
-            || config.DiveHipFlex > 1.5f
-            || config.DiveKneeFlex < 0.0f
-            || config.DiveKneeFlex > 2.0f
             || config.DiveGetUpSeconds <= 0.0f
             || config.DiveMinReachMeters < 0.0f
             || config.DiveMinReachMeters > 2.0f

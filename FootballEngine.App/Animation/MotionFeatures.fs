@@ -715,6 +715,18 @@ module MotionFeatures =
 
             let strikes =
                 let receptions = Set.ofArray config.ReceptionFamilies
+                let glovesLocal = Array.zeroCreate<RigLocalPose> rig.Bind.Length
+                let glovesWorld = Array.create rig.Bind.Length Matrix4x4.Identity
+                let nodes = drivenNodes db rig
+
+                let gloves frame =
+                    framePose db rig nodes 1.0f frame glovesLocal
+                    forward rig glovesLocal glovesWorld
+
+                    0.5f
+                    * (PoseEvaluation.handPoint glovesWorld rig.LeftArm
+                       + PoseEvaluation.handPoint glovesWorld rig.RightArm)
+
                 let lead = int (config.StrikeLeadSeconds * float32 db.RateHz)
                 let follow = int (config.StrikeFollowSeconds * float32 db.RateHz)
 
@@ -725,12 +737,13 @@ module MotionFeatures =
                 [| for clipIndex = 0 to db.Clips.Length - 1 do
                        let clip = db.Clips[clipIndex]
                        let kick = clip.Family = config.StrikeFamily
+                       let dive = clip.Family = config.DiveFamily
 
-                       if kick || receptions.Contains clip.Family then
+                       if kick || dive || receptions.Contains clip.Family then
                            for frame = clip.Start + 1 to clip.Start + clip.Count - 2 do
                                for foot = 0 to 1 do
                                    if (int db.Contacts[frame] >>> (2 + foot)) &&& 1 = 1 then
-                                       let entry = max clip.Start (frame - lead)
+                                       let entry = if dive then clip.Start else max clip.Start (frame - lead)
 
                                        let run =
                                            toLocal
@@ -744,17 +757,21 @@ module MotionFeatures =
 
                                        yield
                                            { Family =
-                                               if kick then
-                                                   MotionFamily.FootStrike
-                                               else
-                                                   MotionFamily.Reception
+                                               if kick then MotionFamily.FootStrike
+                                               elif dive then MotionFamily.Goalkeeper
+                                               else MotionFamily.Reception
                                              Clip = clipIndex
                                              Entry = entry
                                              Contact = frame
-                                             Exit = min (clip.Start + clip.Count - 1) (frame + follow)
+                                             Exit =
+                                               if dive then
+                                                   clip.Start + clip.Count - 1
+                                               else
+                                                   min (clip.Start + clip.Count - 1) (frame + follow)
                                              Foot = foot
                                              FootSpeed = if kick then footSpeed frame foot else 0.0f
-                                             Approach = Vector2(run.X, run.Z) } |]
+                                             Approach = Vector2(run.X, run.Z)
+                                             Gloves = if dive then gloves frame else Vector3.Zero } |]
                 |> Array.sortBy (fun strike -> strike.Clip, strike.Contact)
 
             { Dimensions = d

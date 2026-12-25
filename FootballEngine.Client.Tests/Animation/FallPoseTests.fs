@@ -152,6 +152,45 @@ module FallPoseTests =
         | ValueSome _ -> scratch.World
         | ValueNone -> failtest "the matcher had no pose"
 
+    /// The pose at every subtick of a match watched from its start, as the viewer plays it: one matcher that carries on
+    /// from frame to frame, where `worldOf` seeks to each instant afresh.
+    let private watched (records: MotionEvidence[]) (lastTick: int) =
+        let rig = rig.Force()
+
+        let matcher =
+            match MotionMatcher.Create(shipped.Force(), rig, config, MatchingConfig.defaultConfig) with
+            | Ok matcher -> matcher
+            | Error error -> failtestf "matcher rejected the shipped assets: %s" error
+
+        let runtime = MotionRuntime(config, identity)
+        let scratch = PoseScratch rig
+        let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+
+        [| for tick in 0..lastTick do
+               runtime.Ingest
+                   { Tick = tick * 1<subtick>
+                     Roots = [| root 1 Vector3.Zero |]
+                     Evidence = records |> Array.filter (fun record -> int record.AvailableAt = tick) }
+               |> unwrap
+
+               let motion = MotionTime.ofTicks (float tick)
+               let plan = planOf runtime 1 (float tick)
+
+               match
+                   matcher.Evaluate(
+                       runtime :> IMotionPlanSource,
+                       plan,
+                       motion,
+                       Vector3.Zero,
+                       MotionInput.facing plan.Root.Facing,
+                       scratch,
+                       palette,
+                       0
+                   )
+               with
+               | ValueSome _ -> Array.copy scratch.World
+               | ValueNone -> failtestf "the matcher had no pose at %d" tick |]
+
     let private maxDifference (a: Matrix4x4[]) (b: Matrix4x4[]) =
         Array.map2 (fun (x: Matrix4x4) (y: Matrix4x4) -> Vector3.Distance(x.Translation, y.Translation)) a b
         |> Array.max
@@ -529,38 +568,69 @@ module FallPoseTests =
                       -0.03f
                       $"nothing goes through the pitch (lowest is {rig.Names[fst lowest]})")
               testCase
-                  "a wide goalkeeper dive lays the body out toward the ball without going through the pitch"
+                  "a goalkeeper dives onto the ball, never through the pitch, and gets up and goes back to his place"
                   (fun _ ->
-                      let diveEnd = contactCommit + 48
-                      let ball = Vector3(1.5f, 0.0f, 0.6f)
+                      // What Core gives him for a shot from outside the area: 0.6 s to the ball and 1.3 s after it.
+                      let contact = contactTick + 24
+                      let diveEnd = contact + 51
 
-                      let dive =
-                          solo
-                              [| { contactRecord MotionFamily.Goalkeeper MotionEffector.BothHands ball with
-                                     EndsAt = diveEnd * 1<subtick> } |]
-                              80
+                      for ball in
+                          [ Vector3(0.0f, 1.8f, 0.6f)
+                            Vector3(0.2f, -2.4f, 1.0f)
+                            Vector3(0.0f, -1.0f, 0.2f) ] do
+                          let dive =
+                              watched
+                                  [| { contactRecord MotionFamily.Goalkeeper MotionEffector.BothHands ball with
+                                         CommitAt = contact * 1<subtick>
+                                         EndsAt = diveEnd * 1<subtick> } |]
+                                  290
 
-                      let meeting = worldOf dive 1 (float contactCommit)
-                      let upright = base' (float contactCommit)
+                          let meeting = dive[contact]
+                          let upright = dive[contactTick - 1]
 
-                      Expect.isLessThan
-                          meeting[rig.Pelvis].Translation.Y
-                          (upright[rig.Pelvis].Translation.Y - 0.35f)
-                          "the keeper drops into the horizontal dive"
+                          Expect.isLessThan
+                              (meeting[rig.Head].Translation.Y - meeting[rig.Pelvis].Translation.Y)
+                              (0.6f * (upright[rig.Head].Translation.Y - upright[rig.Pelvis].Translation.Y))
+                              $"he is laid out when he meets the ball at {ball}"
 
-                      let lowest = meeting |> Array.indexed |> Array.minBy (fun (_, m) -> m.Translation.Y)
+                          let gloves =
+                              0.5f
+                              * (Vector3.Transform(rig.LeftArm.Socket, meeting[rig.LeftArm.End])
+                                 + Vector3.Transform(rig.RightArm.Socket, meeting[rig.RightArm.End]))
 
-                      Expect.isGreaterThanOrEqual
-                          (snd lowest).Translation.Y
-                          -0.03f
-                          $"nothing goes through the pitch during the dive (lowest is {rig.Names[fst lowest]})"
+                          let target =
+                              MotionInput.localPoint Vector3.Zero (MotionInput.facing 0.0f) (MotionInput.vector ball)
 
-                      let recovered = worldOf dive 1 (float diveEnd)
+                          Expect.isLessThan
+                              (Vector3.Distance(gloves, target))
+                              0.15f
+                              $"his gloves are on the ball at {ball}"
 
-                      Expect.isGreaterThan
-                          recovered[rig.Head].Translation.Y
-                          1.4f
-                          "the keeper is back on his feet at the end")
+                          for tick in contactTick .. contact + 100 do
+                              let world = dive[tick]
+                              let lowest = world |> Array.indexed |> Array.minBy (fun (_, m) -> m.Translation.Y)
+
+                              Expect.isGreaterThanOrEqual
+                                  (snd lowest).Translation.Y
+                                  -0.03f
+                                  $"nothing goes through the pitch at {tick} (lowest is {rig.Names[fst lowest]})"
+
+                          let home = dive[290]
+                          Expect.isGreaterThan home[rig.Head].Translation.Y 1.4f "he is back on his feet"
+
+                          Expect.isLessThan
+                              (Vector2(home[rig.Pelvis].Translation.X, home[rig.Pelvis].Translation.Z).Length())
+                              0.15f
+                              "and back where Core has him"
+
+                          for tick in contactTick + 1 .. 290 do
+                              Expect.isLessThan
+                                  (Vector3.Distance(
+                                      dive[tick].[rig.Pelvis].Translation,
+                                      dive[tick - 1].[rig.Pelvis].Translation
+                                  ))
+                                  0.25f
+                                  $"his hips never jump (at {tick}, ball {ball})")
               testCase "a header arches back on approach and snaps forward through the ball" (fun _ ->
                   let ball = Vector3(1.2f, 0.0f, 1.85f)
 

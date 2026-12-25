@@ -45,13 +45,8 @@ module BodyFall =
 
     /// Progress through the get-up in [0, 1], or -1 before it. The rise cannot start before the body has landed.
     let private rise (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
-        let getUpSeconds =
-            if body.Kind = BodyKind.Dive then
-                config.DiveGetUpSeconds
-            else
-                config.FallGetUpSeconds
-
-        let riseStart = max body.Ground (body.Finish - getUpSeconds / config.TickSeconds)
+        let riseStart =
+            max body.Ground (body.Finish - config.FallGetUpSeconds / config.TickSeconds)
 
         if time < riseStart then
             -1.0f
@@ -88,112 +83,83 @@ module BodyFall =
     /// prone he pushes up on straight arms and draws his knees under him, supine he sits up on his hands and draws
     /// his feet in, and both rise out of a crouch over the feet, so the body never lifts off the pitch as a plank.
     let private stage (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
-        let isDive = within body BodyKind.Dive time
-
         let lying: GetUpPose =
-            if isDive then
-                { Pitch = config.DivePitch
-                  Hip = config.DiveHipFlex
-                  Knee = config.DiveKneeFlex }
-            else
-                { Pitch =
-                    if body.Prone then
-                        config.FallPronePitch
-                    else
-                        config.FallSupinePitch
-                  Hip = config.FallHipFlex
-                  Knee = config.FallKneeFlex }
+            { Pitch =
+                if body.Prone then
+                    config.FallPronePitch
+                else
+                    config.FallSupinePitch
+              Hip = config.FallHipFlex
+              Knee = config.FallKneeFlex }
 
-        if not (within body BodyKind.Fall time || isDive) then
+        if not (within body BodyKind.Fall time) then
             upright
+        else if time < body.Ground then
+            let u = progress body.Start body.Ground time
+
+            // The topple accelerates from rest, so the body starts to go at the contact; the knees buckle first.
+            let w = u * u
+            let buckle = min 1.0f (w / config.FallLegBuckleShare)
+
+            { Rest = w
+              Hip = lying.Hip * buckle
+              Knee = lying.Knee * buckle
+              Pitch = lying.Pitch * w
+              Snap = 0.0f
+              Hands = w }
         else
-            let ground =
-                if isDive then
-                    let ramp = config.ContactRampSeconds / config.TickSeconds
-                    min (max body.Ground (body.Start + ramp)) (body.Finish - 1.0f)
+            let r = rise config time body
+
+            let first, second =
+                if body.Prone then
+                    config.FallPushUpPose, config.FallKneelPose
                 else
-                    body.Ground
+                    config.FallSitUpPose, config.FallSitTuckPose
 
-            if time < ground then
-                let u = progress body.Start ground time
-
-                if isDive then
-                    // A keeper launches smoothly toward the shot, extending the body without pinning hands to the pitch.
-                    let w = smoothstep u
-
-                    { Rest = w
-                      Hip = lying.Hip * w
-                      Knee = lying.Knee * w
-                      Pitch = lying.Pitch * w
-                      Snap = 0.0f
-                      Hands = 0.0f }
+            // Prone he leans on toward the push over his feet; supine he rocks forward against it onto them.
+            let crouch =
+                if body.Prone then
+                    config.FallCrouchPose
                 else
-                    // The topple accelerates from rest, so the body starts to go at the contact; the knees buckle first.
-                    let w = u * u
-                    let buckle = min 1.0f (w / config.FallLegBuckleShare)
+                    { config.FallCrouchPose with
+                        Pitch = -config.FallCrouchPose.Pitch }
 
-                    { Rest = w
-                      Hip = lying.Hip * buckle
-                      Knee = lying.Knee * buckle
-                      Pitch = lying.Pitch * w
-                      Snap = 0.0f
-                      Hands = w }
+            let span (a: float32) (b: float32) = smoothstep ((r - a) / (b - a))
+
+            let held (pose: GetUpPose) rest hands snap =
+                { Rest = rest
+                  Hip = pose.Hip
+                  Knee = pose.Knee
+                  Pitch = pose.Pitch
+                  Snap = snap
+                  Hands = hands }
+
+            if r < 0.0f then
+                held lying 1.0f 1.0f 0.0f
+            elif r < config.FallPushUpShare then
+                let u = span 0.0f config.FallPushUpShare
+                held (toward lying first u) 1.0f 1.0f 1.0f
+            elif r < config.FallTuckShare then
+                held (toward first second (span config.FallPushUpShare config.FallTuckShare)) 1.0f 1.0f 1.0f
+            elif r < config.FallCrouchShare then
+                let u = span config.FallTuckShare config.FallCrouchShare
+                // The hands leave the pitch as the weight comes over the feet.
+                held (toward second crouch u) 1.0f (1.0f - u) 1.0f
             else
-                let r = rise config time body
+                let u = span config.FallCrouchShare 1.0f
+                let rest = 1.0f - u
 
-                let first, second =
-                    if body.Prone then
-                        config.FallPushUpPose, config.FallKneelPose
-                    else
-                        config.FallSitUpPose, config.FallSitTuckPose
+                let standing: GetUpPose =
+                    { Pitch = 0.0f
+                      Hip = 0.0f
+                      Knee = 0.0f }
 
-                // Prone he leans on toward the push over his feet; supine he rocks forward against it onto them.
-                let crouch =
-                    if body.Prone then
-                        config.FallCrouchPose
-                    else
-                        { config.FallCrouchPose with
-                            Pitch = -config.FallCrouchPose.Pitch }
-
-                let span (a: float32) (b: float32) = smoothstep ((r - a) / (b - a))
-
-                let held (pose: GetUpPose) rest hands snap =
-                    { Rest = rest
-                      Hip = pose.Hip
-                      Knee = pose.Knee
-                      Pitch = pose.Pitch
-                      Snap = snap
-                      Hands = hands }
-
-                if r < 0.0f then
-                    held lying 1.0f (if isDive then 0.0f else 1.0f) 0.0f
-                elif r < config.FallPushUpShare then
-                    let u = span 0.0f config.FallPushUpShare
-                    // Ease Snap and Hands in during the push-up so a diving keeper never teleports onto the pitch.
-                    let hands = if isDive then u else 1.0f
-                    let snap = if isDive then u else 1.0f
-                    held (toward lying first u) 1.0f hands snap
-                elif r < config.FallTuckShare then
-                    held (toward first second (span config.FallPushUpShare config.FallTuckShare)) 1.0f 1.0f 1.0f
-                elif r < config.FallCrouchShare then
-                    let u = span config.FallTuckShare config.FallCrouchShare
-                    // The hands leave the pitch as the weight comes over the feet.
-                    held (toward second crouch u) 1.0f (1.0f - u) 1.0f
-                else
-                    let u = span config.FallCrouchShare 1.0f
-                    let rest = 1.0f - u
-
-                    let standing: GetUpPose =
-                        { Pitch = 0.0f
-                          Hip = 0.0f
-                          Knee = 0.0f }
-
-                    held (toward crouch standing u) rest 0.0f rest
+                held (toward crouch standing u) rest 0.0f rest
 
     /// Share of the fall in the body, from 0 upright to 1 lying or getting up; it falls to 0 as he stands.
     let fallWeight (config: AnimationConfig) (time: float32) (body: BodyOverlay) = (stage config time body).Rest
 
-    /// Share of the pitch-support hands during a fall or get-up, 0 while a diving keeper is reaching for the ball.
+    /// Share of the pitch-support hands during a fall or get-up.
     let handWeight (config: AnimationConfig) (time: float32) (body: BodyOverlay) = (stage config time body).Hands
 
     /// A stagger is one lean against the push: it peaks mid-interval and returns the chest upright.

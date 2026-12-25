@@ -24,9 +24,9 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 14258235,
- "sha256": "b078267e20ce6f9907baca7b7d7a2591fe7eb209a3e2a9e5c127722fec315990",
- "frames": 73750,
+ "bytes": 14987912,
+ "sha256": "58ccc462d8d0cc758c4f3e3fff86c51a9fcc5162effe2eb412d5fb66ce39d8f4",
+ "frames": 77515,
  "families": {
   "locomotion": {
    "clips": 94,
@@ -43,6 +43,10 @@
   "reach": {
    "clips": 18,
    "frames": 9967
+  },
+  "dive": {
+   "clips": 24,
+   "frames": 3765
   },
   "kick": {
    "clips": 39,
@@ -3058,6 +3062,606 @@
    "touchFrames": [
     [],
     []
+   ]
+  },
+  {
+   "trial": "divechest_09",
+   "family": "dive",
+   "frames": 156,
+   "seconds": 2.6,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.372,
+    0.276
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.341,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 1.45 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divechest_15",
+   "family": "dive",
+   "frames": 158,
+   "seconds": 2.633,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.361,
+    0.266
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.641,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 1.45 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divechest_21",
+   "family": "dive",
+   "frames": 165,
+   "seconds": 2.75,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.345,
+    0.23
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.074,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 1.45 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divechest_27",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.224
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.696,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 1.45 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divehigh_09",
+   "family": "dive",
+   "frames": 162,
+   "seconds": 2.7,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.358,
+    0.265
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.359,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 1.95 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divehigh_15",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.247
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.902,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 1.95 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divehigh_21",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.224
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.203,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 1.95 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divehigh_27",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.224
+   ],
+   "repairedSpikeFrames": 3,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.734,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 1.95 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "diveknee_09",
+   "family": "dive",
+   "frames": 143,
+   "seconds": 2.383,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.406,
+    0.294
+   ],
+   "repairedSpikeFrames": 3,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.376,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 0.6 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "diveknee_15",
+   "family": "dive",
+   "frames": 143,
+   "seconds": 2.383,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.406,
+    0.294
+   ],
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.434,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 0.6 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "diveknee_21",
+   "family": "dive",
+   "frames": 148,
+   "seconds": 2.467,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.385,
+    0.257
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.874,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 0.6 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "diveknee_27",
+   "family": "dive",
+   "frames": 152,
+   "seconds": 2.533,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.375,
+    0.25
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.419,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 0.6 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divelow_09",
+   "family": "dive",
+   "frames": 143,
+   "seconds": 2.383,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.399,
+    0.294
+   ],
+   "repairedSpikeFrames": 8,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.368,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 0.22 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divelow_15",
+   "family": "dive",
+   "frames": 143,
+   "seconds": 2.383,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.399,
+    0.294
+   ],
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.45,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 0.22 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divelow_21",
+   "family": "dive",
+   "frames": 142,
+   "seconds": 2.367,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.401,
+    0.268
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.821,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 0.22 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divelow_27",
+   "family": "dive",
+   "frames": 142,
+   "seconds": 2.367,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.401,
+    0.268
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.235,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 0.22 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divemid_09",
+   "family": "dive",
+   "frames": 147,
+   "seconds": 2.45,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.388,
+    0.286
+   ],
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.359,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 1.0 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divemid_15",
+   "family": "dive",
+   "frames": 147,
+   "seconds": 2.45,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.388,
+    0.286
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.503,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 1.0 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divemid_21",
+   "family": "dive",
+   "frames": 153,
+   "seconds": 2.55,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.373,
+    0.248
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.94,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 1.0 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divemid_27",
+   "family": "dive",
+   "frames": 161,
+   "seconds": 2.683,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.354,
+    0.236
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.562,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 1.0 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divetop_09",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.247
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.589,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 0.9 m to his right and 2.35 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divetop_15",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.247
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.045,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 1.5 m to his right and 2.35 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divetop_21",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.224
+   ],
+   "repairedSpikeFrames": 3,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.286,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.1 m to his right and 2.35 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
+   ]
+  },
+  {
+   "trial": "divetop_27",
+   "family": "dive",
+   "frames": 170,
+   "seconds": 2.833,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0403,
+   "contactFraction": [
+    0.335,
+    0.224
+   ],
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.797,
+   "description": "FootballEngine authored: goalkeeper's dive to a ball 2.7 m to his right and 2.35 m up (author_dive.py)",
+   "touchFrames": [
+    [],
+    [
+     36
+    ]
    ]
   },
   {

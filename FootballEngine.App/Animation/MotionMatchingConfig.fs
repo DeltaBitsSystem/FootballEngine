@@ -78,6 +78,20 @@ type MatchingConfig =
         GoalkeeperFamily: string
         /// Family whose clips are kicks of the ball, played in place of a leg-only swing.
         StrikeFamily: string
+        /// Family whose clips are a goalkeeper's dives, each marking the frame his gloves reach the ball.
+        DiveFamily: string
+        /// Most a dive's path is moved (m) to bring the gloves onto the ball; the arms reach for the rest.
+        DiveMaxShift: float32
+        /// Time (s) a diver takes to turn from the way Core has him facing to square to the ball's line.
+        DiveTurnSeconds: float32
+        /// Weight (m/rad) of that turn against the distance and height a dive misses by when one is chosen.
+        DiveTurnWeight: float32
+        /// Average speed (m/s) at which he goes back to where Core has him once he is up.
+        DiveReturnSpeed: float32
+        /// Time (s) either side of the ball over which his arms leave the clip to put the gloves on it.
+        DiveHandSeconds: float32
+        /// Time (s) for the clip's own legs to take over from the standing ones, and to give way to them again.
+        DiveBlendSeconds: float32
         /// Capture played before the contact frame (approach and backswing) and after it (follow-through).
         StrikeLeadSeconds: float32
         StrikeFollowSeconds: float32
@@ -173,6 +187,8 @@ type MotionStrike =
         FootSpeed: float32
         /// Velocity (m/s) he arrives at the ball with, to his left and ahead as he faces at the touch.
         Approach: System.Numerics.Vector2
+        /// Where a dive's gloves are at the ball, from the man's root and facing there, on standard stature.
+        Gloves: System.Numerics.Vector3
     }
 
 [<Struct>]
@@ -245,6 +261,17 @@ module MatchingConfig =
           GuardFamily = "guard"
           GoalkeeperFamily = "goalkeeper"
           StrikeFamily = "kick"
+          DiveFamily = "dive"
+          // The dives are 60 cm apart in distance, so half of that is the most one is out, and Core's keeper moves a step.
+          DiveMaxShift = 0.6f
+          // The step he takes before the push-off.
+          DiveTurnSeconds = 0.3f
+          // Turning a quarter round costs as much as missing by 30 cm: he may dive backwards, but not for nothing.
+          DiveTurnWeight = 0.2f
+          // Up again he jogs back, at about 2 m/s in the middle.
+          DiveReturnSpeed = 1.3f
+          DiveHandSeconds = 0.16f
+          DiveBlendSeconds = 0.12f
           // About two steps of approach and the backswing; the follow-through settles in under half a second.
           StrikeLeadSeconds = 0.6f
           StrikeFollowSeconds = 0.45f
@@ -264,7 +291,7 @@ module MatchingConfig =
           AddressTurnRate = 6.5f
           AddressShiftRate = 1.5f
           // The capture's footballers kick almost only with the right foot.
-          MirrorFamilies = [| "kick"; "receive" |]
+          MirrorFamilies = [| "kick"; "receive"; "dive" |]
           ReceptionFamilies = [| "receive" |]
           // The authored receptions are 3 and 5.5 m/s runs. One m/s either way is what the strike warp and the foot
           // lock absorb; a walking receiver played at a jog's stride would slide his planted foot.
@@ -420,6 +447,12 @@ module MatchingConfig =
                 positive
                     [| config.StrikeBallPerFootSpeed
                        config.StrikeSwingTolerance
+                       config.DiveMaxShift
+                       config.DiveTurnSeconds
+                       config.DiveTurnWeight
+                       config.DiveReturnSpeed
+                       config.DiveHandSeconds
+                       config.DiveBlendSeconds
                        config.AddressSettleSeconds
                        config.AddressHoldSeconds
                        config.AddressReleaseSeconds

@@ -604,8 +604,10 @@ def read_authored(rig, path):
     return data, world, pelvis, contacts, touches, facing
 
 
-def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, authored_contacts=None, facing=None):
-    head_pitch, head_roll = stabilise_head(rig, world)
+def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, authored_contacts=None, facing=None,
+                as_keyed=False):
+    # A man on his side is neither level-headed nor on his feet: a clip keyed whole is packed as it was keyed.
+    head_pitch, head_roll = (0.0, 0.0) if as_keyed else stabilise_head(rig, world)
     count = len(world)
 
     positions = np.array([rig.forward(world[f], pelvis[f]) for f in range(count)])
@@ -618,6 +620,8 @@ def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, autho
         min(positions[f, j, 1] - standing[side][k] for side in "LR" for k, j in enumerate(feet[side]))
         for f in range(count)
     ], 5))
+    if as_keyed:
+        floor = 0.0
     positions[:, :, 1] -= floor
     pelvis[:, 1] -= floor
 
@@ -736,7 +740,8 @@ def build_job(job):
 
     data, world, pelvis, contacts, touches, facing = read_authored(rig, job[1])
     family = data.get("family", "locomotion")
-    clip, stats = finish_clip(rig, world, pelvis, data["name"], family, 1.0, 0.0, contacts, facing)
+    clip, stats = finish_clip(rig, world, pelvis, data["name"], family, 1.0, 0.0, contacts, facing,
+                              data.get("asKeyed", False))
     # The frame an authored foot meets the ball, which the viewer brings onto Core's contact.
     clip["touches"] = touches
     stats["description"] = data["source"]
