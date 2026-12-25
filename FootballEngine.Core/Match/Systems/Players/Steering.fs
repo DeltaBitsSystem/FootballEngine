@@ -262,9 +262,26 @@ module PlayerSteering =
                     frame.SteerExit.[slot] <- ExitTrigger.Expired
                     struct (float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false)
 
-        let struct (tx, ty) = clearOfBodies ctx world side slot tx ty hasFallingBody
         let px = float frame.PosX.[slot]
         let py = float frame.PosY.[slot]
+        let ball = world.State.Ball.Position
+
+        // A man whose ball is out of his boot's reach goes to it before he goes anywhere else: turning for his next
+        // target, he left it behind him and a rival walked onto it.
+        let chasesBall =
+            match world.State.Flow, world.State.Ball.Control with
+            | MatchFlow.Live, BallControl.Controlled(owner, carrier) when
+                owner = side && carrier = team.RosterIds.[slot]
+                ->
+                let bx, by = float ball.X - px, float ball.Y - py
+                bx * bx + by * by > float ctx.Config.Ball.FootReach ** 2.0
+            | _ -> false
+
+        let struct (tx, ty) =
+            if chasesBall then
+                struct (float ball.X, float ball.Y)
+            else
+                clearOfBodies ctx world side slot tx ty hasFallingBody
 
         let restartExecutor =
             match world.State.Flow with
@@ -384,6 +401,7 @@ module PlayerSteering =
         let leadX, leadY =
             match frame.SteerIntent.Kind.[slot], world.State.Ball.Control with
             | _ when world.State.Flow <> MatchFlow.Live -> 0.0, 0.0
+            | _ when chasesBall -> float ball.Vx, float ball.Vy
             | (IntentCode.Press | IntentCode.Contain | IntentCode.Engage),
               (BallControl.Controlled(owner, carrier) | BallControl.Receiving(owner, carrier, _)) when owner <> side ->
                 let carrierSlot = MatchWorld.slotIndex ctx owner carrier
@@ -538,6 +556,31 @@ module PlayerSteering =
 
                         floor + (desiredSpeed - floor) * share
                     | ValueNone -> desiredSpeed
+
+            // Nobody arrives faster than his legs can stop him there. Easing in with the distance alone asked for twice
+            // the braking the studs hold, so receivers ran across the line of the pass and watched it roll by. A man who
+            // is late for the ball runs through it instead.
+            let speed =
+                let braking =
+                    Locomotion.grip cfg (MatchEnvironment.grip ctx.Environment) * cfg.BrakeStepShare
+
+                let stopping = sqrt (2.0 * braking * dist)
+
+                match frame.SteerIntent.Kind.[slot] with
+                // These go for the ball or the man on it, and arrive at the pace that gets them there first.
+                | IntentCode.BallCarry
+                | IntentCode.Press
+                | IntentCode.Contain
+                | IntentCode.Engage
+                | IntentCode.Recover -> speed
+                | IntentCode.ExecuteRun ->
+                    let inTime =
+                        match world.State.Ball.ArrivalGate with
+                        | Some gate when gate > tick -> dist * float clock.SubTicksPerSecond / float (gate - tick)
+                        | _ -> 0.0
+
+                    min speed (max stopping inTime)
+                | _ -> min speed stopping
 
             let struct (ux, uy) =
                 if dist <= 0.05 then

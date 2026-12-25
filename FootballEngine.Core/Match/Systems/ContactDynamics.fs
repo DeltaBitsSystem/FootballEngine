@@ -303,6 +303,18 @@ module ContactDynamics =
         + float cfg.LegRadius
         + footContactRadius cfg
 
+    /// How far from its root any surface of a body with no action under way is: the corner of the box that holds its
+    /// head, its hands and its planted feet.
+    let private restingReach (cfg: ContactConfig) (scratch: ContactScratch) a =
+        let across =
+            2.0 * scratch.Radius[a]
+            + scratch.FootLength[a]
+            + 2.0 * float cfg.FootRadius
+            + footContactRadius cfg
+
+        let up = scratch.Height[a] + float cfg.HeadRadius
+        sqrt (across * across + up * up)
+
     let private computeBodyReach
         (ctx: MatchContext)
         (world: World)
@@ -367,8 +379,8 @@ module ContactDynamics =
         let ballRadius = float ball.Radius
         let margin = 0.05
         let halfGravRemSq = 0.5 * gravity * remaining * remaining
-        let homeDive = world.Home.Dive.IsSome
-        let awayDive = world.Away.Dive.IsSome
+        let homeDive = world.Home.Dive.IsSome || world.Home.Block.IsSome
+        let awayDive = world.Away.Dive.IsSome || world.Away.Block.IsSome
         let sides = scratch.Sides
         let startX = scratch.StartX
         let startY = scratch.StartY
@@ -399,8 +411,17 @@ module ContactDynamics =
         let travel = scratch.Travel
         let reachCache32 = scratch.ReachCache32
 
+        let mayBoot = scratch.MayBoot
+        let radius = scratch.Radius
+        let mutable anyBoot = false
+
         for a = 0 to count - 1 do
-            reachCache32[a] <- float32 (bodyReach[a] + travel[a])
+            anyBoot <- anyBoot || mayBoot[a]
+
+        // Two bodies meet at the torso unless one of them has a boot out, so without a challenge on the pitch only
+        // those a step from touching are pairs. Counting every man's leg made pairs of all the markers, every tick.
+        for a = 0 to count - 1 do
+            reachCache32[a] <- float32 ((if anyBoot then bodyReach[a] else radius[a]) + travel[a])
 
         SimdKernels.markPairMasks32 count 0.051f scratch.StartX32 scratch.StartY32 reachCache32 scratch.PairCandidates
 
@@ -1835,6 +1856,18 @@ module ContactDynamics =
             else
                 min (float contactCfg.MaximumPositionCorrection) (penetration * contactCfg.PositionCorrectionPercent)
 
+        // The ball under one man's control that brushes another who is not challenging for it takes a new path but keeps
+        // its owner: he still has it while he can run onto it. When any slow touch of a boot changed hands, two men a
+        // step apart traded the ball hundreds of times a match without either going for it.
+        let brushed =
+            candidate.Placement = Placement.OnBody
+            && ball.PendingStrike.IsNone
+            && (actionAt frame slot).IsNone
+            && (match ball.Control with
+                | BallControl.Controlled(_, holder)
+                | BallControl.Receiving(_, holder, _) -> holder <> profile.Id
+                | _ -> false)
+
         let correctedBall =
             { ball with
                 Position =
@@ -1850,7 +1883,7 @@ module ContactDynamics =
                 PendingStrike = None
                 StationarySince = None
                 GKHoldSince = None
-                Control = BallControl.Free
+                Control = if brushed then ball.Control else BallControl.Free
                 LastTouch = Some profile.Id
                 LastStrike = MatchWorld.touchStrike ball profile.Id }
 
@@ -1874,7 +1907,8 @@ module ContactDynamics =
             sqrt (relativeX * relativeX + relativeY * relativeY + relativeZ * relativeZ)
 
         let controlledContact =
-            (candidate.Surface = ContactSurface.ContactFoot || trapping)
+            not brushed
+            && (candidate.Surface = ContactSurface.ContactFoot || trapping)
             && currentState.Support <> BodySupport.NoBodySupport
             && currentState.Status <> BodyContactStatus.BodyFalling
             && relativeAfterSpeed <= float contactCfg.BallControlSpeed
@@ -1902,6 +1936,8 @@ module ContactDynamics =
                 { Kind = ContactControlKind.ReceivingBall
                   Side = Some side
                   Player = Some profile.Id }
+            elif brushed then
+                contactControl correctedBall
             else
                 { Kind = ContactControlKind.UncontrolledBall
                   Side = None
@@ -1998,7 +2034,7 @@ module ContactDynamics =
               ControlAfter = controlAfter }
 
         let lostControlledBall =
-            match ball.Control, controlledContact with
+            match ball.Control, controlledContact || brushed with
             | (BallControl.Controlled _ | BallControl.Receiving _), false -> true
             | _ -> false
 
@@ -2182,6 +2218,20 @@ module ContactDynamics =
                                         action.EndsAt
                                     else
                                         tick + cfg.RecoveryDuration }
+                // The stance is held for as long as the ball keeps coming, so the boot follows it. Left where the ball
+                // was first read, the foot stayed behind while the man ran on and the pass rolled past him.
+                | Some action when
+                    action.Phase = ContactActionPhase.ContactActionCommitted
+                    && action.Kind = ContactActionKind.ContactTrap
+                    ->
+                    let ball = world.State.Ball.Position
+                    let dt = SimulationClock.dt ctx.Clock
+
+                    frame.ContactActions[slot] <-
+                        Some
+                            { action with
+                                PredictedX = ball.X + ball.Vx * dt
+                                PredictedY = ball.Y + ball.Vy * dt }
                 | _ -> ()
 
         currentRng
@@ -2215,7 +2265,8 @@ module ContactDynamics =
             let side = bothSides[sideIndex]
             let team = MatchWorld.team world side
             let frame = team.Frame
-            let teamDive = team.Dive.IsSome
+            // A dive's gloves and a block's boot wait at a point of the pitch, not within reach of the root.
+            let teamDive = team.Dive.IsSome || team.Block.IsSome
             let rosterIds = team.RosterIds
             let posX = frame.PosX
             let posY = frame.PosY
@@ -2264,6 +2315,10 @@ module ContactDynamics =
 
                         scratch.FootLength[count] <- float morphology.FootLength
                         scratch.Morphology[count] <- morphology
+
+                        scratch.RestingBodyReach[count] <- scratch.Radius[count] + legReach + scratch.FootLength[count]
+
+                        scratch.RestingReach[count] <- restingReach contactCfg scratch count
                         scratch.BodyPlayer[count] <- actorValue
 
                     scratch.Sides[count] <- side
@@ -2284,7 +2339,7 @@ module ContactDynamics =
                     scratch.VelocityZ[count] <- vz
                     scratch.AirborneAtStart[count] <- pz > 0.0 || vz > 0.0
 
-                    let state = contactStates[slot]
+                    let state = &contactStates[slot]
 
                     let scale =
                         match state.Status with
@@ -2385,10 +2440,9 @@ module ContactDynamics =
 
                     // Reach, travel and the ball's reach need only this body, so they ride on the same pass.
                     if contactActions[slot].IsNone then
-                        let bodyReach = scratch.Radius[count] + legReach + scratch.FootLength[count]
-                        scratch.BodyReach[count] <- bodyReach
+                        scratch.BodyReach[count] <- scratch.RestingBodyReach[count]
                         scratch.MayBoot[count] <- false
-                        scratch.Reach[count] <- scratch.Height[count] + bodyReach
+                        scratch.Reach[count] <- scratch.RestingReach[count]
                     else
                         computeBodyReach ctx.Ctx world scratch contactActions contactGen legReach count slot
 
@@ -2443,7 +2497,7 @@ module ContactDynamics =
             let velZ = frame.VelZ
 
             for slot in MatchWorld.activeSlots frame do
-                let state = contactStates[slot]
+                let state = &contactStates[slot]
 
                 let support =
                     if posZ[slot] = 0.0f && velZ[slot] = 0.0f then

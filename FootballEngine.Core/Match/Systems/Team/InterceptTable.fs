@@ -163,46 +163,90 @@ module InterceptTable =
             let lower = cell * width + n
             distance[lower] * (1.0 - f) + distance[lower + width] * f
 
+    /// Tables each thread keeps at hand. A match uses three: the team's race, the pass's longer one and the boot of the
+    /// man chasing a loose ball. With one place fewer they evicted each other on every race.
+    [<Literal>]
+    let private RecentTables = 4
+
+    [<Sealed; AllowNullLiteral>]
+    type private RecentRoll
+        (
+            ball: BallConfig,
+            steps: int,
+            resolution: float<meterPerSecond>,
+            maxSpeed: float<meterPerSecond>,
+            table: RollTable
+        ) =
+        member _.Ball = ball
+        member _.Steps = steps
+        member _.Resolution = resolution
+        member _.MaxSpeed = maxSpeed
+        member _.Table = table
+
     [<AbstractClass; Sealed>]
     type RollTables =
         static let tables =
             System.Collections.Concurrent.ConcurrentDictionary<RollKey, RollTable>()
 
-        // The last table a thread used: a match keeps one ball config, so the dictionary is rarely consulted.
+        // The tables this thread used last, found without hashing: a match asks for one twice per race.
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private lastKey: RollKey
+        static val mutable private recent: RecentRoll[]
 
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private lastTable: RollTable
+        static val mutable private next: int
 
         static member For(p: InterceptParams) : RollTable =
-            let b = p.Ball
+            if isNull RollTables.recent then
+                RollTables.recent <- Array.zeroCreate RecentTables
 
-            let key =
-                { Gravity = float b.Gravity
-                  Rolling = b.RollingResistance
-                  AirDensity = b.AirDensity
-                  Mass = b.Mass
-                  Radius = float b.Radius
-                  DragSubcritical = b.DragSubcritical
-                  DragSupercritical = b.DragSupercritical
-                  CrisisSpeed = float b.DragCrisisSpeed
-                  CrisisWidth = float b.DragCrisisWidth
-                  Steps = p.MaxSteps
-                  Resolution = float p.RollTableResolution
-                  MaxSpeed = float p.RollTableMaxSpeed }
+            let recent = RollTables.recent
+            let mutable table = null
+            let mutable i = 0
 
-            if not (isNull RollTables.lastTable) && RollTables.lastKey = key then
-                RollTables.lastTable
+            while isNull table && i < recent.Length do
+                let candidate = recent[i]
+
+                if
+                    not (isNull candidate)
+                    && obj.ReferenceEquals(candidate.Ball, p.Ball)
+                    && candidate.Steps = p.MaxSteps
+                    && candidate.Resolution = p.RollTableResolution
+                    && candidate.MaxSpeed = p.RollTableMaxSpeed
+                then
+                    table <- candidate.Table
+
+                i <- i + 1
+
+            if not (isNull table) then
+                table
             else
-                // A table is ~1.8 MB and a sweep over ball parameters makes one per variant; dropping them all past
+                let b = p.Ball
+
+                let key =
+                    { Gravity = float b.Gravity
+                      Rolling = b.RollingResistance
+                      AirDensity = b.AirDensity
+                      Mass = b.Mass
+                      Radius = float b.Radius
+                      DragSubcritical = b.DragSubcritical
+                      DragSupercritical = b.DragSupercritical
+                      CrisisSpeed = float b.DragCrisisSpeed
+                      CrisisWidth = float b.DragCrisisWidth
+                      Steps = p.MaxSteps
+                      Resolution = float p.RollTableResolution
+                      MaxSpeed = float p.RollTableMaxSpeed }
+
+                // A table is up to ~3.6 MB and a sweep over ball parameters makes one per variant; dropping them all past
                 // a bound keeps memory flat, and threads still holding an evicted table keep using it safely.
                 if tables.Count >= 32 then
                     tables.Clear()
 
                 let table = tables.GetOrAdd(key, fun _ -> RollTable p)
-                RollTables.lastKey <- key
-                RollTables.lastTable <- table
+
+                recent[RollTables.next] <-
+                    RecentRoll(p.Ball, p.MaxSteps, p.RollTableResolution, p.RollTableMaxSpeed, table)
+
+                RollTables.next <- (RollTables.next + 1) % recent.Length
                 table
 
     /// Smallest n in [0..MaxSteps] such that the player, running straight at
@@ -252,6 +296,21 @@ module InterceptTable =
           Control: float<meter>
           Steps: int }
 
+    [<Sealed; AllowNullLiteral>]
+    type private RecentReach
+        (
+            speed: float<meterPerSecond>,
+            acceleration: float<meterPerSecondSquared>,
+            control: float<meter>,
+            steps: int,
+            table: float[]
+        ) =
+        member _.Speed = speed
+        member _.Acceleration = acceleration
+        member _.Control = control
+        member _.Steps = steps
+        member _.Table = table
+
     /// A player's reach after n steps depends only on the race parameters, not on the ball, so every rolled ball
     /// of the same parameters shares one table. Tables are immutable and keyed by their parameters: `sweep` runs
     /// matches with different configs in parallel, and a single mutable slot would make them evict each other.
@@ -259,34 +318,42 @@ module InterceptTable =
     type private ReachTables =
         static let tables = System.Collections.Concurrent.ConcurrentDictionary<ReachKey, float[]>()
 
-        // The last two tables a thread used: a match races with two control radii, the kickable area and the boot of the
-        // man chasing a loose ball, and with one place they evicted each other on every race.
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private lastKey: ReachKey
+        static val mutable private recent: RecentReach[]
 
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private lastTable: float[]
-
-        [<System.ThreadStatic; DefaultValue>]
-        static val mutable private otherKey: ReachKey
-
-        [<System.ThreadStatic; DefaultValue>]
-        static val mutable private otherTable: float[]
+        static val mutable private next: int
 
         static member For(p: InterceptParams) : float[] =
-            let key =
-                { Speed = p.PlayerSpeedPerSecond
-                  Acceleration = p.PlayerAcceleration
-                  Control = p.ControlRadius
-                  Steps = p.MaxSteps }
+            if isNull ReachTables.recent then
+                ReachTables.recent <- Array.zeroCreate RecentTables
 
-            if not (isNull ReachTables.lastTable) && ReachTables.lastKey = key then
-                ReachTables.lastTable
-            elif not (isNull ReachTables.otherTable) && ReachTables.otherKey = key then
-                ReachTables.otherTable
+            let recent = ReachTables.recent
+            let mutable table = null
+            let mutable i = 0
+
+            while isNull table && i < recent.Length do
+                let candidate = recent[i]
+
+                if
+                    not (isNull candidate)
+                    && candidate.Speed = p.PlayerSpeedPerSecond
+                    && candidate.Acceleration = p.PlayerAcceleration
+                    && candidate.Control = p.ControlRadius
+                    && candidate.Steps = p.MaxSteps
+                then
+                    table <- candidate.Table
+
+                i <- i + 1
+
+            if not (isNull table) then
+                table
             else
-                ReachTables.otherKey <- ReachTables.lastKey
-                ReachTables.otherTable <- ReachTables.lastTable
+                let key =
+                    { Speed = p.PlayerSpeedPerSecond
+                      Acceleration = p.PlayerAcceleration
+                      Control = p.ControlRadius
+                      Steps = p.MaxSteps }
 
                 let table =
                     tables.GetOrAdd(
@@ -296,109 +363,134 @@ module InterceptTable =
                             Array.init (p.MaxSteps + 1) (fun n -> control + reachableDistance p (float n * float dt))
                     )
 
-                ReachTables.lastKey <- key
-                ReachTables.lastTable <- table
+                recent[ReachTables.next] <-
+                    RecentReach(p.PlayerSpeedPerSecond, p.PlayerAcceleration, p.ControlRadius, p.MaxSteps, table)
+
+                ReachTables.next <- (ReachTables.next + 1) % recent.Length
                 table
 
-    /// Slack on the exclusion distance: the rolled positions drift from the ideal straight line by rounding
-    /// (below 1e-12 m over a 50-step roll), so a body this close to the limit is still scanned.
+    /// Slack on the distance a race may skip: the rolled positions drift from the ideal straight line by rounding, far
+    /// below this over any horizon.
     [<Literal>]
-    let private ExclusionSlack = 1e-6
+    let private SkipSlack = 1e-6
 
-    [<Sealed>]
+    [<Sealed; AllowNullLiteral>]
     type RolledBall(initial: InterceptParams, ball: Spatial) =
         let mutable p = initial
-        let mutable xs = Array.zeroCreate<float> (p.MaxSteps + 1)
-        let mutable ys = Array.zeroCreate<float> (p.MaxSteps + 1)
         let mutable reaches = ReachTables.For p
-        let mutable filled = -1
-        let mutable ballX = float ball.X
-        let mutable ballY = float ball.Y
-        let mutable velocityX = float ball.Vx
-        let mutable velocityY = float ball.Vy
         let mutable table = RollTables.For p
-        // The launch speed and, for a ball rolled step by step, its current speed and distance rolled.
-        let mutable launch = 0.0
-        let mutable speed = 0.0
-        let mutable rolled = 0.0
-        // The table cell serving this launch speed, or -1 when the roll is stepped exactly.
-        let mutable cell = -1
-        // The roll is a straight segment from the start: both velocity components are scaled by the same factor
-        // each step and the speed never grows, so the path is no longer than speed * dt * MaxSteps.
         let mutable startX = 0.0
         let mutable startY = 0.0
+        // The roll is a straight segment from the start: both velocity components shrink by the same factor each step.
         let mutable dirX = 0.0
         let mutable dirY = 0.0
-        let mutable pathLength = 0.0
-        // No scanned step can bring a body within this distance of the segment, or it is out of reach at every step.
-        let mutable cutoff = 0.0
+        let mutable launch = 0.0
+        // The table cell serving this launch speed, or -1 when the roll is stepped exactly.
+        let mutable cell = -1
+        // Distances of a ball rolled step by step, filled up to the furthest step asked for, and its speed there.
+        let mutable stepped = Array.zeroCreate<float> (p.MaxSteps + 1)
+        let mutable filled = 0
+        let mutable speed = 0.0
+        // The most the gap between a body and the ball can shrink in one step: the ball never rolls faster than it was
+        // struck and nobody runs faster than his top speed.
+        let mutable closing = 0.0
         let mutable bodyX: float[] = Array.empty
         let mutable bodyY: float[] = Array.empty
-        let mutable alive: int[] = Array.empty
 
-        let aim () =
-            startX <- ballX
-            startY <- ballY
-            launch <- sqrt (velocityX * velocityX + velocityY * velocityY)
-
-            if launch > 0.0 then
-                dirX <- velocityX / launch
-                dirY <- velocityY / launch
-            else
-                dirX <- 0.0
-                dirY <- 0.0
-
-            speed <- launch
-            rolled <- 0.0
+        let aim x y directionX directionY launchSpeed =
+            startX <- x
+            startY <- y
+            dirX <- directionX
+            dirY <- directionY
+            launch <- launchSpeed
             cell <- table.Cell launch
-            pathLength <- launch * float dt * float p.MaxSteps
-            cutoff <- reaches[p.MaxSteps] + ExclusionSlack
+            filled <- 0
+            speed <- launch
+            closing <- max 1e-9 ((launch + float p.PlayerSpeedPerSecond) * float dt)
 
-        do aim ()
+        let aimAt (ball: Spatial) =
+            let vx = float ball.Vx
+            let vy = float ball.Vy
+            let launchSpeed = sqrt (vx * vx + vy * vy)
 
-        /// Whether the body is too far from the whole roll to reach it at any scanned step.
-        let outOfRange (playerX: float) (playerY: float) =
-            let along = (playerX - startX) * dirX + (playerY - startY) * dirY
+            if launchSpeed > 0.0 then
+                aim (float ball.X) (float ball.Y) (vx / launchSpeed) (vy / launchSpeed) launchSpeed
+            else
+                aim (float ball.X) (float ball.Y) 0.0 0.0 launchSpeed
 
-            let t =
-                if along < 0.0 then 0.0
-                elif along > pathLength then pathLength
-                else along
+        do aimAt ball
 
-            let dx = playerX - (startX + dirX * t)
-            let dy = playerY - (startY + dirY * t)
-            sqrt (dx * dx + dy * dy) > cutoff
+        let rolledTo n =
+            if cell >= 0 then
+                table.At(cell, launch, n)
+            else
+                while filled < n do
+                    speed <- stepSpeed p speed
+                    stepped[filled + 1] <- stepped[filled] + speed * float dt
+                    filled <- filled + 1
 
-        let fillTo n =
-            while filled < n do
-                filled <- filled + 1
+                stepped[n]
 
-                if filled > 0 then
-                    if cell >= 0 then
-                        rolled <- table.At(cell, launch, filled)
-                    else
-                        speed <- stepSpeed p speed
-                        rolled <- rolled + speed * float dt
+        /// The first step up to `limit` at which the body reaches the ball, or -1. A step is looked at only when the gap
+        /// left at the last one could have closed by then, so the answer is the one a scan of every step gives and a
+        /// race over a hundred steps looks at a handful.
+        let firstStep (playerX: float) (playerY: float) (limit: int) =
+            // Most bodies are too far from the whole roll to reach it by the limit; a comparison of squares says so.
+            let inRange =
+                limit >= 0
+                && (let px = playerX - startX
+                    let py = playerY - startY
+                    let along = px * dirX + py * dirY
+                    let length = launch * float dt * float limit
 
-                xs[filled] <- startX + dirX * rolled
-                ys[filled] <- startY + dirY * rolled
+                    let t =
+                        if along < 0.0 then 0.0
+                        elif along > length then length
+                        else along
 
-        /// Re-aims the roll at a new ball, keeping the buffers: passes and intercepts are raced thousands of times
-        /// a match, and two fresh arrays per race were a sixth of a match's allocations.
-        member _.Reset(parameters: InterceptParams, next: Spatial) =
-            if parameters.MaxSteps + 1 > xs.Length then
-                xs <- Array.zeroCreate (parameters.MaxSteps + 1)
-                ys <- Array.zeroCreate (parameters.MaxSteps + 1)
+                    let dx = px - dirX * t
+                    let dy = py - dirY * t
+                    let cutoff = reaches[limit] + SkipSlack
+                    dx * dx + dy * dy <= cutoff * cutoff)
+
+            let mutable n = if inRange then 0 else limit + 1
+            let mutable found = -1
+
+            while found < 0 && n <= limit do
+                let rolled = rolledTo n
+                let dx = playerX - (startX + dirX * rolled)
+                let dy = playerY - (startY + dirY * rolled)
+                let reach = reaches[n]
+                let distanceSq = dx * dx + dy * dy
+
+                if distanceSq <= reach * reach then
+                    found <- n
+                else
+                    let skip = (sqrt distanceSq - reach - SkipSlack) / closing
+                    n <- n + max 1 (int (min skip (float p.MaxSteps)))
+
+            found
+
+        let using (parameters: InterceptParams) =
+            if parameters.MaxSteps + 1 > stepped.Length then
+                stepped <- Array.zeroCreate (parameters.MaxSteps + 1)
 
             p <- parameters
             reaches <- ReachTables.For parameters
             table <- RollTables.For parameters
-            filled <- -1
-            ballX <- float next.X
-            ballY <- float next.Y
-            velocityX <- float next.Vx
-            velocityY <- float next.Vy
-            aim ()
+
+        /// Re-aims the roll at a new ball, keeping the buffers: passes and intercepts are raced thousands of times
+        /// a match, and two fresh arrays per race were a sixth of a match's allocations.
+        member _.Reset(parameters: InterceptParams, next: Spatial) =
+            using parameters
+            aimAt next
+
+        /// The race parameters alone, for a caller that then aims many balls under them.
+        member _.Use(parameters: InterceptParams) = using parameters
+
+        /// The roll from a point along a unit direction at a launch speed, under the parameters in use.
+        member _.Aim(x: float, y: float, directionX: float, directionY: float, launchSpeed: float) =
+            aim x y directionX directionY launchSpeed
 
         /// Scratch coordinates for `FirstArrival` callers, owned by the roll so a race gathers its bodies without
         /// allocating.
@@ -406,113 +498,42 @@ module InterceptTable =
             if bodyX.Length < capacity then
                 bodyX <- Array.zeroCreate capacity
                 bodyY <- Array.zeroCreate capacity
-                alive <- Array.zeroCreate capacity
 
             struct (bodyX, bodyY)
+
+        /// The first step up to `limit` at which a body at this point has the ball in reach, or -1.
+        member _.FirstStep(playerX: float, playerY: float, limit: int) : int =
+            firstStep playerX playerY (min limit p.MaxSteps)
 
         /// Whether the player reaches the ball within `limit` steps: the same test as `StepsFor(px, py) <= limit`,
         /// without rolling the ball past a step that can no longer change the verdict.
         member _.ReachesWithin(px: float<meter>, py: float<meter>, limit: int) : bool =
-            let playerX = float px
-            let playerY = float py
-
-            if outOfRange playerX playerY then
-                limit >= p.MaxSteps
-            else
-                let last = min limit p.MaxSteps
-                let mutable n = 0
-                let mutable reached = false
-
-                while not reached && n <= last do
-                    if n > filled then
-                        fillTo n
-
-                    let dx = playerX - xs[n]
-                    let dy = playerY - ys[n]
-                    let reach = reaches[n]
-
-                    if dx * dx + dy * dy <= reach * reach then
-                        reached <- true
-
-                    n <- n + 1
-
-                reached || limit >= p.MaxSteps
+            limit >= p.MaxSteps || firstStep (float px) (float py) limit >= 0
 
         member _.StepsFor(px: float<meter>, py: float<meter>) : int =
-            let playerX = float px
-            let playerY = float py
-
-            if outOfRange playerX playerY then
-                p.MaxSteps
-            else
-                let mutable n = 0
-                let mutable result = p.MaxSteps
-                let mutable reached = false
-
-                while not reached && n <= p.MaxSteps do
-                    if n > filled then
-                        fillTo n
-
-                    let dx = playerX - xs[n]
-                    let dy = playerY - ys[n]
-                    let reach = reaches[n]
-
-                    if dx * dx + dy * dy <= reach * reach then
-                        reached <- true
-                        result <- n
-
-                    n <- n + 1
-
-                result
+            let step = firstStep (float px) (float py) p.MaxSteps
+            if step < 0 then p.MaxSteps else step
 
         /// Where the ball has rolled to after n steps.
         member _.PointAt(n: int) : struct (float * float) =
-            fillTo n
-            struct (xs[n], ys[n])
+            let rolled = rolledTo n
+            struct (startX + dirX * rolled, startY + dirY * rolled)
 
-        /// min(limit, the smallest `StepsFor` over the first `count` bodies): every body that can still reach is
-        /// checked at each step, so the scan stops at the first arrival instead of running each body to its end.
+        /// min(limit, the smallest `StepsFor` over the first `count` bodies): each body is raced only up to the step
+        /// before the best arrival so far.
         member _.FirstArrival(px: float[], py: float[], count: int, limit: int) : int =
             if count <= 0 then
                 limit
             else
-                if alive.Length < count then
-                    alive <- Array.zeroCreate count
-
-                let horizon = min limit p.MaxSteps
-                let mutable remaining = 0
+                let mutable best = min limit p.MaxSteps
 
                 for i in 0 .. count - 1 do
-                    if not (outOfRange px[i] py[i]) then
-                        alive[remaining] <- i
-                        remaining <- remaining + 1
+                    let step = firstStep px[i] py[i] (best - 1)
 
-                let mutable n = 0
-                let mutable found = false
+                    if step >= 0 then
+                        best <- step
 
-                while not found && remaining > 0 && n <= horizon do
-                    if n > filled then
-                        fillTo n
-
-                    let rollX = xs[n]
-                    let rollY = ys[n]
-                    let reach = reaches[n]
-                    let mutable k = 0
-
-                    while not found && k < remaining do
-                        let i = alive[k]
-                        let dx = px[i] - rollX
-                        let dy = py[i] - rollY
-
-                        if dx * dx + dy * dy <= reach * reach then
-                            found <- true
-
-                        k <- k + 1
-
-                    if not found then
-                        n <- n + 1
-
-                if found then n else horizon
+                best
 
     /// Rolled balls lent per thread: matches run in parallel, and a race never outlives the call that rents it.
     [<AbstractClass; Sealed>]

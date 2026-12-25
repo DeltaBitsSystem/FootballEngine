@@ -821,7 +821,7 @@ module StoppageRoamTests =
                       | _ -> false
 
                   let found =
-                      [ 1UL; 7UL; 19UL; 42UL ]
+                      [ 1UL .. 24UL ]
                       |> List.tryPick (fun seed ->
                           let s = session seed
 

@@ -160,6 +160,9 @@ module PlayerIntent =
                 if
                     candidate <> carrierSlot
                     && frame.SlotRoles.[candidate] <> SlotRole.Goalkeeper
+                    // The striker stretches the rival line. Called to feet by every carrier, he left it and there was
+                    // nobody in front of the ball.
+                    && frame.SlotRoles.[candidate] <> SlotRole.Striker
                     && (team.Shape.BoxRuns &&& (1UL <<< candidate)) = 0UL
                 then
                     let relativeForward = (float (MatchWorld.posX frame candidate) - carrierX) * dir
@@ -370,7 +373,32 @@ module PlayerIntent =
             else
                 bx, by
 
-        if p.IsGK && carrierSlot <> slot && not keeperClaims then
+        // A shot he meets from his angle; any other ball running at his goal he gets in the way of, on its line at the
+        // point nearest him, since racing out to meet it left him beside it when he was a stride short.
+        let ballAtHisGoal =
+            p.IsGK
+            && looseBall
+            && (match world.State.Ball.Trajectory with
+                | Some(TrajectoryIntent.Struck _) -> false
+                | _ -> true)
+            && MatchMath.runsAtOwnGoal side ctx.Config.Keeper.GoalboundDistance ctx.Config.Ball.Radius ball
+
+        if ballAtHisGoal then
+            let vx, vy = float ball.Vx, float ball.Vy
+            let kx, ky = float (MatchWorld.posX frame slot), float (MatchWorld.posY frame slot)
+            let along = max 0.0 (((kx - bx) * vx + (ky - by) * vy) / (vx * vx + vy * vy))
+            // In front of the line, or stopping the ball is no save.
+            let front = float ctx.Config.Positioning.TargetInset
+
+            let x =
+                if (bx + vx * along - ownGoal) * dir < front then
+                    ownGoal + dir * front
+                else
+                    bx + vx * along
+
+            let y = by + vy * ((x - bx) / vx)
+            setRoleIntent frame slot IntentCode.Press (float32 x) (float32 y) tick
+        elif p.IsGK && carrierSlot <> slot && not keeperClaims then
             setRoleIntent frame slot IntentCode.HoldPosition (float32 shapeX) (float32 shapeY) tick
         elif transitionTask.IsSome then
             let task = transitionTask.Value

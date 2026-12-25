@@ -137,14 +137,15 @@ module DecisionValue =
         threat e (MatchWorld.oppOf side) x y
 
     /// Chance a pass arrives, from the intercept race margin (steps) and the passer's Passing: a good passer
-    /// weights and places the ball so the receiver gets it earlier than the race of a plain ball says.
+    /// weights and places the ball so the receiver gets it earlier than the race of a plain ball says. The rise is not
+    /// symmetric: a lost race is lost by any margin, the first ticks won are worth the most and the rest add slowly.
     let passCompletion (e: ExpectedValueConfig) (passing: float) (margin: int) : float =
         let effective =
             float margin - e.PassMarginCentre + e.PassSkillSteps * (passing - 60.0) / 40.0
 
         e.PassCompletionFloor
         + (e.PassCompletionCeiling - e.PassCompletionFloor)
-          / (1.0 + exp (-effective / e.PassMarginScale))
+          * exp (-(exp (-effective / e.PassMarginScale)))
 
     /// A pass: the receiver's threat if it arrives, the opponent's threat where the lane is cut if it does not.
     let pass
@@ -171,7 +172,10 @@ module DecisionValue =
         : float =
         MatchMath.clamp01 (
             e.CarryKeepBase + e.CarrySkillWeight * (dribbling - tackling)
-            - e.CarryPressurePenalty * float opponents
+            - (if opponents = 0 then
+                   0.0
+               else
+                   e.CarryPressurePenalty * float opponents ** e.CarryCrowdPower)
             - e.CarryBlockPenalty * float blockers
         )
 

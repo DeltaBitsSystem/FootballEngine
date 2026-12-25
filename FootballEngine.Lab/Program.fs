@@ -539,23 +539,41 @@ module Program =
             else
                 1
 
-    let private benchCmd (ownThread: bool) (cfg: BalanceConfig) (seed: uint64) : int =
-        SimulatorRunner.runWith ownThread Scheduler.systems cfg seed |> ignore
+    /// Uninstrumented time of `matches` warm matches, one after another. One match is no measure of a change that alters
+    /// play: its seed then plays another match, up to 5 % longer or busier than the last.
+    let private benchCmd (ownThread: bool) (cfg: BalanceConfig) (seed: uint64) (matches: int) : int =
+        for warm in 0UL .. 1UL do
+            SimulatorRunner.runWith ownThread Scheduler.systems cfg (seed + warm) |> ignore
+
         let allocatedBefore = System.GC.GetTotalAllocatedBytes true
-        let sw = System.Diagnostics.Stopwatch.StartNew()
-        let ticks = SimulatorRunner.runWith ownThread Scheduler.systems cfg seed
-        sw.Stop()
+        let mutable ticks = 0
+        let times = Array.zeroCreate<float> matches
+
+        for index = 0 to matches - 1 do
+            let sw = System.Diagnostics.Stopwatch.StartNew()
+
+            ticks <-
+                ticks
+                + SimulatorRunner.runWith ownThread Scheduler.systems cfg (seed + uint64 index)
+
+            times[index] <- sw.Elapsed.TotalMilliseconds
 
         let allocatedMb =
             float (System.GC.GetTotalAllocatedBytes true - allocatedBefore) / 1e6
 
+        let median = Array.sort times |> Array.item (matches / 2)
+
+        // The median: one match in ten carries a collection or a method compiled again, and it moved the mean by 3 %.
         printfn
-            "bench (ownThread=%b): %.0f ms wall, %d ticks, %.2f us/tick, %.1f MB allocated"
+            "bench (ownThread=%b): %.0f ms a match, median of %d (%.0f to %.0f), %d ticks, %.2f us/tick, %.1f MB allocated"
             ownThread
-            sw.Elapsed.TotalMilliseconds
-            ticks
-            (sw.Elapsed.TotalMilliseconds * 1000.0 / float ticks)
-            allocatedMb
+            median
+            matches
+            (Array.min times)
+            (Array.max times)
+            (ticks / matches)
+            (Array.sum times * 1000.0 / float ticks)
+            (allocatedMb / float matches)
 
         0
 
@@ -746,7 +764,7 @@ module Program =
         printfn "  laws [n=24] [--seed-base B]            positions when each restart is struck, against its law"
 
         printfn
-            "  penalties [n=400] [--seed-base B]     penalties taken alone: scored, saved, off, woodwork, guess split"
+            "  penalties [n=4000] [--seed-base B]     penalties taken alone: scored, saved, off, woodwork, guess split"
 
         printfn
             "  fit-beliefs [n=16] [rounds=6]        fit the carrier's possession, shot and pass beliefs to the engine's outcomes"
@@ -890,7 +908,7 @@ module Program =
             | [ "profile" ] -> profileCmd ownThread 0 cfg 42UL None
             | [ "profile"; "--warm"; n ] -> profileCmd ownThread (int n) cfg 42UL None
             | [ "profile"; "--gate"; path ] -> profileCmd ownThread 2 cfg 42UL (Some path)
-            | [ "bench" ] -> benchCmd ownThread cfg 42UL
+            | "bench" :: rest -> benchCmd ownThread cfg 42UL (countArg rest 8)
             | "quick-fit" :: rest ->
                 let perPair = defaultArgs rest [ "6" ] |> List.head |> int
                 printfn "%A" (QuickFit.fit cfg perPair)
@@ -949,7 +967,7 @@ module Program =
                 SetPieceReport.run cfg (countArg rest 40) (seedBaseArg rest)
                 0
             | "penalties" :: rest ->
-                SetPieceReport.penalties cfg (countArg rest 400) (seedBaseArg rest)
+                SetPieceReport.penalties cfg (countArg rest 4000) (seedBaseArg rest)
                 0
             | "shootouts" :: rest ->
                 SetPieceReport.shootouts cfg (countArg rest 40) (seedBaseArg rest)

@@ -141,6 +141,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Ball.StrikeTechniqueTests.strikeTechniqueTests
           FootballEngine.Core.Tests.Systems.Ball.SwingTests.swingTests
           FootballEngine.Core.Tests.Systems.Players.KeeperSaveTests.keeperSaveTests
+          FootballEngine.Core.Tests.Systems.Players.KeeperSaveTests.aimTests
           FootballEngine.Core.Tests.Systems.Players.CarrierBeliefTests.tests
           FootballEngine.Core.Tests.Systems.Players.FatigueTests.tests
           FootballEngine.Core.Tests.Systems.Players.ShotBlockTests.shotBlockTests

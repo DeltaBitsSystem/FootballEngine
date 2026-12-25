@@ -42,6 +42,35 @@ module PerceptionTests =
                   Expect.isLessThan tired 0.9 "tired condition yields low cognition"
                   Expect.isGreaterThan tired ctx.Config.Actions.CognitiveFatigueFloor "never below the floor")
 
+              testCase "a pressed man keeps more of his map the better he sees the game" (fun _ ->
+                  let mapAfterPressure vision =
+                      let lineup = ctx.HomeLineup
+
+                      let ctx =
+                          { ctx with
+                              HomeLineup =
+                                  { lineup with
+                                      Profiles =
+                                          lineup.Profiles
+                                          |> Array.mapi (fun i p -> if i = 5 then { p with Vision = vision } else p) } }
+
+                      let world = TestBuilders.minimalWorld ()
+                      let frame = world.Home.Frame
+                      frame.PosX.[5] <- 0.0f
+                      frame.PosY.[5] <- 0.0f
+                      frame.ScanFreshness.[5] <- 0.6f
+                      world.Away.Frame.PosX.[3] <- 1.0f
+                      world.Away.Frame.PosY.[3] <- 0.0f
+
+                      PlayerPerception.step { sctx with Ctx = ctx } (Rng.ofSeed 42UL) world (buffer ())
+                      |> ignore
+
+                      frame.ScanFreshness.[5]
+
+                  let seer = mapAfterPressure 95.0f
+                  Expect.isGreaterThan seer (mapAfterPressure 20.0f) "vision holds the map together under pressure"
+                  Expect.isLessThan seer 0.6f "but pressure still costs him part of it")
+
               testCase "two blockers close the lane" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
 

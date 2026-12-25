@@ -212,24 +212,28 @@ module BeliefFit =
     let private fitFollowUp (corpus: Corpus) =
         corpus.Tried |> Array.averageBy (fun s -> s.ShotNet - s.ShotScored) |> max 0.0
 
-    /// The carry belief [base; skill weight; pressure penalty; block penalty] by maximum likelihood, and the metres a
+    /// The carry belief [base; skill weight; pressure penalty; block penalty; crowd power] by maximum likelihood, and the metres a
     /// carry that kept the ball gained before the next decision.
     let private fitCarries (e: ExpectedValueConfig) (corpus: Corpus) =
         let score (p: float[]) =
             total corpus.Carries (fun s ->
                 bernoulli
                     (p[0] + p[1] * (s.Dribbling - s.Tackling)
-                     - p[2] * float s.Opponents
+                     - (if s.Opponents = 0 then
+                            0.0
+                        else
+                            p[2] * float s.Opponents ** p[4])
                      - p[3] * float s.Blockers)
                     s.Kept)
 
         let fitted =
             ascend
-                [| (0.0, 1.0); (0.0, 0.05); (0.0, 1.0); (0.0, 1.0) |]
+                [| (0.0, 1.0); (0.0, 0.05); (0.0, 1.0); (0.0, 1.0); (0.0, 1.0) |]
                 [| e.CarryKeepBase
                    e.CarrySkillWeight
                    e.CarryPressurePenalty
-                   e.CarryBlockPenalty |]
+                   e.CarryBlockPenalty
+                   e.CarryCrowdPower |]
                 score
 
         let kept = corpus.Carries |> Array.filter _.Kept
@@ -309,6 +313,7 @@ module BeliefFit =
     let private fitPasses (corpus: Corpus) =
         let groups =
             corpus.Passes
+            |> Array.filter (fun p -> not p.Lofted)
             |> Array.groupBy (fun p -> p.Margin, int (round p.Passing))
             |> Array.map (fun ((margin, passing), ps) ->
                 struct (float margin, float passing, float ps.Length, float (ps |> Array.filter _.Kept |> Array.length)))
@@ -323,7 +328,7 @@ module BeliefFit =
                     let p =
                         floor
                         + (ceiling - floor)
-                          / (1.0 + exp (-(margin - centre + steps * (passing - 60.0) / 40.0) / scale))
+                          * exp (-(exp (-(margin - centre + steps * (passing - 60.0) / 40.0) / scale)))
 
                     let p = min (1.0 - 1e-9) (max 1e-9 p)
                     total <- total + hits * log p + (n - hits) * log (1.0 - p)
@@ -352,6 +357,16 @@ module BeliefFit =
                 (fun p -> likelihood p[0] p[1] p[2] p[3] p[4])
 
         p[0], p[1], p[2], p[3], p[4]
+
+    /// The air share that makes lofted passes arrive as often as believed, all of them together.
+    let private fitAirShare (e: ExpectedValueConfig) (corpus: Corpus) =
+        let air = corpus.Passes |> Array.filter _.Lofted
+
+        if air.Length < 30 then
+            e.PassAirShare
+        else
+            let kept = air |> Array.averageBy (fun p -> if p.Kept then 1.0 else 0.0)
+            MatchMath.clamp 0.3 1.0 (e.PassAirShare * kept / (air |> Array.averageBy _.Believed))
 
     let private printBands (title: string) (bands: BeliefAudit.BandCheck[]) =
         printfn "  %s" title
@@ -413,6 +428,27 @@ module BeliefFit =
 
         // The race margin is the passer's whole evidence; if completion does not rise with it, no curve over it
         // can be calibrated and the fault is in the margin, not the belief.
+        printfn "  passes on the ground and through the air, by what the carrier believed"
+        printfn "    %-18s %7s %9s %9s" "delivery" "count" "believed" "kept"
+
+        for lofted in [ false; true ] do
+            for low, high in [ (0.0, 0.7); (0.7, 0.8); (0.8, 0.9); (0.9, 1.0); (0.0, 1.0) ] do
+                let band =
+                    corpus.Passes
+                    |> Array.filter (fun p -> p.Lofted = lofted && p.Believed >= low && p.Believed < high)
+
+                if band.Length > 0 then
+                    let kept = band |> Array.averageBy (fun p -> if p.Kept then 1.0 else 0.0)
+
+                    printfn
+                        "    %-6s %.1f-%.1f     %7d %9.3f %9.3f"
+                        (if lofted then "air" else "ground")
+                        low
+                        high
+                        band.Length
+                        (band |> Array.averageBy _.Believed)
+                        kept
+
         printfn "  passes by race margin (ticks the receiver wins by)"
         printfn "    %-10s %7s %9s %12s %10s %8s" "margin" "count" "complete" "intercepted" "teammate" "stopped"
 
@@ -651,11 +687,13 @@ module BeliefFit =
               "PassMarginScale", e.PassMarginScale
               "PassCompletionCeiling", e.PassCompletionCeiling
               "PassCompletionFloor", e.PassCompletionFloor
+              "PassAirShare", e.PassAirShare
               "PassSkillSteps", e.PassSkillSteps
               "PassMarginCentre", e.PassMarginCentre
               "CarryKeepBase", e.CarryKeepBase
               "CarrySkillWeight", e.CarrySkillWeight
               "CarryPressurePenalty", e.CarryPressurePenalty
+              "CarryCrowdPower", e.CarryCrowdPower
               "CarryBlockPenalty", e.CarryBlockPenalty
               "CarryAdvance", float e.CarryAdvance
               "LossNear", e.LossNear
@@ -695,6 +733,7 @@ module BeliefFit =
             let shot = fitShots e corpus
             let followUp = fitFollowUp corpus
             let passScale, ceiling, passFloor, steps, centre = fitPasses corpus
+            let airShare = fitAirShare e corpus
             let carry, advance = fitCarries e corpus
             let hold = fitHolds e corpus
             let crossScale, conversion, retention = fitCrosses e corpus
@@ -762,10 +801,11 @@ module BeliefFit =
                 centre
 
             printfn
-                "  fit: carry base %.3f skill %.4f pressure %.3f block %.3f advance %.2f m | hold near %.3f range %.1f m relief %.2f floor %.3f"
+                "  fit: carry base %.3f skill %.4f pressure %.4f crowd %.2f block %.3f advance %.2f m | hold near %.3f range %.1f m relief %.2f floor %.3f"
                 carry[0]
                 carry[1]
                 carry[2]
+                carry[4]
                 carry[3]
                 advance
                 hold[0]
@@ -811,11 +851,13 @@ module BeliefFit =
                             PassMarginScale = halfway e.PassMarginScale passScale
                             PassCompletionCeiling = nextCeiling
                             PassCompletionFloor = min (mean e.PassCompletionFloor passFloor) (nextCeiling - 0.01)
+                            PassAirShare = mean e.PassAirShare airShare
                             PassSkillSteps = mean e.PassSkillSteps steps
                             PassMarginCentre = mean e.PassMarginCentre centre
                             CarryKeepBase = mean e.CarryKeepBase carry[0]
                             CarrySkillWeight = mean e.CarrySkillWeight carry[1]
                             CarryPressurePenalty = mean e.CarryPressurePenalty carry[2]
+                            CarryCrowdPower = mean e.CarryCrowdPower carry[4]
                             CarryBlockPenalty = mean e.CarryBlockPenalty carry[3]
                             CarryAdvance = halfway (float e.CarryAdvance) advance * 1.0<meter>
                             LossNear = mean e.LossNear hold[0]

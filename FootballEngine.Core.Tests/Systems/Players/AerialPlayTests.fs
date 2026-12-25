@@ -462,6 +462,40 @@ module AerialPlayTests =
 
                   Expect.isFalse punched "and never punched")
 
+              testCase "a man alone in midfield lets a high ball drop and heads it only with a rival on him" (fun _ ->
+                  let headed withRival =
+                      let world, sctx = arena baseCtx
+                      let buffer = emptyBuffer ()
+                      place world ClubSide.Away defenderSlot 0.0 0.0
+
+                      if withRival then
+                          place world ClubSide.Home strikerSlot 0.6 0.6
+
+                      let kicker = baseCtx.HomeLineup.Profiles[7].Id
+                      place world ClubSide.Home 7 -20.0 -15.0
+
+                      strike
+                          sctx
+                          world
+                          kicker
+                          (vec -20.0 -15.0 0.0)
+                          (vec 0.0 0.0 1.9)
+                          18.0
+                          StrikeKind.Clearance
+                          TrajectoryIntent.Cleared
+
+                      run sctx world buffer 1UL true 220
+
+                      buffer.Events
+                      |> Seq.exists (fun e ->
+                          match e.Data with
+                          | EventData.AerialDuel _ -> true
+                          | _ -> false)
+                      || headsBy buffer baseCtx.AwayLineup.Profiles[defenderSlot].Id > 0
+
+                  Expect.isFalse (headed false) "nothing hurries him, so he takes it down"
+                  Expect.isTrue (headed true) "with a rival there it is won in the air")
+
               testCase "a ball passing at 0.3 m is received by foot and not headed" (fun _ ->
                   let world, sctx = arena baseCtx
                   let buffer = emptyBuffer ()

@@ -129,6 +129,35 @@ module PassInterceptTests =
                       (min stepNear stepFar)
                       "the fastest opponent slot wins over the slowest")
 
+              testCase
+                  "a long pass goes along the ground while that is surer and over a rival who would cut it out"
+                  (fun _ ->
+                      let cfg = BalanceConfig.defaultConfig
+
+                      let length =
+                          (float cfg.Actions.LoftedPassMinDistance + float cfg.Actions.LoftedPassDistance)
+                          / 2.0
+
+                      let p = PassIntercept.passParams cfg.Intercept cfg.Movement cfg.Ball
+
+                      let deliver rivals =
+                          let world = worldWith 9 length 0.0 rivals
+                          let line = homeLine world
+
+                          let plan =
+                              { PassIntercept.plan cfg world ClubSide.Home 9 line (Array.create 32 true) with
+                                  Lofted = false
+                                  Either = true }
+
+                          PassIntercept.deliver cfg p world ClubSide.Home 60.0 9 line plan
+
+                      let struct (openPlan, _, openBelief) = deliver []
+                      Expect.isFalse openPlan.Lofted "nobody can reach it, so it stays on the ground"
+
+                      let struct (coveredPlan, _, coveredBelief) = deliver [ 1, length * 0.55, 2.0 ]
+                      Expect.isTrue coveredPlan.Lofted "a rival beside the line is played over"
+                      Expect.isLessThan coveredBelief openBelief "and the passer trusts it less than an open one")
+
               testCase "integration: blocked receiver yields no pass option" (fun _ ->
                   let ctx = TestBuilders.formationCtx ()
                   let world = TestBuilders.formationWorld ()

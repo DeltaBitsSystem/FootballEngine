@@ -123,11 +123,13 @@ module ContactActionPlanner =
         if
             world.State.Flow <> MatchFlow.Live
             || not (MatchWorld.isActiveSlot frame.Occupancy[slot])
-            || frame.ContactActions[slot]
-               |> Option.exists (fun action ->
-                   action.Generation = frame.ContactGeneration[slot]
-                   && action.EndsAt > world.State.Tick
-                   && action.Phase <> ContactActionPhase.ContactActionCancelled)
+            // A man holding a stance is asked again every subtick, so this builds no closure.
+            || (match frame.ContactActions[slot] with
+                | Some action ->
+                    action.Generation = frame.ContactGeneration[slot]
+                    && action.EndsAt > world.State.Tick
+                    && action.Phase <> ContactActionPhase.ContactActionCancelled
+                | None -> false)
         then
             None
         else

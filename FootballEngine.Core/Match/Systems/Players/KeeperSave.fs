@@ -95,6 +95,50 @@ module KeeperSave =
                 ValueSome crossing
             | _ -> alongLine ()
 
+    /// When the ball that threatens his goal was last played: an opponent's shot, or any other ball nobody controls that
+    /// runs between his posts. A team-mate's deliberate kick is not one for his hands (Law 12.2); that he meets with his
+    /// body, as anyone would.
+    let private threatSince (ctx: SystemContext) (world: World) (side: ClubSide) : int<subtick> voption =
+        let ball = world.State.Ball
+
+        match ball.Trajectory, ball.Impulse with
+        | Some(TrajectoryIntent.Struck(shooter, _, _, _)), Some impulse ->
+            if MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome(MatchWorld.oppOf side) then
+                ValueSome(SimTick.value impulse.ContactTick)
+            else
+                ValueNone
+        | _, impulse ->
+            let loose =
+                match ball.Control with
+                | BallControl.Free
+                | BallControl.Airborne
+                | BallControl.Contesting _ -> true
+                | BallControl.Receiving _
+                | BallControl.Controlled _ -> false
+
+            // A flight somebody is about to meet in the air is settled there.
+            let claimed =
+                match world.AerialClaim with
+                | ValueSome claim -> claim.Contact >= world.State.Tick
+                | ValueNone -> false
+
+            if
+                loose
+                && not claimed
+                && MatchMath.runsAtOwnGoal side Pitch.PenaltyAreaDepth ball.Radius ball.Position
+            then
+                match impulse with
+                | Some strike when
+                    ball.LastTouch = Some strike.ActorId
+                    && strike.StrikeKind <> StrikeKind.Header
+                    && MatchWorld.sideOfPlayer ctx.Ctx strike.ActorId = ValueSome side
+                    ->
+                    ValueNone
+                | Some strike -> ValueSome(max ball.HeldSince (SimTick.value strike.ContactTick))
+                | None -> ValueSome ball.HeldSince
+            else
+                ValueNone
+
     let assess (ctx: SystemContext) (world: World) (side: ClubSide) : Assessment =
         let team = MatchWorld.team world side
         let cfg = ctx.Ctx.Config.Keeper
@@ -112,12 +156,9 @@ module KeeperSave =
 
         let penaltyWrongSideReach = ctx.Ctx.Config.SetPiece.PenaltyWrongSideReach
 
-        match team.Dive, team.GoalkeeperSlot, ball.Trajectory, ball.Impulse with
-        | ValueSome _, _, _, _ -> AlreadyCommitted
-        | ValueNone, Some slot, Some(TrajectoryIntent.Struck(shooter, _, _, _)), Some impulse when
-            MatchWorld.isActive team.Frame slot
-            && MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome(MatchWorld.oppOf side)
-            ->
+        match team.Dive, team.GoalkeeperSlot, threatSince ctx world side with
+        | ValueSome _, _, _ -> AlreadyCommitted
+        | ValueNone, Some slot, ValueSome since when MatchWorld.isActive team.Frame slot ->
             let frame = team.Frame
             let profile = MatchWorld.profileOf ctx.Ctx side slot
             let kx = float (MatchWorld.posX frame slot)
@@ -128,9 +169,17 @@ module KeeperSave =
                 float cfg.ReactionBase
                 - float cfg.ReactionSkill * float profile.Anticipation / 100.0
 
-            let sinceStrike =
-                float (tick - SimTick.value impulse.ContactTick)
-                / float ctx.Clock.SubTicksPerSecond
+            let sinceStrike = float (tick - since) / float ctx.Clock.SubTicksPerSecond
+
+            let isShot =
+                match ball.Trajectory with
+                | Some(TrajectoryIntent.Struck _) -> true
+                | _ -> false
+
+            let lastMoment =
+                float cfg.DiveSetup
+                + float cfg.MaxDive
+                  / (float cfg.DiveSpeed * (0.75 + 0.5 * float profile.Agility / 100.0))
 
             // Hands are only legal inside his own area; elsewhere he defends a shot with his body like anyone.
             if not (inOwnBox side kx ky) then
@@ -149,6 +198,10 @@ module KeeperSave =
                 with
                 | ValueNone when sinceStrike < reaction -> StillReacting(reaction - sinceStrike)
                 | ValueNone -> NotCrossing
+                // Going down early for a cross left him unable to come and claim it, so he waits for anything but a shot
+                // until it is a full dive away.
+                | ValueSome crossing when not isShot && crossing.Seconds > lastMoment ->
+                    StillReacting(crossing.Seconds - lastMoment)
                 | ValueSome crossing ->
                     let stature =
                         if profile.Morphology.Height > 0.0f then

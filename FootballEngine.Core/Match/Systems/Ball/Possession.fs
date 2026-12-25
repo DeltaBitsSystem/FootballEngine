@@ -32,6 +32,18 @@ module BallPossession =
         else
             1
 
+    /// Whether a carried ball is still his: low enough for a boot and no further than he can run onto.
+    let private onLeash (cfg: BallConfig) (world: World) side slot =
+        let frame = (MatchWorld.team world side).Frame
+        let ball = world.State.Ball.Position
+
+        let dx, dy =
+            float ball.X - float frame.PosX[slot], float ball.Y - float frame.PosY[slot]
+
+        MatchWorld.isActiveSlot frame.Occupancy[slot]
+        && dx * dx + dy * dy <= float cfg.CarryLeash ** 2.0
+        && abs (float ball.Z - float frame.PosZ[slot]) <= float cfg.FootContactHeight
+
     let private carry (ctx: SystemContext) (world: World) (buffer: EventBuffer) side slot pid =
         let ball = world.State.Ball
         let tick = world.State.Tick
@@ -49,7 +61,7 @@ module BallPossession =
                             Vx = 0.0<meterPerSecond>
                             Vy = 0.0<meterPerSecond>
                             Vz = 0.0<meterPerSecond> } })
-        elif not (BallFootContact.reachable ctx.Ctx world side slot) then
+        elif not (onLeash cfg world side slot) then
             buffer.Events.Add
                 { Tick = tick
                   Data = EventData.BallLoose(ball.Position.X, ball.Position.Y) }
@@ -104,6 +116,9 @@ module BallPossession =
 
             match touch with
             | ValueNone -> ()
+            // The boot cannot get there yet: he runs on and takes it on a later step.
+            | ValueSome _ when not (BallFootContact.reachable ctx.Ctx world side slot) ->
+                BallFootContact.withdrawTouch world
             | ValueSome touchFoot ->
                 let facing = float frame.BodyFacing[slot]
                 let technique = float (MatchWorld.profileOf ctx.Ctx side slot).Dribbling / 100.0

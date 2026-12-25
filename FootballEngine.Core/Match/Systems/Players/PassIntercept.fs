@@ -1,5 +1,114 @@
 namespace FootballEngine.Core.Match
 
+/// The ground pass of every length, tabulated: a carrier weighs hundreds of them per decision and the exact roll solve
+/// was the largest cost of choosing one. The strike itself solves its own exactly.
+module PassTables =
+
+    [<Sealed; AllowNullLiteral>]
+    type PassTable
+        internal
+        (ball: BallConfig, arrival: float<meterPerSecond>, gain: float, resolution: float<meter>, longest: float) =
+        let step = float resolution
+
+        // The upper neighbour of the longest pass is read by the interpolation.
+        let samples =
+            Array.init (int (ceil (longest / step)) + 2) (fun i -> BallAero.pass ball arrival gain (float i * step))
+
+        member _.At(distance: float) : BallAero.GroundPass =
+            let position = max 0.0 distance / step
+            let index = min (int position) (samples.Length - 2)
+            let fraction = position - float index
+            let low = samples[index]
+            let high = samples[index + 1]
+
+            { LaunchSpeed = low.LaunchSpeed + (high.LaunchSpeed - low.LaunchSpeed) * fraction
+              Seconds = low.Seconds + (high.Seconds - low.Seconds) * fraction }
+
+    [<Struct>]
+    type private PassKey =
+        { Ball: BallConfig
+          Arrival: float<meterPerSecond>
+          Gain: float
+          Resolution: float<meter> }
+
+    /// A table and the config that asked for it. Two matches with equal balls share one table built from the first's, so
+    /// the ball remembered is the asker's: compared with the builder's, the second match never found its table again.
+    [<Sealed; AllowNullLiteral>]
+    type private RecentPasses(key: PassKey, table: PassTable) =
+        member _.Table = table
+
+        member _.Serves(ball: BallConfig, arrival: float<meterPerSecond>, gain: float, resolution: float<meter>) =
+            obj.ReferenceEquals(key.Ball, ball)
+            && key.Arrival = arrival
+            && key.Gain = gain
+            && key.Resolution = resolution
+
+    /// Tables each thread keeps at hand: one per side, since tempo sets how fast a side's passes arrive, and a spare for
+    /// each when a manager moves the dial.
+    [<Literal>]
+    let private RecentTables = 4
+
+    [<AbstractClass; Sealed>]
+    type private Tables =
+        static let shared =
+            System.Collections.Concurrent.ConcurrentDictionary<PassKey, PassTable>()
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private recent: RecentPasses[]
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private next: int
+
+        static member For(ball, arrival, gain, resolution) : PassTable =
+            if isNull Tables.recent then
+                Tables.recent <- Array.zeroCreate RecentTables
+
+            let recent = Tables.recent
+            let mutable table = null
+            let mutable i = 0
+
+            while isNull table && i < recent.Length do
+                let candidate = recent[i]
+
+                if not (isNull candidate) && candidate.Serves(ball, arrival, gain, resolution) then
+                    table <- candidate.Table
+
+                i <- i + 1
+
+            if isNull table then
+                // No pass is longer than the pitch's diagonal.
+                let longest =
+                    2.0 * sqrt (float Pitch.HalfLength ** 2.0 + float Pitch.HalfWidth ** 2.0)
+
+                let key =
+                    { Ball = ball
+                      Arrival = arrival
+                      Gain = gain
+                      Resolution = resolution }
+
+                table <- shared.GetOrAdd(key, fun _ -> PassTable(ball, arrival, gain, resolution, longest))
+                recent[Tables.next] <- RecentPasses(key, table)
+                Tables.next <- (Tables.next + 1) % recent.Length
+
+            table
+
+    /// The table of one ball and arrival law. Immutable, so matches on any thread share it.
+    let forLaw
+        (ball: BallConfig)
+        (arrival: float<meterPerSecond>)
+        (gain: float)
+        (resolution: float<meter>)
+        : PassTable =
+        Tables.For(ball, arrival, gain, resolution)
+
+    /// The passes `side` plays, at the pace its tempo asks for.
+    let forSide (cfg: BalanceConfig) (world: World) (side: ClubSide) : PassTable =
+        forLaw
+            cfg.Ball
+            (MatchWorld.passArrivalSpeed cfg world side)
+            cfg.Actions.PassArrivalSpeedGain
+            cfg.Planner.PassTableResolution
+
 /// F4 — a pass is only a real option if it beats the fastest interceptor: the
 /// carrier rejects any delivery an opponent can reach before the receiver,
 /// plus a configurable risk margin. Pure and deterministic so the decision
@@ -21,7 +130,7 @@ module PassIntercept =
           PlayerSpeedPerSecond = movement.SprintSpeed
           PlayerAcceleration = InterceptTable.bodyAcceleration movement
           ControlRadius = intercept.ControlRadius
-          MaxSteps = intercept.MaxSteps
+          MaxSteps = intercept.PassMaxSteps
           RollTableResolution = intercept.RollTableResolution
           RollTableMaxSpeed = intercept.RollTableMaxSpeed }
 
@@ -35,6 +144,8 @@ module PassIntercept =
             TargetY: float<meter>
             Length: float
             Lofted: bool
+            /// Long enough to go through the air with the ground line open too: `deliver` picks the better of the two.
+            Either: bool
             /// Played into the space behind the offside line for the receiver to run onto.
             Through: bool
         }
@@ -70,12 +181,7 @@ module PassIntercept =
             && throughX - float rx * dir >= float actions.ThroughBallMinRun
 
         let leadSeconds =
-            (BallAero.pass
-                cfg.Ball
-                (MatchWorld.passArrivalSpeed cfg world side)
-                actions.PassArrivalSpeedGain
-                (MatchMath.dist originX originY rx ry))
-                .Seconds
+            ((PassTables.forSide cfg world side).At(MatchMath.dist originX originY rx ry)).Seconds
 
         // A receiver running toward a line is led to a point he can still collect on the pitch; leading him past
         // the line passes the ball out of play.
@@ -127,13 +233,15 @@ module PassIntercept =
 
             blocked
 
+        let open' = laneClear.[targetSlot] && not laneBlocked
+        let far = length >= float actions.LoftedPassDistance
+        let airborne = length >= float actions.LoftedPassMinDistance
+
         { TargetX = targetX
           TargetY = targetY
           Length = length
-          Lofted =
-            length >= float actions.LoftedPassDistance
-            || (length >= float actions.LoftedPassMinDistance
-                && (laneBlocked || not laneClear.[targetSlot]))
+          Lofted = far || (airborne && not open')
+          Either = airborne && open' && not far
           Through = through }
 
     /// The binding constraint: steps for the fastest non-GK opponent to reach
@@ -275,6 +383,64 @@ module PassIntercept =
         opponentSteps - receiverSteps
         + riskFor cfg world side receiverSlot ball offsideLine
         - contestSteps
+
+    /// The pass as it is struck, the race it wins or loses and the passer's belief that it arrives. With the line open
+    /// and room for the ball to rise, he compares playing it along the ground with playing it over: a rule that sent
+    /// every long ball through the air made a quarter of all passes lofted, and half the duels came from them.
+    let deliver
+        (cfg: BalanceConfig)
+        (p: InterceptTable.InterceptParams)
+        (world: World)
+        (side: ClubSide)
+        (passing: float)
+        (targetSlot: int)
+        (offsideLine: float<meter>)
+        (plan: PassPlan)
+        : struct (PassPlan * int * float) =
+        let e = cfg.ExpectedValue
+        let ballX = world.State.Ball.Position.X
+        let ballY = world.State.Ball.Position.Y
+
+        let launchSpeed = ((PassTables.forSide cfg world side).At plan.Length).LaunchSpeed
+
+        let launched =
+            { X = ballX
+              Y = ballY
+              Z = 0.0<meter>
+              Vx = float (plan.TargetX - ballX) / plan.Length * launchSpeed * 1.0<meterPerSecond>
+              Vy = float (plan.TargetY - ballY) / plan.Length * launchSpeed * 1.0<meterPerSecond>
+              Vz = 0.0<meterPerSecond> }
+
+        let struct (groundMargin, groundBelief) =
+            if plan.Lofted then
+                struct (System.Int32.MinValue, -1.0)
+            else
+                let m = margin cfg.PassIntercept p world side targetSlot launched offsideLine
+                struct (m, DecisionValue.passCompletion e passing m)
+
+        // PassAirShare is the most a lofted pass can be worth, so a surer ground pass needs no second race.
+        if plan.Lofted || (plan.Either && groundBelief < e.PassAirShare) then
+            let m =
+                loftedMargin
+                    cfg.PassIntercept
+                    p
+                    world
+                    side
+                    targetSlot
+                    launched
+                    plan.TargetX
+                    plan.TargetY
+                    offsideLine
+                    cfg.Actions.LoftedPassContestSteps
+
+            let belief = e.PassAirShare * DecisionValue.passCompletion e passing m
+
+            if belief > groundBelief then
+                struct ({ plan with Lofted = true }, m, belief)
+            else
+                struct (plan, groundMargin, groundBelief)
+        else
+            struct (plan, groundMargin, groundBelief)
 
     /// The receiver wins the race: a positive margin.
     let feasible cfg p world side receiverSlot ball offsideLine =

@@ -69,6 +69,8 @@ module ConfigTests =
                       Set.ofList
                           [ "ExpectedValue.StylePhasePenalty"
                             "ExpectedValue.PassMinimumMargin"
+                            // A race margin, and a lost race is below zero.
+                            "ExpectedValue.PassMarginCentre"
                             "TacticalTradeoffs.PressHighPpdaDelta" ]
 
                   for KeyValue(path, value) in leaves do

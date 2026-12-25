@@ -233,6 +233,98 @@ module PositionTests =
                               IntentCode.Support
                               (sprintf "slot %d preserves shape" slot))
 
+              testCase
+                  "a side with the ball in the rival half has men ahead of it and its last line up behind it"
+                  (fun _ ->
+                      let ballX = 22.0
+                      let rivalLine = 35.0f
+
+                      for kind in [ DirectiveKind.Balanced; DirectiveKind.Attack ] do
+                          let world = TestBuilders.formationWorld ()
+                          let team = world.Home
+                          let frame = team.Frame
+                          let carrier = 5
+
+                          for slot in MatchWorld.activeSlots world.Away.Frame do
+                              if world.Away.Frame.SlotRoles[slot] = SlotRole.Goalkeeper then
+                                  world.Away.Frame.PosX[slot] <- 50.0f
+                                  world.Away.Frame.PosY[slot] <- 0.0f
+                              else
+                                  world.Away.Frame.PosX[slot] <- rivalLine
+                                  world.Away.Frame.PosY[slot] <- float32 (slot * 5 - 28)
+
+                          frame.PosX[carrier] <- float32 ballX
+                          frame.PosY[carrier] <- 0.0f
+                          team.Directive.Kind <- kind
+                          team.Directive.SinceTick <- world.State.Tick - 1<subtick>
+                          team.Blackboard.OurPhase <- PhaseKind.Attacking
+
+                          world.State <-
+                              { world.State with
+                                  Flow = MatchFlow.Live
+                                  Ball =
+                                      { world.State.Ball with
+                                          Control = BallControl.Controlled(ClubSide.Home, team.RosterIds[carrier])
+                                          Position =
+                                              { world.State.Ball.Position with
+                                                  X = ballX * 1.0<meter>
+                                                  Y = 0.0<meter> } } }
+
+                          stepPositionAndIntent world
+
+                          let places =
+                              MatchWorld.activeSlots frame
+                              |> Array.filter (fun slot ->
+                                  slot <> carrier && frame.SlotRoles[slot] <> SlotRole.Goalkeeper)
+                              |> Array.map (fun slot -> team.Shape.TargetsX[slot])
+
+                          Expect.isGreaterThanOrEqual
+                              (places |> Array.filter (fun x -> float x > ballX) |> Array.length)
+                              2
+                              "the carrier has someone to play forward to"
+
+                          Expect.isLessThan (Array.max places) rivalLine "and nobody is told to stand offside"
+
+                          Expect.isGreaterThan
+                              (Array.min places)
+                              (float32 (ballX - 40.0))
+                              "the last man closes the distance to the attack")
+
+              testCase
+                  "a striker near the carrier keeps his place on the rival line instead of coming to feet"
+                  (fun _ ->
+                      let world = TestBuilders.formationWorld ()
+                      let frame = world.Home.Frame
+                      let carrier = 5
+
+                      let striker =
+                          MatchWorld.activeSlots frame
+                          |> Array.find (fun slot -> frame.SlotRoles[slot] = SlotRole.Striker)
+
+                      frame.PosX[carrier] <- 0.0f
+                      frame.PosY[carrier] <- 0.0f
+                      frame.PosX[striker] <- 5.0f
+                      frame.PosY[striker] <- 1.0f
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Control = BallControl.Controlled(ClubSide.Home, world.Home.RosterIds[carrier])
+                                      Position =
+                                          { world.State.Ball.Position with
+                                              X = 0.0<meter>
+                                              Y = 0.0<meter> } } }
+
+                      stepPositionAndIntent world
+
+                      Expect.equal frame.Intent.Kind[striker] IntentCode.HoldPosition "he is not called to support"
+
+                      Expect.equal
+                          frame.Intent.TargetX[striker]
+                          world.Home.Shape.TargetsX[striker]
+                          "he goes where the attacking shape puts him")
+
               testCase "carrier keeps an inward escape target near the touchline" (fun _ ->
                   let world = TestBuilders.formationWorld ()
                   let carrier = 5

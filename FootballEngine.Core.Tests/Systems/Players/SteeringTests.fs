@@ -293,6 +293,108 @@ module SteeringTests =
 
                   Expect.isLessThan frame.TargetVelX[slot] 0.0f "the next tick follows the new decision")
 
+              testCase
+                  "a carrier whose ball is out of his boot's reach runs to it before he goes to his target"
+                  (fun _ ->
+                      let steeredWith ballX =
+                          let world = TestBuilders.formationWorld ()
+                          let frame = world.Home.Frame
+                          let slot = 5
+
+                          for other in MatchWorld.activeSlots frame do
+                              frame.PosX[other] <- -40.0f
+                              frame.PosY[other] <- float32 (other * 3 - 15)
+
+                          for other in MatchWorld.activeSlots world.Away.Frame do
+                              world.Away.Frame.PosX[other] <- 40.0f
+                              world.Away.Frame.PosY[other] <- float32 (other * 3 - 15)
+
+                          frame.PosX[slot] <- 0.0f
+                          frame.PosY[slot] <- 0.0f
+                          frame.Intent.Kind[slot] <- IntentCode.BallCarry
+                          frame.Intent.Phase[slot] <- IntentPhase.Executing
+                          frame.Intent.TargetX[slot] <- 20.0f
+                          frame.Intent.TargetY[slot] <- 0.0f
+
+                          world.State <-
+                              { world.State with
+                                  Flow = MatchFlow.Live }
+
+                          MatchWorld.updateBall world (fun ball ->
+                              { ball with
+                                  Position =
+                                      { ball.Position with
+                                          X = ballX * 1.0<meter>
+                                          Y = 0.0<meter> }
+                                  Control = BallControl.Controlled(ClubSide.Home, world.Home.RosterIds[slot]) })
+
+                          stepSteering world
+                          frame.TargetVelX[slot]
+
+                      let reach = float ctx.Config.Ball.FootReach
+
+                      Expect.isLessThan
+                          (steeredWith (-(reach + 0.4)))
+                          0.0f
+                          "with the ball left behind him he turns back for it"
+
+                      Expect.isGreaterThan
+                          (steeredWith (-(reach - 0.2)))
+                          0.0f
+                          "with the ball at his boot he goes where he meant to")
+
+              testCase
+                  "a receiver with time slows to stop on the line of the pass, and a late one runs through it"
+                  (fun _ ->
+                      let distance = 2.0
+
+                      let wantedWith secondsLeft =
+                          let world = TestBuilders.formationWorld ()
+                          let frame = world.Home.Frame
+                          let slot = 5
+
+                          for other in MatchWorld.activeSlots frame do
+                              frame.PosX[other] <- -40.0f
+                              frame.PosY[other] <- float32 (other * 3 - 15)
+
+                          frame.PosX[slot] <- 0.0f
+                          frame.PosY[slot] <- 0.0f
+                          frame.Intent.Kind[slot] <- IntentCode.ExecuteRun
+                          frame.Intent.Phase[slot] <- IntentPhase.Committed
+                          frame.Intent.TargetX[slot] <- float32 distance
+                          frame.Intent.TargetY[slot] <- 0.0f
+
+                          world.State <-
+                              { world.State with
+                                  Flow = MatchFlow.Live }
+
+                          let ticks =
+                              int (secondsLeft * float systemContext.Clock.SubTicksPerSecond) * 1<subtick>
+
+                          MatchWorld.updateBall world (fun ball ->
+                              { ball with
+                                  Control = BallControl.Free
+                                  ArrivalGate = Some(world.State.Tick + ticks) })
+
+                          stepSteering world
+                          float frame.TargetVelX[slot]
+
+                      let movement = ctx.Config.Movement
+
+                      let braking =
+                          Locomotion.grip movement (MatchEnvironment.grip ctx.Environment)
+                          * movement.BrakeStepShare
+
+                      let early = wantedWith 2.0
+                      Expect.isGreaterThan early 1.0 "he still goes to it"
+
+                      Expect.isLessThanOrEqual
+                          (early * early / (2.0 * braking))
+                          (distance + 0.05)
+                          "at the speed he is asked for his legs can stop him before the line"
+
+                      Expect.isGreaterThan (wantedWith 0.4) (early + 0.5) "with no time to spare he does not brake")
+
               testCase "body facing turns with bounded angular speed and acceleration" (fun _ ->
                   let world = TestBuilders.formationWorld ()
                   let frame = world.Home.Frame

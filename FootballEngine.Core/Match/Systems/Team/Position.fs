@@ -601,6 +601,17 @@ module TeamPosition =
             let opponentActive = MatchWorld.activeSlots opponent.Frame
 
             if not defending then
+                // Before the local refinements, so rotations and the men left at the back read the shape the side has.
+                AttackingShape.blockInto
+                    posCfg
+                    frame
+                    active
+                    (float team.Directive.Params.LineHeight + crispNudge)
+                    (max (float offLine * dir) (float ballFx)
+                     - float cfg.CollectiveAttack.OffsideMargin)
+                    (float ballFx)
+                    team.FormationTargets
+
                 applyPositionalRotations ctx side frame active ownPositions team.FormationTargets
 
                 applyRestDefense

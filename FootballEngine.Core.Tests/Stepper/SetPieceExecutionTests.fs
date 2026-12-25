@@ -484,13 +484,14 @@ module SetPieceExecutionTests =
                       let _ = RestartController.step sctx (Rng.ofSeed 2UL) world (buffer ())
                       (restartState world).Phase
 
-                  let before = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 3.9 true
+                  let throwIn, cornerPrep = float cfg.ThrowInPrep, float cfg.CornerPrep
+                  let before = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 (throwIn - 0.1) true
                   Expect.equal before RestartPhase.Positioning "a throw-in waits for its preparation"
 
-                  let after = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 4.0 true
+                  let after = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 throwIn true
                   Expect.equal after RestartPhase.Authorized "a settled throw-in goes at its preparation time"
 
-                  let corner = authorizedAt SetPieceKind.Corner home 52.5 34.0 11.9 true
+                  let corner = authorizedAt SetPieceKind.Corner home 52.5 34.0 (cornerPrep - 0.1) true
                   Expect.equal corner RestartPhase.Positioning "a corner waits for its preparation"
 
                   let unsettled =

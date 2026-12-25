@@ -436,7 +436,8 @@ module PlannerTests =
                           0.0<meter>
                           { GoalSide = 0
                             Nearest = keeper - carried
-                            Held = 0.0 }
+                            // The carry before the pass took this long, and the defence settled meanwhile.
+                            Held = float (min cfg.DribbleDuration open'.Horizon) }
                           (receiver - carried < float weights.SupportDistance)
 
                   let cutOut =
@@ -477,4 +478,28 @@ module PlannerTests =
                       worstSpeed <- max worstSpeed (abs (tabled.LaunchSpeed - exact.LaunchSpeed))
 
                   Expect.isLessThan worstSeconds 1e-3 $"flight error {worstSeconds:E2} s"
-                  Expect.isLessThan worstSpeed 1e-2 $"launch error {worstSpeed:E2} m/s") ]
+                  Expect.isLessThan worstSpeed 1e-2 $"launch error {worstSpeed:E2} m/s")
+
+              testCase "a second match with an equal ball finds its pass table without allocating" (fun _ ->
+                  let lengths (ball: BallConfig) =
+                      let mutable total = 0.0
+
+                      for _ in 1..200 do
+                          total <-
+                              total
+                              + (PassTables.forLaw ball 8.0<meterPerSecond> 0.1 cfg.PassTableResolution)
+                                  .At(20.0)
+                                  .Seconds
+
+                      total
+
+                  let first = BalanceConfig.defaultConfig.Ball
+                  // The same values in another object, as a second match's config holds them.
+                  let second = { first with Mass = first.Mass }
+                  let expected = lengths first
+                  Expect.equal (lengths second) expected "equal balls fly the same pass"
+
+                  let before = System.GC.GetAllocatedBytesForCurrentThread()
+                  lengths second |> ignore
+                  let allocated = System.GC.GetAllocatedBytesForCurrentThread() - before
+                  Expect.isLessThan allocated 1000L "the table is found, not looked up in the shared store each time") ]

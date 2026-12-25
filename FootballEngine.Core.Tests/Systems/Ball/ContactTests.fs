@@ -745,6 +745,52 @@ module ContactTests =
                       (BallControl.Receiving(ClubSide.Home, actor, world.State.Tick))
                       "the contact starts normal receiving grace")
 
+              testCase
+                  "a receiver waiting with his boot out follows the ball instead of the spot he first read"
+                  (fun _ ->
+                      let world = TestBuilders.minimalWorld ()
+                      placeAllFar world
+                      let frame = world.Home.Frame
+                      frame.PosX[5] <- 0.0f
+                      frame.PosY[5] <- 0.0f
+                      frame.BodyFacing[5] <- float32 System.Math.PI
+                      let passer = ctx.HomeLineup.Profiles.[4].Id
+                      let receiver = ctx.HomeLineup.Profiles.[5].Id
+
+                      let rolling y =
+                          world.State <-
+                              { world.State with
+                                  Flow = MatchFlow.Live
+                                  Ball =
+                                      { TestBuilders.emptyBall with
+                                          Position =
+                                              { TestBuilders.emptyBall.Position with
+                                                  X = -1.4<meter>
+                                                  Y = y
+                                                  Vx = 7.0<meterPerSecond> }
+                                          Trajectory = Some(TrajectoryIntent.Aimed(passer, receiver, 1.0))
+                                          ArrivalGate = Some 100<subtick> } }
+
+                      rolling -0.5<meter>
+                      prepareTrap world
+                      rolling 0.5<meter>
+
+                      let events = buffer ()
+                      let mutable rng = Rng.ofSeed 9UL
+
+                      for _ in 1..12 do
+                          rng <- ContactDynamics.step sctx rng world events
+
+                          world.State <-
+                              { world.State with
+                                  Tick = world.State.Tick + 1<subtick> }
+
+                      Expect.isTrue
+                          (hasEvent events (function
+                              | EventData.PhysicalContact record -> record.BallTouched && record.Actor = receiver
+                              | _ -> false))
+                          "the ball passes half a metre from his body on the other side, and his boot meets it")
+
               testCase "either planted forefoot can receive a lateral pass" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
                   placeAllFar world
@@ -921,7 +967,9 @@ module ContactTests =
                       world.Home.Frame.ContactActions[5] <-
                           Some
                               { action with
-                                  Phase = ContactActionPhase.ContactActionCommitted }
+                                  Phase = ContactActionPhase.ContactActionCommitted
+                                  // The boot follows the ball, so only a misplaced one is grazed.
+                                  ErrorX = float32 (0.1 - offset) }
 
                       world.State <-
                           { world.State with

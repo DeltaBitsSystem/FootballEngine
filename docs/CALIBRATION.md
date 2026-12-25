@@ -66,6 +66,20 @@ The fit plays the corpus from seed 42. The BeliefCalibration suite plays 60 matc
 
 `what-if 12` plays each attacking moment on twice from the same state, once with a shot and once with the best other choice, and compares the goals that follow. `what-if-pass 12` does the same for the best pass, and says why the other team-mates were not options (unseen, offside, too far, cut off). When a statistic is wrong, these say whether players choose badly or whether the engine pays the wrong thing: if shots from 28 m out really do bring more than playing on, the fault is in how a shot or a keeper works, not in the choice.
 
+## Keeping the ball
+
+How long a side keeps the ball is decided by small physical rules. Each of these was found by asking how possessions ended (`turnovers`), not by moving a belief:
+
+* A carried ball stays his while he can run onto it, up to `Ball.CarryLeash` from him. Beyond it the ball is loose. A carrier whose ball is out of his boot's reach runs to it before he goes to his target.
+* A man set to receive holds his boot out for as long as the ball keeps coming, and the boot follows the ball. It used to stay where the ball was first read, so the man ran on, the foot stayed behind and about 16 passes a match rolled past a receiver within a boot's length and out of play.
+* Nobody who goes to a place arrives faster than his legs can stop him there, at `Movement.BrakeStepShare` of what the studs hold. Easing in with the distance alone asked for twice that, so receivers ran across the line of the pass. A receiver who is late runs through the ball instead, and men going for the ball or its carrier do not brake.
+* A ball that brushes a rival who makes no challenge takes a new path and stays its owner's to run onto. Changing hands on any slow touch of a boot, it was traded by two men a step apart.
+* The race for a pass is run for `Intercept.PassMaxSteps`, longer than the horizon the team's own interceptions use. On the shorter one a receiver and his marker both failed to reach a long pass in time and tied, so an open man 30 m away looked like an even contest.
+* A pass goes along the ground unless it has to clear someone. Past `ExpectedValue.PassAirShare` of believed arrival nothing in the air can be surer, so the lofted race is run only below it. The fit sets that share, and `beliefs` reports ground and lofted passes apart.
+* A pressed man still takes `Intelligence.PressedScanShare` of his looks around, against what pressure makes him lose (`ScanDecayRate`), so a player of good vision keeps his map with a man on him and a poor one loses it.
+
+* A crowd round a carrier costs him less for each man added: the risk grows with the number of rivals raised to `ExpectedValue.CarryCrowdPower`, which the fit sets.
+
 ## Defending the ball
 
 Whether a carrier keeps the ball is physics, and it sets what every possession belief is fitted to. The rules that decide it, each a named value in `BalanceConfig`:
@@ -102,9 +116,12 @@ How far and how hard players run is set in `Movement`, and `dotnet run --project
 * Tiredness is its own system, `PlayerFatigue`, and keeps its own clock: every eight ticks it charges eight ticks of running. It used to be charged with each wake of the steering, one tick at a time, although the steering wakes every second tick and once more for every pass and shot. Rates came out at half of what they said and a busy match tired men more than a quiet one.
 * Between matches, `PostMatchConditionCost` is what ninety minutes take from an average player and the weekly recovery is about the same, so one match a week is recovered and two wear a regular down. `world 1 --with-user` prints the legs of every club's best eleven by month.
 * `MoraleEffect` moves composure, decisions, anticipation and teamwork with a player's morale, around `NeutralMorale`. Neutral is the middle of the world's median morale over a season (65 in August, 79 in May), printed by the same command. National squads start at 60, so a new world plays its first internationals slightly below neutral.
+* A jog is `Movement.JogSpeed`, what a man does on his way to a place that can wait. The preparation times of `SetPiece` are how long a restart takes from the award; `setpieces` compares the medians with match footage.
 
 ## Attacking the line
 
+* A side with the ball stands in a block of its own, `AttackingShape`, as a side without it does. The last line follows `Positioning.AttackLineGap` behind the ball, no deeper than `AttackLineDeepest` from its goal and no further than `AttackLinePush` beyond the manager's line. The forwards stand up to `AttackBlockLength` ahead of it and stop at the rival line, and the formation keeps each man's place in between. The formation alone followed the ball by part of its advance: with the ball 30 m from goal the wingers were sent 48 m from it, and the carrier had 0.2 team-mates ahead of him.
+* The striker is not one of the men called to offer themselves near the carrier. Called to feet by every carrier, he left the line and nobody was in front of the ball.
 * While his side has the ball a striker stands `Positioning.StrikerLineShare` plus `StrikerLineDirectness` times the side's directness of the way from his formation place to the last defender's shoulder, `CollectiveAttack.OffsideMargin` onside. On formation places alone the most advanced attacker was over 10 m short of the line for four passes in five.
 * A receiver ahead of the ball and within `Actions.ThroughBallBand` onside of the line is played into the space behind it, `ThroughBallDepth` past the line and short of the keeper's area (`ThroughBallKeeperGap`). The pass is valued where it is collected, keeps its aim at contact, and the receiver sets off on his run while the passer shapes it, so a run that beats the line too early is flagged. `offsides` reports where receivers stand as passes leave.
 
@@ -134,6 +151,8 @@ A cross is a decision with its own geometry, each piece a named value in `Action
 * `HeadReach` is the forehead's reach plus the step into a challenge. At 0.75 m a marker at the runner's shoulder was out of the contest, and of 76 first headers by attackers from open-play crosses only 6 were contested, with five or six outfield defenders in the box (`crosses` reports both, and the nearest defender to each header).
 * A header at goal has the error of a header grown by `HeaderTurnError` per radian the ball is turned toward goal and by `HeaderContestError` when a rival contests it. Without either, headers scored one in five and over half the goals once forwards attacked the box.
 * A header is aimed at goal only within `HeaderShotRange` of the goal line. At 14 m nine in ten headed shots came from 10 to 14 m and headers were 45 % of all shots. Inside the attacking box a header that is not a shot is knocked down to the team-mate nearest `KnockDownDistance` away, or that far toward the penalty spot. Flicked on toward goal, it was a shot the keeper never read: with headers at goal held to 11 m, headed goals rose while headed shots fell by half. `headers` reports headed shots and goals by the strike that delivered the ball.
+* A mistimed clearance strays no further than along the line the ball came in on, or straight back up it (`ClearanceAim`). An error free to turn it further sent defenders' headers behind them into their own net from 30 m.
+* A keeper steps onto the line of any ball nobody controls that runs at his goal from `Keeper.GoalboundDistance`, whoever played it, and dives at it at the last moment. He may not use his hands on a team-mate's kick, so he meets a pass back with his body. He read only shots before, and stood aside while a pass that had missed its man rolled in. An early dive is no answer either: he went down for crosses he should have come out to claim.
 * A headed clearance goes to the wing the ball is already travelling to, and has the error of a header, grown by `ClearanceTurnError` for every radian the ball is turned from its incoming line and by `HeaderContestError` when a rival contests it. A keeper's punch keeps its aim.
 * An opponent's cross faster than `Contact.ShotCushionSpeed` that meets a leg not set to receive it is blocked like a shot, at `ShotBlockRestitution`, instead of cushioned.
 * The cross value counts what a missed cross keeps for the attack: `ExpectedValue.CrossRetention` of the missed crosses leave the ball with the attacking side (a corner, a throw-in, a second ball it gathers), and are valued as a ball held where the cross was struck. BeliefCalibration checks the retained share against it. Counted as lost, a cross was worth less than keeping the ball out wide.
@@ -164,9 +183,9 @@ A belief fitted on fewer than 30 samples keeps its value. A rare option fitted o
 
 ## What is not settled yet
 
-* Outfielders cover about 13.4 km a match (`fatigue Pressing Fortress 6`) against 10 to 11 in top flights, 12 of them with the ball in play. The ball is in play about 69 % of the time against about 57 %.
-* Possessions are short. A side strings about 1.8 passes together before it loses the ball, against more than 3 in top flights, and has about 1.3 open men to pass to where a real side has two or more (`collective-audit`). `turnovers` says how the ball is lost: a loose ball and a pass that does not arrive are half of it. Most team-mates the man on the ball cannot use are men he has not seen (`what-if-pass`).
-* Set pieces give too little. Corners bring a shot about once in six against once in four, and one in fifty is a goal; direct free kicks are on target about one time in six (`setpieces 48`).
+* Outfielders cover about 13.4 km a match (`fatigue Pressing Fortress 6`) against 10 to 11 in top flights, 12 of them with the ball in play. The ball is in play about 70 % of the time against about 57 %.
+* A side strings about 3.8 passes together and has about 1.9 open men to pass to (`collective-audit`), both in the range of top flights. Play is still slow and safe: the ball reaches the final third in about 21 % of the time against 26 % or more, attacks climb the pitch at 0.9 m/s against 1.3 or more, few carriers have a rival within 2.5 m, and the lines stand 18 m apart against 15 at most.
+* Throw-ins are nearly always kept, 93 % against 65 to 85 % (`setpieces 96`).
 * The six philosophies are not even yet. Over 60 corpus seeds, 120 matches a pair (`styles 30 --seed-base 820000` and `860000`), Fluid takes 1.62 points a match, Direct 1.53, Counter 1.38, Pressing 1.35, Fortress 1.22 and Possession 1.19. Possession and Fortress are the weak ones: possessions are short, so keeping the ball earns little, and a deep block still concedes from distance. One standard error of a pair is about 14 goals over 60 matches, so a tuning run needs at least that many a pair or knob; at 16 the table reorders itself between seeds. `knobs 40 --only TEXT` measures one dial, and `style A` one philosophy against the rest.
 * Fair falls are rare. With `FallInjuryChance` at 1, six seeds produced about one fair fall a match after the planner fix and about 2.8 before it, when carriers ran into defenders; real players go down from fair challenges far more often. The injury and dropped ball tests search a whole match of their seeds for one.
 
@@ -174,7 +193,7 @@ A belief fitted on fewer than 30 samples keeps its value. A rare option fitted o
 * Clearances are offered only in the defending third under pressure, and a pass or a carry is nearly always worth more there, so `ClearConcession` rarely has samples and stays at its prior.
 * A keeper sees every strike clearly; nothing yet models a screened view. Keepers save about 78 % of the shots on target against about 70 % in top flights, where fewer shots are on target (40 % here, about a third there).
 * Offsides are about 2.5 a match on held-out seeds against about 3.5. Forwards stand on the line less often than real ones, because a striker's duty in an attacking pattern can still pull him off it.
-* The pass belief is a curve over the race margin, and the margin predicts little beyond its sign: most passes sit at a large margin, and the fitted curve is close to a step between the floor and the ceiling.
+* The pass belief is a lopsided curve over the race margin (a Gompertz curve): a pass that loses its race fails quickly and one that wins it nears the ceiling slowly. It describes the corpus better than a symmetric one with the same number of values. Even so most passes sit at a large margin, where the margin says little.
 
 ## Collective intelligence and stat audits
 

@@ -35,7 +35,18 @@ module Pass =
         let originY = world.State.Ball.Position.Y
 
         let plan =
-            PassIntercept.plan cfg world side targetSlot (MatchWorld.offsideLine world side) frame.SteerLaneClear
+            let line = MatchWorld.offsideLine world side
+            let plan = PassIntercept.plan cfg world side targetSlot line frame.SteerLaneClear
+
+            if plan.Either then
+                let pparams = PassIntercept.passParams cfg.Intercept cfg.Movement cfg.Ball
+
+                let struct (delivery, _, _) =
+                    PassIntercept.deliver cfg pparams world side (float p.Passing) targetSlot line plan
+
+                delivery
+            else
+                plan
 
         let targetRx = plan.TargetX
         let targetRy = plan.TargetY

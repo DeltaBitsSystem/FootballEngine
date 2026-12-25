@@ -1360,28 +1360,30 @@ module AerialPlay =
             if earliestTick + window > horizon then
                 rng
             else
-                // A lofted pass is aimed to drop onto the receiver's thigh or foot. With no rival able to contest it, the
-                // passer's side takes it down and keeps it rather than heading away the ball it was given; it is met in the
-                // air only once a rival can reach it. Claiming it uncontested cleared or flicked on half the long passes
-                // that found a free man.
+                // With no rival able to contest it, a man lets the ball drop and takes it down: a pass from his own side
+                // anywhere, since it was aimed at his foot, and any other ball outside the penalty areas, where nothing
+                // hurries him. He heads it only once a rival can reach it. Before, a free man headed away or flicked on
+                // every long ball he met, and a match had twice the headers of a real one.
                 let takenDown =
-                    if
-                        impulse.StrikeKind = StrikeKind.Pass
-                        && impulse.ExecutionContext = ExecutionContext.OpenPlay
-                    then
-                        let passerSide = MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId
-                        let limit = earliestTick + window
-                        let mutable allSame = true
+                    let limit = earliestTick + window
+                    let mutable alone = true
+                    let mutable first = 0
 
-                        for i = 0 to shortlisted.Count - 1 do
-                            let c = shortlisted[i]
+                    for i = 1 to shortlisted.Count - 1 do
+                        if shortlisted[i].Tick < shortlisted[first].Tick then
+                            first <- i
 
-                            if c.Tick <= limit && ValueSome c.Side <> passerSide then
-                                allSame <- false
+                    let owner = shortlisted[first].Side
 
-                        allSame
-                    else
-                        false
+                    for i = 0 to shortlisted.Count - 1 do
+                        if shortlisted[i].Tick <= limit && shortlisted[i].Side <> owner then
+                            alone <- false
+
+                    alone
+                    && (abs shortlisted[first].MeetX < float Pitch.HalfLength - float Pitch.PenaltyAreaDepth
+                        || (impulse.StrikeKind = StrikeKind.Pass
+                            && impulse.ExecutionContext = ExecutionContext.OpenPlay
+                            && MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId = ValueSome owner))
 
                 if takenDown then
                     rng

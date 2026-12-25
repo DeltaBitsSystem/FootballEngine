@@ -1,6 +1,7 @@
 namespace FootballEngine.Core.Tests.Systems.Players
 
 open Expecto
+open FootballEngine
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure
 
@@ -16,6 +17,62 @@ module KeeperSaveTests =
         { Events = ResizeArray()
           Flags = { EventFlags.Bits = 0UL }
           Applied = ResizeArray() }
+
+    /// A live match with the ball last struck by `striker` and running from `fromX`, on the centre line, at the away
+    /// goal line `aimY` off centre. The away keeper stands two metres out, everyone else far away.
+    let private runningIn (kind: StrikeKind) (striker: PlayerId) (fromX: float) (aimY: float) (speed: float) =
+        let world = MatchFactory.create ctx
+        let own = float (MatchMath.ownGoalX ClubSide.Away)
+        let out = MatchMath.goalDirection ClubSide.Away
+
+        for team in [ world.Home; world.Away ] do
+            for slot in MatchWorld.activeSlots team.Frame do
+                team.Frame.PosX[slot] <- float32 (own + 70.0 * out)
+                team.Frame.PosY[slot] <- float32 slot
+
+        let keeper = world.Away.GoalkeeperSlot.Value
+        world.Away.Frame.PosX[keeper] <- float32 (own + 2.0 * out)
+        world.Away.Frame.PosY[keeper] <- 0.0f
+        let dx, dy = own - fromX, aimY
+        let length = sqrt (dx * dx + dy * dy)
+
+        let origin: Vec3 =
+            { X = fromX * 1.0<meter>
+              Y = 0.0<meter>
+              Z = 0.0<meter> }
+
+        let impulse =
+            BallPhysics.createImpulse
+                striker
+                origin
+                { X = dx / length * speed * 1.0<meterPerSecond>
+                  Y = dy / length * speed * 1.0<meterPerSecond>
+                  Z = 0.0<meterPerSecond> }
+                { Top = 0.0<radianPerSecond>
+                  Side = 0.0<radianPerSecond>
+                  Roll = 0.0<radianPerSecond> }
+                None
+                kind
+                (SimTick.ofSubTicks world.State.Tick)
+                ExecutionContext.OpenPlay
+
+        MatchWorld.updateBall world (fun b ->
+            { b with
+                Position =
+                    { b.Position with
+                        X = origin.X
+                        Y = origin.Y
+                        Z = origin.Z } })
+
+        BallPhysics.applyImpulse world impulse TrajectoryIntent.Cleared None
+
+        world.State <-
+            { world.State with
+                Flow = MatchFlow.Live }
+
+        world.State.Ball.Control <- BallControl.Free
+        world.State.Ball.LastTouch <- Some striker
+        world
 
     type private Outcome =
         { Dived: bool
@@ -405,4 +462,71 @@ module KeeperSaveTests =
 
                   Expect.isTrue held "and holds it"
                   let fast, _ = contest 1.0 false 15.0
-                  Expect.isEmpty fast "a driven ball is a shot for him to save, not to gather") ]
+                  Expect.isEmpty fast "a driven ball is a shot for him to save, not to gather")
+
+              testCase "a team-mate's header running in is one for his hands, a team-mate's kick is not" (fun _ ->
+                  let own = MatchMath.ownGoalX ClubSide.Away
+                  let out = MatchMath.goalDirection ClubSide.Away
+                  let defender = ctx.AwayLineup.Profiles[3].Id
+
+                  let read kind (aimY: float) =
+                      let world = runningIn kind defender (float own + 5.0 * out) aimY 14.0
+                      // Long past any reaction time.
+                      world.State <- { world.State with Tick = 200<subtick> }
+
+                      KeeperSave.assess sctx world ClubSide.Away
+
+                  match read StrikeKind.Header 1.0 with
+                  | KeeperSave.CanReach _ -> ()
+                  | other -> failtestf "the header is his to save, got %A" other
+
+                  Expect.equal (read StrikeKind.Pass 1.0) KeeperSave.NotAShotAtHim "hands may not touch a pass back"
+
+                  Expect.equal
+                      (read StrikeKind.Header 9.0)
+                      KeeperSave.NotAShotAtHim
+                      "nor does he dive at a ball going wide")
+
+              testCase "a pass back that missed its man finds the keeper on its line" (fun _ ->
+                  let own = float (MatchMath.ownGoalX ClubSide.Away)
+                  let out = MatchMath.goalDirection ClubSide.Away
+                  let passer, receiver = ctx.AwayLineup.Profiles[6].Id, ctx.AwayLineup.Profiles[3].Id
+                  let world = runningIn StrikeKind.Pass passer (own + 25.0 * out) -2.5 11.0
+
+                  world.State.Ball.Trajectory <- Some(TrajectoryIntent.Aimed(passer, receiver, 1.0))
+                  PlayerIntent.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+
+                  let keeper = world.Away.GoalkeeperSlot.Value
+                  let intent = world.Away.Frame.Intent
+                  let x, y = float intent.TargetX[keeper], float intent.TargetY[keeper]
+                  let ball = world.State.Ball.Position
+                  let lineY = float ball.Y + float ball.Vy / float ball.Vx * (x - float ball.X)
+                  Expect.floatClose { absolute = 0.05; relative = 0.0 } y lineY "he goes to the line the ball is on"
+                  Expect.isGreaterThan ((x - own) * out) 0.5 "in front of the goal line") ]
+
+    /// The error of a header or first-time clearance.
+    let aimTests =
+        testList
+            "ClearanceAim"
+            [ testCase "a mistimed clearance never sends the ball further behind than it was already going" (fun _ ->
+                  // Dropping toward the touchline and a little toward the defender's own goal at -x; he clears toward +x.
+                  let vx, vy, spread = -4.5, 8.5, 0.6
+                  let incoming = atan2 vy vx
+                  let mutable rng = Rng.ofSeed 7UL
+                  let mutable strayed = 0
+
+                  for _ in 1..5000 do
+                      let x, y, next = ClearanceAim.skew 0.0 0.0 25.0 10.0 vx vy spread 0.4 rng
+                      rng <- next
+                      let angle = atan2 y x
+                      // Measured from the incoming line on the side the clearance turns it to.
+                      let turned = atan2 (sin (incoming - angle)) (cos (incoming - angle))
+
+                      if abs (abs turned - 1.7) > 0.5 then
+                          strayed <- strayed + 1
+
+                      Expect.isTrue
+                          (turned >= -spread - 1e-9 || turned <= -System.Math.PI + spread + 1e-9)
+                          $"turned {turned:F2} rad off the incoming line, past it"
+
+                  Expect.isGreaterThan strayed 500 "the error is still an error") ]

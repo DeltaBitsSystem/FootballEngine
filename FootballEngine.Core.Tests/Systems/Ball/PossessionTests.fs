@@ -111,6 +111,38 @@ module PossessionTests =
                   | BallControl.Controlled(ClubSide.Home, pid') -> Expect.equal pid' pid "controlled after grace"
                   | other -> failtestf "expected Controlled, got %A" other)
 
+              testCase "a carried ball stays his while he can run onto it and is loose beyond the leash" (fun _ ->
+                  let reach = float ctx.Config.Ball.FootReach
+                  let leash = float ctx.Config.Ball.CarryLeash
+                  Expect.isGreaterThan leash reach "the leash is longer than a boot"
+
+                  let loosened distance =
+                      let world = TestBuilders.minimalWorld ()
+                      placeAllFar world
+                      place world ClubSide.Home 5 0.0<meter> 0.0<meter>
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Position =
+                                          { world.State.Ball.Position with
+                                              X = distance * 1.0<meter>
+                                              Y = 0.0<meter> }
+                                      Control = BallControl.Controlled(ClubSide.Home, ctx.HomeLineup.Profiles.[5].Id) } }
+
+                      let buf = buffer ()
+                      BallPossession.step sctx (Rng.ofSeed 3UL) world buf |> ignore
+
+                      buf.Events
+                      |> Seq.exists (fun e ->
+                          match e.Data with
+                          | EventData.BallLoose _ -> true
+                          | _ -> false)
+
+                  Expect.isFalse (loosened ((reach + leash) / 2.0)) "out of the boot's reach is not out of his control"
+                  Expect.isTrue (loosened (leash + 0.1)) "past the leash anybody can have it")
+
               testCase "Proximity cannot resolve a loose-ball contest" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
 

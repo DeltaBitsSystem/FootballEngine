@@ -18,8 +18,13 @@ module ClearanceAim =
         let ax, ay = targetX - meetX, targetY - meetY
         let incoming = atan2 incomingVy incomingVx
         let outgoing = atan2 ay ax
-        let turn = abs (atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming)))
+        let signed = atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming))
+        let turn = abs signed
         let sigma = spread * (1.0 + turnError * turn)
         let struct (error, next) = Rng.normal 0.0 sigma rng
-        let c, s = cos error, sin error
+        // Mistimed at worst, the ball skims on along the line it came in on or goes straight back up it. An error free to
+        // turn it further sent defenders' headers behind them into their own net from 30 m.
+        let turned = MatchMath.clamp -spread (System.Math.PI + spread) (turn + error)
+        let shift = (if signed < 0.0 then -1.0 else 1.0) * (turned - turn)
+        let c, s = cos shift, sin shift
         meetX + ax * c - ay * s, meetY + ax * s + ay * c, next

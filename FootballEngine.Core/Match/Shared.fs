@@ -114,6 +114,20 @@ module MatchMath =
             let t1 = if p < 0.0 then t1 else min t1 r
             struct (t0, t1, t0 <= t1)
 
+    /// Whether a ball within `distance` of the side's goal line runs at its goal: the line it is on crosses the goal
+    /// line between the posts.
+    let runsAtOwnGoal (side: ClubSide) (distance: float<meter>) (radius: float<meter>) (ball: Spatial) : bool =
+        let dir = goalDirection side
+        let toward = -(float ball.Vx) * dir
+        let gap = float (ball.X - ownGoalX side) * dir
+
+        // Slower than a stroll it is not going in before someone gets to it.
+        toward > 1.0
+        && gap > 0.0
+        && gap <= float distance
+        && abs (float ball.Y + float ball.Vy / toward * gap)
+           <= float (Pitch.GoalHalfWidth + radius)
+
     let passEntersOwnGoalArea
         (side: ClubSide)
         (ox: float<meter>)

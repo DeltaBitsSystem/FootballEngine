@@ -266,6 +266,8 @@ type ContactScratch(capacity: int) =
     let bodyPlayer = Array.create<int> size System.Int32.MinValue
     let tau = Array.zeroCreate<float> size
     let footLength = Array.zeroCreate<float> size
+    let restingReach = Array.zeroCreate<float> size
+    let restingBodyReach = Array.zeroCreate<float> size
     let morphology = Array.zeroCreate<PhysicalMorphology> size
     let paddedSize = max 24 (((size + 7) / 8) * 8)
     let startX32 = Array.create<float32> paddedSize 1e9f
@@ -311,6 +313,9 @@ type ContactScratch(capacity: int) =
     member _.BodyPlayer = bodyPlayer
     member _.Tau = tau
     member _.FootLength = footLength
+    /// Reach and BodyReach of the body while it has no action under way.
+    member _.RestingReach = restingReach
+    member _.RestingBodyReach = restingBodyReach
     member _.Morphology = morphology
 
 type EventBuffer =

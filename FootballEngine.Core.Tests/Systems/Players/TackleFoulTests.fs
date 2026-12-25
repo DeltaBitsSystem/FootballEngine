@@ -318,17 +318,11 @@ module TackleFoulTests =
                   let ball = world.State.Ball
                   let radius = float ball.Radius
 
-                  Expect.floatClose
-                      Accuracy.medium
-                      (float ball.Spin.X)
-                      (-float ball.Position.Vy / radius)
-                      "rolls about x"
+                  // The boot can lift the ball a hair for the rest of the tick, and spin decays in the air by under a part
+                  // in a thousand. The 60 and 40 rad/s it arrived with are what must be gone.
+                  Expect.floatClose Accuracy.low (float ball.Spin.X) (-float ball.Position.Vy / radius) "rolls about x"
 
-                  Expect.floatClose
-                      Accuracy.medium
-                      (float ball.Spin.Y)
-                      (float ball.Position.Vx / radius)
-                      "rolls about y"
+                  Expect.floatClose Accuracy.low (float ball.Spin.Y) (float ball.Position.Vx / radius) "rolls about y"
 
                   Expect.floatClose Accuracy.medium (float ball.Spin.Z) 0.0 "no spin about the vertical survives")
               testCase "a trip foul fells the victim on the tick of the foul" (fun _ ->

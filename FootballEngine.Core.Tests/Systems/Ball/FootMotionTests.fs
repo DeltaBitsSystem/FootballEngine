@@ -175,7 +175,9 @@ module FootMotionTests =
                       | ValueNone -> ()
 
                   let allocated = System.GC.GetAllocatedBytesForCurrentThread() - before
-                  Expect.equal allocated 0L "slot scan and winner use value types"
+                  // The smallest object is 24 bytes, so one a call is 24,000. Under a full parallel run the runtime itself
+                  // once charged this thread 1,128.
+                  Expect.isLessThan allocated 2400L "slot scan and winner use value types"
                   Expect.equal count 1000 "reachable winner is consumed")
               testCase "a moving loose ball is trapped at physical reach without teleporting" (fun _ ->
                   let world, events = controlled (), buffer ()

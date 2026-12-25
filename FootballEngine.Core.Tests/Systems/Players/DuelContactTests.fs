@@ -151,6 +151,50 @@ module DuelContactTests =
                       Expect.equal action.Kind ContactActionKind.ContactTrap "the receiver sets to trap it"
                   | None -> failtest "a ball arriving inside the window is trapped")
 
+              testCase "a ball that brushes a rival who makes no challenge stays with the man who carries it" (fun _ ->
+                  let world = carrierWorld ClubSide.Home
+                  let rival = world.Away.Frame
+                  rival.PosX[5] <- 0.9f
+                  rival.PosY[5] <- 0.15f
+                  rival.BodyFacing[5] <- float32 System.Math.PI
+
+                  MatchWorld.updateBall world (fun ball ->
+                      { ball with
+                          Position =
+                              { ball.Position with
+                                  X = 0.45<meter>
+                                  Y = 0.1<meter>
+                                  Vx = 2.0<meterPerSecond> } })
+
+                  let events = buffer ()
+                  let mutable rng = Rng.ofSeed 5UL
+                  let mutable touch = None
+
+                  for _ in 1..15 do
+                      if touch.IsNone then
+                          rng <- ContactDynamics.step system rng world events
+
+                          touch <-
+                              events.Events
+                              |> Seq.tryPick (fun event ->
+                                  match event.Data with
+                                  | EventData.PhysicalContact record when
+                                      record.BallTouched && record.Actor = world.Away.RosterIds[5]
+                                      ->
+                                      Some record
+                                  | _ -> None)
+
+                          world.State <-
+                              { world.State with
+                                  Tick = world.State.Tick + 1<subtick> }
+
+                  Expect.isSome touch "the ball does run into the rival"
+
+                  Expect.equal
+                      world.State.Ball.Control
+                      (BallControl.Controlled(ClubSide.Home, world.Home.RosterIds[5]))
+                      "and it is still the carrier's to run onto")
+
               testCase "take-on proposes a timed shield without awarding possession" (fun _ ->
                   for side in [ ClubSide.Home; ClubSide.Away ] do
                       let world = carrierWorld side

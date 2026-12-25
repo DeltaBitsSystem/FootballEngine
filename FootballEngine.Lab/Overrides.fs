@@ -62,6 +62,10 @@ module Overrides =
                 match apply cfg assignment with
                 | Ok next -> loop next (assignment :: applied) rest tail
                 | Error e -> Error e
+            | [ "--set" ] -> Error "--set: expected Path.To.Field=value"
+            // Some shells pass `--set X=1` held in a variable as one argument; dropped, the run would measure the default.
+            | head :: _ when head.StartsWith "--" && head.Contains ' ' ->
+                Error $"'{head}' came as one argument: the option and its value must be two"
             | head :: tail -> loop cfg applied (head :: rest) tail
             | [] ->
                 match ConfigValidation.validateAll cfg with

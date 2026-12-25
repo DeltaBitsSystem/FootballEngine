@@ -67,6 +67,13 @@ module BeliefCalibrationTests =
     let private offBands (bands: BeliefAudit.BandCheck[]) =
         bands |> Array.filter (fun b -> b.Count >= minimumCount && abs b.Z > tolerance)
 
+    /// The claim with the bands that break it, so a failure says which belief is off and by how much.
+    let private told (claim: string) (bands: BeliefAudit.BandCheck[]) =
+        offBands bands
+        |> Array.map (fun b -> sprintf "believed %.4f realised %.4f n=%d z=%.1f" b.Believed b.Realised b.Count b.Z)
+        |> String.concat "; "
+        |> sprintf "%s: %s" claim
+
     /// Goals the decided shots scored against the chance the shooters believed they had, in standard errors of the
     /// believed total.
     let private shotZ (shots: BeliefAudit.ShotSample[]) (believe: BeliefAudit.ShotSample -> float) =
@@ -126,7 +133,7 @@ module BeliefCalibrationTests =
                       4
                       "most bands are populated enough to judge"
 
-                  Expect.isEmpty (offBands bands) "every populated band is within tolerance of its belief")
+                  Expect.isEmpty (offBands bands) (told "every populated band is within tolerance of its belief" bands))
 
               testCase "the shots a carrier decides on score as often as he believes" (fun _ ->
                   let _, shots, _ = samples.Value
@@ -147,7 +154,7 @@ module BeliefCalibrationTests =
                       1
                       "risky and safe passes are both populated enough to judge"
 
-                  Expect.isEmpty (offBands bands) "every populated band is within tolerance of its belief")
+                  Expect.isEmpty (offBands bands) (told "every populated band is within tolerance of its belief" bands))
 
               testCase "carries keep the ball as often as the carrier believes" (fun _ ->
                   let carries, _, _ = actions.Value

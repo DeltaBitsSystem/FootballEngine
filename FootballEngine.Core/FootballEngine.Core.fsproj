@@ -193,6 +193,7 @@
     <Compile Include="Match\Systems\Team\Formation.fs"/>
     <Compile Include="Match\Systems\Team\FieldEvaluator.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveShape.fs"/>
+    <Compile Include="Match\Systems\Team\AttackingShape.fs"/>
     <Compile Include="Match\Systems\Team\LateralPairs.fs"/>
     <Compile Include="Match\Systems\Team\DefenseLine.fs"/>
     <Compile Include="Match\Systems\Team\Position.fs"/>

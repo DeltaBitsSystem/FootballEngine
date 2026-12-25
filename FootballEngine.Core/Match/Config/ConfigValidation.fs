@@ -27,12 +27,14 @@ module ConfigValidation =
                 "PassMarginScale", e.PassMarginScale, 0.5, 40.0
                 "PassCompletionCeiling", e.PassCompletionCeiling, 0.3, 1.0
                 "PassCompletionFloor", e.PassCompletionFloor, 0.0, 0.95
+                "PassAirShare", e.PassAirShare, 0.0, 1.0
                 "PassSkillSteps", e.PassSkillSteps, 0.0, 40.0
                 "PassMarginCentre", e.PassMarginCentre, -10.0, 10.0
                 "CarryAdvance", float e.CarryAdvance, 0.5, 20.0
                 "CarryKeepBase", e.CarryKeepBase, 0.0, 1.0
                 "CarrySkillWeight", e.CarrySkillWeight, 0.0, 0.05
                 "CarryPressurePenalty", e.CarryPressurePenalty, 0.0, 1.0
+                "CarryCrowdPower", e.CarryCrowdPower, 0.0, 1.0
                 "PressureRadius", float e.PressureRadius, 0.5, 15.0
                 "ShotChanceScale", e.ShotChanceScale, 0.0, 3.0
                 "ShotChanceAnglePower", e.ShotChanceAnglePower, 0.1, 6.0
@@ -533,6 +535,8 @@ module ConfigValidation =
               || b.CarryTurnRate < 0.0
           then
               yield "Ball contact durations must be > 0"
+          if not (b.CarryLeash >= b.FootReach && b.CarryLeash <= 5.0<meter>) then
+              yield "Ball.CarryLeash must be between FootReach and 5 m"
           if b.FootReach <= b.Radius || b.CarryOffset >= b.FootReach then
               yield "Ball contact geometry must keep the carry offset inside foot reach"
           if
@@ -1043,6 +1047,7 @@ module ConfigValidation =
                 "HandRadius", float k.HandRadius, 0.05, 0.3
                 "PushOffError", k.PushOffError, 0.0, 0.3
                 "StepSpeed", float k.StepSpeed, 0.0, 6.0
+                "GoalboundDistance", float k.GoalboundDistance, 0.0, 60.0
                 "HandCorrection", float k.HandCorrection, 0.05, 10.0
                 "CatchSpeed", float k.CatchSpeed, 0.0, 45.0
                 "ParryRestitution", k.ParryRestitution, 0.0, 1.0
@@ -2013,6 +2018,17 @@ module ConfigValidation =
               yield "Positioning.LineBallGap must be in [0, 50] m"
           if p.CompactionRange < 0.0<meter> || p.CompactionRange > 105.0<meter> then
               yield "Positioning.CompactionRange must be in [0, 105] m"
+          if p.AttackLineGap < 0.0<meter> || p.AttackLineGap > 60.0<meter> then
+              yield "Positioning.AttackLineGap must be in [0, 60] m"
+          if
+              p.AttackLineDeepest < p.OwnGoalStandoff
+              || p.AttackLineDeepest > Pitch.HalfLength
+          then
+              yield "Positioning.AttackLineDeepest must be between OwnGoalStandoff and the halfway line"
+          if p.AttackLinePush < 0.0<meter> || p.AttackLinePush > 50.0<meter> then
+              yield "Positioning.AttackLinePush must be in [0, 50] m"
+          if p.AttackBlockLength < p.BlockLength || p.AttackBlockLength > 105.0<meter> then
+              yield "Positioning.AttackBlockLength must be in [BlockLength, 105] m"
           if p.LaneCompaction < 0.0 || p.LaneCompaction > 1.0 then
               yield "Positioning.LaneCompaction must be in [0, 1]"
           if p.LateralSwapThreshold < 0.1<meter> || p.LateralSwapThreshold > 10.0<meter> then
@@ -2060,6 +2076,8 @@ module ConfigValidation =
           // MaxSteps 0 would never intercept, >200 hurts perf per RoboCup table
           if c.MaxSteps < 1 || c.MaxSteps > 200 then
               yield "Intercept.MaxSteps must be in [1, 200]"
+          if c.PassMaxSteps < c.MaxSteps || c.PassMaxSteps > 200 then
+              yield "Intercept.PassMaxSteps must be in [MaxSteps, 200]"
           // Finer than 1 mm/s is memory for no accuracy; coarser than 0.1 m/s makes interpolation visible
           if
               c.RollTableResolution < 0.001<meterPerSecond>
@@ -2075,10 +2093,10 @@ module ConfigValidation =
           elif
               c.RollTableResolution >= 0.001<meterPerSecond>
               && (float c.RollTableMaxSpeed / float c.RollTableResolution + 1.0)
-                 * float (c.MaxSteps + 1) > 1e7
+                 * float (c.PassMaxSteps + 1) > 1e7
           then
               yield
-                  "Intercept roll table (RollTableMaxSpeed / RollTableResolution nodes x MaxSteps) must stay under 1e7 values" ]
+                  "Intercept roll table (RollTableMaxSpeed / RollTableResolution nodes x PassMaxSteps) must stay under 1e7 values" ]
 
     let validateSituation (c: SituationConfig) : string list =
         [ // LeadSteps negative would invert who leads, >10 would delay phase forever
@@ -2470,6 +2488,9 @@ module ConfigValidation =
 
                 if not (i.CarrierScanShare >= 0.0 && i.CarrierScanShare <= 1.0) then
                     yield "Intelligence.CarrierScanShare must be in [0, 1]"
+
+                if not (i.PressedScanShare >= 0.0 && i.PressedScanShare <= 1.0) then
+                    yield "Intelligence.PressedScanShare must be in [0, 1]"
 
                 if i.BlindSidePenalty < 0.0 || i.BlindSidePenalty > 0.5 then
                     yield "Intelligence.BlindSidePenalty must be in [0, 0.5]"

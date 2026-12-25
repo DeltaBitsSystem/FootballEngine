@@ -794,10 +794,9 @@ module StyleMatrix =
     /// How own goals go in: the scorer's last touch before each one, with his intent then and his distance from his
     /// own goal, over `n` corpus matches.
     let ownGoals (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
-        let rows = System.Collections.Generic.List<string>()
-        let mutable goals = 0
-
-        for seed in MatchCorpus.seeds seedBase n do
+        let play seed =
+            let rows = System.Collections.Generic.List<string>()
+            let goals = ref 0
             let ctx = MatchCorpus.context cfg seed
             let last = System.Collections.Generic.Dictionary<FootballEngine.PlayerId, string>()
 
@@ -852,7 +851,7 @@ module StyleMatrix =
                                     record.ControlAfter.Kind
                         | ValueNone -> ()
                     | EventData.Goal(side, Some scorer, _, _) ->
-                        goals <- goals + 1
+                        goals.Value <- goals.Value + 1
 
                         match MatchWorld.sideOfPlayer ctx scorer with
                         | ValueSome scorerSide when scorerSide <> side ->
@@ -865,7 +864,11 @@ module StyleMatrix =
                     | _ -> ())
             |> ignore
 
-        printfn "%d own goals in %d goals (%d matches):" rows.Count goals n
+            goals.Value, rows.ToArray()
+
+        let played = MatchCorpus.seeds seedBase n |> Array.Parallel.map play
+        let rows = played |> Array.collect snd
+        printfn "%d own goals in %d goals (%d matches):" rows.Length (played |> Array.sumBy fst) n
 
         for row in rows do
             printfn "  %s" row

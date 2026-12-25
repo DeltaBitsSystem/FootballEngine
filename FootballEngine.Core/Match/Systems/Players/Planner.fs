@@ -177,57 +177,9 @@ module Planner =
     let private passOf (s: ChainState) distance =
         BallAero.pass s.PassBall s.PassArrivalSpeed s.PassArrivalSpeedGain (float distance)
 
-    /// A table is valid for exactly the parameters that shaped it, so it is an immutable value found by them:
-    /// concurrent matches (a parallel sweep) running different balls or arrival laws each read their own.
-    [<Struct>]
-    type private PassKey =
-        { Ball: BallConfig
-          Arrival: float<meterPerSecond>
-          Gain: float
-          Resolution: float
-          Count: int }
-
-    let private passTables =
-        System.Collections.Concurrent.ConcurrentDictionary<PassKey, BallAero.GroundPass[]>()
-
-    let private passKeyOf
-        (resolution: float)
-        (ball: BallConfig)
-        (arrival: float<meterPerSecond>)
-        (gain: float)
-        (maxPass: float<meter>)
-        =
-        { Ball = ball
-          Arrival = arrival
-          Gain = gain
-          Resolution = resolution
-          // Covers every length the planner may propose, plus the upper neighbour interpolation reads.
-          Count = int (ceil (float maxPass / resolution)) + 2 }
-
-    let private buildPassTable (key: PassKey) =
-        Array.init key.Count (fun i -> BallAero.pass key.Ball key.Arrival key.Gain (float i * key.Resolution))
-
-    let private passTableFor (resolution: float) (s: ChainState) =
-        let key =
-            passKeyOf resolution s.PassBall s.PassArrivalSpeed s.PassArrivalSpeedGain s.MaxPassDistance
-
-        passTables.GetOrAdd(key, (fun k -> buildPassTable k))
-
-    let private interpolatePass (samples: BallAero.GroundPass[]) (step: float) (distance: float) : BallAero.GroundPass =
-        let position = max 0.0 distance / step
-        let index = min (int position) (samples.Length - 2)
-        let fraction = position - float index
-        let low = samples[index]
-        let high = samples[index + 1]
-
-        { LaunchSpeed = low.LaunchSpeed + (high.LaunchSpeed - low.LaunchSpeed) * fraction
-          Seconds = low.Seconds + (high.Seconds - low.Seconds) * fraction }
-
-    /// The planner weighs hundreds of candidate passes per decision and the exact roll solve was its largest cost;
-    /// every length it can propose is covered by one table per ball and arrival law.
+    /// The tabulated pass the search reads for a pass of this length.
     let tabledPass (resolution: float<meter>) (s: ChainState) (distance: float) : BallAero.GroundPass =
-        let step = float resolution
-        interpolatePass (passTableFor step s) step distance
+        (PassTables.forLaw s.PassBall s.PassArrivalSpeed s.PassArrivalSpeedGain resolution).At distance
 
     let private simulatePassWith (s: ChainState) (roll: BallAero.GroundPass) (receiverSlot: int) : ChainState =
         let flight = min s.Horizon (roll.Seconds * 1.0<second>)
@@ -327,30 +279,19 @@ module Planner =
             this.Count <- i + 1
             i
 
-    /// Cache identity of a reach table: the race parameters it is a function of.
-    type private ReachKey = (struct (int * float * float * float))
-
-    let private reachTables =
-        System.Collections.Concurrent.ConcurrentDictionary<ReachKey, float[]>()
-
-    let private reachKeyOf (p: InterceptTable.InterceptParams) : ReachKey =
-        struct (p.MaxSteps, float p.PlayerSpeedPerSecond, float p.PlayerAcceleration, float p.ControlRadius)
-
-    /// Distance a defender can cover (plus control radius) after n race steps, shared by every search with the
-    /// same race parameters.
-    let private buildReaches (p: InterceptTable.InterceptParams) =
-        let control = float p.ControlRadius
-
-        Array.init (p.MaxSteps + 1) (fun n ->
-            control + InterceptTable.reachableDistance p (float n * float InterceptTable.dt))
+    let private atRest =
+        { X = 0.0<meter>
+          Y = 0.0<meter>
+          Z = 0.0<meter>
+          Vx = 0.0<meterPerSecond>
+          Vy = 0.0<meterPerSecond>
+          Vz = 0.0<meterPerSecond> }
 
     /// Reused buffers of one thread's search. Every array is sized up front from the input, so nothing in the
     /// search can run past its end.
     [<Sealed; AllowNullLiteral>]
     type private Scratch() =
         member val Arena = Arena()
-        member val CandX: float[] = [||] with get, set
-        member val CandY: float[] = [||] with get, set
         member val Branch: int[] = [||] with get, set
         member val Best: int[] = [||] with get, set
         member val BeamStart: int[] = [||] with get, set
@@ -359,12 +300,9 @@ module Planner =
         member val RootValues: float[] = [||] with get, set
         member val Work: int[] = [||] with get, set
         member val Scores: float[] = [||] with get, set
-        // The last table of each kind this thread used: a match keeps one config, so the shared dictionary is
-        // consulted only when it changes.
-        member val PassKey: PassKey voption = ValueNone with get, set
-        member val PassSamples: BallAero.GroundPass[] = [||] with get, set
-        member val ReachKey: ReachKey voption = ValueNone with get, set
-        member val Reaches: float[] = [||] with get, set
+        member val Passes: PassTables.PassTable = null with get, set
+        /// The roll every planned pass is raced on.
+        member val Race: InterceptTable.RolledBall = null with get, set
 
     let private scratches =
         new System.Threading.ThreadLocal<Scratch>(fun () -> Scratch())
@@ -382,9 +320,8 @@ module Planner =
     /// the continuation delta (value after - value before), so the chain
     /// ranks options without discarding why the carrier wanted them.
     ///
-    /// States live in a per-thread arena and the beam holds indices; a pass race is decided step by step against
-    /// only the opponents that can reach the ball's path, which gives the verdict `RolledBall` would. Chains are
-    /// rebuilt from parent links only when a root's best improves.
+    /// States live in a per-thread arena and the beam holds indices; a pass is raced on the same roll
+    /// `PassIntercept.margin` uses. Chains are rebuilt from parent links only when a root's best improves.
     let private run
         (cfg: PlannerConfig)
         (e: ExpectedValueConfig)
@@ -409,8 +346,6 @@ module Planner =
         let beamWidth = max 1 cfg.BeamWidth
         arena.Reset(max n m)
         let players = arena.Players
-        sc.CandX <- room sc.CandX m
-        sc.CandY <- room sc.CandY m
         // A beam state yields at most one pass per teammate plus one carry, and `beamWidth` states are expanded.
         sc.Branch <- room sc.Branch (beamWidth * (n + 1))
         sc.Best <- room sc.Best beamWidth
@@ -423,44 +358,12 @@ module Planner =
         System.Array.Clear(sc.BeamLen, 0, count)
         System.Array.Clear(sc.RootValues, 0, count)
 
-        let reachKey = reachKeyOf pparams
+        if isNull sc.Race then
+            sc.Race <- InterceptTable.RolledBall(pparams, atRest)
 
-        // Direct field comparison avoids boxing struct keys via obj.Equals.
-        let reachSame =
-            match sc.ReachKey with
-            | ValueSome(struct (kSteps, kSpd, kAcc, kRad)) ->
-                let struct (rSteps, rSpd, rAcc, rRad) = reachKey
-                kSteps = rSteps && kSpd = rSpd && kAcc = rAcc && kRad = rRad
-            | ValueNone -> false
-
-        if not reachSame then
-            sc.Reaches <- reachTables.GetOrAdd(reachKey, (fun _ -> buildReaches pparams))
-            sc.ReachKey <- ValueSome reachKey
-
-        let reaches = sc.Reaches
-        let resolution = float cfg.PassTableResolution
-        let passKey = passKeyOf resolution ball arrival gain maxPassDistance
-
-        let passSame =
-            match sc.PassKey with
-            | ValueSome known ->
-                System.Object.ReferenceEquals(known.Ball, passKey.Ball)
-                && known.Arrival = passKey.Arrival
-                && known.Gain = passKey.Gain
-                && known.Resolution = passKey.Resolution
-                && known.Count = passKey.Count
-            | ValueNone -> false
-
-        if not passSame then
-            sc.PassSamples <- passTables.GetOrAdd(passKey, (fun k -> buildPassTable k))
-            sc.PassKey <- ValueSome passKey
-
-        let samples = sc.PassSamples
+        sc.Race.Use pparams
+        sc.Passes <- PassTables.forLaw ball arrival gain cfg.PassTableResolution
         let maxSteps = pparams.MaxSteps
-        // Past this distance from the ball's path no opponent can win a step, so he is left out of the race.
-        let longest = if maxSteps > 0 then reaches[maxSteps - 1] + 1e-6 else 0.0
-        let stepSeconds = float InterceptTable.dt
-        let rollTable = InterceptTable.RollTables.For pparams
         let dir = r.Dir
         let gk = r.GoalkeeperSlots
         let ourGk = r.OurGoalkeeperSlots
@@ -641,76 +544,27 @@ module Planner =
                 0
             else
                 let b = st * players
-                let speed = g.LaunchSpeed
                 let bx, by = arena.BallX[st], arena.BallY[st]
-                let ux, uy = (rx - bx) / d, (ry - by) / d
-                let rollLength = speed * stepSeconds * float maxSteps + 1e-6
-                let mutable candidates = 0
+                sc.Race.Aim(bx, by, (rx - bx) / d, (ry - by) / d, g.LaunchSpeed)
+                let received = sc.Race.FirstStep(rx, ry, maxSteps - 1)
 
-                for i in 0 .. m - 1 do
-                    if not (SlotMask.contains oppSlots[i] gk) then
-                        let ox, oy = arena.OppX[b + i], arena.OppY[b + i]
-                        let px, py = ox - bx, oy - by
-                        let along = min rollLength (max 0.0 (px * ux + py * uy))
-                        let cx, cy = px - along * ux, py - along * uy
+                if received < 0 then
+                    0
+                else
+                    let mutable intercepted = maxSteps
+                    let mutable i = 0
 
-                        if cx * cx + cy * cy <= longest * longest then
-                            sc.CandX[candidates] <- ox
-                            sc.CandY[candidates] <- oy
-                            candidates <- candidates + 1
+                    // An opponent there no later than the receiver settles the race, so nobody else is timed.
+                    while intercepted > received && i < m do
+                        if not (SlotMask.contains oppSlots[i] gk) then
+                            let step = sc.Race.FirstStep(arena.OppX[b + i], arena.OppY[b + i], intercepted - 1)
 
-                // The pass rolls straight: the tabulated distance along the launch direction, or the exact step
-                // when the launch speed falls outside the table or in a cell where the ball stops.
-                let cell = rollTable.Cell speed
-                let mutable rolling = speed
-                let mutable rolled = 0.0
-                let mutable x = bx
-                let mutable y = by
-                // 0 undecided, -1 an opponent is there first (or ties), 1 the receiver is. Once the receiver is
-                // there the roll goes on to the first opponent, whose step sets the margin.
-                let mutable verdict = 0
-                let mutable received = maxSteps
-                let mutable intercepted = maxSteps
-                let mutable k = 0
+                            if step >= 0 then
+                                intercepted <- step
 
-                while verdict >= 0 && intercepted = maxSteps && k < maxSteps do
-                    if k > 0 then
-                        if cell >= 0 then
-                            rolled <- rollTable.At(cell, speed, k)
-                        else
-                            rolling <- InterceptTable.stepSpeed pparams rolling
-                            rolled <- rolled + rolling * stepSeconds
+                        i <- i + 1
 
-                        x <- bx + ux * rolled
-                        y <- by + uy * rolled
-
-                    let reach = reaches[k]
-                    let r2 = reach * reach
-                    let mutable j = 0
-
-                    while intercepted = maxSteps && j < candidates do
-                        let dx = sc.CandX[j] - x
-                        let dy = sc.CandY[j] - y
-
-                        if dx * dx + dy * dy <= r2 then
-                            intercepted <- k
-
-                            if verdict = 0 then
-                                verdict <- -1
-
-                        j <- j + 1
-
-                    if verdict = 0 then
-                        let dx = rx - x
-                        let dy = ry - y
-
-                        if dx * dx + dy * dy <= r2 then
-                            verdict <- 1
-                            received <- k
-
-                    k <- k + 1
-
-                if verdict = 1 then intercepted - received else 0
+                    max 0 (intercepted - received)
 
         /// `pass` when the receiver's index `i` in `ourSlots` is already known.
         let passAt (st: int) (i: int) (slot: int) =
@@ -731,7 +585,7 @@ module Planner =
                     if distance < minPass || distance <= 0.0 || distance > maxPass then
                         -1
                     else
-                        let roll = interpolatePass samples resolution distance
+                        let roll = sc.Passes.At distance
 
                         let margin =
                             if roll.Seconds <= arena.Horizon[st] then
