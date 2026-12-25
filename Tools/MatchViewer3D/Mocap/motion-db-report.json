@@ -24,9 +24,9 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 15073977,
- "sha256": "e3fcef3fefd6614ca9aed5a7fdeb3dcef816237b895c26ba93c0659c52e7021e",
- "frames": 77959,
+ "bytes": 15094821,
+ "sha256": "796cc7c3d98f24088b683f7239e40d8236b58246e738aad8be0f711886c347df",
+ "frames": 78067,
  "families": {
   "locomotion": {
    "clips": 94,
@@ -54,7 +54,7 @@
   },
   "fall": {
    "clips": 3,
-   "frames": 444
+   "frames": 552
   },
   "guard": {
    "clips": 13,
@@ -3996,20 +3996,20 @@
   {
    "trial": "fallahead_01",
    "family": "fall",
-   "frames": 148,
-   "seconds": 2.467,
+   "frames": 184,
+   "seconds": 3.067,
    "rootScale": 1.0,
    "maxDirectionErrorDegrees": 0.0,
    "floorOffsetMetres": 0.0,
-   "lowestFootMetres": -0.0207,
+   "lowestFootMetres": -0.0349,
    "contactFraction": [
-    0.135,
-    0.25
+    0.283,
+    0.397
    ],
    "repairedSpikeFrames": 0,
    "sourceHeadPitchDownDegrees": 0.0,
    "sourceHeadRollDegrees": 0.0,
-   "meanSpeed": 0.447,
+   "meanSpeed": 0.377,
    "description": "FootballEngine authored: a footballer tripped forward onto his hands, down and up again (author_fall.py)",
    "touchFrames": [
     [
@@ -4023,20 +4023,20 @@
   {
    "trial": "fallback_01",
    "family": "fall",
-   "frames": 148,
-   "seconds": 2.467,
+   "frames": 184,
+   "seconds": 3.067,
    "rootScale": 1.0,
    "maxDirectionErrorDegrees": 0.0,
    "floorOffsetMetres": 0.0,
    "lowestFootMetres": -0.0403,
    "contactFraction": [
-    0.453,
-    0.419
+    0.56,
+    0.533
    ],
    "repairedSpikeFrames": 0,
    "sourceHeadPitchDownDegrees": 0.0,
    "sourceHeadRollDegrees": 0.0,
-   "meanSpeed": 0.445,
+   "meanSpeed": 0.368,
    "description": "FootballEngine authored: a footballer bowled over backward, down and up again (author_fall.py)",
    "touchFrames": [
     [
@@ -4050,20 +4050,20 @@
   {
    "trial": "fallside_01",
    "family": "fall",
-   "frames": 148,
-   "seconds": 2.467,
+   "frames": 184,
+   "seconds": 3.067,
    "rootScale": 1.0,
    "maxDirectionErrorDegrees": 0.0,
    "floorOffsetMetres": 0.0,
    "lowestFootMetres": -0.0376,
    "contactFraction": [
-    0.358,
-    0.135
+    0.484,
+    0.283
    ],
    "repairedSpikeFrames": 0,
    "sourceHeadPitchDownDegrees": 0.0,
    "sourceHeadRollDegrees": 0.0,
-   "meanSpeed": 0.377,
+   "meanSpeed": 0.337,
    "description": "FootballEngine authored: a footballer knocked down to his right, down and up again (author_fall.py)",
    "touchFrames": [
     [

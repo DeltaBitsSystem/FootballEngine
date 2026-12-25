@@ -11,7 +11,7 @@ import sys
 
 from posing import RATE, Plant, Poser, write
 
-DOWN, RISE, UP = 0.45, 0.95, 2.45
+DOWN, RISE, UP = 0.45, 0.95, 3.05
 STAND = {"hips": (0, 0, 6), "chest": (0, 0, 4), "head": (0, 0, -6),
          "arm.L": (4, 12, 24, 0), "arm.R": (4, 12, 24, 0), "leg.L": (10, 5, 18, 0), "leg.R": (10, 5, 18, 0)}
 
@@ -20,12 +20,28 @@ def r(seconds):
     return RISE + seconds
 
 
-def crouched(x, z):
-    """Out of a crouch onto his feet, the same however he got there."""
+def stood(x, z, front):
+    """From one knee to his feet, tired: a hand on the front thigh, the hips up first, then the back, the head last.
+    He ends as a man about to walk does, one foot ahead, knees and back still a little bent."""
+    back = "L" if front == "R" else "R"
+    lean = 1 if front == "R" else -1
+    over = -0.03 * lean
+
+    def pose(at, hips, chest, head, near, far, ahead, behind):
+        return {"at": at, "hips": hips, "chest": chest, "head": head,
+                f"arm.{front}": near, f"arm.{back}": far, f"leg.{front}": ahead, f"leg.{back}": behind}
+
     return [
-        (r(1.20), {"at": (x, 0.72, z), "hips": (0, 0, 38), "chest": (0, 0, 18), "head": (0, 0, -34),
-                   "arm.L": (34, 16, 40, 0), "arm.R": (30, 16, 40, 0), "leg.L": (66, 8, 82, 0), "leg.R": (60, 8, 86, 0)}),
-        (UP, {"at": (x, 0.915, z), **STAND}),
+        (r(1.16), pose((x + over, 0.47, z - 0.02), (4 * lean, 3 * lean, 46), (6 * lean, 0, 20), (0, 0, -22),
+                       (44, 6, 40, 0), (62, 12, 10, 0), (106, 8, 108, 0), (42, 6, 74, 10))),
+        (r(1.42), pose((x + over, 0.60, z + 0.06), (5 * lean, 4 * lean, 50), (5 * lean, 0, 22), (0, 0, -20),
+                       (38, 4, 26, 0), (38, 16, 30, 0), (92, 7, 86, 0), (40, 6, 46, 5))),
+        (r(1.66), pose((x + over, 0.765, z + 0.10), (4 * lean, 3 * lean, 40), (3 * lean, 0, 22), (0, 0, -10),
+                       (30, 4, 14, 0), (18, 14, 34, 0), (60, 6, 52, 0), (22, 5, 34, 5))),
+        (r(1.88), pose((x + over, 0.855, z + 0.10), (3 * lean, 2 * lean, 21), (1 * lean, 0, 17), (0, 0, -4),
+                       (22, 10, 34, 0), (4, 12, 28, 0), (36, 5, 32, 0), (2, 5, 26, 8))),
+        (UP, pose((x + over, 0.89, z + 0.09), (2 * lean, 1 * lean, 10), (0, 0, 9), (0, 0, -8),
+                  (8, 11, 26, 0), (0, 12, 22, 0), (24, 5, 22, 0), (-2, 5, 18, 5))),
     ]
 
 
@@ -49,8 +65,8 @@ def ahead():
                    "arm.L": (76, 10, 14, 0), "arm.R": (76, 10, 14, 0), "leg.L": (62, 7, 92, 40), "leg.R": (66, 7, 98, 35)}),
         (r(0.92), {"at": (0, 0.46, 0.70), "hips": (0, 0, 58), "chest": (0, 0, 14), "head": (0, 0, -36),
                    "arm.L": (74, 12, 14, 0), "arm.R": (72, 12, 16, 0), "leg.L": (62, 8, 118, 25), "leg.R": (118, 8, 116, 0)}),
-        *crouched(0, 0.78),
-    ], [Plant("R", r(0.90), 99, -0.12, 0.78, -6), Plant("L", r(1.18), 99, 0.12, 0.72, 6)]
+        *stood(0, 0.66, "R"),
+    ], [Plant("R", r(0.90), 99, -0.12, 0.78, -6), Plant("L", r(1.24), 99, 0.12, 0.36, 12)]
 
 
 def side():
@@ -73,8 +89,8 @@ def side():
                    "arm.L": (76, 10, 18, 0), "arm.R": (70, 18, 12, 0), "leg.L": (104, 8, 116, 0), "leg.R": (58, 6, 112, 35)}),
         (r(0.92), {"at": (-0.56, 0.48, 0.12), "hips": (2, 6, 54), "chest": (0, -2, 18), "head": (0, 0, -38),
                    "arm.L": (70, 12, 18, 0), "arm.R": (66, 14, 16, 0), "leg.L": (108, 8, 116, 0), "leg.R": (74, 7, 116, 20)}),
-        *crouched(-0.54, 0.16),
-    ], [Plant("L", r(0.62), 99, -0.42, 0.20, 6), Plant("R", r(1.18), 99, -0.66, 0.14, -6)]
+        *stood(-0.56, 0.06, "L"),
+    ], [Plant("L", r(0.62), 99, -0.42, 0.20, 6), Plant("R", r(1.24), 99, -0.68, -0.20, -12)]
 
 
 def back():
@@ -99,8 +115,8 @@ def back():
                    "arm.L": (58, 20, 6, 0), "arm.R": (58, 20, 6, 0), "leg.L": (136, 11, 146, 0), "leg.R": (134, 11, 144, 0)}),
         (r(0.92), {"at": (0, 0.40, -0.44), "hips": (0, 0, 52), "chest": (0, 0, 22), "head": (0, 0, -34),
                    "arm.L": (72, 14, 6, 0), "arm.R": (74, 14, 6, 0), "leg.L": (108, 10, 122, 0), "leg.R": (106, 10, 120, 0)}),
-        *crouched(0, -0.30),
-    ], [Plant("L", r(0.40), 99, 0.14, -0.26, 8), Plant("R", r(0.48), 99, -0.14, -0.24, -8)]
+        *stood(0, -0.38, "L"),
+    ], [Plant("L", r(0.40), 99, 0.13, -0.24, 8), Plant("R", r(0.48), 99, -0.14, -0.46, -12)]
 
 
 def main():

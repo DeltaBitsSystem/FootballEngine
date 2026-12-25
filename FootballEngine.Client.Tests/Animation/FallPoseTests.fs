@@ -60,11 +60,12 @@ module FallPoseTests =
     let private finishTick = groundTick + 40 + 36
 
     /// How long the authored falls take from the pitch to standing.
-    let private getUpSeconds = 1.5f
+    let private getUpSeconds = 2.1f
 
-    /// The viewer's get-up is longer than Core's tail: it starts on the hands while Core still has the body down.
+    /// The viewer's get-up is longer than Core's tail: it starts on the hands while Core still has the body down, but
+    /// never before he has lain half a second.
     let private riseTick (finish: int) =
-        finish - int (MathF.Round(getUpSeconds / config.TickSeconds))
+        max (groundTick + 20) (finish - int (MathF.Round(getUpSeconds / config.TickSeconds)))
 
     /// The viewer's horizontal push (x, z) reaches Core as (x, -z), the inverse of MotionInput.vector.
     let private impulse (push: Vector2) = Vector3(push.X, -push.Y, 0.0f)
@@ -429,29 +430,30 @@ module FallPoseTests =
         testList
             "get-up"
             [ for push, landing in [ Vector2(1.0f, 0.0f), "prone"; Vector2(-1.0f, 0.0f), "supine" ] do
-                  let runtime = solo [| fallRecord push |] 120
+                  let runtime = solo [| fallRecord push |] 140
                   let rig = rig.Force()
                   let start = float (riseTick finishTick)
-                  let span = float finishTick - start
+                  let span = float (getUpSeconds / config.TickSeconds)
                   let at (r: float32) = start + span * float r
                   let world (r: float32) = worldOf runtime 1 (at r)
+                  let after (seconds: float32) = world (seconds / getUpSeconds)
 
                   testCase $"the hands hold the body up from the pitch while it rises ({landing})" (fun _ ->
-                      for r in [ 0.15f; 0.3f; 0.45f; 0.6f ] do
-                          let pose = world r
+                      for seconds in [ 0.225f; 0.45f; 0.675f; 0.9f ] do
+                          let pose = after seconds
 
                           for hand in [ rig.LeftArm.End; rig.RightArm.End ] do
                               Expect.isLessThan
                                   pose[hand].Translation.Y
                                   0.25f
-                                  $"a hand is on the pitch at {r} of the get-up")
+                                  $"a hand is on the pitch {seconds} s into the get-up")
 
                   testCase $"the hips stay low until the crouch is reached ({landing})" (fun _ ->
-                      for r in [ 0.2f; 0.4f; 0.5f ] do
+                      for seconds in [ 0.3f; 0.6f; 0.75f ] do
                           Expect.isLessThan
-                              (world r).[rig.Pelvis].Translation.Y
+                              (after seconds).[rig.Pelvis].Translation.Y
                               0.65f
-                              $"the hips are not lifted off the pitch at {r} of the get-up")
+                              $"the hips are not lifted off the pitch {seconds} s into the get-up")
 
                   testCase $"the head only rises through the get-up ({landing})" (fun _ ->
                       let heads =

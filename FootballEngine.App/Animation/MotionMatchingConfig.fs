@@ -94,6 +94,9 @@ type MatchingConfig =
         DiveHandSeconds: float32
         /// Time (s) for the clip's own legs to take over from the standing ones, and to give way to them again.
         DiveBlendSeconds: float32
+        /// The last of a get-up, with his feet already under him, that gives way to a step once Core moves him.
+        FallWalkOffSeconds: float32
+        FallWalkOffSpeed: float32
         /// Capture played before the contact frame (approach and backswing) and after it (follow-through).
         StrikeLeadSeconds: float32
         StrikeFollowSeconds: float32
@@ -277,6 +280,10 @@ module MatchingConfig =
           DiveReturnSpeed = 1.3f
           DiveHandSeconds = 0.16f
           DiveBlendSeconds = 0.12f
+          // From 0.7 s before the end he is on both feet with a hand on his thigh; earlier he is still on a knee.
+          FallWalkOffSeconds = 0.7f
+          // Slower than this Core is only settling him, which a standing man does without taking a step.
+          FallWalkOffSpeed = 0.8f
           // About two steps of approach and the backswing; the follow-through settles in under half a second.
           StrikeLeadSeconds = 0.6f
           StrikeFollowSeconds = 0.45f
@@ -458,6 +465,8 @@ module MatchingConfig =
                        config.DiveReturnSpeed
                        config.DiveHandSeconds
                        config.DiveBlendSeconds
+                       config.FallWalkOffSeconds
+                       config.FallWalkOffSpeed
                        config.AddressSettleSeconds
                        config.AddressHoldSeconds
                        config.AddressReleaseSeconds

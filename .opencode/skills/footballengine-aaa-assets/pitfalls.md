@@ -241,3 +241,4 @@ Read once before starting, and append new entries when a session loses time to s
 - A clip that travels (a dive, a fall) has to end on a whole tick of the match. One that ended between two ticks never handed back, and the man snapped two metres to his place.
 - A test that seeks to each instant cannot see how a motion ends. Play it through with one matcher (`watched` in `FallPoseTests.fs`).
 - To film a fall, search with `--video-contacts` and read the `Down` lines of `contacts.txt`; `"subject": "#<id>"` in a lens file follows that player.
+- A body that straightens evenly from both legs in a third of a second reads as a robot. Get-ups need one side ahead of the other, the hips up before the back and the head last, and an end pose that is about to walk, not at attention.

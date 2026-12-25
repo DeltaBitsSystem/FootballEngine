@@ -1086,6 +1086,22 @@ type MotionMatcher
                 (actFrame chain.Act ahead - chain.Frame)
                 / (framesPerTick * float32 config.SearchIntervalTicks)
 
+        // Core may want him away before he has quite straightened up: once his feet are under him that becomes a step.
+        let steps = float32 chain.Tick + config.DiveBlendSeconds / animation.TickSeconds
+
+        if
+            chain.Act.Carried
+            && steps < chain.Act.Until
+            && float32 chain.Tick
+               >= chain.Act.Until - config.FallWalkOffSeconds / animation.TickSeconds
+        then
+            match rootAt source actor (float32 chain.Tick) with
+            | ValueSome root when Vector2(root.Velocity.X, root.Velocity.Z).Length() > config.FallWalkOffSpeed ->
+                chain.Act <-
+                    { chain.Act with
+                        Until = MathF.Ceiling steps }
+            | _ -> ()
+
         if acting >= 0 && float32 chain.Tick < act.Until then
             switchTo chain (int (MathF.Round(actFrame act (float32 chain.Tick))))
             Interlocked.Increment(&strikes) |> ignore
