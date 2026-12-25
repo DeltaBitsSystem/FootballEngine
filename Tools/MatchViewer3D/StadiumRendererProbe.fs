@@ -478,6 +478,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
           AttackingClubId = None
           Momentum = 0.0
           Situation = MatchSituation.Live
+          Goal = ValueNone
           HomeName = "Atlético Núñez"
           AwayName = "Puerto del Sur"
           CompetitionName = Some "LIGA PROFESIONAL" }

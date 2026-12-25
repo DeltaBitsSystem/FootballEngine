@@ -266,6 +266,19 @@ module MatchProjection =
             else None
           Momentum = 0.0
           Situation = situationOfCodes snapshot.Flow snapshot.RefereeSignal snapshot.Down
+          Goal =
+            snapshot.Goal
+            |> ValueOption.map (fun goal ->
+                { SinceSeconds =
+                    timeSeconds
+                    - float (int (snapshot.Tick - goal.Since))
+                      / float FootballEngine.Core.Match.SimulationClock.defaultClock.SubTicksPerSecond
+                  Home = goal.Home
+                  Scorer =
+                    if goal.Scorer >= 0 then
+                        ValueSome(PlayerId goal.Scorer)
+                    else
+                        ValueNone })
           HomeName = homeName
           AwayName = awayName
           CompetitionName = competitionName }
@@ -506,7 +519,8 @@ module MatchInterp =
             TimeSeconds = frame0.TimeSeconds + t * dt
             HomeScore = if t < 0.5 then frame0.HomeScore else frame1.HomeScore
             AwayScore = if t < 0.5 then frame0.AwayScore else frame1.AwayScore
-            Situation = if t < 0.5 then frame0.Situation else frame1.Situation }
+            Situation = if t < 0.5 then frame0.Situation else frame1.Situation
+            Goal = if t < 0.5 then frame0.Goal else frame1.Goal }
 
     let hermite (frame0: RenderFrame) (frame1: RenderFrame) (t: float) (dt: float) : RenderFrame =
         if not (System.Double.IsFinite t) then

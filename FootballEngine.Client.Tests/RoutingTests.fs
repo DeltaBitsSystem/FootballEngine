@@ -227,6 +227,11 @@ let matchNavigationTests =
                     FarAssistantFacing = -1.5f
                     RefereePoints = -1y
                     Down = 5
+                    Goal =
+                      ValueSome
+                          { Since = 41<subtick>
+                            Home = false
+                            Scorer = 7 }
                     HomeX = [| -10.0f; 0.0f; 0.0f |]
                     HomeY = [| 0.0f; 5.0f; 0.0f |]
                     HomeZ = [| 0.35f; 0.0f; 0.0f |]
@@ -285,7 +290,7 @@ let matchNavigationTests =
                       restored
                       0.0
 
-              Expect.equal replay.Meta.Version 17 "visual replay schema v17 is explicit"
+              Expect.equal replay.Meta.Version 18 "visual replay schema v18 is explicit"
               Expect.equal restored.HomeTravelDistance snapshot.HomeTravelDistance "travel distance survives replay"
               Expect.equal frame.Players.Length 4 "only active players are rendered"
               Expect.equal frame.Officials.Length 3 "the referee team is projected"
@@ -299,6 +304,14 @@ let matchNavigationTests =
               Expect.equal frame.Officials[0].Points -1.0 "the direction the referee points survives replay"
               Expect.equal frame.Ball.Velocity.X 8.0 "ball velocity survives replay"
               Expect.equal restored.Down 5 "the injured player of a stoppage survives replay"
+
+              Expect.equal
+                  restored.Goal
+                  (ValueSome
+                      { Since = 41<subtick>
+                        Home = false
+                        Scorer = 7 })
+                  "the goal being celebrated survives replay"
 
               let stoppage =
                   MatchProjection.project

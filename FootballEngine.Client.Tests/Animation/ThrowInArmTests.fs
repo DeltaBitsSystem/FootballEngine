@@ -140,7 +140,7 @@ module ThrowInArmTests =
              | Error error -> failtestf "motion database failed validation: %A" error)
 
     /// The shipped matcher drives the body, so the throw-in is judged on its output with the same runtime plans.
-    let private matchedWorldWith (gesture: OfficialGesture) (runtime: MotionRuntime) (time: float) =
+    let private matchedWorldWith (gesture: BodyGesture) (runtime: MotionRuntime) (time: float) =
         let rig, db = shipped.Force()
 
         // The matcher's chain cache is not thread-safe and the tests run in parallel, so each evaluation owns one.
@@ -171,7 +171,7 @@ module ThrowInArmTests =
         | ValueNone -> failtest "the matcher had no pose"
 
     let private matchedWorld runtime time =
-        matchedWorldWith OfficialGesture.NoGesture runtime time
+        matchedWorldWith BodyGesture.NoGesture runtime time
 
     /// The same player drawn over and over by one matcher, as the viewer does.
     let private matchedSequence (runtime: MotionRuntime) =
@@ -341,7 +341,7 @@ module ThrowInArmTests =
                   let radius = 0.11f
 
                   let world =
-                      matchedWorldWith (OfficialGesture.HoldBall(ball, radius)) (plainRuntime ()) 30.0
+                      matchedWorldWith (BodyGesture.HoldBall(ball, radius)) (plainRuntime ()) 30.0
 
                   let baseline = matchedWorld (plainRuntime ()) 30.0
                   let left = hand world rig.LeftArm
@@ -381,8 +381,7 @@ module ThrowInArmTests =
                       let direction =
                           Vector3.Normalize(Vector3.Normalize(across) + Vector3(0.0f, 0.3f, 0.0f))
 
-                      let world =
-                          matchedWorldWith (OfficialGesture.PointArm direction) (plainRuntime ()) 30.0
+                      let world = matchedWorldWith (BodyGesture.PointArm direction) (plainRuntime ()) 30.0
 
                       let shoulder = world[rig.LeftArm.Upper].Translation
                       let reach = hand world rig.LeftArm - shoulder

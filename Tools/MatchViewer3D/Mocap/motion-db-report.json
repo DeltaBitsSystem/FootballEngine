@@ -24,9 +24,9 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 15094821,
- "sha256": "796cc7c3d98f24088b683f7239e40d8236b58246e738aad8be0f711886c347df",
- "frames": 78067,
+ "bytes": 15533666,
+ "sha256": "dde6a1e2b01a1fbc954512e43cbf7d7fbaedb4c1a85e2d464ab41daca4379853",
+ "frames": 80334,
  "families": {
   "locomotion": {
    "clips": 94,
@@ -43,6 +43,10 @@
   "reach": {
    "clips": 18,
    "frames": 9967
+  },
+  "mood": {
+   "clips": 11,
+   "frames": 2267
   },
   "dive": {
    "clips": 24,
@@ -2931,6 +2935,144 @@
    ]
   },
   {
+   "trial": "cheer_01",
+   "family": "mood",
+   "frames": 121,
+   "seconds": 2.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Arms out like wings, banking from side to side. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cheer_02",
+   "family": "mood",
+   "frames": 97,
+   "seconds": 1.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: One arm up to the stand, shaken; the other swings. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cheer_03",
+   "family": "mood",
+   "frames": 97,
+   "seconds": 1.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Both fists driven down from the shoulders, once hard and once less, with a shout. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cheer_04",
+   "family": "mood",
+   "frames": 145,
+   "seconds": 2.417,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Both arms to the sky, head back, rocking. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cheer_05",
+   "family": "mood",
+   "frames": 121,
+   "seconds": 2.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Hands clapped above the head towards the stand, four to the loop. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "cheer_06",
+   "family": "mood",
+   "frames": 145,
+   "seconds": 2.417,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: A hand on the scorer's shoulder, patting it, the other fist shaken low. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
    "trial": "cutleft_42",
    "family": "locomotion",
    "frames": 193,
@@ -4990,6 +5132,121 @@
    "sourceHeadRollDegrees": 0.0,
    "meanSpeed": 1.773,
    "description": "FootballEngine authored: goalkeeper coming off his line at 1.8 m/s, Blender IK on planned steps (author_steps.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "lament_01",
+   "family": "mood",
+   "frames": 301,
+   "seconds": 5.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Hands on the crown, elbows out, staring; the breath goes out of him. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "lament_02",
+   "family": "mood",
+   "frames": 361,
+   "seconds": 6.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Hands on hips, looking at the grass, shaking his head now and then. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "lament_03",
+   "family": "mood",
+   "frames": 361,
+   "seconds": 6.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Shoulders gone, arms hanging, chin down. (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "lament_04",
+   "family": "mood",
+   "frames": 217,
+   "seconds": 3.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Palms out low and wide: how was he left alone? (author_mood.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "lament_05",
+   "family": "mood",
+   "frames": 301,
+   "seconds": 5.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": 0.0,
+   "lowestFootMetres": -0.0691,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.0,
+   "description": "FootballEngine authored: Face in his hands, bent over. (author_mood.py)",
    "touchFrames": [
     [],
     []

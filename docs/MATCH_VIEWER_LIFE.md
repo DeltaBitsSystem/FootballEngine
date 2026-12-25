@@ -26,6 +26,8 @@ A goalkeeper's dive is the viewer's own flight. The engine commits his gloves to
 
 A fall is authored too: forward onto the hands, onto the side, or back onto the seat. The viewer picks the one nearest the push, turns him the rest of the way and starts it on the tick of the contact. The engine still carries him while he goes over; he lies until it lets him up, which after an injury can be a minute, and then gets up over two seconds: hands and knees, one foot under him, a hand on that thigh, the back last. If the engine moves him before he is quite straight, the rest becomes a step. There are three falls, so two men who go down together can fall alike.
 
+A goal is felt by everybody on the pitch. The engine already sends the scorer to the corner, his side after him and the other side back; `Celebration.fs` gives each man a gesture over his run or his stand: arms out, a finger to the stand, fists, applause and a hand on the scorer's shoulder, or hands on the head, the hips and the face. Which one, when he starts and how fast he does it come from the player and the goal, so a replay shows the same and the match's random streams are not read. In about three goals of five the men round the scorer jump together.
+
 A player with nothing to do stands up straight: legs almost straight, weight on one leg and then the other, hands at his sides or on his hips. Each man keeps his own timing. When he defends he goes back to a ready crouch. `CarriageConfig` in `FootballEngine.App/Animation/Carriage.fs` holds the angles and times.
 
 Turning has a cost in the engine itself: a player at a sprint cannot turn as fast as one who stands, so he brakes before a sharp turn. That does change play, and `MovementConfig` in `BalanceConfig.fs` holds the rates.
@@ -75,4 +77,4 @@ A number does not replace looking. `FootballEngine.Client --viewer-scenes <folde
 * Nobody has judged the sounds with a panel of listeners. The tests check that they are whole, never clip and loop without a seam.
 * A shot the engine tells of less than about 0.3 seconds ahead leaves a goalkeeper no time to get off the ground, and he is still going down when the ball passes him.
 * The viewer does not put a caught ball in a diver's gloves: it is drawn where the engine has it, which is nearer his feet.
-* Players do not celebrate a goal or protest a decision with their bodies.
+* Players take a goal with their arms, heads and trunks only: nobody slides on his knees or embraces another man, and nobody protests a decision to the referee.

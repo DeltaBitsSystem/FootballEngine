@@ -180,6 +180,7 @@ module BiomechanicsQaTests =
                             AttackingClubId = None
                             Momentum = 0.0
                             Situation = MatchSituation.Live
+                            Goal = ValueNone
                             HomeName = "Home"
                             AwayName = "Away"
                             CompetitionName = None }

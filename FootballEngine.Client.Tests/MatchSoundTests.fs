@@ -29,6 +29,7 @@ let private frame time (ball: RenderBall) : RenderFrame =
       AttackingClubId = None
       Momentum = 0.0
       Situation = MatchSituation.Live
+      Goal = ValueNone
       HomeName = "Home"
       AwayName = "Away"
       CompetitionName = None }

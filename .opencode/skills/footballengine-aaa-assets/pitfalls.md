@@ -242,3 +242,5 @@ Read once before starting, and append new entries when a session loses time to s
 - A test that seeks to each instant cannot see how a motion ends. Play it through with one matcher (`watched` in `FallPoseTests.fs`).
 - To film a fall, search with `--video-contacts` and read the `Down` lines of `contacts.txt`; `"subject": "#<id>"` in a lens file follows that player.
 - A body that straightens evenly from both legs in a third of a second reads as a robot. Get-ups need one side ahead of the other, the hips up before the back and the head last, and an end pose that is about to walk, not at attention.
+- Two arms held out to a man a metre away read as a sleepwalker, not an embrace. One hand to the shoulder and the other arm busy with something else reads as a greeting.
+- Blend from one gesture to another by angles, not by solving a hand to two places and mixing: the two solutions can bend the elbow different ways and the hand leaves the head on its way.

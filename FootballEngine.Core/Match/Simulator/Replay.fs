@@ -13,12 +13,22 @@ module Replay =
     let private magic = 0x33525046
 
     [<Literal>]
-    let formatVersion = 17
+    let formatVersion = 18
 
     [<Literal>]
     let blockSize = 32
 
     type ReplayMeta = { Version: int }
+
+    /// The goal play is stopped for, from the moment the players start on it.
+    [<Struct>]
+    type ReplayGoal =
+        {
+            Since: int<subtick>
+            Home: bool
+            /// -1 for an own goal, which nobody on the side that benefits scored.
+            Scorer: int
+        }
 
     type ReplaySnapshot =
         {
@@ -57,6 +67,7 @@ module Replay =
             RefereePoints: sbyte
             /// The player lying injured while play is stopped for him, or -1; the viewer frames him, not the ball.
             Down: int
+            Goal: ReplayGoal voption
             HomeX: float32[]
             HomeY: float32[]
             HomeZ: float32[]
@@ -235,6 +246,21 @@ module Replay =
             match world.State.Flow with
             | MatchFlow.InjuryPause(_, ValueSome(PlayerId value), _) -> value
             | _ -> -1
+          Goal =
+            match world.State.Flow, world.Roam with
+            | (MatchFlow.GoalPause _ | MatchFlow.VARReview _), ValueSome({ ScoringSide = ValueSome side } as roam) ->
+                let scorer =
+                    if roam.ScorerSlot >= 0 then
+                        let (PlayerId value) = (MatchWorld.team world side).RosterIds[roam.ScorerSlot]
+                        value
+                    else
+                        -1
+
+                ValueSome
+                    { Since = roam.Since
+                      Home = (side = ClubSide.Home)
+                      Scorer = scorer }
+            | _ -> ValueNone
           HomeX = Array.copy world.Home.Frame.PosX
           HomeY = Array.copy world.Home.Frame.PosY
           HomeZ = Array.copy world.Home.Frame.PosZ
@@ -486,6 +512,14 @@ module Replay =
         writer.Write snapshot.FarAssistantFacing
         writer.Write snapshot.RefereePoints
         writer.Write snapshot.Down
+        writer.Write snapshot.Goal.IsSome
+
+        match snapshot.Goal with
+        | ValueSome goal ->
+            writer.Write(int goal.Since)
+            writer.Write goal.Home
+            writer.Write goal.Scorer
+        | ValueNone -> ()
 
         for i in 0 .. homeSlotCount - 1 do
             writePosition writer snapshot.HomeX[i] snapshot.HomeY[i]
@@ -740,6 +774,19 @@ module Replay =
         let farAssistantFacing = reader.ReadSingle()
         let refereePoints = reader.ReadSByte()
         let down = reader.ReadInt32()
+
+        let goal =
+            if reader.ReadBoolean() then
+                let since = reader.ReadInt32()
+                let home = reader.ReadBoolean()
+
+                ValueSome
+                    { Since = since * 1<subtick>
+                      Home = home
+                      Scorer = reader.ReadInt32() }
+            else
+                ValueNone
+
         let homeCount = homePlayerIds.Length
         let awayCount = awayPlayerIds.Length
         let homeX = Array.zeroCreate<float32> homeCount
@@ -832,6 +879,7 @@ module Replay =
           FarAssistantFacing = farAssistantFacing
           RefereePoints = refereePoints
           Down = down
+          Goal = goal
           HomeX = homeX
           HomeY = homeY
           HomeZ = homeZ

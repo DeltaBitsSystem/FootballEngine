@@ -50,6 +50,7 @@ let private renderFrame (players: RenderPlayer array) (ball: RenderBall) : Rende
       AttackingClubId = None
       Momentum = 0.0
       Situation = MatchSituation.Live
+      Goal = ValueNone
       HomeName = "Home FC"
       AwayName = "Away FC"
       CompetitionName = None }

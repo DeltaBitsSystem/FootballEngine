@@ -225,6 +225,21 @@ type MotionMatcher
                 rest rig.LeftLeg leftToe,
                 rest rig.RightLeg rightToe)
 
+    // Where each gesture of Celebration.clips starts and how many frames its loop has; none in a database without it.
+    let moods =
+        Celebration.clips
+        |> Array.map (fun name ->
+            db.Clips
+            |> Array.tryFind (fun clip -> clip.Name = name)
+            |> Option.map (fun clip -> struct (clip.Start, clip.Count - 1))
+            |> Option.defaultValue (struct (0, 0)))
+
+    // The joints a gesture has: everything above the hips.
+    let gestured =
+        [| for joint = 0 to nodes.Length - 1 do
+               if nodes[joint] >= rig.Torso && nodes[joint] < rig.DescendantEnds[rig.Torso] then
+                   joint |]
+
     let carriage = Carriage.Create(config.Carriage, rig)
     let eased (u: float32) = u * u * (3.0f - 2.0f * u)
 
@@ -459,6 +474,20 @@ type MotionMatcher
         local[rig.Pelvis] <-
             { local[rig.Pelvis] with
                 Translation = (samplePelvis frame + pelvisOffset) * stature }
+
+    let wearMood (layer: MoodLayer) (local: RigLocalPose[]) share =
+        let struct (start, frames) = moods[layer.Clip]
+        let weight = layer.Weight * share
+
+        if weight > 0.0f && frames > 0 then
+            let frame = float32 start + (layer.Seconds * float32 db.RateHz) % float32 frames
+
+            for joint in gestured do
+                let node = nodes[joint]
+
+                local[node] <-
+                    { local[node] with
+                        Rotation = Quaternion.Slerp(local[node].Rotation, sampleRotation frame joint, weight) }
 
     let leg foot =
         if foot = 0 then rig.LeftLeg else rig.RightLeg
@@ -1760,7 +1789,7 @@ type MotionMatcher
             scratch: PoseScratch,
             palette: Matrix4x4[],
             offset: int,
-            ?gesture: OfficialGesture,
+            ?gesture: BodyGesture,
             ?body: RigBody
         ) : MatchedPose voption =
         let actor = plan.Root.Actor
@@ -1785,9 +1814,16 @@ type MotionMatcher
             let mainFrame = frameAt main now
             poseInto main mainFrame now stature mainLocal
 
+            let mood =
+                match defaultArg gesture BodyGesture.NoGesture with
+                | BodyGesture.Feel mood -> mood
+                | _ -> Mood.None
+
+            let height = rootPosition.Y + mood.Lift
+
             let diving = actWeight main.Act now
             // In a dive as in a jump the legs are the clip's, and nothing that keeps a standing man upright applies.
-            let airInit = max diving (BodyFall.airborneWeight rootPosition.Y)
+            let airInit = max diving (BodyFall.airborneWeight height)
 
             let throwFade =
                 (1.0f - PoseEvaluation.throwMix animation now plan.Hands) * (1.0f - diving)
@@ -1814,7 +1850,7 @@ type MotionMatcher
                 (MotionBiomechanics.between animation.TickSeconds main.PostureBefore main.Posture time.Fraction)
                 mainLocal
 
-            BodyFall.applyAirborne rig rootPosition.Y mainLocal
+            BodyFall.applyAirborne rig height mainLocal
 
             // Standing players breathe, shift their weight and hold a stance of their own, each at a tempo and phase fixed
             // by his seed, so a team waiting for a kick-off is not eleven copies of one man.
@@ -1830,8 +1866,9 @@ type MotionMatcher
             let idleAlert = stillness * (1.0f - airInit) * (1.0f - rested)
 
             // A hand that points or holds a ball is open.
-            match defaultArg gesture OfficialGesture.NoGesture with
-            | OfficialGesture.NoGesture ->
+            match defaultArg gesture BodyGesture.NoGesture with
+            | BodyGesture.Feel _
+            | BodyGesture.NoGesture ->
                 carriage.Close(mainLocal, Single.Lerp(main.GripBefore, main.Grip, time.Fraction) * throwFade)
             | _ -> ()
 
@@ -1925,6 +1962,18 @@ type MotionMatcher
 
                 { state with
                     Weight = state.Weight * (1.0f - airInit) }
+
+            // The two layers share one weight between them, so the second is a mix over the first.
+            let together = mood.Then.Weight + mood.First.Weight
+
+            if together > 0.0f then
+                wearMood { mood.Then with Weight = together } mainLocal (1.0f - diving)
+
+                wearMood
+                    { mood.First with
+                        Weight = mood.First.Weight / together }
+                    mainLocal
+                    (1.0f - diving)
 
             // His own shoulders, neck and arms go in once the pose is decided: the limbs below are then solved on them,
             // so a hand still reaches the ball whatever the length of the arm.
@@ -2518,10 +2567,11 @@ type MotionMatcher
 
                 BodyFall.solveArmBlended rig world actor effector arm goal brace.Weight
 
-            match defaultArg gesture OfficialGesture.NoGesture with
-            | OfficialGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
-            | OfficialGesture.PointArm direction -> PoseEvaluation.pointArm rig world actor direction
-            | OfficialGesture.NoGesture -> ()
+            match defaultArg gesture BodyGesture.NoGesture with
+            | BodyGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
+            | BodyGesture.PointArm direction -> PoseEvaluation.pointArm rig world actor direction
+            | BodyGesture.Feel _
+            | BodyGesture.NoGesture -> ()
 
             ConstraintSolve.correctives rig world
             BodyFall.applyStagger animation rig plan.Body now facing world
@@ -2533,11 +2583,11 @@ type MotionMatcher
                 BodyFall.solveArmBlended rig world actor effector arm goal weight
             | ValueNone -> ()
 
-            if set <> Vector4.Zero then
+            if set <> Vector4.Zero || mood.Lift > 0.0f then
                 let onCore =
                     Matrix4x4.CreateRotationY set.Y
                     * Matrix4x4.CreateTranslation(
-                        Vector3.Transform(Vector3(set.X, 0.0f, set.Z), Matrix4x4.CreateRotationY -coreFacing)
+                        Vector3.Transform(Vector3(set.X, mood.Lift, set.Z), Matrix4x4.CreateRotationY -coreFacing)
                     )
 
                 for node = 0 to world.Length - 1 do

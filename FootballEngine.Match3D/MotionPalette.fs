@@ -43,19 +43,58 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                 let centre =
                     Vector3(float32 ball.Position.X, radius + float32 ball.Height, -float32 ball.Position.Y)
 
-                OfficialGesture.HoldBall(local centre, radius)
+                BodyGesture.HoldBall(local centre, radius)
             else
-                OfficialGesture.NoGesture
+                BodyGesture.NoGesture
         | OfficialSignal.RestartDirection RestartVisual.IndirectFreeKick ->
-            OfficialGesture.PointArm(direction Vector3.UnitY)
+            BodyGesture.PointArm(direction Vector3.UnitY)
         | OfficialSignal.RestartDirection RestartVisual.FreeKick
         | OfficialSignal.RestartDirection RestartVisual.Corner
         | OfficialSignal.RestartDirection RestartVisual.GoalKick
         | OfficialSignal.RestartDirection RestartVisual.Penalty
         | OfficialSignal.RestartDirection RestartVisual.ThrowIn when referee.Points <> 0.0 ->
             // Slightly above level, as a referee holds a signal so the players can see it.
-            OfficialGesture.PointArm(direction (Vector3(float32 referee.Points, 0.3f, 0.0f)))
-        | _ -> OfficialGesture.NoGesture
+            BodyGesture.PointArm(direction (Vector3(float32 referee.Points, 0.3f, 0.0f)))
+        | _ -> BodyGesture.NoGesture
+
+    /// How a player takes the goal play is stopped for: the scorer, his side and the other one each in their own way.
+    let playerGesture (frame: RenderFrame) (player: RenderPlayer) =
+        match frame.Goal with
+        | ValueNone -> BodyGesture.NoGesture
+        | ValueSome goal ->
+            let share =
+                if player.IsHome <> goal.Home then Conceded
+                elif goal.Scorer = ValueSome player.Id then Scored
+                else SideScored
+
+            // The scorer's distance is to the first man to reach him; everybody else's is to the scorer.
+            let mutable nearest = Double.MaxValue
+
+            for other in frame.Players do
+                if
+                    other.IsHome = goal.Home
+                    && other.Id <> player.Id
+                    && (share = Scored || goal.Scorer = ValueSome other.Id)
+                then
+                    let dx = other.Position.X - player.Position.X
+                    let dy = other.Position.Y - player.Position.Y
+                    nearest <- min nearest (Math.Sqrt(dx * dx + dy * dy))
+
+            let speed =
+                Math.Sqrt(player.Velocity.X * player.Velocity.X + player.Velocity.Y * player.Velocity.Y)
+
+            match
+                Celebration.mood
+                    Celebration.defaultConfig
+                    player.Id
+                    (int (Math.Round goal.SinceSeconds))
+                    share
+                    (float32 (frame.TimeSeconds - goal.SinceSeconds))
+                    (float32 speed)
+                    (float32 nearest)
+            with
+            | ValueSome mood -> BodyGesture.Feel mood
+            | ValueNone -> BodyGesture.NoGesture
 
     // In SceneRoot order: referee, near assistant, far assistant, the order the projection lists them.
     let officialActors =
@@ -151,7 +190,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                                     slot,
                                     root,
                                     player.BodyFacing,
-                                    OfficialGesture.NoGesture
+                                    playerGesture frame player
                                 )
                             )
                         then
@@ -170,7 +209,15 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
 
                     if
                         not (
-                            this.Pose(source, time, player.Id, slot, root, player.BodyFacing, OfficialGesture.NoGesture)
+                            this.Pose(
+                                source,
+                                time,
+                                player.Id,
+                                slot,
+                                root,
+                                player.BodyFacing,
+                                playerGesture frame player
+                            )
                         )
                     then
                         notReady <- 1
@@ -189,7 +236,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                 if index = 0 then
                     refereeGesture frame root facing official
                 else
-                    OfficialGesture.NoGesture
+                    BodyGesture.NoGesture
 
             this.Pose(
                 source,

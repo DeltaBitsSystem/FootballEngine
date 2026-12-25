@@ -106,6 +106,13 @@ type MatchHudStats =
         Clock: BroadcastClock
     }
 
+/// The goal the players are celebrating or grieving: when they started on it, whose it is and who scored it.
+[<Struct>]
+type RenderGoal =
+    { SinceSeconds: float
+      Home: bool
+      Scorer: PlayerId voption }
+
 type RenderFrame =
     { Players: RenderPlayer[]
       Ball: RenderBall
@@ -116,6 +123,7 @@ type RenderFrame =
       AttackingClubId: ClubId option
       Momentum: float
       Situation: MatchSituation
+      Goal: RenderGoal voption
       HomeName: string
       AwayName: string
       CompetitionName: string option }
