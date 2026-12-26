@@ -5,7 +5,6 @@ open System.Numerics
 open Fenix.Gpu
 open Fenix.Engine.Render.WebGPU
 open FootballEngine.Client.Views.Components
-open Silk.NET.WebGPU
 
 module PitchControlPack =
     [<Literal>]
@@ -131,7 +130,7 @@ type PitchControlPass
                                 "pitch control field"
                                 (int PitchControlPack.GridWidth)
                                 (int PitchControlPack.GridHeight)
-                                TextureFormat.Rgba8Unorm
+                                TextureFormat.RGBA8Unorm
                                 (TextureUsage.StorageBinding ||| TextureUsage.TextureBinding)
                         )
                     )
@@ -165,7 +164,7 @@ type PitchControlPass
                                    0u
                                    ShaderStage.Compute
                                    (uint64 (PitchControlPack.ComputeVectorCount * sizeof<Vector4>))
-                               BindGroupLayouts.storageTexture2dWrite 1u ShaderStage.Compute TextureFormat.Rgba8Unorm |]
+                               BindGroupLayouts.storageTexture2dWrite 1u ShaderStage.Compute TextureFormat.RGBA8Unorm |]
                         )
                     )
 
@@ -259,7 +258,7 @@ type PitchControlPass
         if disposed then
             raise (ObjectDisposedException(nameof PitchControlPass))
 
-        let pass = encoder.BeginComputePass()
+        let pass = encoder.BeginComputePass "pitch control"
 
         try
             pass.SetPipeline(computePipeline)

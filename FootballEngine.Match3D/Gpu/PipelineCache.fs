@@ -4,7 +4,6 @@ open System
 open System.Runtime.InteropServices
 open Fenix.Gpu
 open Fenix.Engine.Render.WebGPU
-open Silk.NET.WebGPU
 
 /// The viewer's WGSL, embedded in this assembly so a missing file cannot fail at runtime. Generated modules (the
 /// camera struct, constants decided in F#) are added per shader by name and pulled in with `#import`.

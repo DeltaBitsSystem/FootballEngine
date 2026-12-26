@@ -3,7 +3,6 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open Fenix.Gpu
-open Silk.NET.WebGPU
 
 type GpuMesh =
     { Name: string

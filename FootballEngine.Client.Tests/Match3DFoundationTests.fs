@@ -4,7 +4,6 @@ open System
 open Expecto
 open Fenix.Gpu
 open FootballEngine.Client.Match3D
-open Silk.NET.WebGPU
 
 type private DisposableItem(value: int, released: ResizeArray<int>) =
     member _.Value = value
@@ -17,10 +16,10 @@ type private PipelineKey =
       Depth: DepthStencilSpec option
       Samples: int }
 
-let private opaqueTarget = ColorTargetSpec.opaque TextureFormat.Rgba16float
+let private opaqueTarget = ColorTargetSpec.opaque TextureFormat.RGBA16Float
 
 let private additiveTarget =
-    ColorTargetSpec.blended TextureFormat.Rgba16float ColorBlend.Additive
+    ColorTargetSpec.blended TextureFormat.RGBA16Float ColorBlend.Additive
 
 let private depthState =
     DepthStencilSpec.depth TextureFormat.Depth24Plus true CompareFunction.Less
@@ -31,7 +30,7 @@ let private opaqueKey: PipelineKey =
       Samples = 4 }
 
 let private sameOpaqueKey: PipelineKey =
-    { Fragment = ColorTargetSpec.opaque TextureFormat.Rgba16float
+    { Fragment = ColorTargetSpec.opaque TextureFormat.RGBA16Float
       Depth = None
       Samples = 4 }
 
@@ -148,15 +147,19 @@ let tests =
               let entry = BindGroupLayouts.textureArray 5u ShaderStage.Fragment
 
               Expect.equal entry.Binding 5u "binding index"
-              Expect.equal entry.Texture.SampleType TextureSampleType.Float "float samples"
-              Expect.equal entry.Texture.ViewDimension TextureViewDimension.Dimension2DArray "array dimension"
-              Expect.equal entry.Texture.Multisampled (Silk.NET.Core.Bool32 0u) "single-sampled"
+
+              Expect.equal
+                  entry.Layout
+                  (BindingLayout.Texture(TextureSampleType.Float, TextureViewDimension.D2Array, false))
+                  "a single-sampled float array"
 
               let depth = BindGroupLayouts.depthMultisampled 2u ShaderStage.Fragment
-              Expect.equal depth.Texture.SampleType TextureSampleType.Depth "depth samples"
-              Expect.equal depth.Texture.Multisampled (Silk.NET.Core.Bool32 1u) "multisampled depth")
+
+              Expect.equal
+                  depth.Layout
+                  (BindingLayout.Texture(TextureSampleType.Depth, TextureViewDimension.D2, true))
+                  "multisampled depth")
           testCase "a uniform entry carries the byte size its WGSL struct requires" (fun _ ->
               let entry = BindGroupLayouts.uniform 1u ShaderStage.Fragment 48UL
 
-              Expect.equal entry.Buffer.Type BufferBindingType.Uniform "uniform buffer"
-              Expect.equal entry.Buffer.MinBindingSize 48UL "minimum binding size") ]
+              Expect.equal entry.Layout (BindingLayout.Uniform(false, 48UL)) "a uniform buffer of that size") ]

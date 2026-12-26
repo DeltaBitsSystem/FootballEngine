@@ -6,7 +6,6 @@ open System
 open System.Diagnostics
 open System.IO
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 open Fenix.Core
 open Fenix.Gpu
 open Fenix.Render
@@ -559,7 +558,7 @@ module ClipRenderer =
         (paint: ICanvas -> unit)
         : byte[] =
         use encoder = GpuEncoder.Create(gpu, "ClipRenderer")
-        renderer.BeginFrame(1f, w, h, NativePtr.nullPtr<TextureView>)
+        renderer.BeginFrame(1f, w, h, ValueNone)
         let canvas = renderer :> ICanvas
         canvas.Clear bgSlate
         paint canvas
@@ -631,7 +630,7 @@ module ClipRenderer =
                     "Fenix storyboard"
                     sheetW
                     sheetH
-                    TextureFormat.Rgba8Unorm
+                    TextureFormat.RGBA8Unorm
                     (TextureUsage.RenderAttachment ||| TextureUsage.CopySrc)
             )
 
@@ -641,11 +640,11 @@ module ClipRenderer =
                     "Fenix clip video"
                     videoW
                     videoH
-                    TextureFormat.Rgba8Unorm
+                    TextureFormat.RGBA8Unorm
                     (TextureUsage.RenderAttachment ||| TextureUsage.CopySrc)
             )
 
-        use renderer = new WebGpuUiRenderer(gpu, TextureFormat.Rgba8Unorm)
+        use renderer = new WebGpuUiRenderer(gpu, TextureFormat.RGBA8Unorm)
         renderer.Supersample <- 2f
 
         for clip in clips do

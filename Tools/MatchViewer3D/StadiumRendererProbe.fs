@@ -9,7 +9,6 @@ open Fenix.Dsl
 open Fenix.Dsl.Props
 open Fenix.Elmish
 open Fenix.Desktop
-open Silk.NET.WebGPU
 open FootballEngine.Client.Match3D
 open FootballEngine.Client.Views.Components
 open FootballEngine.Client.Animation
@@ -499,7 +498,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
         | value -> Some(Single.Parse(value, Globalization.CultureInfo.InvariantCulture))
 
     // The scene texture is sRGB, as in the game: the HDR output pass writes linear light.
-    let targetFormat = TextureFormat.Rgba8UnormSrgb
+    let targetFormat = TextureFormat.RGBA8UnormSrgb
 
     let rendererFor width height =
         match renderer with

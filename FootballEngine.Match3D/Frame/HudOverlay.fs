@@ -10,7 +10,6 @@ open Fenix.Render
 open Fenix.Render.WebGPU
 open FootballEngine.Client.Views.Components
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 
 /// The HUD is a 2D overlay composited after tonemapping, not scene content: Fenix renders it on the GPU into an
 /// offscreen texture only when dirty widgets or the play-reading overlay require a redraw.
@@ -26,7 +25,7 @@ type HudOverlay
         quadVertices: GpuBuffer,
         quadIndices: GpuBuffer
     ) =
-    let uiRenderer = new WebGpuUiRenderer(gpu, TextureFormat.Rgba8Unorm)
+    let uiRenderer = new WebGpuUiRenderer(gpu, TextureFormat.RGBA8Unorm)
     do uiRenderer.ClearColor <- Vector4.Zero
     let mutable hud: RetainedMatchHud option = None
     let mutable targetOwner = new GpuOwner()
@@ -151,7 +150,7 @@ type HudOverlay
                             "the match HUD texture"
                             hudWidth
                             hudHeight
-                            TextureFormat.Rgba8Unorm
+                            TextureFormat.RGBA8Unorm
                             (TextureUsage.TextureBinding
                              ||| TextureUsage.RenderAttachment
                              ||| TextureUsage.CopyDst)
@@ -183,7 +182,7 @@ type HudOverlay
         ) =
         match hud, texture with
         | Some image, Some target ->
-            uiRenderer.BeginFrame(1.0f, hudWidth, hudHeight, NativePtr.nullPtr<TextureView>)
+            uiRenderer.BeginFrame(1.0f, hudWidth, hudHeight, ValueNone)
 
             let regions =
                 image.Update(uiRenderer :> ICanvas, frame, stats, performance, face, overlay, insets)

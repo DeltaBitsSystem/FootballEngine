@@ -10,7 +10,6 @@ open Fenix.Render
 open Fenix.Engine.Render.WebGPU
 open FootballEngine.Client.Views.Components
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 
 module private GpuFacade =
     /// The one place a GpuError becomes an exception; the viewer reports it through RenderWorker's onError.
@@ -590,7 +589,7 @@ type WebGpuStadiumRenderer
     member _.Render
         (
             encoder: GpuEncoder,
-            target: nativeptr<TextureView>,
+            target: GpuTextureView,
             width: int,
             height: int,
             frame: RenderFrame,

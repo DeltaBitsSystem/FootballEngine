@@ -476,6 +476,8 @@ let package (runtime: string) (version: string option) =
       "dotnet"
       ([ "publish"; "FootballEngine.Client/FootballEngine.Client.fsproj" ]
        @ [ "-c"; "Release"; "-r"; runtime; "--self-contained"; "true"; "-o"; dir ]
+       // Fenix fetches the GPU library of the machine that builds unless told which one the package is for.
+       @ [ $"-p:FenixRuntimes={runtime}" ]
        @ [ "--nologo"; "-v"; "q" ]
        @ [ for flag in
              [ "PublishSingleFile"

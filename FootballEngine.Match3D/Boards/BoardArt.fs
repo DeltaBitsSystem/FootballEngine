@@ -5,7 +5,6 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 open Fenix.Core
 open Fenix.Gpu
 open Fenix.Render
@@ -452,7 +451,7 @@ module BoardArt =
 
     let private renderBatch (width: int) (height: int) (draws: (ICanvas -> unit)[]) : byte[] =
         use gpu = GpuDevice.Create()
-        use offscreen = new OffscreenCanvasRenderer(gpu, TextureFormat.Rgba8Unorm)
+        use offscreen = new OffscreenCanvasRenderer(gpu, TextureFormat.RGBA8Unorm)
 
         draws
         |> Array.map (fun paint -> offscreen.RenderPixels(width, height, 1f, Color.Transparent, paint).Pixels)

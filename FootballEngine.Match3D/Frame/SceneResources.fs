@@ -3,7 +3,6 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open Fenix.Gpu
-open Silk.NET.WebGPU
 
 type SceneResourceInputs =
     { Environment: HdrEnvironmentData
@@ -76,7 +75,7 @@ type SceneResources
     static let boardTexture (gpu: GpuDevice) (owner: GpuOwner) label width height layers =
         let levels = 1 + int (Math.Floor(Math.Log2(float (max width height))))
 
-        owner.Own(gpu.CreateTexture(sampled label TextureFormat.Rgba8UnormSrgb width height layers levels))
+        owner.Own(gpu.CreateTexture(sampled label TextureFormat.RGBA8UnormSrgb width height layers levels))
 
     static let uploadBoard (texture: GpuTexture) (pixels: BoardPixels) =
         let mutable offset = 0
@@ -171,16 +170,16 @@ type SceneResources
                     environment.Width,
                     environment.Height,
                     environment.Layers,
-                    TextureFormat.Rgba16float,
+                    TextureFormat.RGBA16Float,
                     8)
                uploadEnvironment
                    gpu
                    owner
-                   (environment.Brdf, environment.LutSize, environment.LutSize, 1, TextureFormat.RG16float, 4)
+                   (environment.Brdf, environment.LutSize, environment.LutSize, 1, TextureFormat.RG16Float, 4)
                uploadEnvironment
                    gpu
                    owner
-                   (environment.Sky, environment.SkyWidth, environment.SkyHeight, 1, TextureFormat.Rgba16float, 8) |]
+                   (environment.Sky, environment.SkyWidth, environment.SkyHeight, 1, TextureFormat.RGBA16Float, 8) |]
 
         let environmentSampler =
             owner.Own(
@@ -191,9 +190,9 @@ type SceneResources
             )
 
         let surfaceTextures =
-            [| uploadSurface gpu owner surfaces (TextureFormat.Rgba8UnormSrgb, surfaces.Albedo)
-               uploadSurface gpu owner surfaces (TextureFormat.Rgba8Unorm, surfaces.Normal)
-               uploadSurface gpu owner surfaces (TextureFormat.Rgba8Unorm, surfaces.Arm) |]
+            [| uploadSurface gpu owner surfaces (TextureFormat.RGBA8UnormSrgb, surfaces.Albedo)
+               uploadSurface gpu owner surfaces (TextureFormat.RGBA8Unorm, surfaces.Normal)
+               uploadSurface gpu owner surfaces (TextureFormat.RGBA8Unorm, surfaces.Arm) |]
 
         let surfaceSampler =
             owner.Own(
@@ -204,9 +203,9 @@ type SceneResources
             )
 
         let kitTextures =
-            [| uploadKit gpu owner inputs.KitTextures (TextureFormat.Rgba8UnormSrgb, inputs.KitTextures.Albedo)
-               uploadKit gpu owner inputs.KitTextures (TextureFormat.Rgba8Unorm, inputs.KitTextures.Normal)
-               uploadKit gpu owner inputs.KitTextures (TextureFormat.Rgba8Unorm, inputs.KitTextures.Orm) |]
+            [| uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8UnormSrgb, inputs.KitTextures.Albedo)
+               uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8Unorm, inputs.KitTextures.Normal)
+               uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8Unorm, inputs.KitTextures.Orm) |]
 
         let kitInstances =
             owner.Own(
@@ -249,7 +248,7 @@ type SceneResources
                 gpu.CreateTexture(
                     sampled
                         "the athlete albedo atlas"
-                        TextureFormat.Rgba8UnormSrgb
+                        TextureFormat.RGBA8UnormSrgb
                         atlas.Width
                         atlas.Height
                         1
@@ -264,7 +263,7 @@ type SceneResources
                 gpu.CreateTexture(
                     sampled
                         "the athlete normal/roughness atlas"
-                        TextureFormat.Rgba8Unorm
+                        TextureFormat.RGBA8Unorm
                         atlas.Width
                         atlas.Height
                         1

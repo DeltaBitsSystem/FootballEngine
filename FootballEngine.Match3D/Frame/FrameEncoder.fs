@@ -4,13 +4,12 @@ namespace FootballEngine.Client.Match3D
 
 open Fenix.Gpu
 open Fenix.Engine.Render.WebGPU
-open Silk.NET.WebGPU
 
 /// Everything one frame's encoding reads; built by the façade after the pure scene has been uploaded.
 type FrameEncoding =
     {
         Encoder: GpuEncoder
-        SurfaceView: nativeptr<TextureView>
+        SurfaceView: GpuTextureView
         Scene: SceneResources
         Targets: RenderTargets
         Output: HdrOutputPass
@@ -66,7 +65,7 @@ module FrameEncoder =
 
             let depth = ReversedDepth.clearAttachment frame.Targets StoreOp.Store
 
-            let renderPass = encoder.BeginRenderPass(color, depth)
+            let renderPass = encoder.BeginRenderPass("scene", color, depth)
 
             try
                 renderPass.SetPipeline(scene.Pipeline)
@@ -101,7 +100,7 @@ module FrameEncoder =
         | BloomPass -> frame.Output.EncodeBloom(encoder)
         | OutputPass ->
             let color = ColorAttachment.clear frame.SurfaceView 0.015 0.045 0.065 1.0
-            let renderPass = encoder.BeginRenderPass(color, ValueNone)
+            let renderPass = encoder.BeginRenderPass("present", color, ValueNone)
 
             try
                 frame.Output.Draw(renderPass)

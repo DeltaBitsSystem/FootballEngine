@@ -11,7 +11,6 @@ FootballEngine is GPL 3.0 (`LICENSE`). A release also carries the libraries and 
 | FSharp.SystemTextJson | MIT | https://github.com/tarmil/FSharp.SystemTextJson |
 | FsToolkit.ErrorHandling | MIT | https://github.com/demystifyfp/FsToolkit.ErrorHandling |
 | SharpGLTF.Core | MIT, © Vicente Penades | https://github.com/vpenades/SharpGLTF |
-| Silk.NET (Core, WebGPU) | MIT | https://github.com/dotnet/Silk.NET |
 | wgpu-native | MIT or Apache 2.0 | https://github.com/gfx-rs/wgpu-native |
 | FreeType, packaged by AlvorKit.FreeType.Native | FreeType License or GPL 2.0 or later; used here under the GPL | https://freetype.org |
 | sqlite-net | MIT | https://github.com/praeclarum/sqlite-net |

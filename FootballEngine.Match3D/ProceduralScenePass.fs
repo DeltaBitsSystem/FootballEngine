@@ -3,7 +3,6 @@ namespace FootballEngine.Client.Match3D
 open System
 open Fenix.Gpu
 open Fenix.Engine.Render.WebGPU
-open Silk.NET.WebGPU
 
 type ProceduralScenePassSettings =
     { VertexEntry: string

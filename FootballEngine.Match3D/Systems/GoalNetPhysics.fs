@@ -5,7 +5,6 @@ open System.Collections.Generic
 open System.Numerics
 open Fenix.Engine.Core
 open Fenix.Gpu
-open Silk.NET.WebGPU
 
 /// Goal-net cloth for both stadium nets: wind, ball impact and player collision on Fenix's Verlet `Cloth`.
 /// Stepping allocates nothing, so the net runs every frame and stays directly unit-testable.

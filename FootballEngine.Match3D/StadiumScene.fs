@@ -12,7 +12,6 @@ open FootballEngine.LiveMatch
 open FootballEngine.Client.Animation
 open Fenix.Gpu
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 
 module private PitchStadium =
     let ofFixture (fixture: FootballEngine.LiveMatch.FixtureContext) =
@@ -121,7 +120,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
 
     // The scene texture is sRGB: the HDR output pass writes linear light and the hardware encodes it, as it did for
     // the sRGB window surface of the standalone viewer.
-    let targetFormat = TextureFormat.Rgba8UnormSrgb
+    let targetFormat = TextureFormat.RGBA8UnormSrgb
 
     let showcase (catalogue: DressCatalogue) =
         match ViewerDiagnostics.showcasePin (), showcased with
@@ -229,7 +228,11 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
     // Without a match the scene target still has to hold a defined picture for the UI to compose over.
     let clear (frame: SceneFrame) =
         let pass =
-            frame.Encoder.BeginRenderPass(ColorAttachment.clear frame.Target.View 0.0 0.0 0.0 1.0, ValueNone)
+            frame.Encoder.BeginRenderPass(
+                "empty scene",
+                ColorAttachment.clear frame.Target.View 0.0 0.0 0.0 1.0,
+                ValueNone
+            )
 
         pass.End()
 

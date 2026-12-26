@@ -11,7 +11,6 @@ open System.Threading
 open Fenix.Core
 open Fenix.Gpu
 open Microsoft.FSharp.NativeInterop
-open Silk.NET.WebGPU
 open FootballEngine
 open FootballEngine.Domain
 
@@ -85,10 +84,10 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
 
         created
 
-    let albedo = texture "portrait albedo" TextureFormat.Rgba8UnormSrgb character.Albedo
+    let albedo = texture "portrait albedo" TextureFormat.RGBA8UnormSrgb character.Albedo
 
     let detail =
-        texture "portrait detail" TextureFormat.Rgba8Unorm character.NormalRoughness
+        texture "portrait detail" TextureFormat.RGBA8Unorm character.NormalRoughness
 
     let sampler = owner.Own(gpu.CreateSampler("portrait", SamplerSpec.linearClamp))
 
@@ -164,7 +163,7 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
                     shader
                     "portraitVs"
                     "portraitFs"
-                    TextureFormat.Rgba8UnormSrgb
+                    TextureFormat.RGBA8UnormSrgb
                 |> RenderPipelineSpec.withVertexBuffers
                     [| VertexBufferSpec.perVertex
                            [ VertexFormat.Float32x3
@@ -172,7 +171,7 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
                              VertexFormat.Float32x2
                              VertexFormat.Uint32 ] |]
                 |> RenderPipelineSpec.withDepth (
-                    DepthStencilSpec.depth TextureFormat.Depth32float true CompareFunction.Less
+                    DepthStencilSpec.depth TextureFormat.Depth32Float true CompareFunction.Less
                 )
                 |> RenderPipelineSpec.withSamples samples
             )
@@ -189,13 +188,13 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
         )
 
     let colour =
-        sheet TextureFormat.Rgba8UnormSrgb TextureUsage.RenderAttachment samples "portrait samples"
+        sheet TextureFormat.RGBA8UnormSrgb TextureUsage.RenderAttachment samples "portrait samples"
 
     let depth =
-        sheet TextureFormat.Depth32float TextureUsage.RenderAttachment samples "portrait depth"
+        sheet TextureFormat.Depth32Float TextureUsage.RenderAttachment samples "portrait depth"
 
     let resolved =
-        sheet TextureFormat.Rgba8UnormSrgb (TextureUsage.RenderAttachment ||| TextureUsage.CopySrc) 1 "portrait sheet"
+        sheet TextureFormat.RGBA8UnormSrgb (TextureUsage.RenderAttachment ||| TextureUsage.CopySrc) 1 "portrait sheet"
 
     let toLinear =
         Array.init 256 (fun value ->
@@ -294,6 +293,7 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
 
         let pass =
             encoder.BeginRenderPass(
+                "portrait",
                 ColorAttachment.resolve colour.View resolved.View (ClearColor(0.0, 0.0, 0.0, 0.0)),
                 ValueSome(DepthAttachment.clear depth.View 1.0f StoreOp.Discard)
             )

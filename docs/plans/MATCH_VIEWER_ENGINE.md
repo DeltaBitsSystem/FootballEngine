@@ -12,7 +12,7 @@ two or more current or planned (C2–C7) users need them.
 
 1. `Platform/X11ChildWindow.fs` — the `Xlib` module, child-window creation, `updateWindow`, window shape/cutouts.
    Owns the native window lifetime. No WebGPU types.
-2. `Gpu/` — the only place with `nativeptr`, Silk.NET calls and native lifetimes.
+2. `Gpu/` — the only place with `nativeptr` and native lifetimes.
    - `GpuError.fs`: `GpuError` DU (`AdapterUnavailable | DeviceLost of string | CreationFailed of label: string |
      ShaderCompile of file: string * message: string | SurfaceLost`). Creation functions return
      `Result<_, GpuError>`; nothing below the renderer façade throws.
