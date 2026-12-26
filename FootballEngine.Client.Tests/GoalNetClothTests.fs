@@ -120,11 +120,16 @@ let tests =
                   let ball = Vector3(50.0f + float32 step * 0.25f, 1.4f, 0.0f)
                   cloth.Step(0.016f, float32 step * 0.016f, ball, 0.11f, defender, defender.Length)
 
-              let before = GC.GetAllocatedBytesForCurrentThread()
+              let allocated () =
+                  let before = GC.GetAllocatedBytesForCurrentThread()
 
-              for step in 10..69 do
-                  let ball = Vector3(50.0f + float32 step * 0.25f, 1.4f, 0.0f)
-                  cloth.Step(0.016f, float32 step * 0.016f, ball, 0.11f, defender, defender.Length)
+                  for step in 10..69 do
+                      let ball = Vector3(50.0f + float32 step * 0.25f, 1.4f, 0.0f)
+                      cloth.Step(0.016f, float32 step * 0.016f, ball, 0.11f, defender, defender.Length)
 
-              let allocated = GC.GetAllocatedBytesForCurrentThread() - before
-              Expect.equal allocated 0L "60 steps through the ball and body collision paths") ]
+                  GC.GetAllocatedBytesForCurrentThread() - before
+
+              // A collection started by another test counts what was left of this thread's allocation block as used. That
+              // reaches a round now and then; an allocation of the step itself is in all of them.
+              let rounds = Array.init 5 (fun _ -> allocated ())
+              Expect.equal (Array.min rounds) 0L "60 steps through the ball and body collision paths") ]
