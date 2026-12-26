@@ -99,6 +99,7 @@ module StadiumFrame =
                   |> FramePass.writing [ hud ]
 
               yield! shadows.Passes(drawCasters parts.Scene)
+              parts.Scene.Turf.Pass()
 
               if key.PitchControl then
                   FramePass.compute "pitch control" (fun _ pass -> parts.PitchControl.Dispatch pass)
@@ -106,6 +107,7 @@ module StadiumFrame =
 
               SceneTargets.draw "scene" targets (0.015, 0.045, 0.065) (drawScene parts key.PitchControl)
               |> FramePass.reading shadows.Received
+              |> FramePass.reading parts.Scene.Turf.Received
               |> FramePass.reading (if key.PitchControl then [ field ] else [])
 
               yield! parts.Output.Prepare(targets.Resolved, targets.Depth)

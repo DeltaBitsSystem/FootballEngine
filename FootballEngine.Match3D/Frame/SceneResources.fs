@@ -33,6 +33,7 @@ type SceneResources
         boardStrips: GpuTexture,
         scoreboard: GpuTexture,
         shadows: Fenix.Engine.Render.WebGPU.DirectionalShadowPass,
+        turf: TurfMap,
         grass: ProceduralScenePass,
         sky: ProceduralScenePass,
         rain: ProceduralScenePass
@@ -297,6 +298,8 @@ type SceneResources
                 "MatchBallSurface"
                 "PitchConstants"
                 "PitchSurface"
+                "TurfConstants"
+                "TurfMap"
                 "GrassDetail"
                 "SkyBackground"
                 "Rain" ]
@@ -313,7 +316,8 @@ type SceneResources
                     "SCENE_ROOT_COUNT", UInt(uint32 SceneRoot.count) ]
               "AthleteConstants", AthleteMaterial.shaderConstants
               "DressConstants", AthleteDress.shaderConstants
-              "PitchConstants", PitchMarkings.shaderConstants ]
+              "PitchConstants", PitchMarkings.shaderConstants
+              "TurfConstants", TurfMap.ShaderConstants ]
 
         let shader =
             owner.Own(ViewerShaders.build gpu "Stadium" stadiumModules |> unwrapResult)
@@ -342,7 +346,9 @@ type SceneResources
                        BindGroupLayouts.textureArray 17u ShaderStage.Fragment
                        BindGroupLayouts.texture2d 18u ShaderStage.Fragment
                        BindGroupLayouts.storage 19u (ShaderStage.Vertex ||| ShaderStage.Fragment) true
-                       BindGroupLayouts.storage 20u ShaderStage.Vertex true |]
+                       BindGroupLayouts.storage 20u ShaderStage.Vertex true
+                       BindGroupLayouts.texture2d 21u ShaderStage.Fragment
+                       BindGroupLayouts.texture2d 22u ShaderStage.Fragment |]
                 )
             )
 
@@ -373,6 +379,8 @@ type SceneResources
                     uint64 (CameraUniform.elementCount) * uint64 sizeof<float32>
                 )
             )
+
+        let turf = owner.Own(new TurfMap(gpu, shader, cameraBuffer, shadows))
 
         let joints =
             Array.create (SceneRoot.paletteSlots * character.JointCount) Matrix4x4.Identity
@@ -423,7 +431,9 @@ type SceneResources
                        BindGroups.texture 17u boardStrips
                        BindGroups.texture 18u scoreboard
                        BindGroups.buffer 19u dress
-                       BindGroups.buffer 20u bodies |]
+                       BindGroups.buffer 20u bodies
+                       BindGroups.texture 21u turf.Look
+                       BindGroups.texture 22u turf.Wear |]
                 )
             )
 
@@ -487,6 +497,7 @@ type SceneResources
             boardStrips,
             scoreboard,
             shadows,
+            turf,
             grass,
             sky,
             rain
@@ -513,6 +524,13 @@ type SceneResources
     member _.BlendedPipeline = blendedPipeline
     member _.KitInstances = kitInstances
     member _.Shadows = shadows
+    member _.Turf = turf
+
+    /// The stands or the light moved, so everything drawn once from them is drawn again.
+    member _.InvalidateLight() =
+        shadows.InvalidateStatic()
+        turf.Invalidate()
+
     member _.Grass = grass
     member _.Sky = sky
     member _.Rain = rain

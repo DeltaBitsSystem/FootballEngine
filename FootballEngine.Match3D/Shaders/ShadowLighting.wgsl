@@ -90,10 +90,26 @@ fn shadowPcf(map: texture_depth_2d, ndc: vec2<f32>, depth: f32, rotation: mat2x2
     return visibility / 16.0;
 }
 
-fn sunlightVisibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
-    // Per-position rotation turns the fixed tap pattern into fine noise that MSAA and the eye average out.
+// Per-position rotation turns the fixed tap pattern into fine noise that MSAA and the eye average out.
+fn shadowRotation(world: vec3<f32>) -> mat2x2<f32> {
     let angle = fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-    let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
+    return mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
+}
+
+// `sunlightVisibility` for the turf, whose share of the stands' shadow is already known.
+fn turfVisibility(world: vec3<f32>, still: f32) -> f32 {
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    if camera.weather.x > 0.5 {
+        return movingVisibility(world, up, shadowRotation(world)) * lampReach(world);
+    }
+    if still <= 0.0 {
+        return 0.0;
+    }
+    return min(still, movingVisibility(world, up, shadowRotation(world)));
+}
+
+fn sunlightVisibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
+    let rotation = shadowRotation(world);
     if camera.weather.x > 0.5 {
         // Floodlights stand above the roofs, so no stand comes between them and the grass.
         return movingVisibility(world, normal, rotation) * lampReach(world);

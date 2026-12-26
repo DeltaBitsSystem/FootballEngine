@@ -400,7 +400,7 @@ type WebGpuStadiumRenderer
                     builtStadium <- Some wanted
                     sightObstacles <- StadiumLayout.sightObstacles build.Layout
                     // The cached sun shadow still holds the previous ground.
-                    resources |> Option.iter _.Shadows.InvalidateStatic()
+                    resources |> Option.iter _.InvalidateLight()
 
                     Diagnostics.Trace.WriteLine(
                         $"Stadium generated: {build.SeatCount} seats, {build.Clusters.Length} clusters, "
@@ -704,7 +704,7 @@ type WebGpuStadiumRenderer
         if wanted <> sun then
             // The stands' shadow map was drawn from where the light stood before.
             if wanted.Direction <> sun.Direction then
-                resources |> Option.iter _.Shadows.InvalidateStatic()
+                resources |> Option.iter _.InvalidateLight()
 
             sun <- wanted
             lightViewProjection <- DirectionalShadow.viewProjection assets.Shadow wanted.Direction

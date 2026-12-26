@@ -63,7 +63,8 @@ const BLADE_TRANSMIT: f32 = 0.16;
     let uv = input.root * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
     // One blade is one plant: the tuft's own pigment, not whatever texel each of its pixels falls on.
     let tuft = textureSampleLevel(surfaceAlbedo, surfaceSampler, uv, 0, 5.0).rgb;
-    var base = tuft * turfGrowth(input.root, footprint) * mix(0.80, 1.22, input.tint);
+    let turf = turfAt(input.root);
+    var base = tuft * turfClumps(input.root, footprint) * turf.tint * mix(0.80, 1.22, input.tint);
     // Older blades yellow at the tip; young ones stay saturated. Roots sit in the canopy's shade.
     base = mix(base, base * vec3<f32>(1.15, 1.08, 0.70), input.height * input.height * input.tint * 0.6);
     let normal = select(-input.bladeNormal, input.bladeNormal, front);
@@ -74,7 +75,7 @@ const BLADE_TRANSMIT: f32 = 0.16;
     }
     // Little light reaches the foot of a blade between its neighbours; the tip stands in the open.
     let ao = mix(0.50, 1.0, input.height);
-    let visibility = sunlightVisibility(input.world, vec3<f32>(0.0, 1.0, 0.0));
+    let visibility = turfVisibility(input.world, turf.sun);
     var radiance = shadeCanopy(base, normalize(normal * 0.22 + vec3<f32>(0.0, 1.0, 0.0)), input.world, mix(0.74, WET_TURF_ROUGHNESS, camera.weather.z), ao, visibility, 1.0);
     // A leaf is a thin waxed strip: its own tilt, not the sward's, decides where it glints, and with the sun behind it
     // the light comes through yellow-green. Paint is matte and opaque, so a coated blade does neither.

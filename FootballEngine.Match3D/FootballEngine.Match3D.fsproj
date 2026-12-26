@@ -55,6 +55,7 @@
         <Compile Include="Systems\ViewerSystems.fs"/>
         <Compile Include="Systems\StadiumSystem.fs"/>
         <Compile Include="Systems\GoalNetPhysics.fs"/>
+        <Compile Include="Frame\TurfMap.fs"/>
         <Compile Include="Frame\SceneResources.fs"/>
         <Compile Include="Frame\HudOverlay.fs"/>
         <Compile Include="Frame\StadiumFrame.fs"/>
