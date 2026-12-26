@@ -212,15 +212,20 @@ module MatchDress =
               IsGoalkeeper = p.IsGoalkeeper })
         |> numbersOf
 
-    let ofFixture (catalogue: DressCatalogue) (fixture: FixtureContext) : FixtureDress =
-        let home = kitOf fixture.Home
-        let away = resolveAway catalogue home (kitOf fixture.Away)
+    /// `crew` picks the three officials: the same number always has the same men.
+    let ofSides
+        (catalogue: DressCatalogue)
+        (crew: int)
+        (home: ClubKit, homePlayers: MatchPlayerIdentity[])
+        (awayFirst: ClubKit, awayPlayers: MatchPlayerIdentity[])
+        : FixtureDress =
+        let away = resolveAway catalogue home awayFirst
         let others = otherKits catalogue home away
 
-        let team (lineup: MatchTeamIdentity) (kit: AthleteOutfit) (keeperKit: AthleteOutfit) =
-            let numbers = numbers lineup.Players
+        let team (players: MatchPlayerIdentity[]) (kit: AthleteOutfit) (keeperKit: AthleteOutfit) =
+            let numbers = numbers players
 
-            lineup.Players
+            players
             |> Array.map (fun player ->
                 let outfit = if player.IsGoalkeeper then keeperKit else kit
 
@@ -235,17 +240,17 @@ module MatchDress =
         let officials = catalogue.Officials
 
         { HomeKit = home
-          AwayKit = kitOf fixture.Away
+          AwayKit = awayFirst
           Players =
             Array.append
-                (team fixture.HomeLineup (outfit catalogue home) (outfit catalogue others.HomeKeeper))
-                (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue others.AwayKeeper))
+                (team homePlayers (outfit catalogue home) (outfit catalogue others.HomeKeeper))
+                (team awayPlayers (outfit catalogue away) (outfit catalogue others.AwayKeeper))
             |> Map.ofArray
           Officials =
             Array.init SceneRoot.officialCount (fun official ->
                 // No official exists in the world, so three men are drawn from the match: each crew looks its own, and
                 // the same match always has the same one. Negative ids keep them apart from every player.
-                let id = PlayerId(-(int fixture.MatchId * SceneRoot.officialCount + official + 1))
+                let id = PlayerId(-(crew * SceneRoot.officialCount + official + 1))
 
                 let between low high salt =
                     low + int (PlayerLook.chance id salt * float32 (high - low + 1))
@@ -265,6 +270,13 @@ module MatchDress =
                   Outfit =
                     { outfit catalogue others.Officials with
                         Socks = AthleteDress.linear officials.Dark } }) }
+
+    let ofFixture (catalogue: DressCatalogue) (fixture: FixtureContext) : FixtureDress =
+        ofSides
+            catalogue
+            (int fixture.MatchId)
+            (kitOf fixture.Home, fixture.HomeLineup.Players)
+            (kitOf fixture.Away, fixture.AwayLineup.Players)
 
     /// One entry per scene root: the players by their visual slot, the officials after them, nothing elsewhere.
     let slots (dress: FixtureDress) (players: RenderPlayer array) : DressedAthlete voption[] =

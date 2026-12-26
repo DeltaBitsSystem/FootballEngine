@@ -185,43 +185,51 @@ type WebGpuStadiumRenderer
             face
         | _ -> None
 
+    let wear (dress: FixtureDress) =
+        if not (requestedDress |> Option.exists (fun worn -> obj.ReferenceEquals(worn, dress))) then
+            requestedDress <- Some dress
+            carrierFace <- ValueNone
+
+            // Every man in the squads is asked for now, so the card has his face by his first touch.
+            for KeyValue(_, athlete) in dress.Players do
+                Portraits.tryFind (Portraits.ofAthlete athlete) |> ignore
+
     // The dress and the bodies follow the fixture and who stands in each slot; substitutions rebuild one man, frames
     // build nobody. The skeletons are needed before the pose and the buffers after it, so the two halves are apart.
-    let dressAthletes (frame: RenderFrame) =
-        match requestedDress with
-        | None -> ()
-        | Some dress ->
-            let occupancy = MatchDress.occupancy frame.Players
+    let dressAthletes (dress: FixtureDress) (frame: RenderFrame) =
+        wear dress
 
-            let current =
-                builtDress
-                |> Option.exists (fun (built, slots) -> obj.ReferenceEquals(built, dress) && slots = occupancy)
+        let occupancy = MatchDress.occupancy frame.Players
 
-            if not current then
-                let slots = MatchDress.slots dress frame.Players
+        let current =
+            builtDress
+            |> Option.exists (fun (built, slots) -> obj.ReferenceEquals(built, dress) && slots = occupancy)
 
-                let arrivals =
-                    bodySlots
-                    |> Array.choose (fun struct (root, palette) ->
-                        match slots[root] with
-                        | ValueSome athlete when wearers[palette] <> Some(athlete.Id, athlete.Physique) ->
-                            Some(palette, athlete)
-                        | _ -> None)
+        if not current then
+            let slots = MatchDress.slots dress frame.Players
 
-                let built =
-                    arrivals
-                    |> Array.Parallel.map (fun (palette, athlete) ->
-                        palette,
-                        athlete,
-                        AthleteShape.build character.Shapes character.Surface character.Rig athlete.Id athlete.Physique)
+            let arrivals =
+                bodySlots
+                |> Array.choose (fun struct (root, palette) ->
+                    match slots[root] with
+                    | ValueSome athlete when wearers[palette] <> Some(athlete.Id, athlete.Physique) ->
+                        Some(palette, athlete)
+                    | _ -> None)
 
-                for palette, athlete, body in built do
-                    wearers[palette] <- Some(athlete.Id, athlete.Physique)
-                    skeletons[palette] <- Some body.Skeleton
-                    pendingBodies[palette] <- body.Vertices
+            let built =
+                arrivals
+                |> Array.Parallel.map (fun (palette, athlete) ->
+                    palette,
+                    athlete,
+                    AthleteShape.build character.Shapes character.Surface character.Rig athlete.Id athlete.Physique)
 
-                pendingDress <- Some slots
-                builtDress <- Some(dress, occupancy)
+            for palette, athlete, body in built do
+                wearers[palette] <- Some(athlete.Id, athlete.Physique)
+                skeletons[palette] <- Some body.Skeleton
+                pendingBodies[palette] <- body.Vertices
+
+            pendingDress <- Some slots
+            builtDress <- Some(dress, occupancy)
 
     let uploadAthletes () =
         match pendingDress with
@@ -569,6 +577,8 @@ type WebGpuStadiumRenderer
             target: GpuTextureView,
             width: int,
             height: int,
+            /// The fixture's kits and looks. Required, because players nobody dressed are drawn as black figures.
+            dress: FixtureDress,
             frame: RenderFrame,
             palettes: Matrix4x4[],
             stats: MatchHudStats,
@@ -587,7 +597,7 @@ type WebGpuStadiumRenderer
 
             let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
             updateBoards frame (MatchDress.packed stats.AwayKit.Primary) viewing
-            dressAthletes frame
+            dressAthletes dress frame
             uploadAthletes ()
             let scene = buildScene frame palettes viewing
             uploadScene scene
@@ -695,20 +705,11 @@ type WebGpuStadiumRenderer
             sun <- wanted
             lightViewProjection <- DirectionalShadow.viewProjection assets.Shadow wanted.Direction
 
-    /// The fixture's kits and looks; the renderer packs them for whoever is on the pitch.
-    member _.SetDress(dress: FixtureDress) =
-        requestedDress <- Some dress
-        carrierFace <- ValueNone
-
-        // Every man in the squads is asked for now, so the card has his face by his first touch.
-        for KeyValue(_, athlete) in dress.Players do
-            Portraits.tryFind (Portraits.ofAthlete athlete) |> ignore
-
     member _.Dress = character.Dress
 
     /// Builds the bodies of whoever just came on and gives the pose evaluator everybody's skeletons, before it poses them.
-    member _.Embody(frame: RenderFrame, bodies: FootballEngine.Client.Animation.RigBody option[]) =
-        dressAthletes frame
+    member _.Embody(dress: FixtureDress, frame: RenderFrame, bodies: FootballEngine.Client.Animation.RigBody option[]) =
+        dressAthletes dress frame
         Array.blit skeletons 0 bodies 0 skeletons.Length
 
     interface IDisposable with

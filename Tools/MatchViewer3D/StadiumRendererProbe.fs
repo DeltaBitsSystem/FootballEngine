@@ -518,6 +518,34 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
             renderer <- Some active
             active
 
+    let homeKit = ClubIdentity.generatedKit "Atlético Núñez"
+    let awayKit = ClubIdentity.generatedKit "Puerto del Sur"
+    let mutable worn: FixtureDress option = None
+
+    let dressOf (active: WebGpuStadiumRenderer) =
+        match worn with
+        | Some dress -> dress
+        | None ->
+            let side isHome : FootballEngine.LiveMatch.MatchPlayerIdentity[] =
+                players
+                |> Array.filter (fun player -> player.IsHome = isHome)
+                |> Array.mapi (fun index player ->
+                    { Id = player.Id
+                      Name = player.ShortName
+                      IsGoalkeeper = (index = 0)
+                      Physique =
+                        { HeightCm = 180
+                          WeightKg = 75
+                          Strength = 11
+                          Age = 25 }
+                      Look = PlayerLook.derive LookProfile.neutral player.Id })
+
+            let dress =
+                MatchDress.ofSides active.Dress 1 (homeKit, side true) (awayKit, side false)
+
+            worn <- Some dress
+            dress
+
     let render (scene: Fenix.Gpu.SceneFrame) =
         let active = rendererFor scene.Width scene.Height
         let started = Diagnostics.Stopwatch.GetTimestamp()
@@ -531,6 +559,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                 scene.Target.View,
                 scene.Width,
                 scene.Height,
+                dressOf active,
                 frame,
                 preparePalette frame,
                 { HomeShortName = "RIV"
@@ -542,8 +571,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                         FootballEngine.LiveMatch.MatchPeriod.FirstHalf
                   HomeColor = 0xD71920u
                   AwayColor = 0x00529Fu
-                  HomeKit = FootballEngine.ClubIdentity.generatedKit "Atlético Núñez"
-                  AwayKit = FootballEngine.ClubIdentity.generatedKit "Puerto del Sur"
+                  HomeKit = homeKit
+                  AwayKit = awayKit
                   Clock =
                     FootballEngine.LiveMatch.BroadcastClock.Regulation(
                         int (frame.TimeSeconds / 60.0),

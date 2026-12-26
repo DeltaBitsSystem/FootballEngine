@@ -254,22 +254,23 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                 active.SetStadium(PitchStadium.ofFixture state.Binding.Fixture)
                 active.SetSky(MatchSky.shown state.Binding.Fixture.Environment)
 
-                match dressed with
-                | Some(fixture, pin, _) when
-                    obj.ReferenceEquals(fixture, state.Binding.Fixture)
-                    && pin = ViewerDiagnostics.showcasePin ()
-                    ->
-                    ()
-                | _ ->
-                    let fixture = state.Binding.Fixture
-                    let dress = MatchDress.ofFixture active.Dress fixture
+                let dress =
+                    match dressed with
+                    | Some(fixture, pin, dress) when
+                        obj.ReferenceEquals(fixture, state.Binding.Fixture)
+                        && pin = ViewerDiagnostics.showcasePin ()
+                        ->
+                        dress
+                    | _ ->
+                        let fixture = state.Binding.Fixture
+                        let dress = MatchDress.ofFixture active.Dress fixture
 
-                    let dress =
-                        showcase active.Dress
-                        |> Option.fold (fun dress row -> Showcase.dress row fixture dress) dress
+                        let dress =
+                            showcase active.Dress
+                            |> Option.fold (fun dress row -> Showcase.dress row fixture dress) dress
 
-                    active.SetDress dress
-                    dressed <- Some(state.Binding.Fixture, ViewerDiagnostics.showcasePin (), dress)
+                        dressed <- Some(state.Binding.Fixture, ViewerDiagnostics.showcasePin (), dress)
+                        dress
 
                 match currentFrame state with
                 | None -> false
@@ -278,7 +279,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                         showcase active.Dress
                         |> Option.fold (fun frame row -> Showcase.stand row state.Binding.Fixture frame) renderFrame
 
-                    active.Embody(renderFrame, activeEvaluator.Bodies)
+                    active.Embody(dress, renderFrame, activeEvaluator.Bodies)
 
                     let evaluated =
                         state.Stream.WithMotionReadLock(
@@ -309,6 +310,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                                 frame.Target.View,
                                 frame.Width,
                                 frame.Height,
+                                dress,
                                 renderFrame,
                                 activeEvaluator.Palettes,
                                 state.HudStats,
