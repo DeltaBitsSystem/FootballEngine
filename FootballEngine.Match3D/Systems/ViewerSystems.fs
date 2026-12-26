@@ -3,6 +3,7 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open Fenix.Gpu
+open Fenix.Engine.Core
 
 type GpuMesh =
     { Name: string
@@ -50,56 +51,85 @@ type MeshSystem(meshes: GpuMesh list, instances: uint32, shadow: ShadowCasting, 
                     (mesh.Vertices :> IDisposable).Dispose()
                     (mesh.Indices :> IDisposable).Dispose()
 
-/// A squad (or the officials) on one athlete mesh. Every root draws the base body in one instanced call; each optional
-/// part draws only for the roots whose look chose it, as runs of consecutive roots, so the nine haircuts a player does
-/// not wear are never fetched, skinned or rasterised in any pass.
+/// A squad (or the officials) on one athlete mesh. Every part is drawn only for the roots whose look chose it, as finely
+/// as each one's size in the picture asks for, in runs of consecutive roots that agree on both. The nine haircuts a
+/// player does not wear are never fetched, skinned or rasterised in any pass.
 [<Sealed>]
-type AthleteSystem(mesh: GpuMesh, ranges: CharacterPartRange[], roots: int) =
-    let range layer (part: CharacterPartRange) firstRoot rootCount =
-        { Mesh = mesh
-          FirstIndex = part.FirstIndex
-          IndexCount = part.IndexCount
-          FirstInstance = uint32 firstRoot
-          InstanceCount = uint32 rootCount
-          Shadow = DynamicCaster
-          Layer = layer }
-
-    let baseDraws =
-        ranges
-        |> Array.filter (fun part -> part.Part = 0)
-        |> Array.map (fun part -> range SceneLayer part 0 roots)
-        |> List.ofArray
-
-    let mutable draws = baseDraws
+type AthleteSystem(mesh: GpuMesh, details: CharacterDetail[], firstRoot: int, roots: int) =
+    let errors = details |> Array.map _.Error
+    let parts = details[0].PartRanges.Length
+    let isBase part = details[0].PartRanges[part].Part = 0
+    let levels = Array.create roots 0
+    let draws = ResizeArray<Draw<GpuMesh>>()
+    let mutable chosen = Array.empty<int[]>
+    let mutable stale = true
     let mutable disposed = false
 
+    let wears root part =
+        isBase part
+        || (root < chosen.Length
+            && Array.contains details[0].PartRanges[part].Part chosen[root])
+
+    let addRun part start length =
+        let level = levels[start]
+        let unseen = level = AthleteDetail.unseen
+        let range = details[if unseen then details.Length - 1 else level].PartRanges[part]
+
+        if range.IndexCount > 0u then
+            draws.Add
+                { Mesh = mesh
+                  FirstIndex = range.FirstIndex
+                  IndexCount = range.IndexCount
+                  FirstInstance = uint32 start
+                  InstanceCount = uint32 length
+                  Shadow = DynamicCaster
+                  Layer =
+                    if unseen then ShadowOnlyLayer
+                    elif isBase part then SceneLayer
+                    else CutoutLayer }
+
+    let rebuild () =
+        draws.Clear()
+
+        for part in 0 .. parts - 1 do
+            let mutable start = 0
+
+            while start < roots do
+                if levels[start] <> AthleteDetail.absent && wears start part then
+                    let mutable stop = start + 1
+
+                    while stop < roots && levels[stop] = levels[start] && wears stop part do
+                        stop <- stop + 1
+
+                    addRun part start (stop - start)
+                    start <- stop
+                else
+                    start <- start + 1
+
+        stale <- false
+
     /// The parts each root wears, by root order from this system's first root; roots past the array wear none.
-    member _.SetParts(chosen: int[][]) =
-        let wears root part =
-            root < chosen.Length && Array.contains part chosen[root]
-
-        let partDraws =
-            [ for part in ranges do
-                  if part.Part <> 0 then
-                      let mutable start = -1
-
-                      for root in 0..roots do
-                          let worn = root < roots && wears root part.Part
-
-                          if worn && start < 0 then
-                              start <- root
-                          elif not worn && start >= 0 then
-                              yield range CutoutLayer part start (root - start)
-                              start <- -1 ]
-
-        draws <- baseDraws @ partDraws
+    member _.SetParts(worn: int[][]) =
+        chosen <- worn
+        stale <- true
 
     interface IViewerSystem with
-        member _.Update _ = ()
+        member _.Update scene =
+            let frustum = Frustum.fromViewProjection scene.Camera.ViewProjection
+
+            for root in 0 .. roots - 1 do
+                let level =
+                    AthleteDetail.choose errors scene.Camera frustum scene.RootTransforms[firstRoot + root]
+
+                if level <> levels[root] then
+                    levels[root] <- level
+                    stale <- true
 
         member _.Collect target =
-            for draw in draws do
-                target.Add draw
+            if stale then
+                rebuild ()
+
+            target.AddRange draws
 
     interface IDisposable with
         member _.Dispose() =
@@ -174,10 +204,10 @@ module ViewerSystems =
                 { vertex with
                     RootIndex = uint32 firstRoot })
 
-        match uploadMesh gpu (name, vertices, batch.Indices) with
+        match uploadMesh gpu (name, vertices, character.DetailIndices) with
         | Error error -> Error error
         | Ok None -> Error(CreationFailed(name, ""))
-        | Ok(Some mesh) -> Ok(new AthleteSystem(mesh, character.PartRanges, roots))
+        | Ok(Some mesh) -> Ok(new AthleteSystem(mesh, character.Details, firstRoot, roots))
 
     /// Both squads share one mesh; the shader picks each player's root and dress slot by instance.
     let players context character =

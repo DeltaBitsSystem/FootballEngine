@@ -18,6 +18,7 @@ type SceneInput =
         /// What the near stand puts between a high lens and the near touchline.
         SightObstacles: SightObstacle list
         Aspect: float32
+        PictureHeight: int
         /// The caller chooses the clock: the live viewer passes wall time, the harness passes a pinned value.
         TimeSeconds: float
         Frame: RenderFrame
@@ -218,6 +219,7 @@ module SceneBuilder =
         (inspection: ViewerCameraFrame option)
         (mode: ViewerCamera)
         (aspect: float32)
+        (pictureHeight: int)
         (obstacles: SightObstacle list)
         (focus: Vector3)
         : Result<CameraState, SceneError> =
@@ -242,7 +244,8 @@ module SceneBuilder =
                   NearPlane = frame.NearPlane
                   FarPlane = frame.FarPlane
                   FieldOfView = frame.FieldOfView
-                  Aspect = aspect }
+                  Aspect = aspect
+                  PictureHeight = pictureHeight }
 
             Ok state
         else
@@ -279,7 +282,15 @@ module SceneBuilder =
                     input.JointCount
                     scratch.Transforms
 
-                match cameraFor input.Inspection input.CameraMode input.Aspect input.SightObstacles focus with
+                match
+                    cameraFor
+                        input.Inspection
+                        input.CameraMode
+                        input.Aspect
+                        input.PictureHeight
+                        input.SightObstacles
+                        focus
+                with
                 | Error err -> Error err
                 | Ok camera ->
                     Ok

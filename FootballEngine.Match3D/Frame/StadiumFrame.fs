@@ -108,7 +108,7 @@ module StadiumFrame =
               |> FramePass.reading shadows.Received
               |> FramePass.reading (if key.PitchControl then [ field ] else [])
 
-              yield! parts.Output.Bloom targets.Resolved
+              yield! parts.Output.Prepare(targets.Resolved, targets.Depth)
 
               parts.Output.Present(
                   targets.Resolved,

@@ -15,6 +15,7 @@
         <Compile Include="AthleteMaterial.fs"/>
         <Compile Include="AthleteShape.fs"/>
         <Compile Include="AthleteDress.fs"/>
+        <Compile Include="CharacterDetail.fs"/>
         <Compile Include="CharacterAsset.fs"/>
         <Compile Include="Scene\SceneTypes.fs"/>
         <Compile Include="MatchDress.fs"/>
@@ -30,6 +31,7 @@
         <Compile Include="Scene\SceneBuilder.fs"/>
         <Compile Include="Scene\CameraUniform.fs"/>
         <Compile Include="Scene\DrawList.fs"/>
+        <Compile Include="Scene\AthleteDetail.fs"/>
         <Compile Include="StadiumKit.fs"/>
         <Compile Include="ClubCrest.fs"/>
         <Compile Include="Boards\BoardRuns.fs"/>

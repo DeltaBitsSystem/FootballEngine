@@ -69,6 +69,7 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
       Inspection = None
       SightObstacles = []
       Aspect = aspect
+      PictureHeight = 1080
       TimeSeconds = 12.5
       Frame = frame
       JointPalettes =
@@ -112,6 +113,43 @@ let tests =
                   "one root transform per scene root"
 
               Expect.isLessThan (wgsl.IndexOf "position:") (wgsl.IndexOf "sunAndEnvironment:") "member order")
+          testCase "an athlete is drawn as finely as his size in the picture asks for" (fun _ ->
+              let errors = [| 0.0f; 0.0015f; 0.004f; 0.010f; 0.025f |]
+
+              let camera height : CameraState =
+                  let position = Vector3(0.0f, 2.0f, 0.0f)
+
+                  { ViewProjection =
+                      Matrix4x4.CreateLookAt(position, Vector3(0.0f, 2.0f, -10.0f), Vector3.UnitY)
+                      * Matrix4x4.CreatePerspectiveFieldOfView(0.5f, 1.7f, 0.1f, 400.0f)
+                    Inverse = Matrix4x4.Identity
+                    Position = position
+                    NearPlane = 0.1f
+                    FarPlane = 400.0f
+                    FieldOfView = 0.5f
+                    Aspect = 1.7f
+                    PictureHeight = height }
+
+              let at height x z =
+                  let camera = camera height
+                  let frustum = Fenix.Engine.Core.Frustum.fromViewProjection camera.ViewProjection
+                  AthleteDetail.choose errors camera frustum (Matrix4x4.CreateTranslation(x, 0.0f, z))
+
+              Expect.equal (at 1440 0.0f -3.0f) 0 "a close-up shows the authored mesh"
+              let levels = [ -3.0f; -12.0f; -30.0f; -80.0f; -300.0f ] |> List.map (at 1440 0.0f)
+              Expect.equal levels (List.sort levels) "he never gets finer by walking away"
+              Expect.equal (List.last levels) 4 "far away the coarsest is enough"
+              Expect.isGreaterThan (at 720 0.0f -30.0f) (at 2880 0.0f -30.0f) "a larger picture asks for more"
+              Expect.equal (at 1440 0.0f 20.0f) AthleteDetail.unseen "behind the lens he only casts a shadow"
+
+              Expect.equal
+                  (AthleteDetail.choose
+                      errors
+                      (camera 1440)
+                      (Fenix.Engine.Core.Frustum.fromViewProjection (camera 1440).ViewProjection)
+                      (Matrix4x4.CreateTranslation(0.0f, -100000.0f, 0.0f)))
+                  AthleteDetail.absent
+                  "an empty place in the squad is not drawn at all")
           testCase "uniform element indices equal the hand-derived WGSL byte offsets divided by four" (fun _ ->
               // Worked out by hand from the Camera struct: a 64-byte matrix, then 28 matrices (1792 bytes), then vectors.
               Expect.equal CameraUniform.viewProjection 0 "viewProjection at byte 0"
@@ -155,7 +193,8 @@ let tests =
                     NearPlane = 0.1f
                     FarPlane = 4000.0f
                     FieldOfView = 0.5f
-                    Aspect = aspect }
+                    Aspect = aspect
+                    PictureHeight = 1080 }
 
               let scene: SceneFrame =
                   { Camera = camera

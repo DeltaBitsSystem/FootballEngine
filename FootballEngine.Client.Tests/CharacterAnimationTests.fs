@@ -647,6 +647,50 @@ let tests =
 
                   Expect.equal surfaces[0] surfaces[1] "no interpolated material identity"
                   Expect.equal surfaces[1] surfaces[2] "no interpolated material identity")
+          testCase "coarser athletes lose their linings, no part and no material" (fun _ ->
+              let asset = asset.Value
+
+              let surfaceOf index =
+                  asset.Batches[0].Vertices[int index].Surface
+
+              let trianglesOf (range: CharacterPartRange) =
+                  asset.DetailIndices[int range.FirstIndex .. int (range.FirstIndex + range.IndexCount) - 1]
+                  |> Array.chunkBySize 3
+
+              let cloth = [ 16u; 17u; 18u ]
+
+              let clothIn (detail: CharacterDetail) =
+                  trianglesOf detail.PartRanges[0]
+                  |> Array.filter (fun triangle -> List.contains (surfaceOf triangle[0]) cloth)
+                  |> Array.length
+
+              Expect.equal asset.Details[0].PartRanges asset.PartRanges "the finest level is the authored mesh"
+
+              // A lining left behind is as many triangles as its cloth, and shows through it as dark patches.
+              Expect.isLessThan
+                  (clothIn asset.Details[1])
+                  (clothIn asset.Details[0] * 6 / 10)
+                  "the inner half of shirt, shorts and socks is gone"
+
+              for finer, coarser in Array.pairwise asset.Details do
+                  Expect.isGreaterThan coarser.Error finer.Error "levels run from fine to coarse"
+
+                  for fine, coarse in Array.zip finer.PartRanges coarser.PartRanges do
+                      Expect.equal coarse.Part fine.Part "every level keeps every part, in order"
+                      Expect.isGreaterThan coarse.IndexCount 0u "no part disappears"
+                      Expect.isLessThanOrEqual coarse.IndexCount fine.IndexCount "no part grows"
+
+                  let materials detail =
+                      detail.PartRanges
+                      |> Array.collect trianglesOf
+                      |> Array.map (fun triangle -> surfaceOf triangle[0])
+                      |> Set.ofArray
+
+                  Expect.equal (materials coarser) (materials finer) "every material is still worn"
+
+              for triangle in asset.Details |> Array.collect _.PartRanges |> Array.collect trianglesOf do
+                  Expect.equal (surfaceOf triangle[1]) (surfaceOf triangle[0]) "no triangle spans two materials"
+                  Expect.equal (surfaceOf triangle[2]) (surfaceOf triangle[0]) "no triangle spans two materials")
           testCase "all instances share one canonical mesh and kit atlas coordinates" (fun _ ->
               let vertices = asset.Value.Batches[0].Vertices
 

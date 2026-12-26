@@ -346,11 +346,15 @@ type WebGpuStadiumRenderer
         let struct (perimeter, fascia) =
             BoardSchedule.pack assets.Boards boardGoals.Goals viewing
 
+        let struct (_, pictureHeight) =
+            ViewerQuality.sceneSize quality (int surfaceWidth) (int surfaceHeight)
+
         let input: SceneInput =
             { CameraMode = cameraMode
               Inspection = reviewCamera frame
               SightObstacles = sightObstacles
               Aspect = float32 surfaceWidth / float32 surfaceHeight
+              PictureHeight = pictureHeight
               TimeSeconds = viewing
               Frame = frame
               JointPalettes = palettes

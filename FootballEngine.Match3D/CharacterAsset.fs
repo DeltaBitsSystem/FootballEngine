@@ -30,17 +30,14 @@ type CharacterClip =
       ContactTime: float option
       Frames: CharacterLocalPose[][] }
 
-/// The triangles of one optional part (or of the base body, part 0) as one contiguous index range of the mesh.
-type CharacterPartRange =
-    { Part: int
-      FirstIndex: uint32
-      IndexCount: uint32 }
-
 type CharacterAssetData =
     {
         Batches: DynamicMeshBatchData[]
         /// The mesh's indices sorted by part, base body first: each athlete draws the base and only his own parts.
         PartRanges: CharacterPartRange[]
+        /// From the authored mesh to the coarsest, for athletes ever further from the lens.
+        Details: CharacterDetail[]
+        DetailIndices: uint32[]
         Albedo: CharacterTextureData
         NormalRoughness: CharacterTextureData
         Parents: int[]
@@ -612,6 +609,26 @@ module CharacterAsset =
                      FirstIndex = first
                      IndexCount = uint32 pair.Value.Count } |]
 
+        let details, detailIndices =
+            let bones = CharacterDetail.bones parents jointNodes inverseBind
+
+            // The order of a vertex's four weights means nothing.
+            let boneOf vertex =
+                let joints, weights = vertices[vertex].Joints, vertices[vertex].Weights
+                let mutable strongest = 0
+
+                for i in 1..3 do
+                    if weights[i] > weights[strongest] then
+                        strongest <- i
+
+                bones[int joints[strongest]]
+
+            CharacterDetail.levels
+                (Array.init vertices.Count (fun i -> vertices[i].Position))
+                boneOf
+                (indices.ToArray())
+                partRanges
+
         let shapes =
             let entry = manifest.GetProperty("shapes")
 
@@ -642,6 +659,8 @@ module CharacterAsset =
                  Vertices = vertices.ToArray()
                  Indices = indices.ToArray() } |]
           PartRanges = partRanges
+          Details = details
+          DetailIndices = detailIndices
           Albedo = albedo
           NormalRoughness = normalRoughness
           Parents = parents

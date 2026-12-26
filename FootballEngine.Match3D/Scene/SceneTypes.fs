@@ -30,13 +30,17 @@ module SceneRoot =
     let instanced = System.UInt32.MaxValue
 
 type CameraState =
-    { ViewProjection: Matrix4x4
-      Inverse: Matrix4x4
-      Position: Vector3
-      NearPlane: float32
-      FarPlane: float32
-      FieldOfView: float32
-      Aspect: float32 }
+    {
+        ViewProjection: Matrix4x4
+        Inverse: Matrix4x4
+        Position: Vector3
+        NearPlane: float32
+        FarPlane: float32
+        FieldOfView: float32
+        Aspect: float32
+        /// Rows of the picture the scene is drawn into, before it is enlarged to the window.
+        PictureHeight: int
+    }
 
 type SunState =
     {
