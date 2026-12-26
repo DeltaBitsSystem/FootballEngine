@@ -172,7 +172,8 @@ fn paintFilterWidth(point: vec2<f32>, paintDistance: f32, dx: vec2<f32>, dy: vec
             width = length(vec2<f32>(dot(dx, across), dot(dy, across)));
         }
     }
-    return max(width * 0.65, 0.0005);
+    // A pixel to each side: with less, a white edge over dark grass still showed its steps once tone mapped.
+    return max(width, 0.0005);
 }
 
 // Water-based line paint, slightly warm and never the pure white of a screen colour.

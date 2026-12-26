@@ -76,6 +76,9 @@ Triangles per instance, per LOD (LOD0 near, LOD1 from 40 m, LOD2 from 110 m; the
 | Ball | 8,000 | 2,000 | | runtime palette |
 | Player | from the player pipeline | | | 2K atlas |
 
+Players, spectators and seats do not switch at those distances. The viewer builds steps between their authored levels
+when it loads them and draws the one that is off by about a pixel in the picture (`AthleteDetail.fs`, `StandDetail.fs`).
+
 A budget is a ceiling, not a target. Spend triangles on silhouette and joints first.
 
 ## References
