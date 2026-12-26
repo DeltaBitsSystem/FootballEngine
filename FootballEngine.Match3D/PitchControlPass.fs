@@ -97,6 +97,7 @@ type PitchControlPass
     private
     (
         owner: GpuOwner,
+        field: GpuTexture,
         computePipeline: GpuComputePipeline,
         computeBindGroup: GpuBindGroup,
         overlayPipeline: GpuRenderPipeline,
@@ -234,6 +235,7 @@ type PitchControlPass
 
                 new PitchControlPass(
                     owner,
+                    fieldTexture,
                     computePipeline,
                     computeBindGroup,
                     overlayPipeline,
@@ -254,18 +256,16 @@ type PitchControlPass
         PitchControlPack.packOverlay overlayScratch viewProjection homeColor awayColor 1.0f
         overlayUniform.Write(ReadOnlySpan overlayScratch)
 
-    member _.Dispatch(encoder: GpuEncoder) =
+    /// The pressure field `Dispatch` computes and `Draw` lays over the pitch.
+    member _.Field = field
+
+    member _.Dispatch(pass: ComputePass) =
         if disposed then
             raise (ObjectDisposedException(nameof PitchControlPass))
 
-        let pass = encoder.BeginComputePass "pitch control"
-
-        try
-            pass.SetPipeline(computePipeline)
-            pass.SetBindGroup(0, computeBindGroup)
-            pass.Dispatch(int PitchControlPack.GridWidth / 8, int PitchControlPack.GridHeight / 8, 1)
-        finally
-            pass.End()
+        pass.SetPipeline(computePipeline)
+        pass.SetBindGroup(0, computeBindGroup)
+        pass.Dispatch(int PitchControlPack.GridWidth / 8, int PitchControlPack.GridHeight / 8, 1)
 
     member _.Draw(renderPass: RenderPass) =
         if disposed then

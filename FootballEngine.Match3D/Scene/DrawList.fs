@@ -20,7 +20,8 @@ type DrawLayer =
     /// Coarse geometry that exists only for the cached shadow map and is never drawn by the main pass.
     | ShadowOnlyLayer
 
-/// Generic over the mesh so ordering and grouping stay pure and testable without a device.
+/// Generic over the mesh so systems can be tested without a device. Draws keep the order they were collected in: with a
+/// depth test of `nearer`, reordering equal-depth fragments would change pixels.
 type Draw<'Mesh> =
     {
         Mesh: 'Mesh
@@ -32,12 +33,3 @@ type Draw<'Mesh> =
         Shadow: ShadowCasting
         Layer: DrawLayer
     }
-
-/// Grouping keeps submission order: with a single opaque pipeline and depth `Less`, reordering equal-depth
-/// fragments would change pixels, so captures stay identical only if systems' order is preserved.
-module DrawList =
-    let shadowCasters (casting: ShadowCasting) (draws: Draw<'Mesh> list) =
-        draws |> List.filter (fun draw -> draw.Shadow = casting)
-
-    let inLayer (layer: DrawLayer) (draws: Draw<'Mesh> list) =
-        draws |> List.filter (fun draw -> draw.Layer = layer)

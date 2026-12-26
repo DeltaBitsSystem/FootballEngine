@@ -333,8 +333,6 @@ let tests =
               Expect.isEmpty
                   (retained.Update(canvas, frame, stats, snapshot.Performance, None, None, insets))
                   "unchanged with insets")
-          testCase "FramePlan validates PitchControlPass before MainPass" (fun _ ->
-              Expect.isOk StadiumFrame.plan "stadium frame plan validates")
           testCase "PitchControlPack packs active players and skips sidelined up to 22" (fun _ ->
               let dst =
                   Array.zeroCreate<System.Numerics.Vector4> PitchControlPack.ComputeVectorCount

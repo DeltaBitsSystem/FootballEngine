@@ -52,7 +52,6 @@
     <Compile Include="StadiumLayoutTests.fs" />
     <Compile Include="Match3DFoundationTests.fs" />
     <Compile Include="Match3DSceneTests.fs" />
-    <Compile Include="Match3DFrameTests.fs" />
     <Compile Include="StadiumGeometryTests.fs" />
     <Compile Include="GoalNetClothTests.fs" />
     <Compile Include="StadiumDetailTests.fs" />

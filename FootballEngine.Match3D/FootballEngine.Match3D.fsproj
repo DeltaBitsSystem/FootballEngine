@@ -41,7 +41,6 @@
         <Compile Include="StadiumSite.fs"/>
         <Compile Include="StadiumGeometry.fs"/>
         <Compile Include="Boards\BoardArt.fs"/>
-        <Compile Include="Frame\FramePlan.fs"/>
         <Compile Include="Gpu\PipelineCache.fs"/>
         <Compile Include="ProceduralScenePass.fs"/>
         <Compile Include="PitchControlPass.fs"/>
@@ -56,7 +55,7 @@
         <Compile Include="Systems\GoalNetPhysics.fs"/>
         <Compile Include="Frame\SceneResources.fs"/>
         <Compile Include="Frame\HudOverlay.fs"/>
-        <Compile Include="Frame\FrameEncoder.fs"/>
+        <Compile Include="Frame\StadiumFrame.fs"/>
         <Compile Include="WebGpuStadiumRenderer.fs"/>
         <Compile Include="StadiumScene.fs"/>
     </ItemGroup>

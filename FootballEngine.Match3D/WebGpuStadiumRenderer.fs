@@ -22,8 +22,8 @@ module private GpuFacade =
 
 open GpuFacade
 
-/// Composes the GPU core, pure scene, systems and frame plan. Everything below this type is testable or GPU-isolated;
-/// this façade only wires lifetimes and encodes the plan into the host's frame, once per presented frame. The host
+/// Composes the GPU core, pure scene, systems and `StadiumFrame`. Everything below this type is testable or GPU-isolated;
+/// this façade only wires lifetimes and runs the frame into the host's encoder, once per presented frame. The host
 /// owns the device, the window and presentation; the renderer draws into the scene target the host hands it.
 [<Sealed>]
 type WebGpuStadiumRenderer
@@ -56,20 +56,11 @@ type WebGpuStadiumRenderer
         // Presets are validated by tests; an invalid one must not cost the player the match view.
         | Error _ -> ViewerQuality.ultra
 
-    let plan =
-        match StadiumFrame.plan with
-        | Ok plan -> plan.Passes |> List.map _.Pass |> Array.ofList
-        | Error error -> invalidOp (Fenix.Engine.Core.FramePlan.describe error)
-
-    // Pass names are resolved once: a union's ToString goes through reflection on every call.
-    let passNames = plan |> Array.map string
-
-
     let owner = new GpuOwner()
     let mutable surfaceWidth = 0u
     let mutable surfaceHeight = 0u
     let mutable resources: SceneResources option = None
-    let mutable targets: RenderTargets option = None
+    let mutable frames: FrameRenderer<StadiumFrameKey, StadiumPicture> option = None
     let mutable hdrOutput: HdrOutputPass option = None
     let mutable hud: HudOverlay option = None
     let mutable pitchControl: PitchControlPass option = None
@@ -106,29 +97,10 @@ type WebGpuStadiumRenderer
     let mutable disposed = false
     let frameRate = FrameRateMeter()
     let mutable frameIndex = 0L
-    // One slot per GPU pass: the shadow pass alone records up to three, and bloom one per mip.
-    let maxTimedPasses = 64
-    let mutable passTimer: GpuPassTimer option = None
-
-    let gpuMs (name: string) =
-        match passTimer with
-        | Some timer -> timer.Latest name
-        | None -> None
-
-    let timeAs (encoder: GpuEncoder) (name: string) =
-        match passTimer with
-        | Some timer -> encoder.TimeAs(timer, name)
-        | None -> ()
 
     let configureSurface (width: uint32) (height: uint32) =
         surfaceWidth <- width
         surfaceHeight <- height
-
-        let struct (sceneWidth, sceneHeight) =
-            ViewerQuality.sceneSize quality (int width) (int height)
-
-        targets.Value.Resize(sceneWidth, sceneHeight) |> ignore
-        hdrOutput.Value.Bind(targets.Value.Output, targets.Value.Depth.Value)
         unwrap (hud.Value.Resize(width, height))
 
     let resize (width: int) (height: int) =
@@ -472,7 +444,6 @@ type WebGpuStadiumRenderer
             invalidOp $"The match viewer asset folder was not found: {assetDirectory}"
 
         let cache = owner.Own(new RenderPipelineCache())
-        passTimer <- GpuPassTimer.TryCreate(gpu, maxTimedPasses) |> Option.map owner.Own
         let capabilities = gpu.Capabilities
 
         let has feature =
@@ -485,19 +456,16 @@ type WebGpuStadiumRenderer
               TextureCompressionBC = has "TextureCompressionBC"
               IndirectFirstInstance = has "IndirectFirstInstance"
               Float32Filterable = has "Float32Filterable"
-              TimestampPeriodNs = passTimer |> Option.map _.NanosecondsPerTick }
+              TimestampPeriodNs =
+                (if capabilities.Timestamps then
+                     Some(float gpu.TimestampPeriod)
+                 else
+                     None) }
 
         let width = uint32 (max 1 initialWidth)
         let height = uint32 (max 1 initialHeight)
         surfaceWidth <- width
         surfaceHeight <- height
-
-        let struct (sceneWidth, sceneHeight) =
-            ViewerQuality.sceneSize quality (int width) (int height)
-
-        let spec = SceneTargets.spec "match3d" sceneWidth sceneHeight (int multisampleCount)
-
-        targets <- Some(owner.Own(RenderTargets.Create(gpu, spec)))
 
         match HdrLighting.validate assets.Lighting with
         | Error error -> invalidArg (nameof assets.Lighting) error
@@ -510,7 +478,7 @@ type WebGpuStadiumRenderer
         hdrOutput <-
             Some(owner.Own(new HdrOutputPass(gpu, targetFormat, BroadcastOutput.settings assets.Lighting quality)))
 
-        hdrOutput.Value.Bind(targets.Value.Output, targets.Value.Depth.Value)
+        let depthFormat = ReversedDepth.format
 
         let inputs: SceneResourceInputs =
             { Environment = assets.Environment
@@ -520,7 +488,7 @@ type WebGpuStadiumRenderer
               BoardLayerCount = BoardLayers.count assets.Boards
               Shadow = assets.Shadow
               Samples = multisampleCount
-              DepthFormat = spec.DepthFormat.Value }
+              DepthFormat = depthFormat }
 
         resources <- Some(owner.Own(unwrap (SceneResources.Create(gpu, cache, inputs))))
         // The pixels now live on the GPU; holding the CPU copy would keep ~110 MB alive for the whole match.
@@ -531,8 +499,17 @@ type WebGpuStadiumRenderer
         hud <- Some(owner.Own(unwrap (HudOverlay.Create(gpu, cache, targetFormat))))
         unwrap (hud.Value.Resize(width, height))
 
-        pitchControl <-
-            Some(owner.Own(unwrap (PitchControlPass.Create(gpu, cache, spec.DepthFormat.Value, multisampleCount))))
+        pitchControl <- Some(owner.Own(unwrap (PitchControlPass.Create(gpu, cache, depthFormat, multisampleCount))))
+
+        let parts: StadiumFrameParts =
+            { Scene = resources.Value
+              Output = hdrOutput.Value
+              Hud = hud.Value
+              PitchControl = pitchControl.Value
+              TargetFormat = targetFormat
+              Samples = int multisampleCount }
+
+        frames <- Some(owner.Own(new FrameRenderer<_, _>(gpu, StadiumFrame.describe parts)))
 
         let stadiumSystem =
             owner.Own(unwrap (StadiumSystem.Create(gpu, assets.Kit, resources.Value.KitInstances)))
@@ -618,76 +595,58 @@ type WebGpuStadiumRenderer
             let sceneUploadMs =
                 Diagnostics.Stopwatch.GetElapsedTime(sceneStarted).TotalMilliseconds
 
-            passTimer |> Option.iter _.BeginFrame()
-            let hudStarted = Diagnostics.Stopwatch.GetTimestamp()
-            timeAs encoder "HudUpdate"
-
             let overlay =
                 reading
                 |> Option.map (fun view ->
                     fun canvas ->
                         PlayReadingOverlay.draw canvas width height frame stats view scene.Camera.ViewProjection)
 
-            hud.Value.Update(
-                encoder,
-                frame,
-                stats,
-                (if showFps || ViewerDiagnostics.profilingHud () then
-                     frameRate.Reading
-                 else
-                     None),
-                faceOf frame,
-                overlay,
-                hudInsets
-            )
+            let performance =
+                if showFps || ViewerDiagnostics.profilingHud () then
+                    frameRate.Reading
+                else
+                    None
 
-            encoder.StopTiming()
+            let face = faceOf frame
 
             if showPitchControl then
                 pitchControl.Value.Update(frame, scene.Camera.ViewProjection, stats.HomeColor, stats.AwayColor)
 
-            let hudUpdateMs = Diagnostics.Stopwatch.GetElapsedTime(hudStarted).TotalMilliseconds
+            let struct (sceneWidth, sceneHeight) = ViewerQuality.sceneSize quality width height
 
-            let encoding: FrameEncoding =
-                { Encoder = encoder
-                  SurfaceView = target
-                  Scene = resources.Value
-                  Targets = targets.Value
-                  Output = hdrOutput.Value
-                  Hud = hud.Value
-                  PitchControl = pitchControl.Value
-                  ShowPitchControl = showPitchControl
-                  ShowHud = ViewerDiagnostics.cameraPin().IsNone
-                  Draws = draws ()
-                  ShowGrassDetail = showGrassDetail
-                  Raining = sun.Rain > 0.0f }
+            let frames = frames.Value
 
-            let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 2)
+            frames.Run(
+                encoder,
+                { Width = width
+                  Height = height
+                  SceneWidth = sceneWidth
+                  SceneHeight = sceneHeight
+                  PitchControl = showPitchControl
+                  Hud = ViewerDiagnostics.cameraPin().IsNone
+                  Output = hdrOutput.Value.Shape },
+                target,
+                { Draws = draws ()
+                  GrassDetail = showGrassDetail
+                  Raining = sun.Rain > 0.0f
+                  UpdateHud =
+                    fun encoder -> hud.Value.Update(encoder, frame, stats, performance, face, overlay, hudInsets) }
+            )
 
-            passTimings[0] <-
-                { Name = "SceneUpload"
-                  GpuMs = None
-                  CpuMs = sceneUploadMs }
+            // GPU times are read back asynchronously, so they describe a frame two or three presents ago.
+            let passTimings =
+                Array.init (frames.Stages.Count + 1) (fun index ->
+                    if index = 0 then
+                        { Name = "upload"
+                          GpuMs = None
+                          CpuMs = sceneUploadMs }
+                    else
+                        let stage = frames.Stages[index - 1]
 
-            passTimings[1] <-
-                { Name = "HudUpdate"
-                  GpuMs = gpuMs "HudUpdate"
-                  CpuMs = hudUpdateMs }
+                        { Name = stage.Name
+                          GpuMs = ValueOption.toOption stage.GpuMs
+                          CpuMs = stage.CpuMs })
 
-            for i = 0 to plan.Length - 1 do
-                let t0 = Diagnostics.Stopwatch.GetTimestamp()
-                timeAs encoder passNames[i]
-                FrameEncoder.encode encoding plan[i]
-                encoder.StopTiming()
-                let passMs = Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds
-
-                // GPU times are read back asynchronously, so they describe a frame two or three presents ago.
-                passTimings[i + 2] <-
-                    { Name = passNames[i]
-                      GpuMs = gpuMs passNames[i]
-                      CpuMs = passMs }
-
-            passTimer |> Option.iter (fun timer -> timer.Resolve encoder)
             gpu.Poll(false)
 
             let cpuFrameMs =
@@ -703,7 +662,7 @@ type WebGpuStadiumRenderer
                       Height = int surfaceHeight
                       FrameIntervalMs = interval
                       CpuFrameMs = cpuFrameMs
-                      GpuTotalMs = passTimer |> Option.bind _.LatestTotal
+                      GpuTotalMs = frames.GpuMs
                       Passes = passTimings }
             | None ->
                 Diagnostics.Trace.WriteLine(

@@ -133,8 +133,9 @@ Deviations from the design above, deliberately:
 How to add things now:
 - New scene content (procedural stadium, crowd): an `IViewerSystem` from `ViewerSystems`, listed in the façade's
   `systems` in submission order.
-- New pass (night lights, weather): a `FramePass` case + `PassIo` entry in `FramePlan.stadium` (validated by tests)
-  and its body in `FrameEncoder.encode`.
+- New pass (night lights, weather): an entry in `StadiumFrame.describe` that names what it reads and writes. Fenix's
+  `FrameGraph` replaced this project's `FramePlan`, `RenderTargets` and `FrameEncoder`: it rejects a frame out of
+  order, makes the textures, decides which are stored and times every stage.
 - New per-frame data: a `SceneFrame` field from `SceneBuilder`, and a named offset in `UniformLayout` (checked against
   `CameraUniform.wgsl`).
 

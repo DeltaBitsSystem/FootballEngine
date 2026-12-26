@@ -136,6 +136,12 @@ type HudOverlay
 
     member _.UploadBytes = 0L
 
+    /// The picture `Update` draws; replaced by `Resize`.
+    member _.Image =
+        match texture with
+        | Some image -> image
+        | None -> invalidOp "The match HUD has no size yet."
+
     member _.Resize(width: uint32, height: uint32) : Result<unit, GpuError> =
         Gpu.attempt (fun () ->
             releaseTarget ()
