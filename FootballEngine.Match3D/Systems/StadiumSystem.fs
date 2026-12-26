@@ -3,6 +3,7 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open Fenix.Gpu
+open Fenix.Engine.Core
 
 /// The procedural home ground: the kit mesh is uploaded once, the generated stands and instance table are replaced
 /// whenever the identity changes, and every frame each cluster picks its level of detail from the camera.
@@ -14,7 +15,8 @@ type StadiumSystem
         kit: StadiumKitData,
         kitMesh: GpuMesh,
         crowdMesh: GpuMesh,
-        crowdData: CrowdMesh.CrowdMeshData,
+        people: StandLevels,
+        seats: StandLevels,
         instances: GpuBuffer,
         seatPiece: int
     ) =
@@ -52,15 +54,18 @@ type StadiumSystem
             match CrowdMesh.load crowdPath with
             | Error message -> Error(CreationFailed(message, ""))
             | Ok crowdData ->
-                ViewerSystems.uploadMesh gpu ("stadium kit", kit.Vertices, kit.Indices)
+                let people, crowdIndices = StandDetail.people crowdData
+                let seats, kitIndices = StandDetail.seats kit seatPiece
+
+                ViewerSystems.uploadMesh gpu ("stadium kit", kit.Vertices, kitIndices)
                 |> Result.bind (fun mesh ->
                     match mesh with
                     | Some mesh ->
-                        ViewerSystems.uploadMesh gpu ("stadium crowd", crowdData.Vertices, crowdData.Indices)
+                        ViewerSystems.uploadMesh gpu ("stadium crowd", crowdData.Vertices, crowdIndices)
                         |> Result.bind (fun crowd ->
                             match crowd with
                             | Some crowd ->
-                                Ok(new StadiumSystem(gpu, kit, mesh, crowd, crowdData, instances, seatPiece))
+                                Ok(new StadiumSystem(gpu, kit, mesh, crowd, people, seats, instances, seatPiece))
                             | None ->
                                 (mesh.Vertices :> IDisposable).Dispose()
                                 (mesh.Indices :> IDisposable).Dispose()
@@ -118,7 +123,12 @@ type StadiumSystem
                 StadiumGeometry.collectBatches
                     kit
                     current
-                    seatPiece
+                    (ValueSome
+                        { SeatPiece = seatPiece
+                          Seats = seats
+                          People = people
+                          PixelsPerMetre =
+                            DetailLevel.pixelsPerMetre scene.Camera.PictureHeight scene.Camera.FieldOfView 1.0f })
                     scene.Camera.Position
                     scene.Camera.ViewProjection
                     kitScratch
@@ -131,27 +141,24 @@ type StadiumSystem
                 // Pre-partitioned occupied crowd draws: zero empty seats and zero mismatched variants reach the GPU.
                 for i = 0 to crowdScratch.Count - 1 do
                     let batch = crowdScratch[i]
-                    let variant = crowdData.Variants[batch.Variant]
+                    let range = people.Ranges[batch.Lod][batch.Variant]
 
-                    let first, count =
-                        if batch.Lod = 0 then variant.Lod0First, variant.Lod0Count
-                        elif batch.Lod = 1 then variant.Lod1First, variant.Lod1Count
-                        else variant.Lod2First, variant.Lod2Count
-
-                    if count > 0u then
-                        opaqueScratch.Add
-                            { Mesh = crowdMesh
-                              FirstIndex = first
-                              IndexCount = count
-                              FirstInstance = batch.FirstInstance
-                              InstanceCount = batch.InstanceCount
-                              Shadow = NoShadow
-                              Layer = SceneLayer }
+                    opaqueScratch.Add
+                        { Mesh = crowdMesh
+                          FirstIndex = range.First
+                          IndexCount = range.Count
+                          FirstInstance = batch.FirstInstance
+                          InstanceCount = batch.InstanceCount
+                          Shadow = NoShadow
+                          Layer = SceneLayer }
 
                 for i = 0 to kitScratch.Count - 1 do
                     let batch = kitScratch[i]
 
-                    if batch.Piece <> goalNetPiece then
+                    if batch.Piece = seatPiece then
+                        let range = seats.Ranges[batch.Lod][0]
+                        opaqueScratch.Add(kitDraw range batch NoShadow SceneLayer)
+                    elif batch.Piece <> goalNetPiece then
                         let lod = kit.Pieces[batch.Piece].Lods[batch.Lod]
 
                         if lod.Opaque.Count > 0u then

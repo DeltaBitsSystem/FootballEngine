@@ -63,6 +63,8 @@ const CROWD_FLOOR_LIGHT: f32 = 0.30;
 // The relief is painted for the player's full mesh. On a reduced neck the hollow over a collarbone faced away from all
 // light and read as a grey hole.
 const CROWD_RELIEF: f32 = 0.3;
+// Metres a pixel covers from which a spectator, by then under sixty pixels tall, is lit as plain cloth.
+const CROWD_MATTE: f32 = 0.02;
 const FOLD_OCCLUSION: f32 = 8.0;
 const RIB_FADE_START = 0.11;
 const RIB_FADE_END = 0.20;
@@ -915,6 +917,12 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     let duvdy = dpdy(input.uv);
     let dBindDx = dpdx(input.bind);
     let dBindDy = dpdy(input.bind);
+    if input.textured == 2u && max(length(dpdxWorld), length(dpdyWorld)) > CROWD_MATTE {
+        let texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+        let dressed = crowdDress(texel, input.surface, input.official, input.tint, input.run);
+        let ao = mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y));
+        return vec4<f32>(shadeMatte(dressed.rgb * mix(1.0, ao, 0.35), normal, input.world, ao, sunlightVisibility(input.world, normal)), dressed.a);
+    }
     if input.textured != 0u {
         let texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
         var albedo: vec4<f32>;

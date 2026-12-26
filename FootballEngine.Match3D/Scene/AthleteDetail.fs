@@ -1,6 +1,5 @@
 namespace FootballEngine.Client.Match3D
 
-open System
 open System.Numerics
 open Fenix.Engine.Core
 
@@ -20,20 +19,6 @@ module AthleteDetail =
     let private bodyCentre = 0.9f
     let private bodyRadius = 1.7f
 
-    let pixelsPerMetre (camera: CameraState) distance =
-        float32 camera.PictureHeight
-        / (2.0f * MathF.Tan(camera.FieldOfView * 0.5f) * max distance camera.NearPlane)
-
-    /// The coarsest of `errors` (ascending, in metres) that stays within a pixel at this scale.
-    let level (errors: float32[]) scale =
-        let mutable chosen = 0
-
-        for index in 1 .. errors.Length - 1 do
-            if errors[index] * scale <= allowedPixels then
-                chosen <- index
-
-        chosen
-
     let choose (errors: float32[]) (camera: CameraState) (frustum: Frustum) (root: Matrix4x4) =
         let centre = root.Translation + Vector3(0.0f, bodyCentre, 0.0f)
 
@@ -41,6 +26,9 @@ module AthleteDetail =
             absent
         elif Frustum.intersectsSphere centre bodyRadius frustum then
             let nearest = Vector3.Distance(centre, camera.Position) - bodyRadius
-            level errors (pixelsPerMetre camera nearest)
+            let distance = max nearest camera.NearPlane
+
+            DetailLevel.pixelsPerMetre camera.PictureHeight camera.FieldOfView distance
+            |> DetailLevel.choose allowedPixels errors
         else
             unseen

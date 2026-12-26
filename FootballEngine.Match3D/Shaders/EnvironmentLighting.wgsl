@@ -1,5 +1,17 @@
 fn environmentUv(direction: vec3<f32>) -> vec2<f32> {
-    return vec2<f32>(atan2(direction.z, direction.x) / 6.28318530718 + 0.5, acos(clamp(direction.y, -1.0, 1.0)) / 3.14159265359);
+    // Polynomials within a third of a milliradian: every lit pixel asks two or three times, and the exact functions
+    // cost more than reading the map.
+    let side = abs(direction.xz);
+    let t = min(side.x, side.y) / max(max(side.x, side.y), 0.000001);
+    let q = t * t;
+    var azimuth = ((-0.0464964749 * q + 0.15931422) * q - 0.327622764) * q * t + t;
+    azimuth = select(azimuth, 1.57079632679 - azimuth, side.y > side.x);
+    azimuth = select(azimuth, 3.14159265359 - azimuth, direction.x < 0.0);
+    azimuth = select(azimuth, -azimuth, direction.z < 0.0);
+    let height = min(abs(direction.y), 1.0);
+    var polar = sqrt(1.0 - height) * (1.5707288 + height * (-0.2121144 + height * (0.0742610 - 0.0187293 * height)));
+    polar = select(polar, 3.14159265359 - polar, direction.y < 0.0);
+    return vec2<f32>(azimuth / 6.28318530718 + 0.5, polar / 3.14159265359);
 }
 
 // The environment's ground is all turf; inside a ground, downward faces also see concrete, seats and stands,
@@ -140,7 +152,35 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     // Cavity AO attenuates diffuse light; grazing reflections need view/roughness-aware specular occlusion.
     let specularOcclusion = clamp(pow(nv + ao, exp2(-16.0 * filteredRoughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
     var colour = direct + (diffuseIbl * ao + specularIbl * specularOcclusion) * camera.sunAndEnvironment.w;
-    // Subtle stadium aerial perspective separates far stands and upper roofs from foreground players.
+    return hazed(colour, world, view, bowl);
+}
+
+// Share of the light a rough cloth throws back as a highlight, seen from the front.
+const MATTE_SHEEN: f32 = 0.025;
+
+// `shadeMaterial` for cloth and skin too small in the picture to show a highlight's shape.
+fn shadeMatte(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, ao: f32, visibility: f32) -> vec3<f32> {
+    let light = camera.sunAndEnvironment.xyz;
+    let nl = max(dot(normal, light), 0.0);
+    let reflected = base * (1.0 - MATTE_SHEEN) + MATTE_SHEEN;
+    var direct = nl * visibility;
+    if camera.weather.x > 0.5 {
+        var lamps = FAR_LAMPS;
+        let reach = lampReach(world);
+        for (var index = 0; index < 3; index += 1) {
+            direct += max(dot(normal, lamps[index]), 0.0) * reach;
+        }
+    }
+    let sky = groundBounce(environmentLight(normal, 6), clamp(-normal.y, 0.0, 1.0), OPEN_NEUTRAL, 1.0);
+    let sunlit = visibility * smoothstep(0.0, 0.25, nl);
+    let fill = mix(sky, vec3<f32>(dot(sky, LUMINANCE)), SHADE_NEUTRAL * (1.0 - sunlit)) * mix(SHADE_GAIN, 1.0, visibility);
+    let colour = reflected * (direct * camera.sunRadiance.rgb / 3.14159265359 + fill * ao * camera.sunAndEnvironment.w);
+    return hazed(colour, world, normalize(camera.position.xyz - world), OPEN_AIR);
+}
+
+// Subtle stadium aerial perspective separates far stands and upper roofs from foreground players.
+fn hazed(lit: vec3<f32>, world: vec3<f32>, view: vec3<f32>, bowl: f32) -> vec3<f32> {
+    var colour = lit;
     let dist = length(camera.position.xyz - world);
     let haze = smoothstep(48.0, 240.0, dist) * mix(0.06, 0.14, bowl);
     if haze > 0.001 {

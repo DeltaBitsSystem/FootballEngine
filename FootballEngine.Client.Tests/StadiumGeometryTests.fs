@@ -177,6 +177,84 @@ let tests =
               Expect.isTrue
                   (near |> Array.exists (fun batch -> batch.Lod < 2))
                   "the pitch-level camera refines nearby kit")
+          testCase "the stands draw every seat and person once, coarser as they shrink in the picture" (fun _ ->
+              let kit = kit ()
+              let build = built giant
+              let seat = (StadiumKit.pieceIndex kit "seat").Value
+
+              let people =
+                  match
+                      CrowdMesh.load (Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "crowd.bin"))
+                  with
+                  | Ok crowd -> fst (StandDetail.people crowd)
+                  | Error message -> failtest message
+
+              let seats = fst (StandDetail.seats kit seat)
+
+              for levels in [ people; seats ] do
+                  Expect.equal levels.Ranges.Length levels.Errors.Length "a mesh for each error"
+
+                  for (finerError, finer), (coarserError, coarser) in
+                      Array.zip levels.Errors levels.Ranges |> Array.pairwise do
+                      Expect.isGreaterThan coarserError finerError "errors ascend"
+
+                      for kind in 0 .. finer.Length - 1 do
+                          Expect.isGreaterThan coarser[kind].Count 0u "nobody vanishes"
+                          Expect.isLessThan coarser[kind].Count finer[kind].Count "each step is lighter"
+
+              let drawn pixelsPerMetre =
+                  let kitOut, crowdOut = ResizeArray<KitBatch>(), ResizeArray<CrowdBatch>()
+
+                  let view =
+                      { SeatPiece = seat
+                        Seats = seats
+                        People = people
+                        PixelsPerMetre = pixelsPerMetre }
+
+                  StadiumGeometry.collectBatches
+                      kit
+                      build
+                      (ValueSome view)
+                      (Vector3(0.0f, 20.0f, 40.0f))
+                      everything
+                      kitOut
+                      crowdOut
+
+                  let seatBatches =
+                      kitOut |> Seq.filter (fun batch -> batch.Piece = seat) |> Array.ofSeq
+
+                  let mutable triangles = 0L
+
+                  for batch in crowdOut do
+                      let range = people.Ranges[batch.Lod][batch.Variant]
+                      triangles <- triangles + int64 (range.Count / 3u) * int64 batch.InstanceCount
+
+                  for batch in seatBatches do
+                      let range = seats.Ranges[batch.Lod][0]
+                      triangles <- triangles + int64 (range.Count / 3u) * int64 batch.InstanceCount
+
+                  let covered =
+                      [| for batch in seatBatches do
+                             yield! [| batch.FirstInstance .. batch.FirstInstance + batch.InstanceCount - 1u |] |]
+
+                  let seated =
+                      [| for batch in crowdOut do
+                             yield! [| batch.FirstInstance .. batch.FirstInstance + batch.InstanceCount - 1u |] |]
+
+                  covered, seated, triangles
+
+              let taken = build.Clusters |> Array.sumBy (fun cluster -> Array.sum cluster.Crowd)
+
+              let results = [ 4000.0f; 2000.0f; 500.0f ] |> List.map drawn
+
+              for covered, seated, _ in results do
+                  Expect.equal covered.Length build.SeatCount "every seat"
+                  Expect.equal (Array.distinct covered).Length build.SeatCount "no seat twice"
+                  Expect.equal seated.Length taken "every person"
+                  Expect.equal (Array.distinct seated).Length taken "nobody twice"
+
+              for (_, _, larger), (_, _, smaller) in List.pairwise results do
+                  Expect.isLessThan smaller larger "a smaller picture asks for fewer triangles")
           testCase "clusters behind the broadcast lens are culled, the stand in front is kept" (fun _ ->
               let kit = kit ()
               let build = built giant

@@ -33,6 +33,16 @@ type CrowdBatch =
       FirstInstance: uint32
       InstanceCount: uint32 }
 
+/// How the seats and the people in them pick their levels in one picture.
+type StandView =
+    {
+        SeatPiece: int
+        Seats: StandLevels
+        People: StandLevels
+        /// Pixels a metre covers one metre away.
+        PixelsPerMetre: float32
+    }
+
 type StadiumBuild =
     {
         Layout: StadiumLayout.Layout
@@ -611,12 +621,86 @@ module StadiumGeometry =
     let inline private planeOk (p: Vector4) (c: Vector3) (negR: float32) =
         p.X * c.X + p.Y * c.Y + p.Z * c.Z + p.W >= negR
 
+    let private addKit (out: ResizeArray<KitBatch>) piece lod first count =
+        if count > 0 then
+            let mutable merged = false
+
+            if out.Count > 0 then
+                let last = out[out.Count - 1]
+
+                if
+                    last.Piece = piece
+                    && last.Lod = lod
+                    && int (last.FirstInstance + last.InstanceCount) = first
+                then
+                    out[out.Count - 1] <-
+                        { last with
+                            InstanceCount = last.InstanceCount + uint32 count }
+
+                    merged <- true
+
+            if not merged then
+                out.Add
+                    { Piece = piece
+                      Lod = lod
+                      FirstInstance = uint32 first
+                      InstanceCount = uint32 count }
+
+    /// The people of a block, and the seats: those under somebody more coarsely than the empty ones, which come last.
+    let private addStand
+        (stands: StandView)
+        (cluster: StadiumCluster)
+        distance
+        (kitOut: ResizeArray<KitBatch>)
+        (crowdOut: ResizeArray<CrowdBatch>)
+        =
+        let scale = stands.PixelsPerMetre / MathF.Max(distance, 0.1f)
+        let lod = StandDetail.level stands.People scale
+
+        let add variant first count =
+            if count > 0 then
+                crowdOut.Add
+                    { Variant = variant
+                      Lod = lod
+                      FirstInstance = uint32 first
+                      InstanceCount = uint32 count }
+
+        let mutable seated = 0
+        let mutable standing = 0
+
+        for person = 0 to crowdPeople - 1 do
+            if person < firstStanding then
+                seated <- seated + cluster.Crowd[person]
+            else
+                standing <- standing + cluster.Crowd[person]
+
+        if StandDetail.isSilhouette stands.People lod then
+            add 0 cluster.FirstInstance seated
+            add firstStanding (cluster.FirstInstance + seated) standing
+        else
+            let mutable first = cluster.FirstInstance
+
+            for person = 0 to crowdPeople - 1 do
+                add person first cluster.Crowd[person]
+                first <- first + cluster.Crowd[person]
+
+        let taken = seated + standing
+
+        addKit kitOut cluster.Piece (StandDetail.levelUnderPerson stands.Seats scale) cluster.FirstInstance taken
+
+        addKit
+            kitOut
+            cluster.Piece
+            (StandDetail.level stands.Seats scale)
+            (cluster.FirstInstance + taken)
+            (cluster.InstanceCount - taken)
+
     /// Zero-allocation frustum cull and LOD batching into caller-owned scratch buffers.
     /// Seat clusters also emit pre-partitioned crowd draws with zero discarded instances.
     let collectBatches
         (kit: StadiumKitData)
         (build: StadiumBuild)
-        (seatPiece: int)
+        (stands: StandView voption)
         (eye: Vector3)
         (viewProjection: Matrix4x4)
         (kitOut: ResizeArray<KitBatch>)
@@ -654,60 +738,17 @@ module StadiumGeometry =
                 && planeOk p5 c negR
             then
                 let distance = MathF.Max(0.0f, Vector3.Distance(eye, c) - cluster.Radius)
-                let lod = lodFor pieces[cluster.Piece] distance
 
-                if kitOut.Count > 0 then
-                    let last = kitOut[kitOut.Count - 1]
-
-                    if
-                        last.Piece = cluster.Piece
-                        && last.Lod = lod
-                        && int (last.FirstInstance + last.InstanceCount) = cluster.FirstInstance
-                    then
-                        kitOut[kitOut.Count - 1] <-
-                            { last with
-                                InstanceCount = last.InstanceCount + uint32 cluster.InstanceCount }
-                    else
-                        kitOut.Add
-                            { Piece = cluster.Piece
-                              Lod = lod
-                              FirstInstance = uint32 cluster.FirstInstance
-                              InstanceCount = uint32 cluster.InstanceCount }
-                else
-                    kitOut.Add
-                        { Piece = cluster.Piece
-                          Lod = lod
-                          FirstInstance = uint32 cluster.FirstInstance
-                          InstanceCount = uint32 cluster.InstanceCount }
-
-                if cluster.Piece = seatPiece then
-                    let add variant first count =
-                        if count > 0 then
-                            crowdOut.Add
-                                { Variant = variant
-                                  Lod = lod
-                                  FirstInstance = uint32 first
-                                  InstanceCount = uint32 count }
-
-                    if lod >= 2 then
-                        // Far away one seated silhouette reads like another: two draws a block instead of eight.
-                        let mutable seated = 0
-                        let mutable standing = 0
-
-                        for person = 0 to crowdPeople - 1 do
-                            if person < firstStanding then
-                                seated <- seated + cluster.Crowd[person]
-                            else
-                                standing <- standing + cluster.Crowd[person]
-
-                        add 0 cluster.FirstInstance seated
-                        add firstStanding (cluster.FirstInstance + seated) standing
-                    else
-                        let mutable first = cluster.FirstInstance
-
-                        for person = 0 to crowdPeople - 1 do
-                            add person first cluster.Crowd[person]
-                            first <- first + cluster.Crowd[person]
+                match stands with
+                | ValueSome stands when stands.SeatPiece = cluster.Piece ->
+                    addStand stands cluster distance kitOut crowdOut
+                | _ ->
+                    addKit
+                        kitOut
+                        cluster.Piece
+                        (lodFor pieces[cluster.Piece] distance)
+                        cluster.FirstInstance
+                        cluster.InstanceCount
 
     /// Clusters outside the view are skipped: the broadcast gantry sits above the main stand, whose nearest seats
     /// would otherwise be drawn at full detail behind the lens. Consecutive visible clusters of one piece at one
@@ -715,7 +756,7 @@ module StadiumGeometry =
     let batches (kit: StadiumKitData) (build: StadiumBuild) (eye: Vector3) (viewProjection: Matrix4x4) : KitBatch[] =
         let kitOut = ResizeArray<KitBatch>()
         let crowdOut = ResizeArray<CrowdBatch>()
-        collectBatches kit build -1 eye viewProjection kitOut crowdOut
+        collectBatches kit build ValueNone eye viewProjection kitOut crowdOut
         kitOut.ToArray()
 
     /// The static shadow cache renders once, so every instance uses one coarse level: shadows of a 0.8 m seat need
