@@ -133,6 +133,12 @@ module SettingsView =
             | ViewerQualityTier.High -> tr TranslationKey.SettingsQualityHigh
             | ViewerQualityTier.Ultra -> tr TranslationKey.SettingsQualityUltra
 
+        let frameRateName rate =
+            match rate with
+            | FrameRate.Monitor -> tr TranslationKey.SettingsFrameRateMonitor
+            | FrameRate.Capped framesPerSecond -> string framesPerSecond
+            | FrameRate.Unlimited -> tr TranslationKey.SettingsFrameRateUnlimited
+
         section
             IconKind.BallFootball
             (tr TranslationKey.SettingsMatch)
@@ -157,7 +163,15 @@ module SettingsView =
                       "quality"
                       (ViewerQualityTier.all |> List.map (fun tier -> qualityName tier, tier))
                       view.ViewerQuality
-                      (fun tier -> update (fun current -> { current with ViewerQuality = tier }))) ]
+                      (fun tier -> update (fun current -> { current with ViewerQuality = tier })))
+              row
+                  (tr TranslationKey.SettingsFrameRate)
+                  (tr TranslationKey.SettingsFrameRateHint)
+                  (choice
+                      "frameRate"
+                      (FrameRate.all |> List.map (fun rate -> frameRateName rate, rate))
+                      view.FrameRate
+                      (fun rate -> update (fun current -> { current with FrameRate = rate }))) ]
 
     // ---- Sound ----
 

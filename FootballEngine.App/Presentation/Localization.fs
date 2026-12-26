@@ -1303,6 +1303,10 @@ type TranslationKey =
     | SettingsQualityMedium
     | SettingsQualityHigh
     | SettingsQualityUltra
+    | SettingsFrameRate
+    | SettingsFrameRateHint
+    | SettingsFrameRateMonitor
+    | SettingsFrameRateUnlimited
     | SettingsSound
     | SettingsSoundVolume
     | SettingsSoundVolumeHint
@@ -3097,6 +3101,12 @@ module Localization =
           TranslationKey.SettingsQualityMedium, "Media", "Medium"
           TranslationKey.SettingsQualityHigh, "Alta", "High"
           TranslationKey.SettingsQualityUltra, "Ultra", "Ultra"
+          TranslationKey.SettingsFrameRate, "Cuadros por segundo", "Frames per second"
+          TranslationKey.SettingsFrameRateHint,
+          "Cuántos dibuja el partido. Con un límite, la placa de video trabaja menos y calienta menos.",
+          "How many the match draws. With a limit the graphics card works less and runs cooler."
+          TranslationKey.SettingsFrameRateMonitor, "Los del monitor", "Match the monitor"
+          TranslationKey.SettingsFrameRateUnlimited, "Sin límite", "No limit"
           TranslationKey.SettingsSound, "Sonido", "Sound"
           TranslationKey.SettingsSoundVolume, "Volumen", "Volume"
           TranslationKey.SettingsSoundVolumeHint,

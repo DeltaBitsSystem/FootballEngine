@@ -144,7 +144,8 @@ let tests =
                         HighContrast = true }
                     MatchView =
                       { HighlightFilter = FootballEngine.Settings.All
-                        ViewerQuality = ViewerQualityTier.Medium }
+                        ViewerQuality = ViewerQualityTier.Medium
+                        FrameRate = FrameRate.Capped 144 }
                     Sound = { Volume = 0.25; Crowd = 0.0 }
                     Lessons = { Enabled = false; Read = [ "home" ] }
                     Data =
@@ -156,7 +157,7 @@ let tests =
 
           test "a preference this build cannot use takes its default and leaves the others alone" {
               let json =
-                  """{ "accent": "red", "uiScale": 40, "language": "en", "viewerQuality": "Cinema", "activeMods": ["one"] }"""
+                  """{ "accent": "red", "uiScale": 40, "language": "en", "viewerQuality": "Cinema", "frameRate": "Capped 7", "activeMods": ["one"] }"""
 
               match GlobalSettings.fromJson json with
               | Error error -> failtestf "one bad preference must not discard the file: %s" error
@@ -168,6 +169,11 @@ let tests =
                       read.MatchView.ViewerQuality
                       GlobalSettings.defaults.MatchView.ViewerQuality
                       "unknown quality"
+
+                  Expect.equal
+                      read.MatchView.FrameRate
+                      GlobalSettings.defaults.MatchView.FrameRate
+                      "not a rate on offer"
 
                   Expect.equal read.Appearance.Language "en" "the language is kept"
                   Expect.equal read.Data.ActiveMods [ "one" ] "the mods are kept"

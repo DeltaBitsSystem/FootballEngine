@@ -4,6 +4,7 @@ open System
 open System.IO
 open Fenix.Desktop
 open Fenix.Elmish
+open Fenix.Gpu
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
@@ -83,6 +84,17 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
     scene.SetShowPitchControl state.Match.ShowPitchControl
     scene.SetHudInsets insets
     scene.SetVolume(state.Settings.Sound.Volume, state.Settings.Sound.Crowd)
+
+/// The pages follow the monitor; only a match on screen draws as fast as the player asked for.
+let private presentation (state: State) : FramePresentation =
+    match state.Match.Live, state.Navigation.Current, state.Settings.MatchView.FrameRate with
+    | Some _, Route.Match(_, (MatchPhase.Live | MatchPhase.Replay)), FrameRate.Capped framesPerSecond ->
+        { Preference = PresentPreference.LowLatency
+          MaxFramesPerSecond = framesPerSecond }
+    | Some _, Route.Match(_, (MatchPhase.Live | MatchPhase.Replay)), FrameRate.Unlimited ->
+        { Preference = PresentPreference.LowLatency
+          MaxFramesPerSecond = 0 }
+    | _ -> FramePresentation.Default
 
 /// A missing picture only costs the icon, so it never stops the game.
 let private withWindowIcon app =
@@ -318,6 +330,7 @@ let main args =
             Palette.sync ()
             Palette.theme ())
         |> App.withScale (fun state -> float32 state.Settings.Appearance.UiScale)
+        |> App.withPresentation presentation
         |> App.withScene
             (fun gpu ->
                 let scene =

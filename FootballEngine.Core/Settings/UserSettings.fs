@@ -26,6 +26,26 @@ module ViewerQualityTier =
           ViewerQualityTier.High
           ViewerQualityTier.Ultra ]
 
+/// How many frames a second a match draws. Every other page only draws when it changes.
+[<RequireQualifiedAccess>]
+type FrameRate =
+    /// One for each refresh of the monitor.
+    | Monitor
+    | Capped of framesPerSecond: int
+    /// As many as the computer can.
+    | Unlimited
+
+module FrameRate =
+
+    /// The rates offered.
+    let all =
+        [ FrameRate.Monitor
+          FrameRate.Capped 60
+          FrameRate.Capped 120
+          FrameRate.Capped 144
+          FrameRate.Capped 240
+          FrameRate.Unlimited ]
+
 /// How much the world forgives. It never touches the ball or the players: a match is the same football at every level.
 [<RequireQualifiedAccess>]
 type Difficulty =
@@ -50,7 +70,8 @@ type AppearanceSettings =
 
 type MatchViewSettings =
     { HighlightFilter: HighlightFilter
-      ViewerQuality: ViewerQualityTier }
+      ViewerQuality: ViewerQualityTier
+      FrameRate: FrameRate }
 
 type SoundSettings =
     {
@@ -118,7 +139,8 @@ module GlobalSettings =
           MatchView =
             { HighlightFilter = KeyMoments
               // Quality first: cheaper tiers are derived from it.
-              ViewerQuality = ViewerQualityTier.Ultra }
+              ViewerQuality = ViewerQualityTier.Ultra
+              FrameRate = FrameRate.Unlimited }
           Sound = SoundSettings.defaults
           Lessons = { Enabled = true; Read = [] }
           Data = { ActiveMods = []; ModOrder = [] } }
@@ -140,6 +162,7 @@ module GlobalSettings =
         root["highContrast"] <- JsonValue.Create settings.Appearance.HighContrast
         root["highlightFilter"] <- JsonValue.Create(string settings.MatchView.HighlightFilter)
         root["viewerQuality"] <- JsonValue.Create(string settings.MatchView.ViewerQuality)
+        root["frameRate"] <- JsonValue.Create(string settings.MatchView.FrameRate)
         root["soundVolume"] <- JsonValue.Create settings.Sound.Volume
         root["crowdVolume"] <- JsonValue.Create settings.Sound.Crowd
         root["lessons"] <- JsonValue.Create settings.Lessons.Enabled
@@ -201,7 +224,8 @@ module GlobalSettings =
                             |> Option.exists (fun value -> value.ValueKind = JsonValueKind.True) }
                       MatchView =
                         { HighlightFilter = oneOf "highlightFilter" highlightFilters defaults.MatchView.HighlightFilter
-                          ViewerQuality = oneOf "viewerQuality" ViewerQualityTier.all defaults.MatchView.ViewerQuality }
+                          ViewerQuality = oneOf "viewerQuality" ViewerQualityTier.all defaults.MatchView.ViewerQuality
+                          FrameRate = oneOf "frameRate" FrameRate.all defaults.MatchView.FrameRate }
                       Sound =
                         { Volume = numberOf "soundVolume" SoundSettings.levels defaults.Sound.Volume
                           Crowd = numberOf "crowdVolume" SoundSettings.levels defaults.Sound.Crowd }
