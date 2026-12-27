@@ -887,9 +887,11 @@ module ShotsRunner =
                             |> List.choose (fun event ->
                                 match event.Data with
                                 | EventData.PhysicalContact record ->
-                                    record.ActionKind
-                                    |> Option.map (fun kind ->
-                                        $"{secondOf event.Tick} {kind} actor={record.Actor} other={record.Other} ball={record.BallTouched} support={record.SupportAfter}")
+                                    match record.ActionKind with
+                                    | ValueSome kind ->
+                                        Some
+                                            $"{secondOf event.Tick} {kind} actor={record.Actor} other={record.Other} ball={record.BallTouched} support={record.SupportAfter}"
+                                    | ValueNone -> None
                                 | _ -> None)
 
                         File.WriteAllLines(Path.Combine(opts.Dir, "contacts.txt"), lines)

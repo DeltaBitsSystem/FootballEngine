@@ -552,15 +552,21 @@ module TeamAttack =
                     if clear then
                         None
                     else
-                        episode.BlockedSince |> Option.orElse (Some tick)
+                        match episode.BlockedSince with
+                        | Some _ as existing -> existing
+                        | None -> Some tick
                 // A rival must actually hold the closure before a sustained commitment is abandoned.
                 match blocked with
                 | Some since when tick - since >= cfg.CounterHold -> finish ctx world buffer side Countered cause
                 | _ ->
                     let legal (duty: AttackDuty) =
-                        { duty with
-                            Target =
-                                AttackGeometry.legalTarget ctx world side (float duty.Target.X) (float duty.Target.Y) }
+                        let nextTarget =
+                            AttackGeometry.legalTarget ctx world side (float duty.Target.X) (float duty.Target.Y)
+
+                        if nextTarget.X = duty.Target.X && nextTarget.Y = duty.Target.Y then
+                            duty
+                        else
+                            { duty with Target = nextTarget }
 
                     let link, runner, security =
                         legal episode.Link, legal episode.Runner, legal episode.Security
@@ -653,7 +659,8 @@ module TeamAttack =
 
         // 1) Wall pass (1-2): carrier pressed with an angled support teammate and high pitch control on the open
         // diagonal past the presser.
-        let mutable bestWall: CombinationPlay option = None
+        let mutable wallLink = -1
+        let mutable wallTarget = Vec2.create 0.0<meter> 0.0<meter>
 
         if frame.PressCount.[carrierSlot] >= 1 then
             let mutable bestDist = 14.5
@@ -677,24 +684,24 @@ module TeamAttack =
 
                         if returnCtrl >= iCfg.WallPassSpaceThreshold then
                             bestDist <- d
+                            wallLink <- tm
+                            wallTarget <- target
 
-                            bestWall <-
-                                Some
-                                    { Kind = WallPass
-                                      InitiatorSlot = carrierSlot
-                                      LinkSlot = tm
-                                      RunnerSlot = carrierSlot
-                                      RunnerPlayer = team.RosterIds.[carrierSlot]
-                                      Target = target
-                                      StartedAt = tick
-                                      ExpiresAt = expires
-                                      PassSent = false }
-
-        match bestWall with
-        | Some _ -> bestWall
-        | None ->
+        if wallLink >= 0 then
+            Some
+                { Kind = WallPass
+                  InitiatorSlot = carrierSlot
+                  LinkSlot = wallLink
+                  RunnerSlot = carrierSlot
+                  RunnerPlayer = team.RosterIds.[carrierSlot]
+                  Target = wallTarget
+                  StartedAt = tick
+                  ExpiresAt = expires
+                  PassSent = false }
+        else
             // 2) Pin & Overlap: wide carrier cuts inside to pin the fullback while a flank partner overlaps outside.
-            let mutable bestOverlap: CombinationPlay option = None
+            let mutable overlapRunner = -1
+            let mutable overlapTarget = Vec2.create 0.0<meter> 0.0<meter>
 
             if abs cy >= 16.0 && cx * dir > -5.0 then
                 let sideSign = if cy >= 0.0 then 1.0 else -1.0
@@ -719,24 +726,25 @@ module TeamAttack =
 
                             if ctrl > bestRunnerScore then
                                 bestRunnerScore <- ctrl
+                                overlapRunner <- tm
+                                overlapTarget <- target
 
-                                bestOverlap <-
-                                    Some
-                                        { Kind = PinOverlap
-                                          InitiatorSlot = carrierSlot
-                                          LinkSlot = carrierSlot
-                                          RunnerSlot = tm
-                                          RunnerPlayer = team.RosterIds.[tm]
-                                          Target = target
-                                          StartedAt = tick
-                                          ExpiresAt = expires
-                                          PassSent = false }
-
-            match bestOverlap with
-            | Some _ -> bestOverlap
-            | None ->
+            if overlapRunner >= 0 then
+                Some
+                    { Kind = PinOverlap
+                      InitiatorSlot = carrierSlot
+                      LinkSlot = carrierSlot
+                      RunnerSlot = overlapRunner
+                      RunnerPlayer = team.RosterIds.[overlapRunner]
+                      Target = overlapTarget
+                      StartedAt = tick
+                      ExpiresAt = expires
+                      PassSent = false }
+            else
                 // 3) Third-Man Layoff: forward pivot link B plus a third runner C attacking the pocket ahead of B.
-                let mutable bestThird: CombinationPlay option = None
+                let mutable thirdPivot = -1
+                let mutable thirdRunner = -1
+                let mutable thirdTarget = Vec2.create 0.0<meter> 0.0<meter>
                 let mutable bestCtrl = iCfg.ThirdManSpaceThreshold
 
                 for pivot in active do
@@ -768,20 +776,23 @@ module TeamAttack =
 
                                         if ctrl > bestCtrl then
                                             bestCtrl <- ctrl
+                                            thirdPivot <- pivot
+                                            thirdRunner <- runner
+                                            thirdTarget <- target
 
-                                            bestThird <-
-                                                Some
-                                                    { Kind = ThirdManLayoff
-                                                      InitiatorSlot = carrierSlot
-                                                      LinkSlot = pivot
-                                                      RunnerSlot = runner
-                                                      RunnerPlayer = team.RosterIds.[runner]
-                                                      Target = target
-                                                      StartedAt = tick
-                                                      ExpiresAt = expires
-                                                      PassSent = false }
-
-                bestThird
+                if thirdRunner >= 0 then
+                    Some
+                        { Kind = ThirdManLayoff
+                          InitiatorSlot = carrierSlot
+                          LinkSlot = thirdPivot
+                          RunnerSlot = thirdRunner
+                          RunnerPlayer = team.RosterIds.[thirdRunner]
+                          Target = thirdTarget
+                          StartedAt = tick
+                          ExpiresAt = expires
+                          PassSent = false }
+                else
+                    None
 
     let private updateCombination (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
         let team = MatchWorld.team world side
@@ -793,8 +804,8 @@ module TeamAttack =
             | ValueSome(struct (cSide, cSlot, _)) when
                 cSide = side && team.Frame.SlotRoles.[cSlot] <> SlotRole.Goalkeeper
                 ->
-                Some cSlot
-            | _ -> None
+                cSlot
+            | _ -> -1
 
         // The episode is the team's plan and owns the duties of its three participants; a combination is the play a
         // carrier makes without one. Both armed at once would steer a runner to one point while the passer is
@@ -802,7 +813,6 @@ module TeamAttack =
         if state.Episode.IsSome then
             state.Combination <- None
         else
-
             match state.Combination with
             | Some combo ->
                 let lostPossession =
@@ -813,18 +823,15 @@ module TeamAttack =
 
                 if tick >= combo.ExpiresAt || lostPossession then
                     state.Combination <- None
-                else
-                    match ownCarrier with
-                    | Some cSlot when cSlot = combo.LinkSlot && combo.LinkSlot <> combo.InitiatorSlot ->
+                elif ownCarrier >= 0 then
+                    if ownCarrier = combo.LinkSlot && combo.LinkSlot <> combo.InitiatorSlot then
                         combo.PassSent <- true
-                    | Some cSlot when cSlot = combo.RunnerSlot && (combo.PassSent || combo.Kind = PinOverlap) ->
+                    elif ownCarrier = combo.RunnerSlot && (combo.PassSent || combo.Kind = PinOverlap) then
                         // Combination completed: runner received the return/layoff.
                         state.Combination <- None
-                    | _ -> ()
             | None ->
-                match ownCarrier with
-                | Some cSlot -> state.Combination <- tryArmCombination ctx world side cSlot tick
-                | None -> ()
+                if ownCarrier >= 0 then
+                    state.Combination <- tryArmCombination ctx world side ownCarrier tick
 
     let step: SystemStep =
         fun ctx rng world buffer ->

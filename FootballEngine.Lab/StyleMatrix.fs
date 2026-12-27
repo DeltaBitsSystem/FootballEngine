@@ -950,10 +950,10 @@ module StyleMatrix =
                             cause <- "ball out"
                     | EventData.PhysicalContact record when record.BallTouched ->
                         match owner, sideOf record.Actor, record.ActionKind with
-                        | Some o, ValueSome s, Some ContactActionKind.ContactStandingTackle
-                        | Some o, ValueSome s, Some ContactActionKind.ContactSlidingTackle when s <> o ->
+                        | Some o, ValueSome s, ValueSome ContactActionKind.ContactStandingTackle
+                        | Some o, ValueSome s, ValueSome ContactActionKind.ContactSlidingTackle when s <> o ->
                             cause <- "tackle"
-                        | Some o, ValueSome s, Some ContactActionKind.ContactTrap when
+                        | Some o, ValueSome s, ValueSome ContactActionKind.ContactTrap when
                             s = o && record.ControlAfter.Kind = ContactControlKind.UncontrolledBall
                             ->
                             cause <- "first touch lost"

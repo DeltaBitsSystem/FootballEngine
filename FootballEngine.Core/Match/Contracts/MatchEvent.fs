@@ -426,6 +426,11 @@ module MatchEvent =
 
         fnv h tag
 
+    let private hashPlayerVOption (h: uint64) (p: PlayerId voption) =
+        match p with
+        | ValueNone -> fnv h 0UL
+        | ValueSome player -> hashPlayer (fnv h 1UL) player
+
     let private hashContactControl (h: uint64) (control: ContactControlSnapshot) =
         let tag =
             match control.Kind with
@@ -439,31 +444,31 @@ module MatchEvent =
 
         let h =
             match control.Side with
-            | None -> fnv h 0UL
-            | Some side -> hashSide (fnv h 1UL) side
+            | ValueNone -> fnv h 0UL
+            | ValueSome side -> hashSide (fnv h 1UL) side
 
-        hashPlayerOption h control.Player
+        hashPlayerVOption h control.Player
 
     let private hashContact (h: uint64) (contact: ContactRecord) =
         let h = fnv h (ContactId.value contact.Id)
         let h = hashPlayer h contact.Actor
         let h = fnv h (uint64 (uint32 contact.ActorGeneration))
-        let h = hashPlayerOption h contact.Other
+        let h = hashPlayerVOption h contact.Other
 
         let h =
             match contact.OtherGeneration with
-            | None -> fnv h 0UL
-            | Some generation -> fnv (fnv h 1UL) (uint64 (uint32 generation))
+            | ValueNone -> fnv h 0UL
+            | ValueSome generation -> fnv (fnv h 1UL) (uint64 (uint32 generation))
 
         let h =
             match contact.Action with
-            | None -> fnv h 0UL
-            | Some action -> fnv (fnv h 1UL) (ActionId.value action)
+            | ValueNone -> fnv h 0UL
+            | ValueSome action -> fnv (fnv h 1UL) (ActionId.value action)
 
         let h =
             match contact.ActionKind with
-            | None -> fnv h 0UL
-            | Some kind ->
+            | ValueNone -> fnv h 0UL
+            | ValueSome kind ->
                 let tag =
                     match kind with
                     | ContactActionKind.ContactContain -> 0UL
@@ -502,8 +507,8 @@ module MatchEvent =
 
         let h =
             match contact.BallTouchOrder with
-            | None -> fnv h 0UL
-            | Some order -> fnv (fnv h 1UL) (uint64 (uint32 order))
+            | ValueNone -> fnv h 0UL
+            | ValueSome order -> fnv (fnv h 1UL) (uint64 (uint32 order))
 
         hashContactControl (hashContactControl h contact.ControlBefore) contact.ControlAfter
 

@@ -340,7 +340,7 @@ module CollectiveAudit =
                     | _ -> ()
                 | EventData.PhysicalContact record ->
                     match record.ActionKind with
-                    | Some(ContactActionKind.ContactShoulderChallenge) ->
+                    | ValueSome(ContactActionKind.ContactShoulderChallenge) ->
                         challenges <- challenges + 1
 
                         match MatchWorld.sideOfPlayer ctx record.Actor with
@@ -529,7 +529,7 @@ module CollectiveAudit =
                                 within35Count <- within35Count + 1
 
                             match defTeam.Frame.ContactActions[oSlot] with
-                            | Some a when isChallengeKind a.Kind -> activeChallenge <- true
+                            | ValueSome a when isChallengeKind a.Kind -> activeChallenge <- true
                             | _ -> ()
 
                             if not (MatchWorld.profileOf ctx (MatchWorld.oppOf side) oSlot).IsGK then

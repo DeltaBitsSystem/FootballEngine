@@ -409,17 +409,17 @@ module ObservationTests =
                   let actionId = ActionId 77UL
 
                   world.Away.Frame.ContactActions[5] <-
-                      Some
+                      ValueSome
                           { Id = actionId
                             Actor = awayId
                             Generation = world.Away.Frame.ContactGeneration[5]
                             Kind = ContactActionKind.ContactStandingTackle
-                            Target = Some homeId
+                            Target = ValueSome homeId
                             Phase = ContactActionPhase.ContactActionCommitted
                             StartedAt = 0<subtick>
                             CommitAt = 0<subtick>
                             EndsAt = 20<subtick>
-                            Foot = Some ContactFoot.Right
+                            Foot = ValueSome ContactFoot.Right
                             PredictedX = 0.0<meter>
                             PredictedY = 0.0<meter>
                             PredictedZ = 0.0<meter>
@@ -443,7 +443,7 @@ module ObservationTests =
                       events.Events
                       |> Seq.find (fun event ->
                           match event.Data with
-                          | EventData.PhysicalContact record -> record.Other = Some homeId
+                          | EventData.PhysicalContact record -> record.Other = ValueSome homeId
                           | _ -> false)
 
                   let cause = world.Observation.ConsumeCause contactEvent

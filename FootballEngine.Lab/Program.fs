@@ -148,7 +148,11 @@ module Program =
                 for event in events do
                     match event.Data with
                     | EventData.PhysicalContact record ->
-                        let kind = record.ActionKind |> Option.map string |> Option.defaultValue "noAction"
+                        let kind =
+                            match record.ActionKind with
+                            | ValueSome actionKind -> string actionKind
+                            | ValueNone -> "noAction"
+
                         lastContact <- $"{kind} {record.SurfaceA}->{record.SurfaceB} ball={record.BallTouched}"
                         add $"contact {lastContact}"
 
@@ -301,7 +305,7 @@ module Program =
                         closest <- d
 
                         closestAt <-
-                            $"closest {d:F2} m at t{world.State.Tick} ball z {b.Z:F2} speed {sqrt (float b.Vx ** 2.0 + float b.Vy ** 2.0):F1} control {world.State.Ball.Control} action {team.Frame.ContactActions[slot] |> Option.map (fun a -> a.Kind, a.Phase)} status {team.Frame.ContactState[slot].Status}"
+                            $"closest {d:F2} m at t{world.State.Tick} ball z {b.Z:F2} speed {sqrt (float b.Vx ** 2.0 + float b.Vy ** 2.0):F1} control {world.State.Ball.Control} action {team.Frame.ContactActions[slot] |> ValueOption.map (fun a -> a.Kind, a.Phase)} status {team.Frame.ContactState[slot].Status}"
                 | _ -> ()
 
                 for event in events do

@@ -113,12 +113,12 @@ module MatchFactoryTests =
                         Actor = outgoing
                         Generation = frame.ContactGeneration.[0]
                         Kind = ContactActionKind.ContactStandingTackle
-                        Target = None
+                        Target = ValueNone
                         Phase = ContactActionPhase.ContactActionCommitted
                         StartedAt = 0<subtick>
                         CommitAt = 1<subtick>
                         EndsAt = 10<subtick>
-                        Foot = Some ContactFoot.Left
+                        Foot = ValueSome ContactFoot.Left
                         PredictedX = 0.0<meter>
                         PredictedY = 0.0<meter>
                         PredictedZ = 0.0<meter>
@@ -132,7 +132,7 @@ module MatchFactoryTests =
                       "the starting player's first participation is generation one"
 
                   Expect.equal frame.ContactGeneration.[11] 0 "a bench player's generation has not started"
-                  frame.ContactActions.[0] <- Some staleAction
+                  frame.ContactActions.[0] <- ValueSome staleAction
 
                   frame.ContactState.[0] <-
                       { BodyContactState.stable with
@@ -150,7 +150,7 @@ module MatchFactoryTests =
                       1
                       "the incoming player's first stint aligns with motion evidence"
 
-                  Expect.isNone frame.ContactActions.[0] "the outgoing action is cancelled"
+                  Expect.equal frame.ContactActions.[0] ValueNone "the outgoing action is cancelled"
 
                   Expect.equal
                       frame.ContactState.[0].Status

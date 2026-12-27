@@ -227,7 +227,7 @@ type TeamFrame =
         mutable GaitPhase: float32[]
         mutable ContactGeneration: int[]
         mutable ContactState: BodyContactState[]
-        mutable ContactActions: ContactAction option[]
+        mutable ContactActions: ContactAction voption[]
         mutable Condition: float32[]
         /// Fast energy reserve in [0, 1]: running above critical speed spends it, easier running refills it.
         mutable Reserve: float32[]
@@ -524,7 +524,7 @@ module TeamFrame =
           GaitPhase = Array.zeroCreate<float32> slotCount
           ContactGeneration = Array.zeroCreate<int> slotCount
           ContactState = Array.create slotCount BodyContactState.stable
-          ContactActions = Array.create slotCount None
+          ContactActions = Array.create slotCount ValueNone
           Condition = Array.create slotCount 1.0f
           Reserve = Array.create slotCount 1.0f
           Mental =

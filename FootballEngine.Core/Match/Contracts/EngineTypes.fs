@@ -58,6 +58,7 @@ type StrikeSurface =
     | Instep
     | Outside
 
+[<Struct>]
 type ContactActionKind =
     | ContactContain
     | ContactShield
@@ -87,8 +88,8 @@ type ContactControlKind =
 [<Struct>]
 type ContactControlSnapshot =
     { Kind: ContactControlKind
-      Side: ClubSide option
-      Player: PlayerId option }
+      Side: ClubSide voption
+      Player: PlayerId voption }
 
 [<Struct>]
 type BodyContactState =
@@ -118,17 +119,19 @@ module BodyContactState =
           LastContactAt = 0<subtick>
           LastOpponentContactAt = -1<subtick> }
 
+/// Unmanaged value type so `TeamFrame.ContactActions` holds zero GC references (no write barriers on sync or state transitions).
+[<Struct>]
 type ContactAction =
     { Id: ActionId
       Actor: PlayerId
       Generation: int
       Kind: ContactActionKind
-      Target: PlayerId option
+      Target: PlayerId voption
       Phase: ContactActionPhase
       StartedAt: int<subtick>
       CommitAt: int<subtick>
       EndsAt: int<subtick>
-      Foot: ContactFoot option
+      Foot: ContactFoot voption
       PredictedX: float<meter>
       PredictedY: float<meter>
       PredictedZ: float<meter>
@@ -140,10 +143,10 @@ type ContactRecord =
     { Id: ContactId
       Actor: PlayerId
       ActorGeneration: int
-      Other: PlayerId option
-      OtherGeneration: int option
-      Action: ActionId option
-      ActionKind: ContactActionKind option
+      Other: PlayerId voption
+      OtherGeneration: int voption
+      Action: ActionId voption
+      ActionKind: ContactActionKind voption
       Tick: int<subtick>
       Fraction: float
       PointX: float<meter>
@@ -162,7 +165,7 @@ type ContactRecord =
       SupportBefore: BodySupport
       SupportAfter: BodySupport
       BallTouched: bool
-      BallTouchOrder: int option
+      BallTouchOrder: int voption
       ControlBefore: ContactControlSnapshot
       ControlAfter: ContactControlSnapshot }
 

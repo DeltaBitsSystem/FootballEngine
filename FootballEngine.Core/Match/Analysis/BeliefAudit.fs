@@ -383,7 +383,7 @@ module BeliefAudit =
 
                             pass.FirstTouch <-
                                 ValueSome(
-                                    struct (record.ActionKind = Some ContactActionKind.ContactTrap,
+                                    struct (record.ActionKind = ValueSome ContactActionKind.ContactTrap,
                                             speed,
                                             record.SurfaceA)
                                 )

@@ -494,7 +494,7 @@ module AerialPlayTests =
                       tick sctx world buffer 1UL true true
 
                       match frame.ContactActions[strikerSlot] with
-                      | Some action when action.Kind = ContactActionKind.ContactTrap -> trapped <- true
+                      | ValueSome action when action.Kind = ContactActionKind.ContactTrap -> trapped <- true
                       | _ -> ()
 
                       if world.AerialClaim.IsSome then

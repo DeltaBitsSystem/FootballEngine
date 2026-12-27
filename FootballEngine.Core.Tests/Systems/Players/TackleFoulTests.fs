@@ -58,17 +58,17 @@ module TackleFoulTests =
                         Control = BallControl.Controlled(ClubSide.Home, carrier) } }
 
         away.ContactActions[5] <-
-            Some
+            ValueSome
                 { Id = ActionId 91UL
                   Actor = world.Away.RosterIds[5]
                   Generation = away.ContactGeneration[5]
                   Kind = kind
-                  Target = Some carrier
+                  Target = ValueSome carrier
                   Phase = phase
                   StartedAt = 0<subtick>
                   CommitAt = 0<subtick>
                   EndsAt = 20<subtick>
-                  Foot = Some ContactFoot.Right
+                  Foot = ValueSome ContactFoot.Right
                   // Aimed at the carrier's feet, where the ball was when the tackle was launched.
                   PredictedX = 0.0<meter>
                   PredictedY = 0.0<meter>
@@ -154,7 +154,7 @@ module TackleFoulTests =
                   | Some record ->
                       Expect.equal record.SurfaceA ContactSurface.ContactFoot "the boot is the striking surface"
                       Expect.equal record.Actor world.Away.RosterIds[5] "the tackler struck"
-                      Expect.equal record.Other (Some world.Home.RosterIds[5]) "the carrier's legs were struck"
+                      Expect.equal record.Other (ValueSome world.Home.RosterIds[5]) "the carrier's legs were struck"
                       Expect.isFalse record.BallTouched "the ball was nowhere near"
                   | None -> failtest "a boot planted on the carrier's feet did not meet his legs"
 
@@ -164,9 +164,9 @@ module TackleFoulTests =
                       "a slow trip is a careless foul by the tackler"
 
                   match world.Away.Frame.ContactActions[5] with
-                  | Some action ->
+                  | ValueSome action ->
                       Expect.equal action.Phase ContactActionPhase.ContactActionRecovering "the boot is spent"
-                  | None -> failtest "the spent challenge must still be recovering")
+                  | ValueNone -> failtest "the spent challenge must still be recovering")
 
               testCase "feet that brush as two players step together are incidental contact" (fun _ ->
                   let speed = float32 ctx.Config.ContactAction.TripCarelessSpeed * 0.5f
@@ -285,17 +285,17 @@ module TackleFoulTests =
                                         Z = 40.0<radianPerSecond> } } }
 
                   home.ContactActions[5] <-
-                      Some
+                      ValueSome
                           { Id = ActionId 92UL
                             Actor = world.Home.RosterIds[5]
                             Generation = home.ContactGeneration[5]
                             Kind = ContactActionKind.ContactTrap
-                            Target = None
+                            Target = ValueNone
                             Phase = ContactActionPhase.ContactActionCommitted
                             StartedAt = 0<subtick>
                             CommitAt = 0<subtick>
                             EndsAt = 20<subtick>
-                            Foot = Some ContactFoot.Right
+                            Foot = ValueSome ContactFoot.Right
                             PredictedX = 0.45<meter>
                             PredictedY = 0.0<meter>
                             PredictedZ = 0.0<meter>

@@ -71,34 +71,502 @@ module SpatialControl =
         if nearest < 0 then
             System.Double.PositiveInfinity
         else
+            let sprintTau = float cfg.SprintTau
             let mutable best = arrivalSeconds cfg footReach frame nearest targetX targetY
 
-            let mutable boundSq =
-                if System.Double.IsPositiveInfinity best then
-                    System.Single.MaxValue
+            if best <= 0.0 then
+                0.0
+            else
+                let mutable bestFinite = not (System.Double.IsPositiveInfinity best)
+
+                let mutable boundSq =
+                    if bestFinite then
+                        let b = float32 (best * sprint + footReach + 1e-3)
+                        b * b
+                    else
+                        System.Single.MaxValue
+
+                // Lazily computed on the first candidate that passes speed pruning, avoiding exp when nearest is alone.
+                let mutable bestTauFadeReady = false
+                let mutable bestTauFade = 0.0
+
+                let velX = frame.VelX
+                let velY = frame.VelY
+                let conditions = frame.Condition
+                let reserves = frame.Reserve
+
+                for i = 0 to slots.Length - 1 do
+                    let slot = slots.[i]
+
+                    if slot <> nearest && slot <> excludeSlot && roles.[slot] <> SlotRole.Goalkeeper then
+                        let dx32 = tx32 - posX.[slot]
+                        let dy32 = ty32 - posY.[slot]
+                        let dSq32 = dx32 * dx32 + dy32 * dy32
+
+                        if not bestFinite || dSq32 < boundSq then
+                            let maxSpeed = sprint * Locomotion.freshness cfg conditions.[slot] reserves.[slot]
+
+                            if maxSpeed > 1e-4 then
+                                let passSpeedBound =
+                                    if bestFinite then
+                                        let pb = float32 (best * maxSpeed + footReach + 1e-3)
+                                        dSq32 < pb * pb
+                                    else
+                                        true
+
+                                if passSpeedBound then
+                                    let dx = targetX - float posX.[slot]
+                                    let dy = targetY - float posY.[slot]
+                                    let rawDist = sqrt (dx * dx + dy * dy)
+                                    let dist = max 0.0 (rawDist - footReach)
+
+                                    if dist <= 1e-6 then
+                                        best <- 0.0
+                                        bestFinite <- true
+                                        boundSq <- 0.0f
+                                        bestTauFadeReady <- false
+                                    else
+                                        let initial = (float velX.[slot] * dx + float velY.[slot] * dy) / rawDist
+
+                                        let mayBeat =
+                                            if bestFinite then
+                                                if not bestTauFadeReady then
+                                                    bestTauFade <- sprintTau * (1.0 - exp (-best / sprintTau))
+                                                    bestTauFadeReady <- true
+
+                                                let start = MatchMath.clamp 0.0 maxSpeed initial
+                                                let deficit = maxSpeed - start
+                                                let maxDistInBest = maxSpeed * best - deficit * bestTauFade
+                                                maxDistInBest + 2e-4 >= dist
+                                            else
+                                                true
+
+                                        if mayBeat then
+                                            let t = Locomotion.timeToCover maxSpeed sprintTau initial dist
+
+                                            if t < best then
+                                                best <- t
+                                                bestFinite <- true
+                                                bestTauFadeReady <- false
+
+                                                if best <= 0.0 then
+                                                    boundSq <- 0.0f
+                                                else
+                                                    let b = float32 (best * sprint + footReach + 1e-3)
+                                                    boundSq <- b * b
+
+                best
+
+    /// SIMD-accelerated fastest outfield arrival using a pre-gathered `TeamPositionCache` snapshot and caller-owned
+    /// `distSqScratch` buffer (race-free under parallel Home/Away lanes). Computes `freshness` and `exp(-best/tau)`
+    /// lazily only for candidates that survive AVX2 squared-distance and per-player speed pruning. When `cutoffTime`
+    /// is finite and any player arrives in `<= cutoffTime`, returns early since the caller already knows its verdict.
+    /// Bit-for-bit identical to `fastestOutfieldArrival` when `cutoffTime = Double.NegativeInfinity`.
+    let fastestOutfieldArrivalCached
+        (cfg: MovementConfig)
+        (footReach: float)
+        (frame: TeamFrame)
+        (cache: TeamPositionCache)
+        (distSqScratch: float32[])
+        (excludeIndex: int)
+        (cutoffTime: float)
+        (targetX: float)
+        (targetY: float)
+        : float =
+        let count = cache.OutfieldCount
+
+        if count <= 0 then
+            System.Double.PositiveInfinity
+        else
+            let nearest =
+                SimdKernels.distSqAndNearest32
+                    count
+                    cache.OutfieldX32
+                    cache.OutfieldY32
+                    excludeIndex
+                    (float32 targetX)
+                    (float32 targetY)
+                    distSqScratch
+
+            if nearest < 0 then
+                System.Double.PositiveInfinity
+            else
+                let outSlot = cache.OutfieldSlot
+                let sprint = float cfg.SprintSpeed
+                let sprintTau = float cfg.SprintTau
+
+                let mutable best =
+                    arrivalSeconds cfg footReach frame outSlot.[nearest] targetX targetY
+
+                // Zero arrival or an arrival already at/below the caller's cutoff cannot change the decision.
+                if best <= 0.0 || best <= cutoffTime then
+                    best
                 else
-                    let b = float32 (best * sprint + footReach + 1e-3)
-                    b * b
+                    let mutable bestFinite = not (System.Double.IsPositiveInfinity best)
 
-            for i = 0 to slots.Length - 1 do
-                let slot = slots.[i]
-
-                if slot <> nearest && slot <> excludeSlot && roles.[slot] <> SlotRole.Goalkeeper then
-                    let dx = tx32 - posX.[slot]
-                    let dy = ty32 - posY.[slot]
-                    // Nobody covers ground faster than a sprint, so a man whose straight run at sprint speed already
-                    // takes longer than the best cannot beat it: skipping him changes no answer and saves the exact
-                    // arrival, which pitch control asks for thousands of times a second. The millimetre keeps
-                    // rounding in the exact formula from ever mattering.
-                    if System.Double.IsPositiveInfinity best || dx * dx + dy * dy < boundSq then
-                        let t = arrivalSeconds cfg footReach frame slot targetX targetY
-
-                        if t < best then
-                            best <- t
+                    let mutable boundSq =
+                        if bestFinite then
                             let b = float32 (best * sprint + footReach + 1e-3)
-                            boundSq <- b * b
+                            b * b
+                        else
+                            System.Single.MaxValue
 
-            best
+                    let mutable candMask =
+                        if bestFinite then
+                            SimdKernels.maskLessThan32 count distSqScratch boundSq
+                        else
+                            ((1u <<< count) - 1u)
+                            &&& (if excludeIndex >= 0 && excludeIndex < count then
+                                     ~~~(1u <<< excludeIndex)
+                                 else
+                                     System.UInt32.MaxValue)
+
+                    candMask <- candMask &&& ~~~(1u <<< nearest)
+
+                    if candMask <> 0u then
+                        // Exact distance covered in `best` seconds is convex/increasing in t; evaluate exp lazily
+                        // only if at least one candidate survives per-player speed pruning.
+                        let mutable bestTauFadeReady = false
+                        let mutable bestTauFade = 0.0
+                        let posX = frame.PosX
+                        let posY = frame.PosY
+                        let velX = frame.VelX
+                        let velY = frame.VelY
+                        let conditions = frame.Condition
+                        let reserves = frame.Reserve
+
+                        while candMask <> 0u do
+                            let idx = System.Numerics.BitOperations.TrailingZeroCount candMask
+                            candMask <- candMask &&& (candMask - 1u)
+                            let dSq32 = distSqScratch.[idx]
+
+                            if not bestFinite || dSq32 < boundSq then
+                                let slot = outSlot.[idx]
+                                let maxSpeed = sprint * Locomotion.freshness cfg conditions.[slot] reserves.[slot]
+
+                                if maxSpeed > 1e-4 then
+                                    let passSpeedBound =
+                                        if bestFinite then
+                                            let pb = float32 (best * maxSpeed + footReach + 1e-3)
+                                            dSq32 < pb * pb
+                                        else
+                                            true
+
+                                    if passSpeedBound then
+                                        let dx = targetX - float posX.[slot]
+                                        let dy = targetY - float posY.[slot]
+                                        let rawDist = sqrt (dx * dx + dy * dy)
+                                        let dist = max 0.0 (rawDist - footReach)
+
+                                        if dist <= 1e-6 then
+                                            best <- 0.0
+                                            candMask <- 0u
+                                        else
+                                            let initial = (float velX.[slot] * dx + float velY.[slot] * dy) / rawDist
+
+                                            let mayBeat =
+                                                if bestFinite then
+                                                    if not bestTauFadeReady then
+                                                        bestTauFade <- sprintTau * (1.0 - exp (-best / sprintTau))
+                                                        bestTauFadeReady <- true
+
+                                                    let start = MatchMath.clamp 0.0 maxSpeed initial
+                                                    let deficit = maxSpeed - start
+                                                    let maxDistInBest = maxSpeed * best - deficit * bestTauFade
+                                                    maxDistInBest + 2e-4 >= dist
+                                                else
+                                                    true
+
+                                            if mayBeat then
+                                                let t = Locomotion.timeToCover maxSpeed sprintTau initial dist
+
+                                                if t < best then
+                                                    best <- t
+                                                    bestTauFadeReady <- false
+
+                                                    if best <= 0.0 || best <= cutoffTime then
+                                                        candMask <- 0u
+                                                    else
+                                                        bestFinite <- true
+                                                        let b = float32 (best * sprint + footReach + 1e-3)
+                                                        boundSq <- b * b
+
+                    best
+
+    /// Refreshes a team's per-tick attacking/mirrored `PositionPoint` arrays and, when `needSpatialSnapshot` is true,
+    /// its world-space SIMD snapshot (`WorldAll*`, `OutfieldSlot/X32/Y32`) before parallel lane work.
+    let refreshTeamSnapshotAndPositions (dir: float) (needSpatialSnapshot: bool) (team: TeamWorld) : unit =
+        let frame = team.Frame
+        let cache = team.PositionCache
+        let slotCount = frame.SlotCount
+
+        if team.OwnPositions.Length <> slotCount then
+            team.OwnPositions <- Array.zeroCreate slotCount
+
+        if team.MirroredPositions.Length <> slotCount then
+            team.MirroredPositions <- Array.zeroCreate slotCount
+
+        let posX = frame.PosX
+        let posY = frame.PosY
+        let ownPos = team.OwnPositions
+        let mirPos = team.MirroredPositions
+        let negDir = -dir
+
+        for i = 0 to slotCount - 1 do
+            let x = float posX.[i]
+            let y = float posY.[i]
+            ownPos.[i] <- FPoint.ofXY (x * dir) y
+            mirPos.[i] <- FPoint.ofXY (x * negDir) y
+
+        if not needSpatialSnapshot then
+            cache.WorldAllCount <- 0
+            cache.OutfieldCount <- 0
+        else
+            let active = MatchWorld.activeSlots frame
+            let roles = frame.SlotRoles
+            let allCount = min active.Length cache.WorldAllX.Length
+            let mutable outCount = 0
+            let outCap = cache.OutfieldX32.Length
+            let wAllX = cache.WorldAllX
+            let wAllY = cache.WorldAllY
+            let outSlot = cache.OutfieldSlot
+            let outX32 = cache.OutfieldX32
+            let outY32 = cache.OutfieldY32
+
+            for i = 0 to allCount - 1 do
+                let slot = active.[i]
+                let x32 = posX.[slot]
+                let y32 = posY.[slot]
+                wAllX.[i] <- float x32
+                wAllY.[i] <- float y32
+
+                if roles.[slot] <> SlotRole.Goalkeeper && outCount < outCap then
+                    outSlot.[outCount] <- slot
+                    outX32.[outCount] <- x32
+                    outY32.[outCount] <- y32
+                    outCount <- outCount + 1
+
+            cache.WorldAllCount <- allCount
+            cache.OutfieldCount <- outCount
+
+            for i = allCount to wAllX.Length - 1 do
+                wAllX.[i] <- 1e9
+                wAllY.[i] <- 1e9
+
+            for i = outCount to outCap - 1 do
+                outX32.[i] <- 1e9f
+                outY32.[i] <- 1e9f
+
+    /// Cached SIMD version of `refineAttackTarget`: uses pre-gathered `ownCache`/`oppCache`, hoists the invariant
+    /// `hasDraggableMarker` check once across all 5 stencil points, batches all 5 cover-shadow tests into a single
+    /// AVX2 call, deduplicates clamped stencil points, and prunes candidates whose upper bound cannot beat `bestScore`.
+    let refineAttackTargetCached
+        (ctx: MatchContext)
+        (side: ClubSide)
+        (frame: TeamFrame)
+        (oppFrame: TeamFrame)
+        (ownCache: TeamPositionCache)
+        (oppCache: TeamPositionCache)
+        (slot: int)
+        (carrierX: float)
+        (carrierY: float)
+        (baseX: float)
+        (baseY: float)
+        (offsideWorldX: float)
+        : struct (float * float) =
+        let iCfg = ctx.Config.Intelligence
+        let p = MatchWorld.profileOf ctx side slot
+
+        let awareness =
+            MatchMath.clamp01 ((float p.Positioning + float p.Vision) / 200.0)
+            * float frame.Cognitive.[slot]
+
+        let blend = MatchMath.clamp01 (iCfg.OffBallValueWeight * awareness)
+
+        if blend <= 0.05 then
+            struct (baseX, baseY)
+        else
+            let mCfg = ctx.Config.Movement
+            let reach = float ctx.Config.Ball.FootReach
+            let invScale = max 0.05 (float iCfg.ArrivalScaleSeconds)
+            let clearWeight = iCfg.CoverShadowEscapeWeight
+            let dir = MatchMath.goalDirection side
+            let rivalGoalX = dir * float Pitch.HalfLength
+            let step = 4.5
+            let inset = float ctx.Config.Positioning.TargetInset
+            let halfL = float Pitch.HalfLength - inset
+            let halfW = float Pitch.HalfWidth - inset
+            let inward = if baseY >= 0.0 then -1.0 else 1.0
+            let distSqScratch = ownCache.DistSqScratch
+
+            // Decoy marker proximity depends only on the player and carrier, never on the stencil candidate.
+            let px = float frame.PosX.[slot]
+            let py = float frame.PosY.[slot]
+            let curLat = abs (py - carrierY)
+            let dragRadiusSq = float iCfg.DecoyDragRadius * float iCfg.DecoyDragRadius
+            let mutable hasDraggableMarker = false
+            let mutable oi = 0
+            let oppAllCount = oppCache.WorldAllCount
+            let oppAllX = oppCache.WorldAllX
+            let oppAllY = oppCache.WorldAllY
+
+            while not hasDraggableMarker && oi < oppAllCount do
+                let ox = oppAllX.[oi]
+                let oy = oppAllY.[oi]
+                let dPlayerSq = (ox - px) * (ox - px) + (oy - py) * (oy - py)
+
+                if dPlayerSq <= 20.25 then
+                    let dCarrierSq =
+                        (ox - carrierX) * (ox - carrierX) + (oy - carrierY) * (oy - carrierY)
+
+                    if dCarrierSq <= dragRadiusSq then
+                        hasDraggableMarker <- true
+
+                oi <- oi + 1
+
+            // Build all 5 stencil points up front, deduplicating points that collapse on touchline/offside clamps,
+            // then test all cover-shadow segments in one register-resident AVX2 pass.
+            let stX = ownCache.StencilX
+            let stY = ownCache.StencilY
+            stX.[0] <- baseX
+            stY.[0] <- baseY
+            let mutable stCount = 1
+
+            let fwdRawX = MatchMath.clamp (-halfL) halfL (baseX + dir * step)
+
+            let fwdX =
+                if dir > 0.0 then
+                    min fwdRawX (offsideWorldX - 0.8)
+                else
+                    max fwdRawX (offsideWorldX + 0.8)
+
+            let stayRawX = MatchMath.clamp (-halfL) halfL baseX
+
+            let stayX =
+                if dir > 0.0 then
+                    min stayRawX (offsideWorldX - 0.8)
+                else
+                    max stayRawX (offsideWorldX + 0.8)
+
+            let yIn = MatchMath.clamp (-halfW) halfW (baseY + inward * step)
+            let yOut = MatchMath.clamp (-halfW) halfW (baseY - inward * step)
+
+            for k = 0 to 3 do
+                let cx = if k < 2 then fwdX else stayX
+                let cy = if k % 2 = 0 then yIn else yOut
+                let mutable dup = false
+                let mutable prev = 0
+
+                while not dup && prev < stCount do
+                    if stX.[prev] = cx && stY.[prev] = cy then
+                        dup <- true
+                    else
+                        prev <- prev + 1
+
+                if not dup then
+                    stX.[stCount] <- cx
+                    stY.[stCount] <- cy
+                    stCount <- stCount + 1
+
+            let shadowMask =
+                SimdKernels.anyPointNearSegmentsFromOrigin64
+                    oppAllCount
+                    oppAllX
+                    oppAllY
+                    carrierX
+                    carrierY
+                    stCount
+                    stX
+                    stY
+                    4.0
+                    0.12
+                    0.90
+                    2.56
+
+            let mutable bestX = baseX
+            let mutable bestY = baseY
+            let mutable bestScore = System.Double.NegativeInfinity
+
+            for k = 0 to stCount - 1 do
+                let cx = stX.[k]
+                let cy = stY.[k]
+
+                let clearBonus =
+                    if (shadowMask &&& (1u <<< k)) <> 0u then
+                        0.0
+                    else
+                        clearWeight
+
+                let decoyBonus =
+                    if hasDraggableMarker then
+                        let candLat = abs (cy - carrierY)
+
+                        if candLat > curLat + 1.5 then
+                            0.25 * MatchMath.clamp01 ((candLat - curLat) / 6.0)
+                        else
+                            0.0
+                    else
+                        0.0
+
+                let bonus = clearBonus + decoyBonus
+
+                // Exact upper-bound pruning: ctrl <= 1.0 and threat <= 1.0, so if even ctrl=1 cannot beat bestScore
+                // we skip sqrt, exp(-distGoal/28), both arrival races and exp(-margin) without changing any decision.
+                if 1.0 + bonus > bestScore then
+                    let gdx = cx - rivalGoalX
+                    let distGoal = sqrt (gdx * gdx + cy * cy)
+                    let threat = exp (-distGoal / 28.0)
+                    let threatScale = 0.4 + 0.6 * threat
+
+                    if threatScale + bonus > bestScore then
+                        let tOwn =
+                            fastestOutfieldArrivalCached
+                                mCfg
+                                reach
+                                frame
+                                ownCache
+                                distSqScratch
+                                -1
+                                System.Double.NegativeInfinity
+                                cx
+                                cy
+
+                        // Exact opponent arrival cutoff: to beat bestScore we need ctrl > (bestScore - bonus) / threatScale,
+                        // so any opponent arriving at or below `oppCutoff` already proves this candidate cannot win.
+                        let oppCutoff =
+                            if not (System.Double.IsPositiveInfinity tOwn) && bestScore > bonus then
+                                let needCtrl = (bestScore - bonus) / threatScale
+
+                                if needCtrl > 0.0 && needCtrl < 1.0 then
+                                    tOwn + invScale * log (needCtrl / (1.0 - needCtrl)) - 1e-6
+                                else
+                                    System.Double.NegativeInfinity
+                            else
+                                System.Double.NegativeInfinity
+
+                        let tOpp =
+                            fastestOutfieldArrivalCached mCfg reach oppFrame oppCache distSqScratch -1 oppCutoff cx cy
+
+                        if tOpp > oppCutoff then
+                            let ctrl =
+                                if System.Double.IsPositiveInfinity tOwn && System.Double.IsPositiveInfinity tOpp then
+                                    0.5
+                                elif System.Double.IsPositiveInfinity tOwn then
+                                    0.0
+                                elif System.Double.IsPositiveInfinity tOpp then
+                                    1.0
+                                else
+                                    let margin = (tOpp - tOwn) / invScale
+                                    1.0 / (1.0 + exp (-margin))
+
+                            let score = ctrl * threatScale + bonus
+
+                            if score > bestScore then
+                                bestScore <- score
+                                bestX <- cx
+                                bestY <- cy
+
+            struct (baseX + (bestX - baseX) * blend, baseY + (bestY - baseY) * blend)
 
     /// Physical pitch-control probability in [0, 1] that `side` controls `(x, y)` before the opponent, using a
     /// logistic curve over the arrival-time margin `(tOpp - tOwn) / ArrivalScaleSeconds`.

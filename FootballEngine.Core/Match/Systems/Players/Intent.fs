@@ -352,8 +352,11 @@ module PlayerIntent =
         let chasePoint () =
             // Meeting the ball means getting a foot to it, not entering the decision table's generous kickable area.
             let p =
-                { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
-                    ControlRadius = ctx.Config.ContactAction.FootReach }
+                InterceptTable.parametersWithControl
+                    ctx.Config.Intercept
+                    ctx.Config.Movement
+                    ctx.Config.Ball
+                    ctx.Config.ContactAction.FootReach
 
             let steps =
                 InterceptTable.stepsToReach p ball (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
@@ -468,8 +471,11 @@ module PlayerIntent =
                 |> Option.exists (fun impulse -> impulse.StrikeKind = StrikeKind.Pass)
 
             let p =
-                { InterceptTable.parameters ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball with
-                    ControlRadius = ctx.Config.ContactAction.FootReach }
+                InterceptTable.parametersWithControl
+                    ctx.Config.Intercept
+                    ctx.Config.Movement
+                    ctx.Config.Ball
+                    ctx.Config.ContactAction.FootReach
 
             let steps =
                 InterceptTable.stepsToReach p ball.Position (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)

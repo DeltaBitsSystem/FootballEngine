@@ -15,24 +15,43 @@ open FootballEngine.Domain
 /// deterministic: the assignment is a greedy closest-pair match with ties broken by slot.
 module DefensiveShape =
 
-    /// Thread-static because the away half of a tick positions on the lane thread.
+    /// Single per-thread scratch container so assign/assignInto performs one TLS read instead of six.
+    [<Sealed; AllowNullLiteral>]
+    type private ScratchState() =
+        member val Marked: int[] = Array.zeroCreate 24 with get, set
+        member val AttSlots: int[] = Array.zeroCreate 24 with get, set
+        member val AttGoalSq: float[] = Array.zeroCreate 24 with get, set
+        member val DefSlots: int[] = Array.zeroCreate 24 with get, set
+        member val DefOriginX: float[] = Array.zeroCreate 24 with get, set
+        member val DefOriginY: float[] = Array.zeroCreate 24 with get, set
+
+        member this.Ensure(own: int, opponents: int) =
+            if this.Marked.Length < own then
+                this.Marked <- Array.zeroCreate own
+
+            if this.AttSlots.Length < opponents then
+                this.AttSlots <- Array.zeroCreate opponents
+                this.AttGoalSq <- Array.zeroCreate opponents
+
+            if this.DefSlots.Length < own then
+                this.DefSlots <- Array.zeroCreate own
+                this.DefOriginX <- Array.zeroCreate own
+                this.DefOriginY <- Array.zeroCreate own
+
     [<AbstractClass; Sealed>]
     type private Scratch =
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private takenBy: int[]
+        static val mutable private state: ScratchState
 
-        [<System.ThreadStatic; DefaultValue>]
-        static val mutable private marked: int[]
+        static member Current(own: int, opponents: int) =
+            let mutable s = Scratch.state
 
-        static member Ensure(own: int, opponents: int) =
-            if isNull Scratch.takenBy || Scratch.takenBy.Length < opponents then
-                Scratch.takenBy <- Array.zeroCreate opponents
+            if isNull s then
+                s <- ScratchState()
+                Scratch.state <- s
 
-            if isNull Scratch.marked || Scratch.marked.Length < own then
-                Scratch.marked <- Array.zeroCreate own
-
-        static member TakenBy = Scratch.takenBy
-        static member Marked = Scratch.marked
+            s.Ensure(own, opponents)
+            s
 
     /// Moves the formation's outfield targets into the block a side defends in. The formation keeps each man's place
     /// relative to his team-mates; the back line stands at the manager's line height, `lineHeight` metres from goal,
@@ -50,13 +69,21 @@ module DefensiveShape =
         (targets: PositionPoint[])
         : unit =
         let ownGoal = -float Pitch.HalfLength
+        let roles = frame.SlotRoles
         let mutable back = System.Double.MaxValue
         let mutable front = System.Double.MinValue
 
-        for slot in active do
-            if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
-                back <- min back targets[slot].X
-                front <- max front targets[slot].X
+        for i = 0 to active.Length - 1 do
+            let slot = active.[i]
+
+            if roles.[slot] <> SlotRole.Goalkeeper then
+                let tx = targets.[slot].X
+
+                if tx < back then
+                    back <- tx
+
+                if tx > front then
+                    front <- tx
 
         if back <= front then
             let line =
@@ -79,18 +106,71 @@ module DefensiveShape =
                 else
                     0.0
 
-            for slot in active do
-                if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
-                    let target = targets[slot]
+            let invBallGoalX = 1.0 / max 1e-6 (ballX - ownGoal)
+
+            for i = 0 to active.Length - 1 do
+                let slot = active.[i]
+
+                if roles.[slot] <> SlotRole.Goalkeeper then
+                    let target = targets.[slot]
                     let x = line + (target.X - back) * squeeze
                     // The lane's y at this depth, held at the ball's y for a man level with or beyond the ball.
-                    let along = MatchMath.clamp01 ((x - ownGoal) / max 1e-6 (ballX - ownGoal))
+                    let along = MatchMath.clamp01 ((x - ownGoal) * invBallGoalX)
                     let laneY = ballY * along
-                    targets[slot] <- FPoint.ofXY x (target.Y + (laneY - target.Y) * compaction)
+                    targets.[slot] <- FPoint.ofXY x (target.Y + (laneY - target.Y) * compaction)
 
     /// Back-line chain shift (bascula): when a fullback is drawn far ahead of the back line pressing or caught upfield,
     /// the remaining back-line defenders shift laterally across toward the vacated flank so the near centre-back covers
     /// the wide channel and the opposite fullback tucks in toward the back post.
+    let private applyBackLineChainShiftCore
+        (threshold: float)
+        (fraction: float)
+        (frame: TeamFrame)
+        (active: int[])
+        (dir: float)
+        (targets: PositionPoint[])
+        : unit =
+        let mutable backLineX = System.Double.MaxValue
+        let roles = frame.SlotRoles
+
+        for i = 0 to active.Length - 1 do
+            let slot = active.[i]
+            let r = roles.[slot]
+
+            if r = SlotRole.Defender || r = SlotRole.FullBack then
+                let tx = targets.[slot].X
+
+                if tx < backLineX then
+                    backLineX <- tx
+
+        if backLineX < System.Double.MaxValue then
+            let mutable vacatedSlot = -1
+            let mutable vacatedY = 0.0
+            let posX = frame.PosX
+            let posY = frame.PosY
+
+            for i = 0 to active.Length - 1 do
+                let slot = active.[i]
+
+                if vacatedSlot < 0 && roles.[slot] = SlotRole.FullBack then
+                    let actualX = float posX.[slot] * dir
+
+                    if actualX - backLineX > threshold then
+                        vacatedSlot <- slot
+                        vacatedY <- float posY.[slot] * dir
+
+            if vacatedSlot >= 0 then
+                let halfW = float Pitch.HalfWidth - 2.0
+
+                for i = 0 to active.Length - 1 do
+                    let slot = active.[i]
+                    let r = roles.[slot]
+
+                    if slot <> vacatedSlot && (r = SlotRole.Defender || r = SlotRole.FullBack) then
+                        let t = targets.[slot]
+                        let shiftedY = MatchMath.clamp -halfW halfW (t.Y + (vacatedY - t.Y) * fraction)
+                        targets.[slot] <- FPoint.ofXY t.X shiftedY
+
     let applyBackLineChainShift
         (iCfg: IntelligenceConfig)
         (frame: TeamFrame)
@@ -98,45 +178,10 @@ module DefensiveShape =
         (dir: float)
         (targets: PositionPoint[])
         : unit =
-        let threshold = float iCfg.BackLineShiftThreshold
         let fraction = iCfg.BackLineShiftFraction
 
         if fraction > 0.0 then
-            let mutable backLineX = System.Double.MaxValue
-            let mutable vacatedSlot = -1
-            let mutable vacatedY = 0.0
-
-            for slot in active do
-                if
-                    frame.SlotRoles.[slot] = SlotRole.Defender
-                    || frame.SlotRoles.[slot] = SlotRole.FullBack
-                then
-                    let tx = targets.[slot].X
-
-                    if tx < backLineX then
-                        backLineX <- tx
-
-            if backLineX < System.Double.MaxValue then
-                for slot in active do
-                    if frame.SlotRoles.[slot] = SlotRole.FullBack && vacatedSlot < 0 then
-                        let actualX = float frame.PosX.[slot] * dir
-
-                        if actualX - backLineX > threshold then
-                            vacatedSlot <- slot
-                            vacatedY <- float frame.PosY.[slot] * dir
-
-                if vacatedSlot >= 0 then
-                    let halfW = float Pitch.HalfWidth - 2.0
-
-                    for slot in active do
-                        if
-                            slot <> vacatedSlot
-                            && (frame.SlotRoles.[slot] = SlotRole.Defender
-                                || frame.SlotRoles.[slot] = SlotRole.FullBack)
-                        then
-                            let t = targets.[slot]
-                            let shiftedY = MatchMath.clamp -halfW halfW (t.Y + (vacatedY - t.Y) * fraction)
-                            targets.[slot] <- FPoint.ofXY t.X shiftedY
+            applyBackLineChainShiftCore (float iCfg.BackLineShiftThreshold) fraction frame active dir targets
 
     /// Defenders whose task is the ball itself mark nobody, so the opponent they would have taken stays free for a
     /// team-mate instead of being claimed by a man who is not there.
@@ -157,14 +202,211 @@ module DefensiveShape =
     let holdsMan (cfg: PositioningConfig) (marking: Marking) (opponent: PositionPoint) =
         match marking with
         | Marking.ManToMan -> true
-        | Marking.Mixed -> goalDistanceOf opponent <= float cfg.MixedManRange
+        | Marking.Mixed ->
+            let gx = opponent.X + float Pitch.HalfLength
+            let r = float cfg.MixedManRange
+            gx * gx + opponent.Y * opponent.Y <= r * r
         | Marking.Zonal -> false
 
-    /// The opponent slot each defender marks, or -1, indexed by slot. `anchors`, `positions` and `opponents` are
-    /// indexed by slot; `previous` is last update's marks. The carrier and the opponents' keeper are never marked: the
-    /// first defender owns the carrier. Under zonal marking nor is a man well behind the ball: a pass back to him
-    /// threatens nothing, and his marker is needed nearer goal; a man-marker follows his man there too. The array is a
-    /// per-thread buffer, valid until the next call.
+    /// Writes each defender's marked opponent slot (or -1) directly into `targetMarks` without an intermediate copy.
+    /// Pre-sorts eligible attackers once by goal distance and tracks free defenders with a bitmask (O(N^2) vs O(N^3)).
+    let assignInto
+        (cfg: PositioningConfig)
+        (marking: Marking)
+        (frame: TeamFrame)
+        (anchors: PositionPoint[])
+        (positions: PositionPoint[])
+        (previous: int[])
+        (defenders: int[])
+        (opponentFrame: TeamFrame)
+        (opponents: PositionPoint[])
+        (attackers: int[])
+        (carrier: int)
+        (ballX: float)
+        (ballY: float)
+        (targetMarks: int[])
+        : unit =
+        let scratch = Scratch.Current(frame.SlotCount, opponentFrame.SlotCount)
+        let attSlots = scratch.AttSlots
+        let attGoalSq = scratch.AttGoalSq
+        let defSlots = scratch.DefSlots
+        let defOriginX = scratch.DefOriginX
+        let defOriginY = scratch.DefOriginY
+        let roles = frame.SlotRoles
+        let defRoles = frame.DefensiveRoles
+
+        let inline canMark slot =
+            roles.[slot] <> SlotRole.Goalkeeper
+            && (match defRoles.[slot] with
+                | DefensiveRole.FirstDefender
+                | DefensiveRole.Contain
+                | DefensiveRole.Engage
+                | DefensiveRole.Cover -> false
+                | _ -> true)
+
+        // Snapshot sticky previous marks before overwriting targetMarks (which may alias `previous`).
+        let mutable stickyDefMask = 0UL
+        let mutable takenOppMask = 0UL
+        let mutable spareDefMask = 0UL
+        let manToMan = marking = Marking.ManToMan
+        let ownGoalX = -float Pitch.HalfLength
+        let oppRoles = opponentFrame.SlotRoles
+
+        if marking = Marking.Zonal then
+            // Zonal marking never holds sticky marks or designates ManToMan spare men.
+            System.Array.Fill(targetMarks, -1)
+        else
+            let mutable attackerMask = 0UL
+
+            for i = 0 to attackers.Length - 1 do
+                attackerMask <- attackerMask ||| (1UL <<< attackers[i])
+
+            if manToMan then
+                for _ in 1 .. cfg.ManToManSpareMen do
+                    let mutable deepest = -1
+
+                    for di = 0 to defenders.Length - 1 do
+                        let defender = defenders[di]
+
+                        if
+                            (spareDefMask &&& (1UL <<< defender)) = 0UL
+                            && canMark defender
+                            && (deepest < 0
+                                || anchors[defender].X < anchors[deepest].X
+                                || (anchors[defender].X = anchors[deepest].X && defender < deepest))
+                        then
+                            deepest <- defender
+
+                    if deepest >= 0 then
+                        spareDefMask <- spareDefMask ||| (1UL <<< deepest)
+
+            // Resolve sticky holdsMan assignments from `previous` into a temporary mask before clearing targetMarks.
+            // Because `previous` and `targetMarks` may be the same array (`team.Shape.Marks`), we keep sticky slots in place
+            // and clear non-sticky slots cleanly.
+            let oppSlotCount = opponentFrame.SlotCount
+
+            for di = 0 to defenders.Length - 1 do
+                let defender = defenders[di]
+
+                let attacker =
+                    if defender < previous.Length then
+                        previous[defender]
+                    else
+                        -1
+
+                if
+                    attacker >= 0
+                    && attacker < oppSlotCount
+                    && (spareDefMask &&& (1UL <<< defender)) = 0UL
+                    && canMark defender
+                    && attacker <> carrier
+                    && oppRoles[attacker] <> SlotRole.Goalkeeper
+                    && ((attackerMask >>> attacker) &&& 1UL) <> 0UL
+                    && (takenOppMask &&& (1UL <<< attacker)) = 0UL
+                    && holdsMan cfg marking opponents[attacker]
+                then
+                    stickyDefMask <- stickyDefMask ||| (1UL <<< defender)
+                    takenOppMask <- takenOppMask ||| (1UL <<< attacker)
+                    targetMarks[defender] <- attacker
+
+            for i = 0 to targetMarks.Length - 1 do
+                if i >= 64 || (stickyDefMask &&& (1UL <<< i)) = 0UL then
+                    targetMarks[i] <- -1
+
+        // Collect eligible remaining attackers once and insertion-sort by (goalSq, slot).
+        let ballGoal = goalDistanceOf (FPoint.ofXY ballX ballY)
+        let maxGoalDist = ballGoal + float cfg.MarkBehindBall
+        let maxGoalDistSq = maxGoalDist * maxGoalDist
+        let mutable attCount = 0
+
+        for ai = 0 to attackers.Length - 1 do
+            let candidate = attackers[ai]
+
+            if
+                (takenOppMask &&& (1UL <<< candidate)) = 0UL
+                && candidate <> carrier
+                && oppRoles[candidate] <> SlotRole.Goalkeeper
+            then
+                let pt = opponents[candidate]
+                let gx = pt.X - ownGoalX
+                let d2 = gx * gx + pt.Y * pt.Y
+
+                if manToMan || d2 <= maxGoalDistSq then
+                    let mutable pos = attCount
+
+                    while pos > 0
+                          && (d2 < attGoalSq[pos - 1]
+                              || (d2 = attGoalSq[pos - 1] && candidate < attSlots[pos - 1])) do
+                        attSlots[pos] <- attSlots[pos - 1]
+                        attGoalSq[pos] <- attGoalSq[pos - 1]
+                        pos <- pos - 1
+
+                    attSlots[pos] <- candidate
+                    attGoalSq[pos] <- d2
+                    attCount <- attCount + 1
+
+        if attCount > 0 then
+            // Collect free eligible defenders once into contiguous arrays tracked by a bitmask.
+            let mutable defCount = 0
+
+            for di = 0 to defenders.Length - 1 do
+                let defender = defenders[di]
+
+                if
+                    (stickyDefMask &&& (1UL <<< defender)) = 0UL
+                    && (spareDefMask &&& (1UL <<< defender)) = 0UL
+                    && canMark defender
+                then
+                    let origin = if manToMan then positions[defender] else anchors[defender]
+                    defSlots[defCount] <- defender
+                    defOriginX[defCount] <- origin.X
+                    defOriginY[defCount] <- origin.Y
+                    defCount <- defCount + 1
+
+            let mutable freeDefMask =
+                if defCount >= 64 then
+                    System.UInt64.MaxValue
+                else
+                    (1UL <<< defCount) - 1UL
+
+            let radiusSq =
+                if manToMan then
+                    System.Double.MaxValue
+                else
+                    let r = float cfg.MarkZoneRadius
+                    r * r
+
+            let mutable k = 0
+
+            while k < attCount && freeDefMask <> 0UL do
+                let attacker = attSlots[k]
+                let ox = opponents[attacker].X
+                let oy = opponents[attacker].Y
+                let mutable bestSq = radiusSq
+                let mutable bestIdx = -1
+                let mutable bestDefSlot = -1
+                let mutable m = freeDefMask
+
+                while m <> 0UL do
+                    let j = System.Numerics.BitOperations.TrailingZeroCount m
+                    m <- m &&& (m - 1UL)
+                    let dx = defOriginX[j] - ox
+                    let dy = defOriginY[j] - oy
+                    let d2 = dx * dx + dy * dy
+                    let dSlot = defSlots[j]
+
+                    if d2 < bestSq || (d2 = bestSq && bestDefSlot >= 0 && dSlot < bestDefSlot) then
+                        bestSq <- d2
+                        bestIdx <- j
+                        bestDefSlot <- dSlot
+
+                if bestIdx >= 0 then
+                    targetMarks[bestDefSlot] <- attacker
+                    freeDefMask <- freeDefMask &&& ~~~(1UL <<< bestIdx)
+
+                k <- k + 1
+
+    /// The opponent slot each defender marks, or -1, indexed by slot. Returns a per-thread scratch buffer.
     let assign
         (cfg: PositioningConfig)
         (marking: Marking)
@@ -180,134 +422,24 @@ module DefensiveShape =
         (ballX: float)
         (ballY: float)
         : int[] =
-        Scratch.Ensure(frame.SlotCount, opponentFrame.SlotCount)
-        let marked = Scratch.Marked
-        System.Array.Fill(marked, -1)
-        let takenBy = Scratch.TakenBy
-        System.Array.Fill(takenBy, -1)
-        let manToMan = marking = Marking.ManToMan
+        let scratch = Scratch.Current(frame.SlotCount, opponentFrame.SlotCount)
+        let marked = scratch.Marked
 
-        // The spare men are the deepest markers by zone: they hold their place behind the duels and take whoever
-        // beats his man. Marked -2 so the matching below skips them; reset to -1 before returning.
-        if manToMan then
-            for _ in 1 .. cfg.ManToManSpareMen do
-                let mutable deepest = -1
-
-                for defender in defenders do
-                    if
-                        marked[defender] = -1
-                        && marks frame defender
-                        && (deepest < 0
-                            || anchors[defender].X < anchors[deepest].X
-                            || (anchors[defender].X = anchors[deepest].X && defender < deepest))
-                    then
-                        deepest <- defender
-
-                if deepest >= 0 then
-                    marked[deepest] <- -2
-        // A man-marker is not bound to a zone: whoever is nearest him when the ball is lost is his, however far.
-        let radius =
-            if manToMan then
-                System.Double.MaxValue
-            else
-                float cfg.MarkZoneRadius
-
-        let ballGoal = goalDistanceOf (FPoint.ofXY ballX ballY)
-        let behind = float cfg.MarkBehindBall
-        let maxGoalDist = ballGoal + behind
-        let maxGoalDistSq = maxGoalDist * maxGoalDist
-        let ownGoalX = -float Pitch.HalfLength
-
-        let mutable attackerMask = 0UL
-
-        for i = 0 to attackers.Length - 1 do
-            attackerMask <- attackerMask ||| (1UL <<< attackers[i])
-
-        let inline markable attacker =
-            attacker <> carrier
-            && opponentFrame.SlotRoles[attacker] <> SlotRole.Goalkeeper
-            && ((attackerMask >>> attacker) &&& 1UL) <> 0UL
-
-        // A man held on to keeps his marker from the last update; only zonal marking re-deals every man each time.
-        for defender in defenders do
-            let attacker =
-                if defender < previous.Length then
-                    previous[defender]
-                else
-                    -1
-
-            if
-                attacker >= 0
-                && attacker < opponentFrame.SlotCount
-                && marked[defender] = -1
-                && marks frame defender
-                && markable attacker
-                && takenBy[attacker] = -1
-                && holdsMan cfg marking opponents[attacker]
-            then
-                marked[defender] <- attacker
-                takenBy[attacker] <- defender
-
-        // The most dangerous man is marked first, by the free defender whose zone is nearest him: matching the
-        // closest pairs first let a defender take a harmless man beside his zone and leave the striker in front of
-        // goal to nobody.
-        let radiusSq = if manToMan then System.Double.MaxValue else radius * radius
-
-        let mutable searching = true
-
-        while searching do
-            let mutable attacker = -1
-            let mutable attackerGoalSq = System.Double.MaxValue
-
-            for ai = 0 to attackers.Length - 1 do
-                let candidate = attackers[ai]
-
-                if
-                    takenBy[candidate] = -1
-                    && candidate <> carrier
-                    && opponentFrame.SlotRoles[candidate] <> SlotRole.Goalkeeper
-                then
-                    let pt = opponents[candidate]
-                    let gx = pt.X - ownGoalX
-                    let d2 = gx * gx + pt.Y * pt.Y
-
-                    if
-                        (manToMan || d2 <= maxGoalDistSq)
-                        && (d2 < attackerGoalSq || (d2 = attackerGoalSq && candidate < attacker))
-                    then
-                        attacker <- candidate
-                        attackerGoalSq <- d2
-
-            if attacker < 0 then
-                searching <- false
-            else
-                let opponent = opponents[attacker]
-                let mutable bestSq = radiusSq
-                let mutable bestDefender = -1
-
-                for di = 0 to defenders.Length - 1 do
-                    let defender = defenders[di]
-
-                    if marked[defender] = -1 && marks frame defender then
-                        // A man-marker is matched from where he stands; a zonal defender from his zone.
-                        let origin = if manToMan then positions[defender] else anchors[defender]
-                        let dx = origin.X - opponent.X
-                        let dy = origin.Y - opponent.Y
-                        let d2 = dx * dx + dy * dy
-
-                        if d2 < bestSq || (d2 = bestSq && bestDefender >= 0 && defender < bestDefender) then
-                            bestSq <- d2
-                            bestDefender <- defender
-
-                if bestDefender >= 0 then
-                    marked[bestDefender] <- attacker
-
-                // A man nobody can reach is passed over (-2), not retried: the zones are full or too far.
-                takenBy[attacker] <- if bestDefender >= 0 then bestDefender else -2
-
-        for defender in defenders do
-            if marked[defender] = -2 then
-                marked[defender] <- -1
+        assignInto
+            cfg
+            marking
+            frame
+            anchors
+            positions
+            previous
+            defenders
+            opponentFrame
+            opponents
+            attackers
+            carrier
+            ballX
+            ballY
+            marked
 
         marked
 
@@ -324,19 +456,21 @@ module DefensiveShape =
         let gx = -float Pitch.HalfLength - opponent.X
         let gy = -opponent.Y
         let goalDistance = max 1e-6 (sqrt (gx * gx + gy * gy))
+        let gDirX = gx / goalDistance
+        let gDirY = gy / goalDistance
         let bx = ballX - opponent.X
         let by = ballY - opponent.Y
         let ballDistance = sqrt (bx * bx + by * by)
 
         let towardBallX, towardBallY =
             if ballDistance < 1e-6 then
-                gx / goalDistance, gy / goalDistance
+                gDirX, gDirY
             else
                 bx / ballDistance, by / ballDistance
 
         let share = cfg.MarkBallSide
-        let ux = (1.0 - share) * gx / goalDistance + share * towardBallX
-        let uy = (1.0 - share) * gy / goalDistance + share * towardBallY
+        let ux = (1.0 - share) * gDirX + share * towardBallX
+        let uy = (1.0 - share) * gDirY + share * towardBallY
         let length = max 1e-6 (sqrt (ux * ux + uy * uy))
 
         let gap =

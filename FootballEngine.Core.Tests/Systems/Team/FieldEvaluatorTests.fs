@@ -17,7 +17,7 @@ module FieldEvaluatorTests =
           SearchRadius = 2.0
           CandidateCount = 9
           MinTeammateDist = 1.5
-          OffsideX = None }
+          OffsideX = ValueNone }
 
     let private evalParams: FieldEvaluator.EvaluatorParams =
         { TeammateWeight = 0.3
@@ -27,7 +27,7 @@ module FieldEvaluatorTests =
           SearchRadius = 5.0
           CandidateCount = 12
           MinTeammateDist = 4.0
-          OffsideX = None }
+          OffsideX = ValueNone }
 
     let private noTeams: PositionPoint[] = [||]
     let private noOpps: PositionPoint[] = [||]
@@ -112,7 +112,7 @@ module FieldEvaluatorTests =
                         SearchRadius = 5.0
                         CandidateCount = 12
                         MinTeammateDist = 4.0
-                        OffsideX = None }
+                        OffsideX = ValueNone }
 
                   let teams = pts [| 3.0, 0.0 |]
                   let opps = pts [| -10.0, 0.0 |]
@@ -153,7 +153,10 @@ module FieldEvaluatorTests =
                       "GK target never passes his maximum advance")
 
               testCase "candidates include offside line crossing" (fun _ ->
-                  let withLine = { evalParams with OffsideX = Some 12.0 }
+                  let withLine =
+                      { evalParams with
+                          OffsideX = ValueSome 12.0 }
+
                   let cands = FieldEvaluator.candidates withLine 0.0 0.0
 
                   let has =
@@ -163,7 +166,10 @@ module FieldEvaluatorTests =
                   Expect.isTrue has "candidate cloud contains the point just behind the offside line")
 
               testCase "offside crossing candidate is valid at base Y" (fun _ ->
-                  let withLine = { evalParams with OffsideX = Some 10.0 }
+                  let withLine =
+                      { evalParams with
+                          OffsideX = ValueSome 10.0 }
+
                   let cands = FieldEvaluator.candidates withLine 0.0 5.0
 
                   let has =

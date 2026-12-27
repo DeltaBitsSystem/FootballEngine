@@ -241,7 +241,7 @@ module SteeringTests =
                           | _ -> None)
                       |> Option.defaultWith (fun () -> failtest "head-on collision emitted no physical record")
 
-                  Expect.equal contact.Other (Some world.Away.RosterIds[5]) "the opposing participant is recorded"
+                  Expect.equal contact.Other (ValueSome world.Away.RosterIds[5]) "the opposing participant is recorded"
                   Expect.isGreaterThan contact.NormalImpulse 0.0 "closing velocity produces a normal impulse"
 
                   Expect.equal

@@ -69,10 +69,10 @@ module GoalDetectionTests =
         { Id = ContactId 1UL
           Actor = actor
           ActorGeneration = 0
-          Other = None
-          OtherGeneration = None
-          Action = None
-          ActionKind = None
+          Other = ValueNone
+          OtherGeneration = ValueNone
+          Action = ValueNone
+          ActionKind = ValueNone
           Tick = 0<subtick>
           Fraction = 0.5
           PointX = defLine - 0.2<meter>
@@ -91,11 +91,11 @@ module GoalDetectionTests =
           SupportBefore = BodySupport.DoubleFootSupport
           SupportAfter = BodySupport.DoubleFootSupport
           BallTouched = true
-          BallTouchOrder = Some 1
+          BallTouchOrder = ValueSome 1
           ControlBefore =
             { Kind = ContactControlKind.UncontrolledBall
-              Side = None
-              Player = None }
+              Side = ValueNone
+              Player = ValueNone }
           ControlAfter = control }
 
     let private applyRecordedTouch (world: World) (actor: PlayerId) (record: ContactRecord) =
@@ -106,7 +106,7 @@ module GoalDetectionTests =
 
         let ballControl =
             match control.Kind, control.Side, control.Player with
-            | ContactControlKind.ReceivingBall, Some ownerSide, Some player when player = actor ->
+            | ContactControlKind.ReceivingBall, ValueSome ownerSide, ValueSome player when player = actor ->
                 BallControl.Receiving(ownerSide, player, world.State.Tick)
             | _ -> BallControl.Free
 
@@ -131,8 +131,8 @@ module GoalDetectionTests =
 
     let private uncontrolledBall =
         { Kind = ContactControlKind.UncontrolledBall
-          Side = None
-          Player = None }
+          Side = ValueNone
+          Player = ValueNone }
 
     let private scorerOf (buf: EventBuffer) =
         buf.Events
@@ -237,8 +237,8 @@ module GoalDetectionTests =
 
                   let receiving =
                       { Kind = ContactControlKind.ReceivingBall
-                        Side = Some ClubSide.Away
-                        Player = Some defender }
+                        Side = ValueSome ClubSide.Away
+                        Player = ValueSome defender }
 
                   let _, contactEvents = applyPhysicalTouch world defender receiving
                   let outcomeEvents = buffer ()
@@ -264,8 +264,8 @@ module GoalDetectionTests =
 
                   let uncontrolled =
                       { Kind = ContactControlKind.UncontrolledBall
-                        Side = None
-                        Player = None }
+                        Side = ValueNone
+                        Player = ValueNone }
 
                   let _, contactEvents = applyPhysicalTouch world defender uncontrolled
                   Expect.isSome world.State.Ball.Trajectory "a loose deflection retains the shot origin until outcome"
@@ -284,8 +284,8 @@ module GoalDetectionTests =
 
                   let uncontrolled =
                       { Kind = ContactControlKind.UncontrolledBall
-                        Side = None
-                        Player = None }
+                        Side = ValueNone
+                        Player = ValueNone }
 
                   applyPhysicalTouch world defender uncontrolled |> ignore
                   let outcomeEvents = buffer ()
@@ -385,8 +385,8 @@ module GoalDetectionTests =
 
                   let uncontrolled =
                       { Kind = ContactControlKind.UncontrolledBall
-                        Side = None
-                        Player = None }
+                        Side = ValueNone
+                        Player = ValueNone }
 
                   applyPhysicalTouch world goalkeeper uncontrolled |> ignore
                   let outcomeEvents = buffer ()
@@ -420,15 +420,15 @@ module GoalDetectionTests =
 
                       let uncontrolled =
                           { Kind = ContactControlKind.UncontrolledBall
-                            Side = None
-                            Player = None }
+                            Side = ValueNone
+                            Player = ValueNone }
 
                       let _, first = applyPhysicalTouch world firstToucher uncontrolled
 
                       let received =
                           { Kind = ContactControlKind.ReceivingBall
-                            Side = Some ClubSide.Away
-                            Player = Some defender }
+                            Side = ValueSome ClubSide.Away
+                            Player = ValueSome defender }
 
                       let _, second = applyPhysicalTouch world defender received
                       Seq.append first.Events second.Events |> Seq.map _.Data |> List.ofSeq

@@ -17,13 +17,7 @@ module PassIntercept =
         (movement: MovementConfig)
         (ball: BallConfig)
         : InterceptTable.InterceptParams =
-        { Ball = ball
-          PlayerSpeedPerSecond = movement.SprintSpeed
-          PlayerAcceleration = InterceptTable.bodyAcceleration movement
-          ControlRadius = intercept.ControlRadius
-          MaxSteps = intercept.MaxSteps
-          RollTableResolution = intercept.RollTableResolution
-          RollTableMaxSpeed = intercept.RollTableMaxSpeed }
+        InterceptTable.parameters intercept movement ball
 
     /// Where and how a pass to a teammate is played: the point he is led to, the ground length from the ball to it
     /// and whether it goes through the air. The carrier's verdict on a pass (Decision.passMarginTo) and the pass he

@@ -142,7 +142,8 @@ module CognitionView =
             MotorCommitScale = Array.copy live.MotorCommitScale }
 
     let inline private blit (source: 'T[]) (target: 'T[]) =
-        System.Array.Copy(source, target, source.Length)
+        // Span.CopyTo is JIT-inlined to vector moves for unmanaged arrays without Array.Copy's runtime type checks.
+        System.ReadOnlySpan<'T>(source).CopyTo(System.Span<'T>(target))
 
     /// Refills `mine`'s own body arrays from `live` and points `mine`'s shared fields at `live`'s in place.
     let private syncFrame (live: TeamFrame) (mine: TeamFrame) : TeamFrame =
@@ -171,41 +172,45 @@ module CognitionView =
         blit live.MotorCommitUntil mine.MotorCommitUntil
         blit live.MotorCommitScale mine.MotorCommitScale
 
-        mine.Mental <- live.Mental
-        mine.Intent <- live.Intent
-        mine.SteerIntent <- live.SteerIntent
-        mine.SteerShapeX <- live.SteerShapeX
-        mine.SteerShapeY <- live.SteerShapeY
-        mine.SteerMarks <- live.SteerMarks
-        mine.SteerCognitive <- live.SteerCognitive
-        mine.SteerLaneClear <- live.SteerLaneClear
-        mine.ReactAt <- live.ReactAt
-        mine.AttentionPeriod <- live.AttentionPeriod
-        mine.AttentionPhase <- live.AttentionPhase
-        mine.AttentionOwner <- live.AttentionOwner
-        mine.Occupancy <- live.Occupancy
-        mine.SlotRoles <- live.SlotRoles
-        mine.DefensiveRoles <- live.DefensiveRoles
-        mine.CollectiveIntents <- live.CollectiveIntents
-        mine.SupportX <- live.SupportX
-        mine.SupportY <- live.SupportY
-        mine.VisibilityTm <- live.VisibilityTm
-        mine.VisibilityOpp <- live.VisibilityOpp
-        mine.OppsNear <- live.OppsNear
-        mine.PressCount <- live.PressCount
-        mine.LaneClear <- live.LaneClear
-        mine.FaceCone <- live.FaceCone
-        mine.ScanFreshness <- live.ScanFreshness
-        mine.VisionConeCos <- live.VisionConeCos
-        mine.PerceivedTeammates <- live.PerceivedTeammates
-        mine.BlindSidePress <- live.BlindSidePress
-        mine.ReceptionPlan <- live.ReceptionPlan
-        mine.CalloutActive <- live.CalloutActive
-        mine.Cognitive <- live.Cognitive
-        mine.RoleBias <- live.RoleBias
-        mine.RunLookup <- live.RunLookup
         mine.ActiveCount <- live.ActiveCount
-        mine.ActiveCache <- live.ActiveCache
+
+        // Shared reference fields only change when a brand-new TeamFrame replaces `live`; skip 34 write barriers otherwise.
+        if not (obj.ReferenceEquals(mine.ActiveCache, live.ActiveCache)) then
+            mine.Mental <- live.Mental
+            mine.Intent <- live.Intent
+            mine.SteerIntent <- live.SteerIntent
+            mine.SteerShapeX <- live.SteerShapeX
+            mine.SteerShapeY <- live.SteerShapeY
+            mine.SteerMarks <- live.SteerMarks
+            mine.SteerCognitive <- live.SteerCognitive
+            mine.SteerLaneClear <- live.SteerLaneClear
+            mine.ReactAt <- live.ReactAt
+            mine.AttentionPeriod <- live.AttentionPeriod
+            mine.AttentionPhase <- live.AttentionPhase
+            mine.AttentionOwner <- live.AttentionOwner
+            mine.Occupancy <- live.Occupancy
+            mine.SlotRoles <- live.SlotRoles
+            mine.DefensiveRoles <- live.DefensiveRoles
+            mine.CollectiveIntents <- live.CollectiveIntents
+            mine.SupportX <- live.SupportX
+            mine.SupportY <- live.SupportY
+            mine.VisibilityTm <- live.VisibilityTm
+            mine.VisibilityOpp <- live.VisibilityOpp
+            mine.OppsNear <- live.OppsNear
+            mine.PressCount <- live.PressCount
+            mine.LaneClear <- live.LaneClear
+            mine.FaceCone <- live.FaceCone
+            mine.ScanFreshness <- live.ScanFreshness
+            mine.VisionConeCos <- live.VisionConeCos
+            mine.PerceivedTeammates <- live.PerceivedTeammates
+            mine.BlindSidePress <- live.BlindSidePress
+            mine.ReceptionPlan <- live.ReceptionPlan
+            mine.CalloutActive <- live.CalloutActive
+            mine.Cognitive <- live.Cognitive
+            mine.RoleBias <- live.RoleBias
+            mine.RunLookup <- live.RunLookup
+            mine.ActiveCache <- live.ActiveCache
+
         mine
 
     let private syncTeam (live: TeamWorld) (view: TeamWorld) =

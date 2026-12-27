@@ -40,8 +40,8 @@ module MatchReportTests =
     let private contact seconds actor action kind =
         let snapshot =
             { Kind = ContactControlKind.UncontrolledBall
-              Side = None
-              Player = None }
+              Side = ValueNone
+              Player = ValueNone }
 
         at
             seconds
@@ -49,10 +49,10 @@ module MatchReportTests =
                 { Id = ContactId 1UL
                   Actor = PlayerId actor
                   ActorGeneration = 0
-                  Other = None
-                  OtherGeneration = None
-                  Action = Some(ActionId action)
-                  ActionKind = Some kind
+                  Other = ValueNone
+                  OtherGeneration = ValueNone
+                  Action = ValueSome(ActionId action)
+                  ActionKind = ValueSome kind
                   Tick = seconds * second
                   Fraction = 0.5
                   PointX = 0.0<meter>
@@ -71,7 +71,7 @@ module MatchReportTests =
                   SupportBefore = BodySupport.DoubleFootSupport
                   SupportAfter = BodySupport.DoubleFootSupport
                   BallTouched = true
-                  BallTouchOrder = Some 1
+                  BallTouchOrder = ValueSome 1
                   ControlBefore = snapshot
                   ControlAfter = snapshot })
 

@@ -8,7 +8,7 @@ namespace FootballEngine.Core.Match
 /// positioning. Pure and deterministic.
 module InterceptTable =
 
-    [<Struct>]
+    // Reference record because it holds the `BallConfig` reference: `[<Struct>]` triggered BulkMoveWithWriteBarrier on every pass.
     type InterceptParams =
         {
             Ball: BallConfig
@@ -41,15 +41,133 @@ module InterceptTable =
         else
             Locomotion.distanceFromRest top (top / acceleration) seconds
 
+    [<AbstractClass; Sealed>]
+    type private ParamsCache =
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private hasDefault: bool
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defControl: float<meter>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defMaxSteps: int
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defRollRes: float<meterPerSecond>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defRollMax: float<meterPerSecond>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defMovement: MovementConfig
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defBall: BallConfig
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private defParams: InterceptParams
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private hasCustom: bool
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custControl: float<meter>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custMaxSteps: int
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custRollRes: float<meterPerSecond>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custRollMax: float<meterPerSecond>
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custMovement: MovementConfig
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custBall: BallConfig
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private custParams: InterceptParams
+
+        static member GetDefault
+            (intercept: InterceptConfig, movement: MovementConfig, ball: BallConfig)
+            : InterceptParams =
+            if
+                ParamsCache.hasDefault
+                && obj.ReferenceEquals(ParamsCache.defMovement, movement)
+                && obj.ReferenceEquals(ParamsCache.defBall, ball)
+                && ParamsCache.defControl = intercept.ControlRadius
+                && ParamsCache.defMaxSteps = intercept.MaxSteps
+                && ParamsCache.defRollRes = intercept.RollTableResolution
+                && ParamsCache.defRollMax = intercept.RollTableMaxSpeed
+            then
+                ParamsCache.defParams
+            else
+                let built =
+                    { Ball = ball
+                      PlayerSpeedPerSecond = movement.SprintSpeed
+                      PlayerAcceleration = bodyAcceleration movement
+                      ControlRadius = intercept.ControlRadius
+                      MaxSteps = intercept.MaxSteps
+                      RollTableResolution = intercept.RollTableResolution
+                      RollTableMaxSpeed = intercept.RollTableMaxSpeed }
+
+                ParamsCache.hasDefault <- true
+                ParamsCache.defControl <- intercept.ControlRadius
+                ParamsCache.defMaxSteps <- intercept.MaxSteps
+                ParamsCache.defRollRes <- intercept.RollTableResolution
+                ParamsCache.defRollMax <- intercept.RollTableMaxSpeed
+                ParamsCache.defMovement <- movement
+                ParamsCache.defBall <- ball
+                ParamsCache.defParams <- built
+                built
+
+        static member GetCustom
+            (intercept: InterceptConfig, movement: MovementConfig, ball: BallConfig, controlRadius: float<meter>)
+            : InterceptParams =
+            if
+                ParamsCache.hasCustom
+                && obj.ReferenceEquals(ParamsCache.custMovement, movement)
+                && obj.ReferenceEquals(ParamsCache.custBall, ball)
+                && ParamsCache.custControl = controlRadius
+                && ParamsCache.custMaxSteps = intercept.MaxSteps
+                && ParamsCache.custRollRes = intercept.RollTableResolution
+                && ParamsCache.custRollMax = intercept.RollTableMaxSpeed
+            then
+                ParamsCache.custParams
+            else
+                let built =
+                    { Ball = ball
+                      PlayerSpeedPerSecond = movement.SprintSpeed
+                      PlayerAcceleration = bodyAcceleration movement
+                      ControlRadius = controlRadius
+                      MaxSteps = intercept.MaxSteps
+                      RollTableResolution = intercept.RollTableResolution
+                      RollTableMaxSpeed = intercept.RollTableMaxSpeed }
+
+                ParamsCache.hasCustom <- true
+                ParamsCache.custControl <- controlRadius
+                ParamsCache.custMaxSteps <- intercept.MaxSteps
+                ParamsCache.custRollRes <- intercept.RollTableResolution
+                ParamsCache.custRollMax <- intercept.RollTableMaxSpeed
+                ParamsCache.custMovement <- movement
+                ParamsCache.custBall <- ball
+                ParamsCache.custParams <- built
+                built
+
     let parameters (intercept: InterceptConfig) (movement: MovementConfig) (ball: BallConfig) : InterceptParams =
         // This closed-form race estimate is conservative; authoritative motion remains BallDynamics.
-        { Ball = ball
-          PlayerSpeedPerSecond = movement.SprintSpeed
-          PlayerAcceleration = bodyAcceleration movement
-          ControlRadius = intercept.ControlRadius
-          MaxSteps = intercept.MaxSteps
-          RollTableResolution = intercept.RollTableResolution
-          RollTableMaxSpeed = intercept.RollTableMaxSpeed }
+        ParamsCache.GetDefault(intercept, movement, ball)
+
+    let parametersWithControl
+        (intercept: InterceptConfig)
+        (movement: MovementConfig)
+        (ball: BallConfig)
+        (controlRadius: float<meter>)
+        : InterceptParams =
+        ParamsCache.GetCustom(intercept, movement, ball, controlRadius)
 
     /// Ground speed after one prediction step: turf resistance plus air drag, as BallDynamics rolls the ball.
     let private nextGroundSpeed (p: InterceptParams) speed =
@@ -257,36 +375,47 @@ module InterceptTable =
     /// matches with different configs in parallel, and a single mutable slot would make them evict each other.
     [<AbstractClass; Sealed>]
     type private ReachTables =
-        static let tables = System.Collections.Concurrent.ConcurrentDictionary<ReachKey, float[]>()
+        static let tables =
+            System.Collections.Concurrent.ConcurrentDictionary<ReachKey, struct (float[] * float[])>()
 
         // The last table a thread used: a match keeps one parameter set, so the dictionary is rarely consulted.
         [<System.ThreadStatic; DefaultValue>]
         static val mutable private lastKey: ReachKey
 
         [<System.ThreadStatic; DefaultValue>]
-        static val mutable private lastTable: float[]
+        static val mutable private lastReaches: float[]
 
-        static member For(p: InterceptParams) : float[] =
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private lastReachesSq: float[]
+
+        static member For(p: InterceptParams) : struct (float[] * float[]) =
             let key =
                 { Speed = p.PlayerSpeedPerSecond
                   Acceleration = p.PlayerAcceleration
                   Control = p.ControlRadius
                   Steps = p.MaxSteps }
 
-            if not (isNull ReachTables.lastTable) && ReachTables.lastKey = key then
-                ReachTables.lastTable
+            if not (isNull ReachTables.lastReaches) && ReachTables.lastKey = key then
+                struct (ReachTables.lastReaches, ReachTables.lastReachesSq)
             else
-                let table =
+                let struct (reaches, reachesSq) =
                     tables.GetOrAdd(
                         key,
                         fun _ ->
                             let control = float p.ControlRadius
-                            Array.init (p.MaxSteps + 1) (fun n -> control + reachableDistance p (float n * float dt))
+
+                            let r =
+                                Array.init (p.MaxSteps + 1) (fun n ->
+                                    control + reachableDistance p (float n * float dt))
+
+                            let rSq = Array.init (p.MaxSteps + 1) (fun n -> r[n] * r[n])
+                            struct (r, rSq)
                     )
 
                 ReachTables.lastKey <- key
-                ReachTables.lastTable <- table
-                table
+                ReachTables.lastReaches <- reaches
+                ReachTables.lastReachesSq <- reachesSq
+                struct (reaches, reachesSq)
 
     /// Slack on the exclusion distance: the rolled positions drift from the ideal straight line by rounding
     /// (below 1e-12 m over a 50-step roll), so a body this close to the limit is still scanned.
@@ -295,10 +424,20 @@ module InterceptTable =
 
     [<Sealed>]
     type RolledBall(initial: InterceptParams, ball: Spatial) =
+        let mutable lastBall = initial.Ball
+        let mutable lastMaxSteps = initial.MaxSteps
+        let mutable lastRollRes = initial.RollTableResolution
+        let mutable lastRollMax = initial.RollTableMaxSpeed
+        let mutable lastSpeed = initial.PlayerSpeedPerSecond
+        let mutable lastAccel = initial.PlayerAcceleration
+        let mutable lastControl = initial.ControlRadius
+
         let mutable p = initial
         let mutable xs = Array.zeroCreate<float> (p.MaxSteps + 1)
         let mutable ys = Array.zeroCreate<float> (p.MaxSteps + 1)
-        let mutable reaches = ReachTables.For p
+        let struct (initReaches, initReachesSq) = ReachTables.For p
+        let mutable reaches = initReaches
+        let mutable reachesSq = initReachesSq
         let mutable filled = -1
         let mutable ballX = float ball.X
         let mutable ballY = float ball.Y
@@ -319,7 +458,7 @@ module InterceptTable =
         let mutable dirY = 0.0
         let mutable pathLength = 0.0
         // No scanned step can bring a body within this distance of the segment, or it is out of reach at every step.
-        let mutable cutoff = 0.0
+        let mutable cutoffSq = 0.0
         let mutable bodyX: float[] = Array.empty
         let mutable bodyY: float[] = Array.empty
         let mutable alive: int[] = Array.empty
@@ -340,7 +479,8 @@ module InterceptTable =
             rolled <- 0.0
             cell <- table.Cell launch
             pathLength <- launch * float dt * float p.MaxSteps
-            cutoff <- reaches[p.MaxSteps] + ExclusionSlack
+            let cutoff = reaches[p.MaxSteps] + ExclusionSlack
+            cutoffSq <- cutoff * cutoff
 
         do aim ()
 
@@ -355,7 +495,7 @@ module InterceptTable =
 
             let dx = playerX - (startX + dirX * t)
             let dy = playerY - (startY + dirY * t)
-            sqrt (dx * dx + dy * dy) > cutoff
+            dx * dx + dy * dy > cutoffSq
 
         let fillTo n =
             while filled < n do
@@ -379,8 +519,32 @@ module InterceptTable =
                 ys <- Array.zeroCreate (parameters.MaxSteps + 1)
 
             p <- parameters
-            reaches <- ReachTables.For parameters
-            table <- RollTables.For parameters
+
+            if
+                parameters.PlayerSpeedPerSecond <> lastSpeed
+                || parameters.PlayerAcceleration <> lastAccel
+                || parameters.ControlRadius <> lastControl
+                || parameters.MaxSteps <> lastMaxSteps
+            then
+                let struct (nextReaches, nextReachesSq) = ReachTables.For parameters
+                reaches <- nextReaches
+                reachesSq <- nextReachesSq
+                lastSpeed <- parameters.PlayerSpeedPerSecond
+                lastAccel <- parameters.PlayerAcceleration
+                lastControl <- parameters.ControlRadius
+
+            if
+                not (obj.ReferenceEquals(parameters.Ball, lastBall))
+                || parameters.MaxSteps <> lastMaxSteps
+                || parameters.RollTableResolution <> lastRollRes
+                || parameters.RollTableMaxSpeed <> lastRollMax
+            then
+                table <- RollTables.For parameters
+                lastBall <- parameters.Ball
+                lastRollRes <- parameters.RollTableResolution
+                lastRollMax <- parameters.RollTableMaxSpeed
+
+            lastMaxSteps <- parameters.MaxSteps
             filled <- -1
             ballX <- float next.X
             ballY <- float next.Y
@@ -408,23 +572,21 @@ module InterceptTable =
                 limit >= p.MaxSteps
             else
                 let last = min limit p.MaxSteps
-                let mutable n = 0
-                let mutable reached = false
+                let mutable found = -1
+                let mutable start = 0
 
-                while not reached && n <= last do
-                    if n > filled then
-                        fillTo n
+                if filled >= 0 then
+                    let preEnd = min filled last
+                    found <- SimdKernels.firstStepWithinReach64 0 preEnd xs ys reachesSq playerX playerY
+                    start <- preEnd + 1
 
-                    let dx = playerX - xs[n]
-                    let dy = playerY - ys[n]
-                    let reach = reaches[n]
+                while found < 0 && start <= last do
+                    let batchEnd = min last (start + 3)
+                    fillTo batchEnd
+                    found <- SimdKernels.firstStepWithinReach64 start batchEnd xs ys reachesSq playerX playerY
+                    start <- batchEnd + 1
 
-                    if dx * dx + dy * dy <= reach * reach then
-                        reached <- true
-
-                    n <- n + 1
-
-                reached || limit >= p.MaxSteps
+                found >= 0 || limit >= p.MaxSteps
 
         member _.StepsFor(px: float<meter>, py: float<meter>) : int =
             let playerX = float px
@@ -433,25 +595,22 @@ module InterceptTable =
             if outOfRange playerX playerY then
                 p.MaxSteps
             else
-                let mutable n = 0
-                let mutable result = p.MaxSteps
-                let mutable reached = false
+                let last = p.MaxSteps
+                let mutable found = -1
+                let mutable start = 0
 
-                while not reached && n <= p.MaxSteps do
-                    if n > filled then
-                        fillTo n
+                if filled >= 0 then
+                    let preEnd = min filled last
+                    found <- SimdKernels.firstStepWithinReach64 0 preEnd xs ys reachesSq playerX playerY
+                    start <- preEnd + 1
 
-                    let dx = playerX - xs[n]
-                    let dy = playerY - ys[n]
-                    let reach = reaches[n]
+                while found < 0 && start <= last do
+                    let batchEnd = min last (start + 3)
+                    fillTo batchEnd
+                    found <- SimdKernels.firstStepWithinReach64 start batchEnd xs ys reachesSq playerX playerY
+                    start <- batchEnd + 1
 
-                    if dx * dx + dy * dy <= reach * reach then
-                        reached <- true
-                        result <- n
-
-                    n <- n + 1
-
-                result
+                if found >= 0 then found else last
 
         /// min(limit, the smallest `StepsFor` over the first `count` bodies): every body that can still reach is
         /// checked at each step, so the scan stops at the first arrival instead of running each body to its end.
@@ -479,7 +638,7 @@ module InterceptTable =
 
                     let rollX = xs[n]
                     let rollY = ys[n]
-                    let reach = reaches[n]
+                    let reachSq = reachesSq[n]
                     let mutable k = 0
 
                     while not found && k < remaining do
@@ -487,7 +646,7 @@ module InterceptTable =
                         let dx = px[i] - rollX
                         let dy = py[i] - rollY
 
-                        if dx * dx + dy * dy <= reach * reach then
+                        if dx * dx + dy * dy <= reachSq then
                             found <- true
 
                         k <- k + 1
@@ -567,34 +726,45 @@ module InterceptTable =
           BallStep = ballStep
           SlotSteps = ourSteps }
 
+    let private computeSideInto (rolled: RolledBall) (maxSteps: int) (frame: TeamFrame) (steps: int[]) =
+        Array.fill steps 0 steps.Length maxSteps
+        let mutable bestStep = maxSteps
+        let mutable secondStep = maxSteps
+        let active = MatchWorld.activeSlots frame
+        let posX = frame.PosX
+        let posY = frame.PosY
+        let roles = frame.SlotRoles
+
+        for i = 0 to active.Length - 1 do
+            let slot = active.[i]
+
+            let step =
+                rolled.StepsFor(float posX.[slot] * 1.0<meter>, float posY.[slot] * 1.0<meter>)
+
+            steps.[slot] <- step
+
+            if roles.[slot] <> SlotRole.Goalkeeper then
+                if step < bestStep then
+                    secondStep <- bestStep
+                    bestStep <- step
+                elif step < secondStep then
+                    secondStep <- step
+
+        struct (bestStep, secondStep)
+
     let computeBothInto (p: InterceptParams) (world: World) : unit =
         let ball = world.State.Ball.Position
         let maxSteps = p.MaxSteps
         let rolled = RolledBalls.Rent(p, ball)
-
-        let sideInfo side (steps: int[]) =
-            let frame = (MatchWorld.team world side).Frame
-            Array.fill steps 0 steps.Length maxSteps
-            let mutable bestStep = maxSteps
-            let mutable secondStep = maxSteps
-
-            for slot in MatchWorld.activeSlots frame do
-                let step = rolled.StepsFor(MatchWorld.posX frame slot, MatchWorld.posY frame slot)
-                steps.[slot] <- step
-
-                if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
-                    if step < bestStep then
-                        secondStep <- bestStep
-                        bestStep <- step
-                    elif step < secondStep then
-                        secondStep <- step
-
-            struct (bestStep, secondStep)
-
         let homeSteps = world.Home.Intercept.SlotSteps
         let awaySteps = world.Away.Intercept.SlotSteps
-        let struct (homeBest, homeSecond) = sideInfo ClubSide.Home homeSteps
-        let struct (awayBest, awaySecond) = sideInfo ClubSide.Away awaySteps
+
+        let struct (homeBest, homeSecond) =
+            computeSideInto rolled maxSteps world.Home.Frame homeSteps
+
+        let struct (awayBest, awaySecond) =
+            computeSideInto rolled maxSteps world.Away.Frame awaySteps
+
         RolledBalls.Return rolled
 
         world.Home.Intercept.ComputedAt <- world.State.Tick

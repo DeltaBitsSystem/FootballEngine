@@ -308,33 +308,53 @@ module MatchWorld =
                 ValueNone
         | _ -> ValueNone
 
-    let looseBallChaser (world: World) (side: ClubSide) : int option =
+    /// Slot of the player who reaches a loose ball first, or -1 if none. Value return avoids `Some` boxing in hot loops.
+    let looseBallChaserSlot (world: World) (side: ClubSide) : int =
         let team = team world side
         let frame = team.Frame
         let ball = world.State.Ball.Position
+        let bx = float ball.X
+        let by = float ball.Y
         let mutable bestStep = System.Int32.MaxValue
-        let mutable bestDistance = System.Double.MaxValue
+        let mutable bestDistSq = System.Double.MaxValue
         let mutable bestSlot = -1
-        let ownGoalX = MatchMath.ownGoalX side
+        let ownGoalX = float (MatchMath.ownGoalX side)
         // A keeper claims loose balls in his own box, where he may use his hands; outside it he keeps the goal.
         let keeperMayClaim =
-            abs (float ball.X - float ownGoalX) <= float Pitch.PenaltyAreaDepth
-            && abs (float ball.Y) <= float Pitch.PenaltyAreaHalfWidth
+            abs (bx - ownGoalX) <= float Pitch.PenaltyAreaDepth
+            && abs by <= float Pitch.PenaltyAreaHalfWidth
 
-        for slot in activeSlots frame do
-            if keeperMayClaim || frame.SlotRoles.[slot] <> SlotRole.Goalkeeper then
-                let step = team.Intercept.SlotSteps.[slot]
-                let distance = MatchMath.dist ball.X ball.Y (posX frame slot) (posY frame slot)
+        let active = activeSlots frame
+        let roles = frame.SlotRoles
+        let steps = team.Intercept.SlotSteps
+        let posX = frame.PosX
+        let posY = frame.PosY
+
+        for i = 0 to active.Length - 1 do
+            let slot = active.[i]
+
+            if keeperMayClaim || roles.[slot] <> SlotRole.Goalkeeper then
+                let step = steps.[slot]
 
                 if step < bestStep then
+                    let dx = bx - float posX.[slot]
+                    let dy = by - float posY.[slot]
                     bestStep <- step
-                    bestDistance <- distance
+                    bestDistSq <- dx * dx + dy * dy
                     bestSlot <- slot
                 elif step = bestStep then
-                    if distance < bestDistance || (distance = bestDistance && slot < bestSlot) then
-                        bestDistance <- distance
+                    let dx = bx - float posX.[slot]
+                    let dy = by - float posY.[slot]
+                    let distSq = dx * dx + dy * dy
+
+                    if distSq < bestDistSq || (distSq = bestDistSq && slot < bestSlot) then
+                        bestDistSq <- distSq
                         bestSlot <- slot
 
+        bestSlot
+
+    let looseBallChaser (world: World) (side: ClubSide) : int option =
+        let bestSlot = looseBallChaserSlot world side
         if bestSlot < 0 then None else Some bestSlot
 
     /// The strike a touch by `actor` leaves behind: a restart kick survives only while its taker keeps touching.
@@ -407,22 +427,32 @@ module MatchWorld =
     /// For attackers of `attackSide`: their offside line is the deepest opponent (excluding GK) X toward their own goal.
     let offsideLine (world: World) (attackSide: ClubSide) : float<meter> =
         let frame = (team world (oppOf attackSide)).Frame
-        let dir = MatchMath.goalDirection attackSide
+        let active = activeSlots frame
+        let posX = frame.PosX
         // Nobody is offside in his own half, so the fold starts at halfway; starting at either goal line left one
         // side's attack with a line it could never pass.
-        let mutable line = 0.0<meter>
+        let mutable line = 0.0f
 
-        for slot in activeSlots frame do
-            if slot <> 0 then
-                let x = posX frame slot
+        if MatchMath.goalDirection attackSide > 0.0 then
+            for i = 0 to active.Length - 1 do
+                let slot = active.[i]
 
-                if dir > 0.0 then
-                    if float x > float line then
+                if slot <> 0 then
+                    let x = posX.[slot]
+
+                    if x > line then
                         line <- x
-                elif float x < float line then
-                    line <- x
+        else
+            for i = 0 to active.Length - 1 do
+                let slot = active.[i]
 
-        line
+                if slot <> 0 then
+                    let x = posX.[slot]
+
+                    if x < line then
+                        line <- x
+
+        float line * 1.0<meter>
 
     /// Every ball write goes through this helper.
     let updateBall (world: World) (f: BallState -> BallState) : unit =

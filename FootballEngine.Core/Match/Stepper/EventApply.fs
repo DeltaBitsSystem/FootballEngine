@@ -93,7 +93,7 @@ module EventApply =
         team.Frame.RoleBias[slot] <- 1.0f
         team.Frame.Intent.Kind[slot] <- IntentCode.None
         team.Frame.Intent.Phase[slot] <- IntentPhase.Completed
-        team.Frame.ContactActions[slot] <- None
+        team.Frame.ContactActions[slot] <- ValueNone
 
         team.Frame.ContactState[slot] <-
             { BodyContactState.stable with
@@ -461,11 +461,11 @@ module EventApply =
                 then
                     let acquiredSide, acquiredPlayer =
                         match contact.ControlAfter.Kind, contact.ControlAfter.Side, contact.ControlAfter.Player with
-                        | ContactControlKind.ReceivingBall, Some ownerSide, Some player when
+                        | ContactControlKind.ReceivingBall, ValueSome ownerSide, ValueSome player when
                             ownerSide = side && player = contact.Actor && world.State.Flow = MatchFlow.Live
                             ->
-                            Some ownerSide, Some player
-                        | _ -> None, None
+                            ValueSome ownerSide, ValueSome player
+                        | _ -> ValueNone, ValueNone
 
                     MatchWorld.updateBall world (fun ball ->
                         { ball with
@@ -473,7 +473,8 @@ module EventApply =
                             LastStrike = MatchWorld.touchStrike ball contact.Actor
                             Control =
                                 match acquiredSide, acquiredPlayer with
-                                | Some ownerSide, Some player -> BallControl.Receiving(ownerSide, player, contact.Tick)
+                                | ValueSome ownerSide, ValueSome player ->
+                                    BallControl.Receiving(ownerSide, player, contact.Tick)
                                 | _ -> BallControl.Free
                             GKHoldSince = None
                             StationarySince = None })
