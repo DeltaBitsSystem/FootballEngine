@@ -2356,9 +2356,9 @@ module BalanceConfig =
           ClearanceLateralShift = 10.0<meter>
           // A header sends the ball well only along roughly the line it came in on; turning a cross back the way it
           // came is a glancing contact. Aimed without error, no headed clearance ever went behind for a corner, and a
-          // match had under half the real count. At 0.5 a headed clearance went out over the touchline about seven
-          // times as often as behind and a match had under 5 corners; at 1.0 it has about 7.
-          ClearanceTurnError = 1.0
+          // match had under half the real count. It stood at 1.0 while saves and blocks gave almost no corners; with
+          // those in place that made 12 to 14 corners a match, and 0.65 gives about 10 (36 matches a value, seed 42).
+          ClearanceTurnError = 0.65
           // A cross from the flank has to be turned toward goal off the forehead, and a man at his shoulder unsettles
           // the header: with neither, headers scored one in five on target and over half the goals.
           // At 0.5 and 0.9 headers were 20 to 25 % of goals against about 15 %; 0.8 and 1.3 give about 17 %.
@@ -3222,25 +3222,23 @@ module BalanceConfig =
           EventWindowCapacity = 1800 }
 
     let defaultExpectedValue: ExpectedValueConfig =
-        { // The possession and pass beliefs below are not tuned by hand: they are the engine's own statistics,
-          // fitted by `FootballEngine.Lab fit-beliefs` (24 matches, 6 damped rounds, after the shot mis-hit model) and
-          // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
-          // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
-          // instead of the damped mean. Refit them after any change that moves outcomes.
-          // The possession value was refitted alone after players began to tire (96 matches, one damped round): the
-          // earlier curve overrated a ball 11 to 20 m out by about half. The other beliefs held on held-out seeds.
-          // What a carry and a held ball are worth was refitted alone (32 matches, 8 rounds) after carriers began to let
-          // the ball run between touches; the rest of that fit moved no match statistic.
-          ThreatPeak = 0.27597
-          ThreatDecay = 11.409<meter>
-          ThreatWidthPower = 0.18557
-          ThreatCover = 0.0
-          ThreatFloor = 0.0047881
+        { // The beliefs below are not tuned by hand: they are the engine's own statistics, fitted by
+          // `FootballEngine.Lab fit-beliefs` and checked on held-out seeds by the BeliefCalibration suite. Refit them
+          // after any change that moves outcomes.
+          // The possession value is the fixed point of five damped rounds of 96 matches fitting it alone, once it could
+          // read the defenders between the ball and the goal (ThreatCover). Fitted together with the shot and pass
+          // beliefs it swung from round to round; alone it settles, and crosses stay in the game.
+          // The pass beliefs are from a fit of 48 matches and 6 damped rounds on the same play.
+          ThreatPeak = 0.349
+          ThreatDecay = 13.2<meter>
+          ThreatWidthPower = 0.62
+          ThreatCover = 0.12
+          ThreatFloor = 0.0035
           PassMarginScale = 0.5
-          PassCompletionCeiling = 0.89462
-          PassCompletionFloor = 0.74958
-          PassSkillSteps = 0.19503
-          PassMarginCentre = 1.1732
+          PassCompletionCeiling = 0.8808
+          PassCompletionFloor = 0.7483
+          PassSkillSteps = 0.6237
+          PassMarginCentre = 1.411
           PassMinimumMargin = -6
           CarryAdvance = 0.5<meter>
           CarryKeepBase = 0.99929
