@@ -1,5 +1,8 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine.Domain
+open FootballEngine.Core.Match
+
 /// Who strikes a restart. Each kind has one rule, chosen from the players on the pitch when the restart is planned;
 /// ties fall to the lowest slot so the same world always names the same taker.
 module SetPieceTakers =
@@ -85,7 +88,13 @@ module SetPieceTakers =
         | Crossed
         | Short
 
-    let freeKickPlay (ctx: MatchContext) (side: ClubSide) (kind: SetPieceKind) (spot: Vec2) : FreeKickPlay =
+    let freeKickPlay
+        (ctx: MatchContext)
+        (routine: AttackingRoutine)
+        (side: ClubSide)
+        (kind: SetPieceKind)
+        (spot: Vec2)
+        : FreeKickPlay =
         let cfg = ctx.Config.SetPiece
         let range = MatchMath.distanceToGoal side spot.X spot.Y
         let lateral = abs (float spot.Y)
@@ -104,7 +113,8 @@ module SetPieceTakers =
              && lateral >= float cfg.CrossedFreeKickMinLateral)
             || (kind = SetPieceKind.IndirectFreeKick && range <= float cfg.IndirectCrossRange)
         then
-            Crossed
+            // Only a kick that would be crossed has a delivery for the manager to choose.
+            if routine = AttackingRoutine.Short then Short else Crossed
         else
             Short
 
@@ -219,7 +229,7 @@ module SetPieceTakers =
 
         | SetPieceKind.FreeKick
         | SetPieceKind.IndirectFreeKick ->
-            match freeKickPlay ctx side kind spot with
+            match freeKickPlay ctx (MatchWorld.team world side).Tactics.SetPieceAttack side kind spot with
             | Direct -> directFreeKickTaker ctx world side spot
             | Crossed -> crossingTaker ctx world side spot
             | Short -> nearestTo world side spot (outfielders ctx world side spot)

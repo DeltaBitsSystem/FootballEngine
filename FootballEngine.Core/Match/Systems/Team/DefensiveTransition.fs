@@ -1,5 +1,9 @@
 namespace FootballEngine.Core.Match
 
+open System
+open FootballEngine.Domain
+open FootballEngine.Core.Match
+
 module TransitionGeometry =
     let outfielder (frame: TeamFrame) slot =
         slot >= 0
@@ -369,7 +373,10 @@ module TeamTransition =
             MatchMath.dist ball.X ball.Y (MatchMath.ownGoalX side) 0.0<meter> < float cfg.ThreatGoalDistance
 
         let reason =
-            if float team.Tactics.PressIntensity < cfg.MinimumPressIntensity then
+            if
+                float team.Tactics.PressIntensity < cfg.MinimumPressIntensity
+                && OppositionOrders.carrierUnder OppositionOrder.PressHard ctx world side < 0
+            then
                 TacticalRestraint
             elif depth > 0 || rest2 < 0 || (nearGoal && coverArrival > arrival) then
                 DepthThreat
@@ -634,7 +641,9 @@ module TeamTransition =
             let oppTeam = MatchWorld.team world oppSide
             let cSlot = MatchWorld.slotIndex ctx oppSide playerId
 
-            if cSlot >= 0 then
+            if OppositionOrders.carrierUnder OppositionOrder.PressHard ctx world side >= 0 then
+                OrderedPress
+            elif cSlot >= 0 then
                 let facing = float oppTeam.Frame.BodyFacing.[cSlot]
                 let facingOwnGoal = cos facing * oppDir < -0.25
 
@@ -661,10 +670,34 @@ module TeamTransition =
             if tArr < 1.8 then LooseControlTouch else NoTrigger
         | _ -> NoTrigger
 
-    let private updatePressTrigger (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
+    /// Puts an order on the record at the moment it is carried out: as its man gets the ball. The marks are still those of
+    /// the last positioning, before the carrier stops being marked and starts being pressed, so it is said once.
+    let private reportOrder (ctx: MatchContext) (world: World) (buffer: EventBuffer) side (detected: PressTriggerKind) =
+        let team = MatchWorld.team world side
+
+        let report slot order =
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data =
+                    EventData.OrderCarriedOut(
+                        side,
+                        (MatchWorld.team world (MatchWorld.oppOf side)).RosterIds[slot],
+                        order
+                    ) }
+
+        if detected = OrderedPress && team.Defense.PressTrigger <> OrderedPress then
+            report (OppositionOrders.carrierUnder OppositionOrder.PressHard ctx world side) OppositionOrder.PressHard
+
+        let marked = OppositionOrders.carrierUnder OppositionOrder.TightMark ctx world side
+
+        if marked >= 0 && Array.IndexOf(team.Shape.Marks, marked) >= 0 then
+            report marked OppositionOrder.TightMark
+
+    let private updatePressTrigger (ctx: MatchContext) (world: World) (buffer: EventBuffer) (side: ClubSide) : unit =
         let team = MatchWorld.team world side
         let tick = world.State.Tick
         let detected = detectPressTrigger ctx world side
+        reportOrder ctx world buffer side detected
 
         if detected <> NoTrigger then
             team.Defense.PressTrigger <- detected
@@ -676,6 +709,6 @@ module TeamTransition =
         fun ctx rng world buffer ->
             update ctx.Ctx world buffer ClubSide.Home
             update ctx.Ctx world buffer ClubSide.Away
-            updatePressTrigger ctx.Ctx world ClubSide.Home
-            updatePressTrigger ctx.Ctx world ClubSide.Away
+            updatePressTrigger ctx.Ctx world buffer ClubSide.Home
+            updatePressTrigger ctx.Ctx world buffer ClubSide.Away
             rng

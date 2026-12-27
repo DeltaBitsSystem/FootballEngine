@@ -166,6 +166,10 @@ type LiveMatchCommandPayload =
     | SetTacticalDial of instruction: Instruction * level: int
     | SetMarking of Marking
     | SetMovement of Movement
+    | SetAttackingRoutine of AttackingRoutine
+    | SetDefendingRoutine of DefendingRoutine
+    /// An order about one opponent, or None to withdraw it.
+    | SetOppositionOrder of rival: FootballEngine.PlayerId * order: OppositionOrder option
     /// Sets every dial a match-situation playbook names in one change.
     | ApplyPlaybook of TacticalPlaybook
     | ConfirmSubstitution of SubstitutionChange
@@ -482,6 +486,35 @@ module LiveMatchCommand =
         | ResumeMatch -> Immediate
         | ConfirmSubstitution _ -> NextStoppage
         | _ -> NextCognitionBoundary
+
+    /// The plan after a command, built on the plan the team plays now, so a dial moved after a formation change keeps
+    /// both; None when the command does not touch the plan. The runtime applies it and the page previews it.
+    let retune payload (plan: TacticsConfig) : TacticsConfig option =
+        match payload with
+        | ChangeFormation formation ->
+            Some
+                { plan with
+                    Formation = string formation }
+        | SetTacticalDial(instruction, level) -> Some(TacticsConfig.withLevel instruction level plan)
+        | SetMarking marking -> Some { plan with Marking = marking }
+        | SetMovement movement -> Some { plan with Movement = movement }
+        | SetAttackingRoutine routine -> Some { plan with SetPieceAttack = routine }
+        | SetDefendingRoutine routine -> Some { plan with SetPieceDefence = routine }
+        | SetOppositionOrder(rival, order) ->
+            Some
+                { plan with
+                    Opposition = TacticalInstructions.withOrder rival order plan.Opposition }
+        | ApplyPlaybook playbook ->
+            TacticalPlaybook.values playbook
+            |> List.fold (fun plan (instruction, level) -> TacticsConfig.withLevel instruction level plan) plan
+            |> Some
+        | ConfirmSubstitution _
+        | SetLiveSpeed _
+        | SetHighlightFilter _
+        | SkipAhead _
+        | HoldAt _
+        | PauseMatch
+        | ResumeMatch -> None
 
 module LiveMatchUpdate =
     let private bounded limit values =

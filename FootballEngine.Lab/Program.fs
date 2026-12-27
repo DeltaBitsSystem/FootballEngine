@@ -155,6 +155,7 @@ module Program =
                     match KeeperSave.assess sctx world side with
                     | KeeperSave.NotAShotAtHim
                     | KeeperSave.StillReacting _ -> ()
+                    | KeeperSave.WaitingForTheBall _ -> ()
                     | KeeperSave.OutOfReach(required, reach, seconds) ->
                         guards.Add
                             $"out of reach by<{0.5 * ceil ((required - reach) / 0.5)}m left<{0.1 * ceil (seconds / 0.1)}s"
@@ -782,6 +783,8 @@ module Program =
         printfn
             "  styles [n=10] [--own-formation] [--seed-base B]  each philosophy against each other, both legs per fixture"
 
+        printfn "  orders [n=6] [--seed-base B]          a side given each order or set-piece routine against itself"
+
         printfn
             "  knobs [n=6] [--seed-base B]           a neutral side against itself with one knob or formation changed"
 
@@ -972,6 +975,9 @@ module Program =
                 0
             | "knobs" :: rest ->
                 StyleMatrix.knobs cfg (countArg rest 6) (seedBaseArg rest)
+                0
+            | "orders" :: rest ->
+                OrderReport.run cfg (countArg rest 6) (seedBaseArg rest)
                 0
             | "own-goals" :: rest ->
                 StyleMatrix.ownGoals cfg (countArg rest 24) (seedBaseArg rest)

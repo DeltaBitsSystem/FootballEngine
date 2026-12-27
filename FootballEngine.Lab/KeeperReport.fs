@@ -127,6 +127,7 @@ module KeeperReport =
                         match f.Decision with
                         | KeeperSave.OutsideHisArea -> Outside
                         | KeeperSave.StillReacting _ -> Reacting
+                        | KeeperSave.WaitingForTheBall _ -> Reacting
                         | KeeperSave.OutOfReach _ -> Unreachable
                         | _ -> Other
 

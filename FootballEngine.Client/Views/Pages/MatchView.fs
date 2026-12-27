@@ -272,6 +272,12 @@ module MatchView =
         else
             live.Squads.Away
 
+    let private rivalSquad (live: LiveMatchState) =
+        if isHomeUser live then
+            live.Squads.Away
+        else
+            live.Squads.Home
+
     let private playerName (live: LiveMatchState) playerId =
         live.Fixture.PlayerNames |> Map.tryFind playerId |> Option.defaultValue ""
 
@@ -320,18 +326,7 @@ module MatchView =
             | Rejected _ -> false
             | _ -> true)
         |> List.fold
-            (fun (plan: TacticsConfig) (_, pending) ->
-                match pending.Command.Payload with
-                | ChangeFormation formation ->
-                    { plan with
-                        Formation = string formation }
-                | SetTacticalDial(instruction, level) -> TacticsConfig.withLevel instruction level plan
-                | SetMarking marking -> { plan with Marking = marking }
-                | SetMovement movement -> { plan with Movement = movement }
-                | ApplyPlaybook playbook ->
-                    TacticalPlaybook.values playbook
-                    |> List.fold (fun plan (instruction, level) -> TacticsConfig.withLevel instruction level plan) plan
-                | _ -> plan)
+            (fun plan (_, pending) -> LiveMatchCommand.retune pending.Command.Payload plan |> Option.defaultValue plan)
             (userSquad live).Tactics
 
     let private pendingSubstitutions (live: LiveMatchState) =
@@ -758,6 +753,58 @@ module MatchView =
                     label (Palette.body 12f Palette.textMuted) (tr levelNames[current]) [] ]
               hstack [ widthFill; gap 4f ] [ for level in 0 .. levels - 1 -> step level ] ]
 
+    /// One toggle per routine, with what the chosen one gives and costs underneath.
+    let private routineChoice
+        (canAct: bool)
+        (all: 'routine list)
+        (textOf: 'routine -> TranslationKey * TranslationKey)
+        (current: 'routine)
+        (choose: 'routine -> unit)
+        : Element =
+        vstack
+            [ widthFill; gap 6f ]
+            [ hstack
+                  [ widthFill; gap 6f; wrap Wrap.Wrap ]
+                  [ for routine in all ->
+                        Button.toggle
+                            (routine = current)
+                            (tr (fst (textOf routine)))
+                            (if canAct then
+                                 [ onClick (fun () ->
+                                       if routine <> current then
+                                           choose routine) ]
+                             else
+                                 [ enabled false ]) ]
+              hint (tr (snd (textOf current))) ]
+
+    /// One opponent on the pitch and the order about him; pressing the active order withdraws it.
+    let private oppositionRow
+        (live: LiveMatchState)
+        (dispatch: Msg -> unit)
+        (canAct: bool)
+        (plan: TacticsConfig)
+        (player: LivePlayer)
+        : Element =
+        let current = TacticalInstructions.orderAbout player.Id plan.Opposition
+
+        hstack
+            [ widthFill; gap 6f; align Align.Center ]
+            [ label (Palette.body 13f Palette.textMain) (playerName live player.Id) [ flex 1f; textMaxLines 1 ]
+              for order in OppositionOrder.all do
+                  let active = current = Some order
+
+                  Button.toggle
+                      active
+                      (tr (TacticsText.oppositionOrder (Some order)))
+                      (if canAct then
+                           [ onClick (fun () ->
+                                 submit
+                                     live
+                                     dispatch
+                                     (SetOppositionOrder(player.Id, (if active then None else Some order)))) ]
+                       else
+                           [ enabled false ]) ]
+
     let private tacticsPanel (live: LiveMatchState) (dispatch: Msg -> unit) : Element list =
         let plan = plannedTactics live
         let canAct = canManage live
@@ -809,7 +856,32 @@ module MatchView =
                                          if movement <> plan.Movement then
                                              submit live dispatch (SetMovement movement)) ]
                                else
-                                   [ enabled false ]) ] ] ]
+                                   [ enabled false ]) ] ]
+          Card.create
+              [ widthFill; padding 12f; gap 8f ]
+              [ Label.overline (tr TranslationKey.TacticsSetPieceAttack) [ textColor _.Muted; paddingTop 4f ]
+                routineChoice
+                    canAct
+                    AttackingRoutine.all
+                    TacticsText.attackingRoutine
+                    plan.SetPieceAttack
+                    (SetAttackingRoutine >> submit live dispatch)
+                Label.overline (tr TranslationKey.TacticsSetPieceDefence) [ textColor _.Muted; paddingTop 4f ]
+                routineChoice
+                    canAct
+                    DefendingRoutine.all
+                    TacticsText.defendingRoutine
+                    plan.SetPieceDefence
+                    (SetDefendingRoutine >> submit live dispatch) ]
+          Card.create
+              [ widthFill; padding 12f; gap 6f ]
+              [ Label.overline (tr TranslationKey.TacticsOpposition) [ textColor _.Muted; paddingTop 4f ]
+                hint (tr TranslationKey.TacticsOppositionHint)
+                vstack
+                    [ widthFill; gap 4f ]
+                    [ for player in (rivalSquad live).Players do
+                          if player.Status = OnPitch then
+                              yield oppositionRow live dispatch canAct plan player ] ] ]
 
     // ── Players and substitutions ───────────────────────────────────
 
@@ -1015,6 +1087,12 @@ module MatchView =
                 | SetTacticalDial(instruction, level) ->
                     $"{tr (TacticsText.instruction instruction)}: {tr levelNames[level]}"
                 | SetMarking marking -> $"{tr TranslationKey.TacticsMarking}: {tr (TacticsText.marking marking)}"
+                | SetAttackingRoutine routine ->
+                    $"{tr TranslationKey.TacticsSetPieceAttack}: {tr (fst (TacticsText.attackingRoutine routine))}"
+                | SetDefendingRoutine routine ->
+                    $"{tr TranslationKey.TacticsSetPieceDefence}: {tr (fst (TacticsText.defendingRoutine routine))}"
+                | SetOppositionOrder(rival, order) ->
+                    $"{playerName live rival}: {tr (TacticsText.oppositionOrder order)}"
                 | SetMovement movement -> $"{tr TranslationKey.TacticsMovement}: {tr (TacticsText.movement movement)}"
                 | ApplyPlaybook playbook -> tr (TacticsText.playbook playbook).Name
                 | ConfirmSubstitution change ->

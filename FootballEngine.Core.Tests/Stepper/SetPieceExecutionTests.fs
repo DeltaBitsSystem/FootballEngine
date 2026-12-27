@@ -619,7 +619,7 @@ module SetPieceExecutionTests =
                           { world.State with
                               Flow = MatchFlow.Live }
 
-                      RestartPlanning.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                      RestartController.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
 
                       for wall in walls do
                           let slot = MatchWorld.slotOf ctx home wall.Player |> ValueOption.defaultValue -1
@@ -630,6 +630,73 @@ module SetPieceExecutionTests =
                               "the wall player jumps"
 
                       Expect.isEmpty world.WallJumpers "the jump is taken once")
+
+              testCase "the runs and marks of a corner hold in open play until somebody plays the ball" (fun _ ->
+                  let world, plan = planned SetPieceKind.Corner home 52.5 34.0
+                  withFlow world (restartOf plan RestartPhase.AwaitingContact 0<subtick>)
+                  let events = buffer ()
+
+                  events.Applied.Add
+                      { Tick = 0<subtick>
+                        Data = EventData.RestartContact(plan.Id, plan.Executor, SetPieceKind.Corner) }
+
+                  RestartController.step sctx (Rng.ofSeed 1UL) world events |> ignore
+
+                  let runner = plan.Targets |> Array.find (fun t -> t.Side = home && t.Run.IsSome)
+                  let slot = MatchWorld.slotIndex ctx home runner.Player
+                  let run = runner.Run.Value
+
+                  let sentToHisRun () =
+                      world.Home.Frame.Intent.TargetX[slot] <- 0.0f
+                      world.Home.Frame.Intent.TargetY[slot] <- 0.0f
+                      // Cognition sees the world through its own view, so the delivery has to reach that too.
+                      let seen = CognitionView.direct world
+                      RestartPlanning.step sctx (Rng.ofSeed 1UL) seen (buffer ()) |> ignore
+
+                      abs (float world.Home.Frame.Intent.TargetX[slot] - float run.X) < 0.01
+                      && abs (float world.Home.Frame.Intent.TargetY[slot] - float run.Y) < 0.01
+
+                  world.State <-
+                      { world.State with
+                          Flow = MatchFlow.Live }
+
+                  Expect.isTrue (sentToHisRun ()) "with the ball in the air he attacks his point"
+                  // At his feet or headed on, the ball is no longer a delivery.
+                  MatchWorld.updateBall world (fun ball -> { ball with Control = BallControl.Free })
+                  RestartController.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                  Expect.isFalse (sentToHisRun ()) "once it is played he is free")
+
+              testCase "a man marking at a corner runs with his runner instead of waiting where he was" (fun _ ->
+                  let world, plan = planned SetPieceKind.Corner home 52.5 34.0
+
+                  let marker, runner =
+                      plan.Targets
+                      |> Array.pick (fun t ->
+                          match t.Role with
+                          | RestartRole.Marker runner -> Some(t, runner)
+                          | _ -> None)
+
+                  let markerSlot = MatchWorld.slotIndex ctx away marker.Player
+                  let runnerSlot = MatchWorld.slotIndex ctx home runner
+                  let frame = world.Away.Frame
+
+                  let paceWhen (delivery: RestartPlan voption) =
+                      world.State <-
+                          { world.State with
+                              Flow = MatchFlow.Live }
+
+                      world.Delivery <- delivery
+                      world.Home.Frame.VelX[runnerSlot] <- 6.0f
+                      world.Home.Frame.VelY[runnerSlot] <- 0.0f
+                      // He already stands on his mark, so only the runner's pace can move him.
+                      frame.SteerIntent.Kind[markerSlot] <- IntentCode.SetPieceRun
+                      frame.SteerIntent.TargetX[markerSlot] <- frame.PosX[markerSlot]
+                      frame.SteerIntent.TargetY[markerSlot] <- frame.PosY[markerSlot]
+                      PlayerSteering.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                      float frame.TargetVelX[markerSlot]
+
+                  Expect.isGreaterThan (paceWhen (ValueSome plan)) 1.0 "he goes with the run"
+                  Expect.isLessThan (abs (paceWhen ValueNone)) 1.0 "with the ball played there is no run to follow")
 
               testCase "a penalty taker starts at his run-up mark and strikes only once he reaches the ball" (fun _ ->
                   let world, plan = planned SetPieceKind.Penalty home 41.5 0.0

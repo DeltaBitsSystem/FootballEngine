@@ -40,7 +40,7 @@ module RestartPlanning =
             else
                 ValueSome(SetPieceLayout.clampPoint (x + dx / len * depth) (y + dy / len * depth))
 
-    /// Every player goes to his mark, and a runner attacks his run point while the kick is in flight. The taker goes
+    /// Every player goes to his mark, and a runner leaves it for his run point when the kick is authorized. The taker goes
     /// to the ball once he is authorized, and stays there until the strike: sent back to his mark he would be out of
     /// reach at contact and the kick would be cancelled over and over. Markers follow their runners once the kick is
     /// authorized, so a runner moving to his zone is still marked goal-side, but never from inside the distance the
@@ -65,24 +65,25 @@ module RestartPlanning =
                 let point =
                     match followed, target.Run with
                     | ValueSome p, _ -> p
-                    | ValueNone, ValueSome run -> run
-                    | ValueNone, ValueNone -> target.Position
+                    // Sent early, a runner waits in his zone behind the line, alone and never on the mark the controller
+                    // waits for. Only a throw-in runner checks to his point first: that is where he is thrown the ball.
+                    | ValueNone, ValueSome run when authorized || plan.Kind = SetPieceKind.ThrowIn -> run
+                    | ValueNone, _ -> target.Position
 
                 sendTo ctx world target.Side target.Player (float point.X) (float point.Y)
 
-    /// The wall of a direct free kick jumps on the first live tick after the strike. Only the wall is sent up: a ball
-    /// the body contact path cannot reach is still not blocked.
-    let private jumpWall (ctx: MatchContext) (world: World) =
-        for side, player in world.WallJumpers do
-            match MatchWorld.slotIndex ctx side player with
-            | -1 -> ()
-            | slot ->
-                let frame = (MatchWorld.team world side).Frame
-
-                if MatchWorld.isActive frame slot then
-                    frame.JumpRequested.[slot] <- true
-
-        world.WallJumpers <- Array.empty
+    /// While the ball of a corner or a crossed free kick is in the air the runners attack their points and the markers
+    /// stay with them. Open play would send both back to their shape and leave the header to whoever was nearest.
+    let private holdRuns (ctx: MatchContext) (world: World) (plan: RestartPlan) =
+        for target in plan.Targets do
+            if target.Player <> plan.Executor then
+                match target.Role, target.Run with
+                | RestartRole.Marker runner, _ ->
+                    match markPoint ctx world target runner with
+                    | ValueSome p -> sendTo ctx world target.Side target.Player (float p.X) (float p.Y)
+                    | ValueNone -> ()
+                | _, ValueSome run -> sendTo ctx world target.Side target.Player (float run.X) (float run.Y)
+                | _ -> ()
 
     let private plan (ctx: SystemContext) (world: World) (restart: RestartState) (buffer: EventBuffer) =
         let data =
@@ -103,6 +104,14 @@ module RestartPlanning =
 
         buffer.Events.Add { Tick = world.State.Tick; Data = data }
 
+        match data with
+        | EventData.RestartPlanned plan ->
+            for side, call in SetPieceLayout.routines ctx.Ctx world plan.Kind plan.Side plan.Spot do
+                buffer.Events.Add
+                    { Tick = world.State.Tick
+                      Data = EventData.RoutineCalled(plan.Id, side, call) }
+        | _ -> ()
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             match world.State.Flow with
@@ -113,7 +122,10 @@ module RestartPlanning =
                 | RestartPhase.Authorized, Some plan -> projectTargets ctx.Ctx world plan true
                 | RestartPhase.AwaitingContact, Some plan -> projectTargets ctx.Ctx world plan true
                 | _ -> ()
-            | MatchFlow.Live -> jumpWall ctx.Ctx world
+            | MatchFlow.Live ->
+                match world.Delivery with
+                | ValueSome plan -> holdRuns ctx.Ctx world plan
+                | ValueNone -> ()
             | _ -> ()
 
             rng

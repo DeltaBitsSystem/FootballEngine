@@ -1040,6 +1040,7 @@ module ConfigValidation =
                 "LooseBallGatherSpeed", float k.LooseBallGatherSpeed, 0.0, 30.0
                 "DiveSetup", float k.DiveSetup, 0.0, 0.5
                 "DiveSpeed", float k.DiveSpeed, 0.5, 8.0
+                "ShuffleSpeed", float k.ShuffleSpeed, 0.0, 8.0
                 "MaxDive", float k.MaxDive, 0.0, 2.5
                 "HandRadius", float k.HandRadius, 0.05, 0.3
                 "PushOffError", k.PushOffError, 0.0, 0.3
@@ -1575,6 +1576,15 @@ module ConfigValidation =
               yield "SetPiece.Layout.CornerSecondBallCount must be in [0, 4]"
           if l.BoxRunnerCount < 0 || l.BoxRunnerCount > 5 then
               yield "SetPiece.Layout.BoxRunnerCount must be in [0, 5]"
+          for name, count in
+              [ "CornerFullZonalCount", l.CornerFullZonalCount
+                "CornerFullZonalMarkers", l.CornerFullZonalMarkers
+                "CornerManMarkZonalCount", l.CornerManMarkZonalCount
+                "CornerStayForwardZonalCount", l.CornerStayForwardZonalCount
+                "StayForwardCount", l.StayForwardCount ] do
+              if count < 0 || count > 10 then
+                  yield $"SetPiece.Layout.{name} must be in [0, 10]"
+
           if l.WallKeptFree < 0 || l.WallKeptFree > 5 then
               yield "SetPiece.Layout.WallKeptFree must be in [0, 5]"
           if l.WallCentralNear < l.WallCentralMid || l.WallCentralMid < l.WallCentralFar then
@@ -1602,6 +1612,7 @@ module ConfigValidation =
           if l.WallNearRange > l.WallMidRange then
               yield "SetPiece.Layout.WallNearRange must not exceed WallMidRange"
           yield! inUnit "SetPiece.Layout.DirectKeeperFarPost" l.DirectKeeperFarPost
+          yield! inUnit "SetPiece.Layout.MarkerPaceShare" l.MarkerPaceShare
           for name, value, lo, hi in
               [ "CornerRunnerStartDepth", l.CornerRunnerStartDepth, 0.0, 16.5
                 "RunnerStartSpread", l.RunnerStartSpread, 0.0, 20.0
@@ -1624,10 +1635,12 @@ module ConfigValidation =
                 "CornerKeeperFarPost", l.CornerKeeperFarPost, 0.0, 3.66
                 "CornerZonalDepth", l.CornerZonalDepth, 0.0, 16.5
                 "CornerZonalWidth", l.CornerZonalWidth, 0.0, 9.16
+                "CornerFullZonalWidth", l.CornerFullZonalWidth, 0.0, 9.16
                 "CornerPostGuardDepth", l.CornerPostGuardDepth, 0.0, 6.0
                 "CornerPostGuardWidth", l.CornerPostGuardWidth, 0.0, 7.0
                 "CornerEdgeGuardDepth", l.CornerEdgeGuardDepth, 0.0, 30.0
                 "CounterDepth", l.CounterDepth, 0.0, 52.5
+                "CounterWidth", l.CounterWidth, 0.0, 34.0
                 "MarkerGoalSideDepth", l.MarkerGoalSideDepth, 0.0, 5.0
                 "RestDefenceDepth", l.RestDefenceDepth, 0.0, 52.5
                 "RestDefenceWidth", l.RestDefenceWidth, 0.0, 34.0
@@ -1636,6 +1649,8 @@ module ConfigValidation =
                 "CrossLineMinDepth", l.CrossLineMinDepth, 0.0, 30.0
                 "CrossLineMaxDepth", l.CrossLineMaxDepth, 0.0, 30.0
                 "CrossLineMargin", l.CrossLineMargin, 0.0, 10.0
+                "CrossKeeperDepth", l.CrossKeeperDepth, 0.0, 11.0
+                "CrossKeeperFarPost", l.CrossKeeperFarPost, 0.0, 3.66
                 "DefenceLineSpread", l.DefenceLineSpread, 0.0, 34.0
                 "CrossSpotRunDepth", l.CrossSpotRunDepth, 0.0, 16.5
                 "CrossFarPostRunDepth", l.CrossFarPostRunDepth, 0.0, 16.5

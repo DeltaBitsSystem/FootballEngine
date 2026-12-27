@@ -715,6 +715,8 @@ module EventApply =
             | EventData.AerialDuel _ -> ()
             | EventData.Misread _ -> ()
             | EventData.DefenderBeaten _ -> ()
+            | EventData.OrderCarriedOut _ -> ()
+            | EventData.RoutineCalled _ -> ()
             | EventData.PlayClockChanged _ -> ()
             | EventData.GoalCelebration _
             | EventData.Regroup _ -> ()

@@ -38,13 +38,14 @@ module MarkingTests =
           Opponents = Array.create opponentFrame.SlotCount far }
 
     /// Who marks the striker after one update from `previous`, as the defender slot or -1.
-    let private markerOf (marking: Marking) (s: Scene) (strikerAt: PositionPoint) (previous: int[]) =
+    let private markerUnder tight (marking: Marking) (s: Scene) (strikerAt: PositionPoint) (previous: int[]) =
         s.Opponents[striker] <- strikerAt
 
         let marked =
             DefensiveShape.assign
                 followCfg
                 marking
+                tight
                 s.Frame
                 s.Anchors
                 s.Positions
@@ -60,6 +61,8 @@ module MarkingTests =
         if marked[left] = striker then left
         elif marked[right] = striker then right
         else -1
+
+    let private markerOf = markerUnder 0UL
 
     let private markedBy (s: Scene) defender =
         Array.init s.Frame.SlotCount (fun slot -> if slot = defender then striker else -1)
@@ -123,6 +126,7 @@ module MarkingTests =
                       DefensiveShape.assign
                           { cfg with ManToManSpareMen = spare }
                           Marking.ManToMan
+                          0UL
                           frame
                           anchors
                           (Array.copy anchors)
@@ -153,4 +157,21 @@ module MarkingTests =
                   Expect.isLessThan (gapOf true) (gapOf false) "man-marking stands closer"
                   Expect.isTrue (DefensiveShape.holdsMan cfg Marking.ManToMan opponent) "man-to-man always holds"
                   Expect.isFalse (DefensiveShape.holdsMan cfg Marking.Zonal opponent) "zonal never holds"
+              }
+
+              test "a man under a tight-mark order is marked wherever he is, even by a zonal side" {
+                  let world = scene ()
+                  let away = FPoint.ofXY 10.0 25.0
+                  let nobody = Array.create world.Frame.SlotCount -1
+                  Expect.equal (markerOf Marking.Zonal world away nobody) -1 "a zonal side leaves a man that far away"
+
+                  Expect.notEqual
+                      (markerUnder (1UL <<< striker) Marking.Zonal world away nobody)
+                      -1
+                      "the order gives him a marker"
+
+                  Expect.equal
+                      (markerUnder (1UL <<< 8) Marking.Zonal world away nobody)
+                      -1
+                      "an order about somebody else changes nothing for him"
               } ]

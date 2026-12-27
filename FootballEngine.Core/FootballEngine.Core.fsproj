@@ -20,6 +20,7 @@
     <Compile Include="Match\DetMath.fs"/>
     <Compile Include="Match\Contracts\Units.fs"/>
     <Compile Include="Match\Contracts\EngineTypes.fs"/>
+    <Compile Include="Domain\ManagerOrders.fs"/>
     <Compile Include="Match\Contracts\MatchEvent.fs"/>
     <Compile Include="Match\Contracts\ScoutingConfig.fs"/>
     <Compile Include="Domain\DomainTypes.fs"/>
@@ -115,6 +116,7 @@
        <Compile Include="Match\Agency.fs"/>
        <Compile Include="Match\Systems\ContactAction.fs"/>
     <Compile Include="Match\Systems\Team\SpatialControl.fs"/>
+    <Compile Include="Match\Systems\Team\OppositionOrders.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveTransition.fs"/>
     <Compile Include="Match\Systems\Team\CollectiveAttack.fs"/>
      <Compile Include="Match\Restart\SetPieceTakers.fs"/>

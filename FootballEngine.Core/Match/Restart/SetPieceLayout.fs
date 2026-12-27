@@ -1,6 +1,8 @@
 namespace FootballEngine.Core.Match
 
 open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.Core.Match
 
 /// Where every participant stands for a restart, and the play that follows. Pure: it reads the world and the
 /// configuration and returns targets; the planner publishes them and RestartRules checks the laws they must meet.
@@ -1000,6 +1002,52 @@ module SetPieceLayout =
         |> outfield
         |> Array.iter (fun s -> put marks s (target s RestartRole.Support (place s) ValueNone))
 
+    /// The run each routine sends the best header on. The first two runs after the penalty spot are the far and the near
+    /// post in every crossed layout.
+    let private leadRun (routine: AttackingRoutine) : int =
+        match routine with
+        | AttackingRoutine.FarPost -> 1
+        | AttackingRoutine.NearPost -> 2
+        | AttackingRoutine.Mixed
+        | AttackingRoutine.Short -> 0
+
+    /// The runs with the routine's own first: the best header takes it and the ball is aimed at it.
+    let private leadWith (routine: AttackingRoutine) (zones: Vec2 array) : Vec2 array =
+        let lead = leadRun routine
+
+        if lead > 0 then
+            let first = zones.[0]
+            zones.[0] <- zones.[lead]
+            zones.[lead] <- first
+
+        zones
+
+    /// Forwards who wait up the pitch for a counter while their side defends a set piece.
+    let private waitForward
+        (l: SetPieceLayoutConfig)
+        (side: ClubSide)
+        (marks: RestartTarget voption array)
+        (count: int)
+        (pool: Seat array)
+        : unit =
+        let candidates =
+            if Array.exists isForward pool then
+                Array.filter isForward pool
+            else
+                pool
+
+        candidates
+        |> byDistance (atDepth side (float l.CounterDepth) 0.0)
+        |> Array.truncate count
+        |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+        |> fun waiting ->
+            waiting
+            |> Array.iteri (fun i s ->
+                let point =
+                    atDepth side (float l.CounterDepth) (spreadAt (float l.CounterWidth) waiting.Length i)
+
+                put marks s (target s RestartRole.RestDefence point ValueNone))
+
     // ---- Corner ----
 
     /// Late in the match a side that is level or behind sends a fifth runner: the restart is its last real chance.
@@ -1048,6 +1096,8 @@ module SetPieceLayout =
         let aerial = aerialThreat l
         let own = ofSide side seats
         let opp = ofSide oppSide seats
+        let attack = (MatchWorld.team world side).Tactics.SetPieceAttack
+        let defence = (MatchWorld.team world oppSide).Tactics.SetPieceDefence
 
         put
             marks
@@ -1076,6 +1126,7 @@ module SetPieceLayout =
                atDepth side (float l.CornerNearPostRunDepth) (sY * float l.CornerNearPostRunWidth)
                atDepth side (float l.CornerCentreRunDepth) (sY * float l.CornerCentreRunWidth)
                atDepth side (float l.CornerFarEdgeRunDepth) (-sY * float l.CornerFarEdgeRunWidth) |]
+            |> leadWith attack
 
         runners
         |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome zones.[i])))
@@ -1084,7 +1135,14 @@ module SetPieceLayout =
             atDepth side (float l.CornerShortDepth) (sY * (float Pitch.HalfWidth - float l.CornerShortInset))
 
         let shortOption =
-            if unitDraw id awardTick < float cfg.CornerShortChance then
+            let playsShort =
+                match attack with
+                | AttackingRoutine.Short -> true
+                | AttackingRoutine.Mixed -> unitDraw id awardTick < float cfg.CornerShortChance
+                | AttackingRoutine.NearPost
+                | AttackingRoutine.FarPost -> false
+
+            if playsShort then
                 own |> free marks |> outfield |> byDistance shortPoint |> Array.tryHead
             else
                 None
@@ -1126,14 +1184,25 @@ module SetPieceLayout =
                     (atDepth side (float l.CornerKeeperDepth) (-sY * float l.CornerKeeperFarPost))
                     ValueNone))
 
+        let zonalCount, zonalWidth, markers =
+            match defence with
+            | DefendingRoutine.Mixed -> l.CornerZonalCount, float l.CornerZonalWidth, runners.Length
+            | DefendingRoutine.Zonal -> l.CornerFullZonalCount, float l.CornerFullZonalWidth, l.CornerFullZonalMarkers
+            | DefendingRoutine.ManToMan -> l.CornerManMarkZonalCount, float l.CornerZonalWidth, runners.Length
+            | DefendingRoutine.StayForward -> l.CornerStayForwardZonalCount, float l.CornerZonalWidth, runners.Length
+
+        // The two who wait are chosen before the box takes its men, or the tallest forward would be called back to it.
+        if defence = DefendingRoutine.StayForward then
+            waitForward l side marks l.StayForwardCount (opp |> free marks |> outfield)
+
         opp
         |> free marks
         |> outfield
         |> rankedBy aerial
-        |> Array.truncate l.CornerZonalCount
+        |> Array.truncate zonalCount
         |> Array.iteri (fun i s ->
             // The best header takes the near post; the lowest-threat zonal man is the far-post one.
-            let y = -sY * spreadAt (float l.CornerZonalWidth) l.CornerZonalCount i
+            let y = -sY * spreadAt zonalWidth zonalCount i
             let p = atDepth side (float l.CornerZonalDepth) y
             put marks s (target s RestartRole.ZonalDefender (awayFrom spot p required) ValueNone))
 
@@ -1148,6 +1217,7 @@ module SetPieceLayout =
         |> Option.iter (fun s -> put marks s (target s RestartRole.PostGuard postPoint ValueNone))
 
         runners
+        |> Array.truncate markers
         |> Array.iteri (fun i r ->
             match opp |> free marks |> outfield |> bestMarker aerial with
             | Some m ->
@@ -1157,20 +1227,8 @@ module SetPieceLayout =
                 put marks m (target m (RestartRole.Marker r.SeatPlayer) point ValueNone)
             | None -> ())
 
-        let remaining = opp |> free marks |> outfield
-
-        let counterPool =
-            if Array.exists isForward remaining then
-                Array.filter isForward remaining
-            else
-                remaining
-
-        let counter = atDepth side (float l.CounterDepth) 0.0
-
-        counterPool
-        |> byDistance counter
-        |> Array.tryHead
-        |> Option.iter (fun s -> put marks s (target s RestartRole.RestDefence counter ValueNone))
+        if defence <> DefendingRoutine.StayForward then
+            waitForward l side marks 1 (opp |> free marks |> outfield)
 
         let edgePoint = atDepth side (float l.CornerEdgeGuardDepth) 0.0
 
@@ -1180,6 +1238,26 @@ module SetPieceLayout =
         |> byDistance edgePoint
         |> Array.tryHead
         |> Option.iter (fun s -> put marks s (target s RestartRole.Support edgePoint ValueNone))
+
+        // Marking man to man leaves nobody on the edge free either: the men waiting for the second ball are taken too.
+        if defence = DefendingRoutine.ManToMan then
+            secondBall
+            |> Array.iteri (fun i r ->
+                let position =
+                    atDepth
+                        side
+                        (float l.CornerSecondBallDepth)
+                        (spreadAt (float l.CornerSecondBallWidth) secondBall.Length i)
+
+                opp
+                |> free marks
+                |> outfield
+                |> bestMarker aerial
+                |> Option.iter (fun m ->
+                    let point =
+                        goalSidePoint position (MatchMath.goalX side) (float l.MarkerGoalSideDepth)
+
+                    put marks m (target m (RestartRole.Marker r.SeatPlayer) point ValueNone)))
 
         opp
         |> free marks
@@ -1328,6 +1406,7 @@ module SetPieceLayout =
     /// would for a corner, and a two-man wall stands on the near-post line.
     let private crossedFreeKick
         (ctx: MatchContext)
+        (world: World)
         (seats: Seat array)
         (side: ClubSide)
         (spot: Vec2)
@@ -1355,8 +1434,20 @@ module SetPieceLayout =
         put marks taker (target taker RestartRole.Executor spot ValueNone)
         ownKeeper seats side marks
 
-        defendingKeeperFreeKick cfg seats side (float sY)
-        |> Option.iter (fun (k, p) -> put marks k (target k RestartRole.Goalkeeper p ValueNone))
+        // No wall shuts a post here, so he guards both from near the middle, a step or two off his line for the cross;
+        // a kick closer than the distance lets him stand nowhere but on it.
+        keeperOf seats oppSide
+        |> Option.iter (fun k ->
+            let y = -(float sY) * float l.CrossKeeperFarPost
+            let out = atDepth side (float l.CrossKeeperDepth) y
+
+            let p =
+                if MatchMath.dist out.X out.Y spot.X spot.Y >= required then
+                    out
+                else
+                    atDepth side 0.0 y
+
+            put marks k (target k RestartRole.Goalkeeper p ValueNone))
 
         let defenders = opp |> free marks |> outfield
         let wallCount = min l.CrossedWallPlayers (max 0 (defenders.Length - l.WallKeptFree))
@@ -1378,11 +1469,25 @@ module SetPieceLayout =
                atDepth side (float l.CrossFarPostRunDepth) (-sY * float l.CrossFarPostRunWidth)
                atDepth side (float l.CrossNearPostRunDepth) (sY * float l.CrossNearPostRunWidth)
                atDepth side (float l.CrossCentreRunDepth) 0.0 |]
+            |> leadWith (MatchWorld.team world side).Tactics.SetPieceAttack
 
         runners
         |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome zones.[i])))
 
-        runners
+        let defence = (MatchWorld.team world oppSide).Tactics.SetPieceDefence
+
+        if defence = DefendingRoutine.StayForward then
+            waitForward l side marks l.StayForwardCount (opp |> free marks |> outfield)
+
+        // Every defender who does not mark already holds the line here, so man to man adds nothing to the usual mix and
+        // only a zonal side does without its markers.
+        let marked =
+            if defence = DefendingRoutine.Zonal then
+                Array.empty
+            else
+                runners
+
+        marked
         |> Array.iteri (fun i r ->
             match opp |> free marks |> outfield |> bestMarker aerial with
             | Some m ->
@@ -1463,7 +1568,20 @@ module SetPieceLayout =
 
         match candidates |> Array.sortBy (fun s -> pressure s, s.SeatIndex) |> Array.tryHead with
         | Some receiver ->
-            put marks receiver (target receiver RestartRole.Receiver receiver.SeatPos ValueNone)
+            // With nobody in reach the nearest man comes to meet the ball: a long ball to where he stands is not short.
+            let gap = distance spot receiver.SeatPos
+
+            let point =
+                if gap <= maxD then
+                    receiver.SeatPos
+                else
+                    let share = maxD / gap
+
+                    Vec2.create
+                        (spot.X + (receiver.SeatPos.X - spot.X) * share)
+                        (spot.Y + (receiver.SeatPos.Y - spot.Y) * share)
+
+            put marks receiver (target receiver RestartRole.Receiver point ValueNone)
 
             own
             |> free marks
@@ -1484,6 +1602,7 @@ module SetPieceLayout =
     /// The restart a free kick takes: the play follows the spot, and the layout is built for that play.
     let private freeKick
         (ctx: MatchContext)
+        (world: World)
         (seats: Seat array)
         (kind: SetPieceKind)
         (side: ClubSide)
@@ -1491,9 +1610,11 @@ module SetPieceLayout =
         (taker: Seat)
         (marks: RestartTarget voption array)
         : RestartAction =
-        match SetPieceTakers.freeKickPlay ctx side kind spot with
+        let routine = (MatchWorld.team world side).Tactics.SetPieceAttack
+
+        match SetPieceTakers.freeKickPlay ctx routine side kind spot with
         | SetPieceTakers.FreeKickPlay.Direct -> directFreeKick ctx seats side spot taker marks
-        | SetPieceTakers.FreeKickPlay.Crossed -> crossedFreeKick ctx seats side spot taker marks
+        | SetPieceTakers.FreeKickPlay.Crossed -> crossedFreeKick ctx world seats side spot taker marks
         | SetPieceTakers.FreeKickPlay.Short -> shortFreeKick ctx seats side spot taker marks
 
     /// A touch from anyone but the executor cancels the strike, so every other target stands clear of the spot: own
@@ -1571,6 +1692,29 @@ module SetPieceLayout =
                             clampPoint (float spot.X - ux * depth - uy * width) (float spot.Y - uy * depth + ux * width) }
         | _ -> ()
 
+    /// Whether a restart brings the ball into the box, which is where a routine has something to decide: a corner, or a
+    /// free kick from where it would be crossed.
+    let delivered (ctx: MatchContext) (kind: SetPieceKind) (side: ClubSide) (spot: Vec2) : bool =
+        match kind with
+        | SetPieceKind.Corner -> true
+        | SetPieceKind.FreeKick
+        | SetPieceKind.IndirectFreeKick ->
+            SetPieceTakers.freeKickPlay ctx AttackingRoutine.Mixed side kind spot = SetPieceTakers.FreeKickPlay.Crossed
+        | _ -> false
+
+    /// The routines a restart is taken and defended with, when a manager chose one and the restart has room for it.
+    let routines (ctx: MatchContext) (world: World) (kind: SetPieceKind) (side: ClubSide) (spot: Vec2) =
+        let delivered = delivered ctx kind side spot
+        let attack = (MatchWorld.team world side).Tactics.SetPieceAttack
+        let oppSide = MatchWorld.oppOf side
+        let defence = (MatchWorld.team world oppSide).Tactics.SetPieceDefence
+
+        [ if delivered && attack <> AttackingRoutine.Mixed then
+              yield side, RoutineCall.Attack attack
+
+          if delivered && defence <> DefendingRoutine.Mixed then
+              yield oppSide, RoutineCall.Defend defence ]
+
     // ---- Entry point ----
 
     /// The layout of a restart: every participant's role, mark and the play that follows. ValueNone when the taker is
@@ -1604,7 +1748,8 @@ module SetPieceLayout =
                     penalty ctx seats side spot takerSeat marks, float cfg.WallDistance + float cfg.TargetTolerance
                 | SetPieceKind.Corner -> corner ctx world id awardTick seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.FreeKick
-                | SetPieceKind.IndirectFreeKick -> freeKick ctx seats kind side spot takerSeat marks, ballClearance
+                | SetPieceKind.IndirectFreeKick ->
+                    freeKick ctx world seats kind side spot takerSeat marks, ballClearance
                 | _ ->
                     droppedBall ctx seats side spot takerSeat marks,
                     float cfg.DroppedBallDistance + float cfg.TargetTolerance

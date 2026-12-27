@@ -328,6 +328,8 @@ type KeeperConfig =
         DiveSetup: float<second>
         /// Lateral dive speed of an average-agility keeper.
         DiveSpeed: float<meterPerSecond>
+        /// How quickly he steps across, still on his feet, to where a ball in the air will come in.
+        ShuffleSpeed: float<meterPerSecond>
         /// Longest body extension a dive adds to arm reach.
         MaxDive: float<meter>
         /// Two gloved hands present a larger, softer surface than one bare hand.
@@ -767,6 +769,13 @@ type SetPieceLayoutConfig =
         CornerZonalDepth: float<meter>
         CornerZonalWidth: float<meter>
         CornerZonalCount: int
+        /// The six-yard line of a side that defends corners zonally, and the runners it still marks.
+        CornerFullZonalWidth: float<meter>
+        CornerFullZonalCount: int
+        CornerFullZonalMarkers: int
+        /// Men left on the six-yard line when the rest mark man to man, and when two forwards wait for the counter.
+        CornerManMarkZonalCount: int
+        CornerStayForwardZonalCount: int
         /// A post guard covers the near post, just inside the six-yard line.
         CornerPostGuardDepth: float<meter>
         CornerPostGuardWidth: float<meter>
@@ -774,8 +783,14 @@ type SetPieceLayoutConfig =
         CornerEdgeGuardDepth: float<meter>
         /// A forward stays high at this depth from the kicking side's goal, ready for the counter.
         CounterDepth: float<meter>
+        /// The forwards who wait when the manager keeps some up, and how far off the centre line they stand.
+        StayForwardCount: int
+        CounterWidth: float<meter>
         /// A marker stands this much goal-side of his runner, so he meets the runner before the ball does.
         MarkerGoalSideDepth: float<meter>
+        /// Share of his runner's pace a marker matches. The runner knows where he is going and the marker answers him, so
+        /// below 1 he trails by a step that grows with the run.
+        MarkerPaceShare: float
         /// Players who stay back against the counter, on the flanks of the kicking side's own half.
         RestDefenceDepth: float<meter>
         RestDefenceWidth: float<meter>
@@ -789,6 +804,9 @@ type SetPieceLayoutConfig =
         CrossLineMargin: float<meter>
         /// Players on a line are spread this far either side of the centre line, about the width of the box.
         DefenceLineSpread: float<meter>
+        /// Where the keeper waits for a crossed free kick: off his line, a little past the middle toward the far post.
+        CrossKeeperDepth: float<meter>
+        CrossKeeperFarPost: float<meter>
         /// A crossed free kick is guarded by this many men on the ball's line to the near post.
         CrossedWallPlayers: int
         /// Attacking runners who start on the line, up to the four zones below.
@@ -2243,6 +2261,8 @@ module BalanceConfig =
           LooseBallGatherSpeed = 8.0<meterPerSecond>
           DiveSetup = 0.06<second>
           DiveSpeed = 5.5<meterPerSecond>
+          // Side steps with the eyes on the ball, well under a run.
+          ShuffleSpeed = 3.0<meterPerSecond>
           MaxDive = 2.0<meter>
           HandRadius = 0.15<meter>
           // A hand pushed 2.7 m to a corner misses by ~35 cm, one beside him by ~9 cm (one sigma, an average keeper).
@@ -2859,6 +2879,15 @@ module BalanceConfig =
               CornerZonalDepth = 7.5<meter>
               CornerZonalWidth = 3.0<meter>
               CornerZonalCount = 3
+              // With one marker, the post, the edge and the man up the pitch, six on the line use all ten outfielders,
+              // little more than two metres apart across the goal and the space beside it.
+              CornerFullZonalWidth = 5.5<meter>
+              CornerFullZonalCount = 6
+              CornerFullZonalMarkers = 1
+              // The best header keeps the zone where most deliveries land, whatever the others do.
+              CornerManMarkZonalCount = 1
+              // The second forward up the pitch is paid for with one man of the zone, never with a marker.
+              CornerStayForwardZonalCount = 2
               // The post guard stands 0.8 m off the goal line at the near post, to meet a flick there.
               CornerPostGuardDepth = 0.8<meter>
               CornerPostGuardWidth = 3.4<meter>
@@ -2866,8 +2895,13 @@ module BalanceConfig =
               CornerEdgeGuardDepth = 17.0<meter>
               // Near the centre spot is where a counter starts, so a forward waiting there is out of the box's way.
               CounterDepth = 50.0<meter>
+              // Two forwards keep at least two defenders back; a third would leave the box short.
+              StayForwardCount = 2
+              // Far enough apart that one defender cannot watch both.
+              CounterWidth = 10.0<meter>
               // A marker stands this far goal-side of his runner, so he meets the run before the ball does.
               MarkerGoalSideDepth = 0.8<meter>
+              MarkerPaceShare = 0.5
               // Men holding a line 14 m inside their own half cover a counter without leaving the box to attack alone.
               RestDefenceDepth = 38.0<meter>
               RestDefenceWidth = 10.0<meter>
@@ -2883,6 +2917,10 @@ module BalanceConfig =
               CrossLineMargin = 2.0<meter>
               // Players on the line spread about the width of the box, either side of the centre.
               DefenceLineSpread = 14.0<meter>
+              // Close enough to his line to get back for a header, far enough off it to come for a ball in the six-yard box.
+              CrossKeeperDepth = 1.5<meter>
+              // Half a metre past the middle: the far post is the longer way for him, the near one the quicker ball.
+              CrossKeeperFarPost = 0.5<meter>
               // A wide free kick is walled by two men: enough to block the near post, few enough to leave the line.
               CrossedWallPlayers = 2
               // Four runners start on the line, one for each zone: spot, far post, near post and centre.
@@ -2891,7 +2929,8 @@ module BalanceConfig =
               CrossSpotRunDepth = 11.0<meter>
               CrossFarPostRunDepth = 6.0<meter>
               CrossFarPostRunWidth = 5.0<meter>
-              CrossNearPostRunDepth = 5.0<meter>
+              // Beyond the reach of a keeper coming off his line: at 5 m a free header there went in one time in two.
+              CrossNearPostRunDepth = 8.0<meter>
               CrossNearPostRunWidth = 4.0<meter>
               CrossCentreRunDepth = 6.0<meter>
               // Shoulder to shoulder is about 0.55 m, so a wall leaves no gap for a shot to pass through.

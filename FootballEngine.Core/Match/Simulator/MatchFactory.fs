@@ -268,6 +268,7 @@ module MatchFactory =
           AppliedEventIds = System.Collections.Generic.HashSet<EventId>()
           Cognition = CognitionSide()
           WallJumpers = Array.empty
+          Delivery = ValueNone
           AerialClaim = ValueNone
           AerialCache = AerialFlightCache()
           RestartSettle = ValueNone

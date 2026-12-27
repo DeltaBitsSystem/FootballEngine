@@ -713,8 +713,11 @@ type World =
         mutable NextRestartId: uint64
         mutable NextContactId: uint64
         Cognition: CognitionSide
-        /// Players sent to jump by the wall of the last direct free kick; consumed on the first live tick.
+        /// Owned by RestartController: the wall of the last direct free kick, sent up on the first live tick.
         mutable WallJumpers: (ClubSide * PlayerId) array
+        /// Owned by RestartController: the corner or crossed free kick in the air and not yet touched. Its runs and
+        /// marks hold until then, when the restart itself is already over.
+        mutable Delivery: RestartPlan voption
         /// The aerial claim on the current flight, if AerialPlay has made one.
         mutable AerialClaim: AerialClaim voption
         /// Owned by RestartController: the settle watch of the restart being set up, empty between restarts.

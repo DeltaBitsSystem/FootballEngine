@@ -713,9 +713,13 @@ module TeamPosition =
             // Write directly into team.Shape.Marks without an intermediate scratch copy.
             let marks = team.Shape.Marks
 
+            let tightMask =
+                OppositionOrders.slotsUnder FootballEngine.Domain.OppositionOrder.TightMark team.Tactics opponent
+
             DefensiveShape.assignInto
                 posCfg
                 team.Tactics.Marking
+                tightMask
                 frame
                 formTargets
                 ownPositions
@@ -743,7 +747,11 @@ module TeamPosition =
                         sweeperTarget ctx world side gkSlot true ownCarrierSlot ballFxF ballFyF
                     elif marks[i] >= 0 then
                         let oppPt = oppPositions[marks[i]]
-                        let tight = not isZonal && DefensiveShape.holdsMan posCfg marking oppPt
+
+                        let tight =
+                            (tightMask >>> marks[i]) &&& 1UL = 1UL
+                            || (not isZonal && DefensiveShape.holdsMan posCfg marking oppPt)
+
                         DefensiveShape.markPoint posCfg tight oppPt ballFxF ballFyF
                     else
                         formTargets.[i]
@@ -1465,9 +1473,14 @@ module TeamPosition =
         let mutable nextPrimary = -1
         let mutable nextCover = -1
 
-        if float team.Tactics.PressIntensity < cfg.MinimumPressIntensity then
+        // The order replaces the two reasons to wait, never the one that protects the goal.
+        let ordered =
+            OppositionOrders.carrierUnder FootballEngine.Domain.OppositionOrder.PressHard ctx world side
+            >= 0
+
+        if not ordered && float team.Tactics.PressIntensity < cfg.MinimumPressIntensity then
             reason <- OrganizedTacticalRestraint
-        elif float ball.X * dir <= pressGate then
+        elif not ordered && float ball.X * dir <= pressGate then
             reason <- OrganizedOutsidePressZone
         elif depthThreat then
             reason <- OrganizedDepthThreat

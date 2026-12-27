@@ -28,15 +28,21 @@ type Movement =
     | Free
 
 type TacticalInstructions =
-    { Mentality: int
-      DefensiveLine: int
-      PressingIntensity: int
-      Width: int
-      Tempo: int
-      Directness: int
-      PressTriggerZone: int
-      Marking: Marking
-      Movement: Movement }
+    {
+        Mentality: int
+        DefensiveLine: int
+        PressingIntensity: int
+        Width: int
+        Tempo: int
+        Directness: int
+        PressTriggerZone: int
+        Marking: Marking
+        Movement: Movement
+        SetPieceAttack: AttackingRoutine
+        SetPieceDefence: DefendingRoutine
+        /// Orders about opponents, at most one each, in player order so equal orders make equal plans.
+        Opposition: OppositionInstruction list
+    }
 
 
 
@@ -86,7 +92,24 @@ module TacticalInstructions =
           Directness = 2
           PressTriggerZone = 1
           Marking = Marking.Mixed
-          Movement = Movement.Fixed }
+          Movement = Movement.Fixed
+          SetPieceAttack = AttackingRoutine.Mixed
+          SetPieceDefence = DefendingRoutine.Mixed
+          Opposition = [] }
+
+    /// The order about one opponent, if there is one.
+    let orderAbout (rival: PlayerId) (orders: OppositionInstruction list) : OppositionOrder option =
+        orders
+        |> List.tryFind (fun instruction -> instruction.Rival = rival)
+        |> Option.map _.Order
+
+    /// Gives an order about one opponent in place of any earlier one, or withdraws it.
+    let withOrder (rival: PlayerId) (order: OppositionOrder option) (orders: OppositionInstruction list) =
+        let others = orders |> List.filter (fun instruction -> instruction.Rival <> rival)
+
+        match order with
+        | Some order -> { Rival = rival; Order = order } :: others |> List.sortBy _.Rival
+        | None -> others
 
     /// The highest step of every dial.
     [<Literal>]
@@ -193,7 +216,10 @@ module Philosophy =
               Directness = 0
               PressTriggerZone = 1
               Marking = Marking.Mixed
-              Movement = Movement.Fixed }
+              Movement = Movement.Fixed
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
         // Win the ball high, man to man where the press is, and go forward fast once it is won.
         | Philosophy.Pressing ->
             { Mentality = 3
@@ -204,7 +230,10 @@ module Philosophy =
               Directness = 2
               PressTriggerZone = 3
               Marking = Marking.ManToMan
-              Movement = Movement.Fixed }
+              Movement = Movement.Fixed
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
         // Give the ball away, sit in a zone and run into the space a committed opponent leaves behind.
         | Philosophy.Counter ->
             { Mentality = 1
@@ -215,7 +244,10 @@ module Philosophy =
               Directness = 3
               PressTriggerZone = 0
               Marking = Marking.Zonal
-              Movement = Movement.Fixed }
+              Movement = Movement.Fixed
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
         // Skip the middle: long and wide to the forwards, then fight for the second ball.
         | Philosophy.Direct ->
             { Mentality = 2
@@ -226,7 +258,10 @@ module Philosophy =
               Directness = 4
               PressTriggerZone = 1
               Marking = Marking.Mixed
-              Movement = Movement.Fixed }
+              Movement = Movement.Fixed
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
         // A deep, narrow, zonal block that concedes the ball and protects the box.
         | Philosophy.Fortress ->
             { Mentality = 0
@@ -237,7 +272,10 @@ module Philosophy =
               Directness = 3
               PressTriggerZone = 0
               Marking = Marking.Zonal
-              Movement = Movement.Fixed }
+              Movement = Movement.Fixed
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
         // Leave places to gather round the ball and combine short, narrow and patient, winning it back close to where it
         // was lost because everyone is already near it.
         | Philosophy.Fluid ->
@@ -249,7 +287,18 @@ module Philosophy =
               Directness = 1
               PressTriggerZone = 2
               Marking = Marking.Mixed
-              Movement = Movement.Free }
+              Movement = Movement.Free
+              SetPieceAttack = AttackingRoutine.Mixed
+              SetPieceDefence = DefendingRoutine.Mixed
+              Opposition = [] }
+
+    /// The instructions of a philosophy for a side that already has a plan. A philosophy is an idea of open play, so the
+    /// set pieces and the orders about opponents stay the manager's.
+    let adopt (philosophy: Philosophy) (current: TacticalInstructions) : TacticalInstructions =
+        { instructions philosophy with
+            SetPieceAttack = current.SetPieceAttack
+            SetPieceDefence = current.SetPieceDefence
+            Opposition = current.Opposition }
 
 /// The shared tactical contract used by both the compact and detailed views.
 /// Keeping the resolved instructions here prevents either view from inventing
@@ -271,7 +320,13 @@ module TacticalPlan =
             Instructions = instructions }
 
     let signature (plan: TacticalPlan) =
-        string plan.Formation, plan.Instructions
+        // What a rival learns is how the side plays in open play; orders about single players and set pieces say
+        // nothing about that, so changing them does not make the side a stranger again.
+        string plan.Formation,
+        { plan.Instructions with
+            SetPieceAttack = AttackingRoutine.Mixed
+            SetPieceDefence = DefendingRoutine.Mixed
+            Opposition = [] }
 
 /// Evidence that is already known at the decision boundary. A playbook can
 /// recommend a change only from these signals; it cannot infer hidden engine

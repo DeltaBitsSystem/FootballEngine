@@ -43,6 +43,33 @@ module KeeperSave =
         abs (x - float (MatchMath.ownGoalX side)) <= float Pitch.PenaltyAreaDepth
         && abs y <= float Pitch.PenaltyAreaHalfWidth
 
+    /// Whether a loose ball an opponent played goes into the goal of `side` if nobody touches it: a cross bent in, a
+    /// free kick nobody meets. It is no shot, but the keeper has it to deal with all the same.
+    let private goalbound (ctx: SystemContext) (world: World) (side: ClubSide) (impulse: BallImpulse) : bool =
+        let ball = world.State.Ball
+        let position = ball.Position
+        let goalX = float (MatchMath.ownGoalX side)
+        let vx = float position.Vx
+        let seconds = (goalX - float position.X) / vx
+
+        // The straight line is a cheap first look, so the flight is only predicted for a ball that can be a danger:
+        // one that bends in from outside the width of the area does not exist.
+        (match ball.Control with
+         | BallControl.Free
+         | BallControl.Airborne -> true
+         | _ -> false)
+        && vx <> 0.0
+        && seconds > 0.0
+        && seconds < maximumPredictionSeconds
+        && abs (float position.Y + float position.Vy * seconds)
+           <= float Pitch.PenaltyAreaHalfWidth
+        && MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId = ValueSome(MatchWorld.oppOf side)
+        && (match crossingAt ctx.Ctx.Config.Ball (float (SimulationClock.dt ctx.Clock)) world.State.Tick ball goalX with
+            | ValueSome crossing ->
+                abs crossing.Y <= float Pitch.GoalHalfWidth
+                && crossing.Z <= float Pitch.GoalHeight
+            | ValueNone -> false)
+
     /// What a keeper makes of the ball this tick. Kept apart from committing the dive so the decision can be
     /// inspected (balance diagnostics, tests) without drawing hand error or touching the world.
     type Assessment =
@@ -50,6 +77,7 @@ module KeeperSave =
         | AlreadyCommitted
         | OutsideHisArea
         | StillReacting of remaining: float
+        | WaitingForTheBall of slot: int * crossingY: float * seconds: float
         | NotCrossing
         | OutOfReach of required: float * reach: float * seconds: float
         | CanReach of slot: int * crossingY: float * crossingZ: float * required: float * seconds: float
@@ -81,9 +109,12 @@ module KeeperSave =
 
         match team.Dive, team.GoalkeeperSlot, ball.Trajectory, ball.Impulse with
         | ValueSome _, _, _, _ -> AlreadyCommitted
-        | ValueNone, Some slot, Some(TrajectoryIntent.Struck(shooter, _, _, _)), Some impulse when
+        | ValueNone, Some slot, trajectory, Some impulse when
             MatchWorld.isActive team.Frame slot
-            && MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome(MatchWorld.oppOf side)
+            && (match trajectory with
+                | Some(TrajectoryIntent.Struck(shooter, _, _, _)) ->
+                    MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome(MatchWorld.oppOf side)
+                | _ -> goalbound ctx world side impulse)
             ->
             let frame = team.Frame
             let profile = MatchWorld.profileOf ctx.Ctx side slot
@@ -119,8 +150,22 @@ module KeeperSave =
                     let over = max 0.0 (crossing.Z - (float frame.PosZ[slot] + stature))
                     let required = sqrt (lateral * lateral + over * over)
 
+                    let diveSpeed = float cfg.DiveSpeed * (0.75 + 0.5 * float profile.Agility / 100.0)
+
+                    // The longest a save can take him. Committed earlier, he fixes where his hands go and then walks away
+                    // from there while a high cross is still coming down.
+                    let fullDive = float cfg.DiveSetup + float cfg.MaxDive / diveSpeed
+
+                    // He sets his feet for a shot; only a ball nobody shot leaves him the time to walk to it.
+                    let struck =
+                        match trajectory with
+                        | Some(TrajectoryIntent.Struck _) -> true
+                        | _ -> false
+
+                    if not struck && sinceStrike >= reaction && crossing.Seconds > fullDive then
+                        WaitingForTheBall(slot, crossing.Y, crossing.Seconds)
                     // A ball into his body is stopped by the body itself: no reaction is needed to be in the way.
-                    if abs lateral <= float cfg.BodyBlockHalfWidth && over = 0.0 && penaltyKick.IsNone then
+                    elif abs lateral <= float cfg.BodyBlockHalfWidth && over = 0.0 && penaltyKick.IsNone then
                         CanReach(slot, crossing.Y, crossing.Z, required, crossing.Seconds)
                     elif sinceStrike < reaction && penaltyKick.IsNone then
                         StillReacting(reaction - sinceStrike)
@@ -137,15 +182,9 @@ module KeeperSave =
                         if not guessedRight && sinceStrike < reaction then
                             StillReacting(reaction - sinceStrike)
                         else
-                            let agility = float profile.Agility / 100.0
                             let setup = if guessedRight then 0.0 else float cfg.DiveSetup
 
-                            let dive =
-                                min
-                                    (float cfg.MaxDive)
-                                    (float cfg.DiveSpeed
-                                     * (0.75 + 0.5 * agility)
-                                     * max 0.0 (crossing.Seconds - setup))
+                            let dive = min (float cfg.MaxDive) (diveSpeed * max 0.0 (crossing.Seconds - setup))
 
                             let reach =
                                 if guessedWrong then
@@ -175,7 +214,20 @@ module KeeperSave =
         | ValueSome guess, _ when guess.Struck -> team.PenaltyGuess <- ValueNone
         | _ -> ()
 
+        let claiming slot =
+            match world.AerialClaim with
+            | ValueSome claim -> claim.ClaimSide = side && claim.ClaimSlot = slot
+            | ValueNone -> false
+
         match assess ctx world side with
+        // With time in hand he moves his feet, not his arms. A keeper going up for the cross has his own run.
+        | WaitingForTheBall(slot, crossingY, _) when not (claiming slot) ->
+            let away = crossingY - float (MatchWorld.posY team.Frame slot)
+            let pace = float cfg.ShuffleSpeed
+            team.Frame.TargetVelX.[slot] <- 0.0f
+            // Within a stride he eases onto the spot instead of stepping past it and back.
+            team.Frame.TargetVelY.[slot] <- float32 (MatchMath.clamp -pace pace (away * pace))
+            rng
         | CanReach(slot, crossingY, crossingZ, required, seconds) ->
             let profile = MatchWorld.profileOf ctx.Ctx side slot
             let kx = float (MatchWorld.posX team.Frame slot)

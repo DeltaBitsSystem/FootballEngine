@@ -758,7 +758,7 @@ module AppState =
                         (Option.map (fun l ->
                             { l with
                                 Philosophy = philosophy
-                                Instructions = Philosophy.instructions philosophy }))
+                                Instructions = Philosophy.adopt philosophy l.Instructions }))
                         gs
 
                 { state with

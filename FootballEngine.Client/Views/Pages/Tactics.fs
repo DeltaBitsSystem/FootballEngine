@@ -575,6 +575,107 @@ module TacticsView =
                     for instruction in TacticalInstructions.all do
                         instructionDial instruction instructions send ] ]
 
+    let private setPieceSection (instructions: TacticalInstructions) (send: Msg -> unit) : Element =
+        let choice (title: TranslationKey) all textOf current (set: _ -> TacticalInstructions -> TacticalInstructions) =
+            vstack
+                [ widthFill; gap 8f ]
+                [ label (Palette.bodyBold 13f Palette.textMain) (Localization.resolve title []) [ paddingTop 4f ]
+                  choiceGrid
+                      [ for routine in all -> routine, Localization.resolve (fst (textOf routine)) [] ]
+                      current
+                      (fun routine -> send (TacticsMsg(TacticsMsg.SetInstruction(set routine))))
+                  label
+                      (Palette.body 11f Palette.textDim)
+                      (Localization.resolve (snd (textOf current)) [])
+                      [ textWrap true ] ]
+
+        Card.create
+            [ widthFill ]
+            [ vstack
+                  [ gap 10f; padding 14f; widthFill ]
+                  [ choice
+                        TranslationKey.TacticsSetPieceAttack
+                        AttackingRoutine.all
+                        TacticsText.attackingRoutine
+                        instructions.SetPieceAttack
+                        (fun routine i -> { i with SetPieceAttack = routine })
+                    choice
+                        TranslationKey.TacticsSetPieceDefence
+                        DefendingRoutine.all
+                        TacticsText.defendingRoutine
+                        instructions.SetPieceDefence
+                        (fun routine i -> { i with SetPieceDefence = routine }) ] ]
+
+    /// The opponents a manager can expect: the eleven on the rival's team sheet, or its best players when it has none.
+    let private likelyRivals (gs: GameState) : Player list =
+        GameState.getUserNextFixture gs
+        |> Option.map (fun (_, fixture) ->
+            let rivalId =
+                if fixture.HomeClubId = gs.UserClubId then
+                    fixture.AwayClubId
+                else
+                    fixture.HomeClubId
+
+            let listed =
+                GameState.getLineup rivalId gs
+                |> Option.map (fun lineup -> lineup.Slots |> List.choose _.PlayerId |> List.choose gs.Players.TryFind)
+                |> Option.defaultValue []
+
+            if listed.IsEmpty then
+                GameState.getSquad rivalId gs
+                |> List.sortByDescending _.CurrentSkill
+                |> List.truncate 11
+            else
+                listed)
+        |> Option.defaultValue []
+        |> List.sortBy (fun p -> PlayerPresenter.positionSortKey p.Position)
+
+    let private oppositionSection (gs: GameState) (instructions: TacticalInstructions) (send: Msg -> unit) : Element =
+        let row (player: Player) =
+            let current = TacticalInstructions.orderAbout player.Id instructions.Opposition
+
+            vstack
+                [ widthFill; gap 4f; paddingBottom 4f ]
+                [ hstack
+                      [ widthFill; gap 6f; align Align.Center ]
+                      [ positionBadge player.Position
+                        label (Palette.bodyBold 12f Palette.textMain) player.Name [ flex 1f; textMaxLines 1 ] ]
+                  hstack
+                      [ widthFill; gap 6f ]
+                      [ for order in OppositionOrder.all ->
+                            let active = current = Some order
+
+                            choiceChip
+                                (Localization.resolve (TacticsText.oppositionOrder (Some order)) [])
+                                active
+                                (fun () ->
+                                    let next = if active then None else Some order
+
+                                    send (
+                                        TacticsMsg(
+                                            TacticsMsg.SetInstruction(fun i ->
+                                                { i with
+                                                    Opposition =
+                                                        TacticalInstructions.withOrder player.Id next i.Opposition })
+                                        )
+                                    )) ] ]
+
+        let note (key: TranslationKey) =
+            label (Palette.body 11f Palette.textDim) (Localization.resolve key []) [ textWrap true ]
+
+        Card.create
+            [ widthFill ]
+            [ sectionHeader IconKind.Shield Palette.accent (Localization.resolve TranslationKey.TacticsOpposition [])
+              vstack
+                  [ gap 6f; padding 14f; paddingTop 6f; widthFill ]
+                  [ match likelyRivals gs with
+                    | [] -> note TranslationKey.TacticsOppositionNone
+                    | rivals ->
+                        note TranslationKey.TacticsOppositionHint
+
+                        for player in rivals do
+                            row player ] ]
+
     // ── Centre: slot picker ───────────────────────────────────────────
 
     let private candidateRow (lineup: Lineup option) (slot: LineupSlot) (player: Player) (send: Msg -> unit) : Element =
@@ -969,7 +1070,9 @@ module TacticsView =
                                   [ widthFill; gap 8f; padding 8f ]
                                   [ formationSection formation send
                                     playbookSection currentInstructions send
-                                    instructionsSection lineup send ] ]
+                                    instructionsSection lineup send
+                                    setPieceSection currentInstructions send
+                                    oppositionSection gs currentInstructions send ] ]
                         vstack
                             [ flex 1f; heightFill; gap 0f; padding 8f ]
                             [ slotPicker gs lineup state.Tactics.SelectedSlot send

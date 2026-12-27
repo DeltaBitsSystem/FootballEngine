@@ -925,6 +925,61 @@ module RivalManagersTests =
                           "with no managed club every side is autonomous"
                   | None -> failtest "the fixture should line up")
 
+              testCase
+                  "only orders about men the rival brings go into the match, and the team sheet keeps the rest"
+                  (fun _ ->
+                      let s = scenario ()
+
+                      let planned =
+                          GamePlanner.prepareForFixtures balance [ s.FixtureId, s.Fixture ] s.State
+                          |> LineupOps.ensureForFixtures [ s.FixtureId, s.Fixture ]
+
+                      let user = planned.UserClubId
+
+                      let rival =
+                          if s.Fixture.HomeClubId = user then
+                              s.Fixture.AwayClubId
+                          else
+                              s.Fixture.HomeClubId
+
+                      let starter clubId =
+                          (GameState.getLineup clubId planned).Value.Slots |> List.pick _.PlayerId
+
+                      let orders =
+                          []
+                          |> TacticalInstructions.withOrder (starter rival) (Some OppositionOrder.TightMark)
+                          |> TacticalInstructions.withOrder (starter user) (Some OppositionOrder.PressHard)
+
+                      let ordered =
+                          planned
+                          |> GameState.updateLineup
+                              user
+                              (Option.map (fun lineup ->
+                                  { lineup with
+                                      Instructions =
+                                          { lineup.Instructions with
+                                              Opposition = orders } }))
+
+                      match MatchContextBuilder.build ordered s.Fixture BalanceConfig.defaultConfig with
+                      | None -> failtest "the fixture should line up"
+                      | Some ctx ->
+                          let mine =
+                              if s.Fixture.HomeClubId = user then
+                                  ctx.HomeClub
+                              else
+                                  ctx.AwayClub
+
+                          Expect.equal
+                              mine.BaseTactics.Opposition
+                              [ { Rival = starter rival
+                                  Order = OppositionOrder.TightMark } ]
+                              "an order about anyone else would make the engine refuse the plan"
+
+                      Expect.equal
+                          (GameState.getLineup user ordered).Value.Instructions.Opposition
+                          orders
+                          "it waits for the next meeting")
+
               testCase "the counter plan is only as sharp as the coach who draws it" (fun _ ->
                   let counter = BalanceConfig.defaultConfig.Counter
                   let signature = "F433", TacticalInstructions.defaultInstructions
@@ -951,7 +1006,11 @@ module RivalManagersTests =
                         Mentality = 0.5f
                         PressTriggerZone = 0.5f
                         Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
-                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
+                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement
+                        SetPieceAttack = FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceAttack
+                        SetPieceDefence =
+                          FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceDefence
+                        Opposition = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Opposition }
 
                   let at sharpness =
                       MatchContextBuilder.adjustTacticsBy sharpness counter mem (ClubId 7) signature baseTactics

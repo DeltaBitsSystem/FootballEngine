@@ -154,7 +154,6 @@ type private MatchRuntime
           Away = LiveSquad.ofTeam context.AwayLineup.StarterCount session.World.Away }
 
     let coreCommand (session: MatchSession) (command: LiveMatchCommand) : MatchCommand option =
-        // Each change builds on the plan the team is playing now, so a dial moved after a formation change keeps both.
         let tactics =
             if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
                 session.World.Home.Tactics
@@ -163,28 +162,8 @@ type private MatchRuntime
 
         let action =
             match command.Payload with
-            | ChangeFormation formation ->
-                Some(
-                    ChangeTactics
-                        { tactics with
-                            Formation = string formation }
-                )
-            | SetTacticalDial(instruction, level) ->
-                Some(ChangeTactics(TacticsConfig.withLevel instruction level tactics))
-            | SetMarking marking -> Some(ChangeTactics { tactics with Marking = marking })
-            | SetMovement movement -> Some(ChangeTactics { tactics with Movement = movement })
-            | ApplyPlaybook playbook ->
-                TacticalPlaybook.values playbook
-                |> List.fold (fun plan (instruction, level) -> TacticsConfig.withLevel instruction level plan) tactics
-                |> ChangeTactics
-                |> Some
             | ConfirmSubstitution change -> Some(RequestSubstitution(change.Outgoing, change.Incoming))
-            | SetLiveSpeed _
-            | SetHighlightFilter _
-            | SkipAhead _
-            | HoldAt _
-            | PauseMatch
-            | ResumeMatch -> None
+            | payload -> LiveMatchCommand.retune payload tactics |> Option.map ChangeTactics
 
         action
         |> Option.map (fun action ->

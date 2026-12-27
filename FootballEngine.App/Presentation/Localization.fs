@@ -326,6 +326,30 @@ type TranslationKey =
     | MovementFixedDesc
     | MovementFree
     | MovementFreeDesc
+    | TacticsSetPieceAttack
+    | TacticsSetPieceDefence
+    | AttackMixed
+    | AttackMixedDesc
+    | AttackNearPost
+    | AttackNearPostDesc
+    | AttackFarPost
+    | AttackFarPostDesc
+    | AttackShort
+    | AttackShortDesc
+    | DefendMixed
+    | DefendMixedDesc
+    | DefendZonal
+    | DefendZonalDesc
+    | DefendManToMan
+    | DefendManToManDesc
+    | DefendStayForward
+    | DefendStayForwardDesc
+    | TacticsOpposition
+    | TacticsOppositionHint
+    | TacticsOppositionNone
+    | OrderTightMark
+    | OrderPressHard
+    | OrderNone
     | PlaybookProtectLead
     | PlaybookProtectLeadSummary
     | PlaybookProtectLeadEffects
@@ -1732,6 +1756,50 @@ module Localization =
           TranslationKey.MovementFreeDesc,
           "Los jugadores se mueven hacia la pelota para dar opciones.",
           "Players move toward the ball to offer options."
+          TranslationKey.TacticsSetPieceAttack, "Córners y faltas a favor", "Attacking corners and free kicks"
+          TranslationKey.TacticsSetPieceDefence, "Córners y faltas en contra", "Defending corners and free kicks"
+          TranslationKey.AttackMixed, "Variado", "Mixed"
+          TranslationKey.AttackMixedDesc,
+          "El mejor cabeceador ataca el punto de penalti; de vez en cuando, un córner en corto.",
+          "Your best header attacks the penalty spot, with a short corner now and then."
+          TranslationKey.AttackNearPost, "Primer palo", "Near post"
+          TranslationKey.AttackNearPostDesc,
+          "El centro y el mejor cabeceador van al primer palo: llega antes, con menos ángulo.",
+          "The ball and your best header go to the near post: quicker to arrive, tighter angle."
+          TranslationKey.AttackFarPost, "Segundo palo", "Far post"
+          TranslationKey.AttackFarPostDesc,
+          "El centro y el mejor cabeceador van al segundo palo: más tiempo de vuelo para todos.",
+          "The ball and your best header go to the far post: a longer flight for everybody."
+          TranslationKey.AttackShort, "En corto", "Short"
+          TranslationKey.AttackShortDesc,
+          "Se juega en corto y el ataque vuelve a empezar: conserva el balón, pierde el remate directo.",
+          "Played short to start the attack again: keeps the ball, gives up the direct header."
+          TranslationKey.DefendMixed, "Mixta", "Mixed"
+          TranslationKey.DefendMixedDesc,
+          "Tres hombres guardan el área pequeña y el resto marca a los que llegan.",
+          "Three men hold the six-yard box and the rest mark the runners."
+          TranslationKey.DefendZonal, "En zona", "Zonal"
+          TranslationKey.DefendZonalDesc,
+          "Casi todos guardan el área pequeña: protege la portería, deja correr a los rematadores.",
+          "Nearly everyone holds the six-yard box: guards the goal, lets the runners come."
+          TranslationKey.DefendManToMan, "Al hombre", "Man-to-man"
+          TranslationKey.DefendManToManDesc,
+          "Cada uno sigue a un rival, también en la frontal: nadie llega libre, queda menos gente en la zona.",
+          "Each man follows a rival, on the edge too: no free runners, fewer men in the zone."
+          TranslationKey.DefendStayForward, "Dos arriba", "Two up"
+          TranslationKey.DefendStayForwardDesc,
+          "Dos delanteros esperan la contra: más peligro al robar, un hombre menos en el área.",
+          "Two forwards wait for the counter: more threat when you win it, one man fewer in the box."
+          TranslationKey.TacticsOpposition, "Órdenes sobre rivales", "Opposition instructions"
+          TranslationKey.TacticsOppositionHint,
+          "Encima: un marcador lo sigue por todo el campo y deja su zona. Presión: el equipo va a por él en cuanto recibe.",
+          "Tight: a marker follows him everywhere and leaves his zone. Press: the team goes at him as soon as he gets the ball."
+          TranslationKey.TacticsOppositionNone,
+          "No hay un próximo rival confirmado.",
+          "There is no confirmed next opponent."
+          TranslationKey.OrderTightMark, "Encima", "Tight"
+          TranslationKey.OrderPressHard, "Presión", "Press"
+          TranslationKey.OrderNone, "Sin orden", "No order"
           TranslationKey.PlaybookProtectLead, "Cerrar el partido", "See the game out"
           TranslationKey.PlaybookProtectLeadSummary,
           "Reduce el espacio concedido cuando el marcador ya favorece al equipo.",
@@ -3342,6 +3410,26 @@ module TacticsText =
         | Marking.Zonal -> TranslationKey.MarkingZonalDesc
         | Marking.Mixed -> TranslationKey.MarkingMixedDesc
         | Marking.ManToMan -> TranslationKey.MarkingManToManDesc
+
+    let attackingRoutine (r: AttackingRoutine) =
+        match r with
+        | AttackingRoutine.Mixed -> TranslationKey.AttackMixed, TranslationKey.AttackMixedDesc
+        | AttackingRoutine.NearPost -> TranslationKey.AttackNearPost, TranslationKey.AttackNearPostDesc
+        | AttackingRoutine.FarPost -> TranslationKey.AttackFarPost, TranslationKey.AttackFarPostDesc
+        | AttackingRoutine.Short -> TranslationKey.AttackShort, TranslationKey.AttackShortDesc
+
+    let defendingRoutine (r: DefendingRoutine) =
+        match r with
+        | DefendingRoutine.Mixed -> TranslationKey.DefendMixed, TranslationKey.DefendMixedDesc
+        | DefendingRoutine.Zonal -> TranslationKey.DefendZonal, TranslationKey.DefendZonalDesc
+        | DefendingRoutine.ManToMan -> TranslationKey.DefendManToMan, TranslationKey.DefendManToManDesc
+        | DefendingRoutine.StayForward -> TranslationKey.DefendStayForward, TranslationKey.DefendStayForwardDesc
+
+    let oppositionOrder (order: OppositionOrder option) =
+        match order with
+        | Some OppositionOrder.TightMark -> TranslationKey.OrderTightMark
+        | Some OppositionOrder.PressHard -> TranslationKey.OrderPressHard
+        | None -> TranslationKey.OrderNone
 
     let movement (m: Movement) =
         match m with

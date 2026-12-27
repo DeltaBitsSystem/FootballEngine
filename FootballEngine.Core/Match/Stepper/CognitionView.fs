@@ -281,12 +281,14 @@ module CognitionView =
         view.Officials <- live.Officials
         view.NextRestartId <- live.NextRestartId
         view.NextContactId <- live.NextContactId
+        view.Delivery <- live.Delivery
 
     let private syncWorldCopy (live: World) (view: World) =
         MatchState.copyInto live.State view.State
         view.Officials <- live.Officials
         view.NextRestartId <- live.NextRestartId
         view.NextContactId <- live.NextContactId
+        view.Delivery <- live.Delivery
 
     let private journal (world: World) =
         match world.Cognition.Direct with

@@ -208,11 +208,18 @@ module DefensiveShape =
             gx * gx + opponent.Y * opponent.Y <= r * r
         | Marking.Zonal -> false
 
+    /// More than the square of any distance on the pitch, so taking it off a key puts that key first.
+    [<Literal>]
+    let private OrderedFirst = 1e6
+
     /// Writes each defender's marked opponent slot (or -1) directly into `targetMarks` without an intermediate copy.
+    /// An attacker in `tight` is under an order: he is marked first, wherever he is and whatever the scheme, and his
+    /// marker keeps him.
     /// Pre-sorts eligible attackers once by goal distance and tracks free defenders with a bitmask (O(N^2) vs O(N^3)).
     let assignInto
         (cfg: PositioningConfig)
         (marking: Marking)
+        (tight: uint64)
         (frame: TeamFrame)
         (anchors: PositionPoint[])
         (positions: PositionPoint[])
@@ -252,7 +259,9 @@ module DefensiveShape =
         let ownGoalX = -float Pitch.HalfLength
         let oppRoles = opponentFrame.SlotRoles
 
-        if marking = Marking.Zonal then
+        let inline ordered attacker = (tight >>> attacker) &&& 1UL = 1UL
+
+        if marking = Marking.Zonal && tight = 0UL then
             // Zonal marking never holds sticky marks or designates ManToMan spare men.
             System.Array.Fill(targetMarks, -1)
         else
@@ -303,7 +312,7 @@ module DefensiveShape =
                     && oppRoles[attacker] <> SlotRole.Goalkeeper
                     && ((attackerMask >>> attacker) &&& 1UL) <> 0UL
                     && (takenOppMask &&& (1UL <<< attacker)) = 0UL
-                    && holdsMan cfg marking opponents[attacker]
+                    && (ordered attacker || holdsMan cfg marking opponents[attacker])
                 then
                     stickyDefMask <- stickyDefMask ||| (1UL <<< defender)
                     takenOppMask <- takenOppMask ||| (1UL <<< attacker)
@@ -329,7 +338,13 @@ module DefensiveShape =
             then
                 let pt = opponents[candidate]
                 let gx = pt.X - ownGoalX
-                let d2 = gx * gx + pt.Y * pt.Y
+                let fromGoal = gx * gx + pt.Y * pt.Y
+                // An ordered man goes ahead of any other, and among several the nearest to goal still comes first.
+                let d2 =
+                    if ordered candidate then
+                        fromGoal - OrderedFirst
+                    else
+                        fromGoal
 
                 if manToMan || d2 <= maxGoalDistSq then
                     let mutable pos = attCount
@@ -382,7 +397,13 @@ module DefensiveShape =
                 let attacker = attSlots[k]
                 let ox = opponents[attacker].X
                 let oy = opponents[attacker].Y
-                let mutable bestSq = radiusSq
+
+                let mutable bestSq =
+                    if ordered attacker then
+                        System.Double.MaxValue
+                    else
+                        radiusSq
+
                 let mutable bestIdx = -1
                 let mutable bestDefSlot = -1
                 let mutable m = freeDefMask
@@ -410,6 +431,7 @@ module DefensiveShape =
     let assign
         (cfg: PositioningConfig)
         (marking: Marking)
+        (tight: uint64)
         (frame: TeamFrame)
         (anchors: PositionPoint[])
         (positions: PositionPoint[])
@@ -428,6 +450,7 @@ module DefensiveShape =
         assignInto
             cfg
             marking
+            tight
             frame
             anchors
             positions
