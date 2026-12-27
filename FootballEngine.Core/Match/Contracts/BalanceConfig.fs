@@ -2335,8 +2335,10 @@ module BalanceConfig =
           ReceptionTargetTolerance = 1.0<meter>
           // Boot (0.16 m envelope) plus the carrier's leg (0.12 m): the swept contact radius ContactDynamics tests.
           TackleBodyClearance = 0.28<meter>
-          // Body radius plus a boot length: closer, the ball is under the carrier's foot and the boot meets his leg.
-          LooseTouchDistance = 0.42<meter>
+          // Body radius plus a boot length plus running stride clearance: after carriers began letting the ball run two
+          // or three strides in open space, 0.42 m still caught the carrier's stride and turned pressers' challenges
+          // into ~29 fouls a match; 0.50 m waits for an actually loose touch and brings fouls back near ~23.
+          LooseTouchDistance = 0.50<meter>
           // A jog: slower than that the carrier can turn his body to the challenge, so there is no blind side.
           RunningCarrierSpeed = 2.0<meterPerSecond>
           // 60 degrees either side of straight behind: the cone where his trailing legs cover the ball.
@@ -2353,10 +2355,10 @@ module BalanceConfig =
           // calling every brush sent the foul count well past the top-flight ~23 per match.
           TripCarelessSpeed = 1.0<meterPerSecond>
           // Read against the offender's own speed. A defender at a jog (3-5 m/s) who catches the leg is careless;
-          // reckless needs the momentum of a committed run, and excessive force near top sprint (8-10 m/s) into the
-          // leg, which keeps straight reds near the top-flight ~0.1 per match.
+          // reckless needs the momentum of a committed run, and excessive force a high-speed lunge (7.25 m/s after
+          // turning drag lowered sprint contact speeds, where 8.2 m/s produced zero straight reds).
           RecklessRelativeSpeed = 5.5<meterPerSecond>
-          ExcessiveRelativeSpeed = 8.2<meterPerSecond>
+          ExcessiveRelativeSpeed = 7.25<meterPerSecond>
           DangerousBallFirstSpeed = 5.6<meterPerSecond>
           // Read against the charger's own speed into the man on the ball. A defender who steps in at a jog, up to
           // the 5 m/s a quick man jogs at, is contesting; one who runs into his back is careless. Without this rule a
@@ -3000,8 +3002,8 @@ module BalanceConfig =
     let defaultReferee: RefereeConfig =
         // Top-flight referees book roughly one foul in six; nearly all of those are careless fouls stopping attacks.
         { FoulMinorChance = 0.0
-          // Generated squads commit ~27 tactical fouls a match; 0.05 books ~1.4 of them, cards ~8 with the rest.
-          FoulTacticalChance = 0.05
+          // With ~19 tactical fouls a match, 0.09 books ~1.7 of them and keeps total yellows near ~5 (~20% of fouls).
+          FoulTacticalChance = 0.09
           FoulYellowWorthyChance = 0.85
           FoulRedWorthyChance = 0.7
           SecondYellowSuspension = true
