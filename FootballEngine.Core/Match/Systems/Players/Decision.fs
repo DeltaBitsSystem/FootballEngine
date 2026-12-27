@@ -362,7 +362,12 @@ module PlayerDecision =
                 let spaceBonus =
                     ctx.Config.Intelligence.SpatialControlPassBonus
                     * (pitchCtrl - 0.5)
-                    * DecisionValue.threat e side plan.TargetX plan.TargetY
+                    * DecisionValue.threat
+                        e
+                        side
+                        plan.TargetX
+                        plan.TargetY
+                        (DecisionValue.coverAhead world side plan.TargetX)
 
                 // Armed micro-combination bonus: reward initiating a 1-2/third-man pass and completing the return/layoff.
                 let comboBonus =
@@ -394,7 +399,7 @@ module PlayerDecision =
                         0.0
 
                 let value =
-                    DecisionValue.pass e side completion x y rx ry
+                    DecisionValue.pass e world side completion x y rx ry
                     + spaceBonus
                     + comboBonus
                     + layoffBonus
@@ -535,7 +540,7 @@ module PlayerDecision =
             let style = channelBias + e.StyleCrossWidth * float team.Directive.Params.Width
 
             options.InsertFirst(
-                DecisionValue.cross e ctx.Config.Actions side crossing x y
+                DecisionValue.cross e ctx.Config.Actions world side crossing x y
                 + e.StyleValue * style,
                 5,
                 -1
@@ -590,7 +595,7 @@ module PlayerDecision =
             + riskShift
 
         if inOwnThird && pressure > 0 then
-            options.InsertFirst(DecisionValue.clear e side x y, 4, -1)
+            options.InsertFirst(DecisionValue.clear e world side x y, 4, -1)
 
         let receptionCarryAdj =
             if pressure > 0 then
@@ -603,7 +608,7 @@ module PlayerDecision =
                 | ReceptionIntent.PlainTrap -> 0.0
 
         options.InsertFirst(
-            DecisionValue.carry e side keep x y
+            DecisionValue.carry e world side keep x y
             + e.StyleValue * carryStyle
             + carryArchBias
             + receptionCarryAdj,

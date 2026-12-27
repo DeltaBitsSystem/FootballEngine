@@ -18,6 +18,7 @@ module ConfigValidation =
               [ "ThreatPeak", e.ThreatPeak, 0.0, 1.0
                 "ThreatDecay", float e.ThreatDecay, 1.0, 100.0
                 "ThreatWidthPower", e.ThreatWidthPower, 0.0, 6.0
+                "ThreatCover", e.ThreatCover, 0.0, 2.0
                 "ThreatFloor", e.ThreatFloor, 0.0, 0.1
                 "PassMarginScale", e.PassMarginScale, 0.5, 40.0
                 "PassCompletionCeiling", e.PassCompletionCeiling, 0.3, 1.0

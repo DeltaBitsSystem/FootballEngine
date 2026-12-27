@@ -324,7 +324,7 @@ module PlannerTests =
                           (DecisionValue.shotOpenness weights 0 0)
 
                   let held =
-                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> (keeper - spot) false
+                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> (keeper - spot) false 0 0
 
                   Expect.floatClose
                       Accuracy.veryHigh
@@ -366,7 +366,7 @@ module PlannerTests =
                           (DecisionValue.shotOpenness weights 1 0)
 
                   let held =
-                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> aside false
+                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> aside false 0 0
 
                   Expect.floatClose
                       Accuracy.veryHigh
@@ -410,6 +410,8 @@ module PlannerTests =
                           0.0<meter>
                           (keeper - carried)
                           (receiver - carried < float weights.SupportDistance)
+                          0
+                          0
 
                   let cutOut =
                       DecisionValue.concession
@@ -417,6 +419,7 @@ module PlannerTests =
                           ClubSide.Home
                           ((carried + receiver) / 2.0 * 1.0<meter>)
                           0.0<meter>
+                          1
 
                   let worth completion =
                       open'.Confidence * (completion * xG - (1.0 - completion) * cutOut - held)

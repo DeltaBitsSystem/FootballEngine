@@ -43,6 +43,19 @@ module PlannerReference =
 
         DecisionValue.shotOpenness e near blocked
 
+    /// Outfield players of `positions` strictly between `x` and the goal at the `dir` end.
+    let private cover (keepers: uint64) (positions: struct (int * float<meter> * float<meter>)[]) x (dir: float) =
+        positions
+        |> Array.filter (fun (struct (slot, px, _)) ->
+            (px - x) * dir > 0.0<meter> && not (SlotMask.contains slot keepers))
+        |> Array.length
+
+    let private coverAhead (s: ChainState) x =
+        cover s.GoalkeeperSlots s.OppPos x s.Dir
+
+    let private coverBehind (s: ChainState) x =
+        cover s.OurGoalkeeperSlots s.OurPos x -s.Dir
+
     let value (e: ExpectedValueConfig) (s: ChainState) : float =
         let mutable nearest = System.Double.PositiveInfinity
 
@@ -62,7 +75,7 @@ module PlannerReference =
             then
                 supported <- true
 
-        DecisionValue.held e s.Side s.BallX s.BallY nearest supported
+        DecisionValue.held e s.Side s.BallX s.BallY nearest supported (coverAhead s s.BallX) (coverBehind s s.BallX)
 
     let private moved
         (motions: struct (int * float<meterPerSecond> * float<meterPerSecond>)[])
@@ -320,9 +333,16 @@ module PlannerReference =
                         let next = simulatePassWith state roll slot
                         let completion = DecisionValue.passCompletion e e.ChainPassing margin
 
+                        let cutX = (state.BallX + x) / 2.0
+
                         let lost =
                             (1.0 - completion)
-                            * DecisionValue.concession e state.Side ((state.BallX + x) / 2.0) ((state.BallY + y) / 2.0)
+                            * DecisionValue.concession
+                                e
+                                state.Side
+                                cutX
+                                ((state.BallY + y) / 2.0)
+                                (coverBehind state cutX)
 
                         Some(next, Pass(slot, next.BallX, next.BallY), completion, lost)
                     else

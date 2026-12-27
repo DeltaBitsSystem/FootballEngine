@@ -20,6 +20,8 @@ module BeliefAudit =
             Distance: float
             /// MatchMath.angleShare at the spot.
             Share: float
+            /// Outfield opponents the carrier believed goal-side of him.
+            Cover: int
             Believed: float
             Scored: bool
         }
@@ -155,8 +157,8 @@ module BeliefAudit =
         let seen = HashSet<struct (ClubSide * int * int<subtick>)>()
         // Per side: the possession's first decision in each band, until the possession ends.
         let pending =
-            [| Dictionary<int, struct (float * float * float)>()
-               Dictionary<int, struct (float * float * float)>() |]
+            [| Dictionary<int, struct (float * float * int * float)>()
+               Dictionary<int, struct (float * float * int * float)>() |]
 
         let deciding = Dictionary<PlayerId, ShotSample>()
         let passes = ResizeArray<PassSample>()
@@ -177,10 +179,11 @@ module BeliefAudit =
         let index side = if side = ClubSide.Home then 0 else 1
 
         let resolve side scored =
-            for KeyValue(_, struct (distance, share, believed)) in pending[index side] do
+            for KeyValue(_, struct (distance, share, cover, believed)) in pending[index side] do
                 possessions.Add
                     { Distance = distance
                       Share = share
+                      Cover = cover
                       Believed = believed
                       Scored = scored }
 
@@ -496,8 +499,13 @@ module BeliefAudit =
                         let band = bandOf distance
 
                         if not (pending[index side].ContainsKey band) then
+                            let cover = DecisionValue.coverAhead believed side x
+
                             pending[index side][band] <-
-                                struct (distance, MatchMath.angleShare side x y, DecisionValue.threat e side x y)
+                                struct (distance,
+                                        MatchMath.angleShare side x y,
+                                        cover,
+                                        DecisionValue.threat e side x y cover)
 
                         match proposal.Choice with
                         | DeliverPass target ->
@@ -601,7 +609,8 @@ module BeliefAudit =
                                   Met = false
                                   Touched = false }
                         | ClearBall when not (clearing.ContainsKey pid && clearing[pid].Launched.IsSome) ->
-                            let concession = DecisionValue.concession e side x y
+                            let concession =
+                                DecisionValue.concession e side x y (DecisionValue.coverBehind believed side x)
 
                             clearing[pid] <-
                                 { Side = side

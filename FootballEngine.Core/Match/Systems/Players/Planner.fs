@@ -58,9 +58,14 @@ module Planner =
     /// safer with a teammate in support (DecisionValue.held), the same scale the carrier's options are valued on.
     let value (e: ExpectedValueConfig) (s: ChainState) : float =
         let mutable nearest = System.Double.PositiveInfinity
+        let mutable ahead = 0
+        let mutable behind = 0
 
-        for struct (_, ox, oy) in s.OppPos do
+        for struct (slot, ox, oy) in s.OppPos do
             let d = MatchMath.dist s.BallX s.BallY ox oy
+
+            if ox * s.Dir > s.BallX * s.Dir && not (SlotMask.contains slot s.GoalkeeperSlots) then
+                ahead <- ahead + 1
 
             if d < nearest then
                 nearest <- d
@@ -69,13 +74,19 @@ module Planner =
 
         for struct (slot, tx, ty) in s.OurPos do
             if
+                tx * s.Dir < s.BallX * s.Dir
+                && not (SlotMask.contains slot s.OurGoalkeeperSlots)
+            then
+                behind <- behind + 1
+
+            if
                 slot <> s.CarrierSlot
                 && not supported
                 && MatchMath.dist s.BallX s.BallY tx ty < float e.SupportDistance
             then
                 supported <- true
 
-        DecisionValue.held e s.Side s.BallX s.BallY nearest supported
+        DecisionValue.held e s.Side s.BallX s.BallY nearest supported ahead behind
 
     let private moved
         (motions: struct (int * float<meterPerSecond> * float<meterPerSecond>)[])
@@ -533,9 +544,15 @@ module Planner =
             let b = st * players
             let bx, by = arena.BallX[st], arena.BallY[st]
             let mutable nearestSq = System.Double.PositiveInfinity
+            let mutable ahead = 0
+            let mutable behind = 0
 
             for i in 0 .. m - 1 do
                 let dx = bx - arena.OppX[b + i]
+
+                if dx * dir < 0.0 && not (SlotMask.contains oppSlots[i] gk) then
+                    ahead <- ahead + 1
+
                 let dy = by - arena.OppY[b + i]
                 let d2 = dx * dx + dy * dy
 
@@ -550,14 +567,18 @@ module Planner =
             let supportDistSq = supportDist * supportDist
 
             for i in 0 .. n - 1 do
+                let dx = bx - arena.OurX[b + i]
+
+                if dx * dir > 0.0 && not (SlotMask.contains ourSlots[i] ourGk) then
+                    behind <- behind + 1
+
                 if ourSlots[i] <> carrier && not supported then
-                    let dx = bx - arena.OurX[b + i]
                     let dy = by - arena.OurY[b + i]
 
                     if dx * dx + dy * dy < supportDistSq then
                         supported <- true
 
-            DecisionValue.held e side (bx * 1.0<meter>) (by * 1.0<meter>) nearest supported
+            DecisionValue.held e side (bx * 1.0<meter>) (by * 1.0<meter>) nearest supported ahead behind
 
         /// What a shot from this state keeps of its chance: the projected opponents pressing the ball and standing in
         /// its lane, by the rule the carrier's own shot uses. A planned shot with nobody in the way was worth far more
@@ -701,13 +722,24 @@ module Planner =
                             // and where it is cut out the opponent has the ball, as DecisionValue.pass prices it.
                             arena.Reach[next] <- arena.Reach[st] * completion
 
+                            let cutX = (bx + x) / 2.0
+                            let mutable behind = 0
+
+                            for j in 0 .. n - 1 do
+                                if
+                                    (cutX - arena.OurX[b + j]) * dir > 0.0
+                                    && not (SlotMask.contains ourSlots[j] ourGk)
+                                then
+                                    behind <- behind + 1
+
                             let cut =
                                 (1.0 - completion)
                                 * DecisionValue.concession
                                     e
                                     side
-                                    ((bx + x) / 2.0 * 1.0<meter>)
+                                    (cutX * 1.0<meter>)
                                     ((by + y) / 2.0 * 1.0<meter>)
+                                    behind
 
                             arena.Lost[next] <- arena.Lost[st] + arena.Reach[st] * cut
 

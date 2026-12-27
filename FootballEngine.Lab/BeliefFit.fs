@@ -82,39 +82,49 @@ module BeliefFit =
 
         x
 
-    /// Possession value floor + peak * exp(-d / decay) * share ** power by maximum likelihood: a grid over the first
-    /// three at the current power, which keeps the search from a poor local optimum, then a joint ascent of all four.
+    /// Possession value floor + peak * exp(-d / decay - cover weight * cover) * share ** power by maximum likelihood: a
+    /// grid over the first three at the current power and cover, which keeps the search from a poor local optimum, then
+    /// a joint ascent of all five.
     let private fitThreat (e: ExpectedValueConfig) (corpus: Corpus) =
-        let likelihood (floor: float) (peak: float) (decay: float) (power: float) =
+        let likelihood (floor: float) (peak: float) (decay: float) (power: float) (cover: float) =
             let mutable total = 0.0
 
             for s in corpus.Possessions do
                 total <-
                     total
-                    + bernoulli (floor + peak * exp (-s.Distance / decay) * s.Share ** power) s.Scored
+                    + bernoulli
+                        (floor
+                         + peak * exp (-s.Distance / decay - cover * float s.Cover) * s.Share ** power)
+                        s.Scored
 
             total
 
-        let mutable best = (nan, nan, nan, -infinity)
+        // One task per floor; the winner is then taken in grid order, so the result does not depend on the threads.
+        let best =
+            logGrid 0.0005 0.05 25
+            |> Array.Parallel.map (fun floor ->
+                let mutable best = (floor, nan, nan, -infinity)
 
-        for floor in logGrid 0.0005 0.05 25 do
-            for peak in logGrid 0.005 1.0 40 do
-                for decay in logGrid 2.0 60.0 40 do
-                    let total = likelihood floor peak decay e.ThreatWidthPower
-                    let _, _, _, bestScore = best
+                for peak in logGrid 0.005 1.0 40 do
+                    for decay in logGrid 2.0 60.0 40 do
+                        let total = likelihood floor peak decay e.ThreatWidthPower e.ThreatCover
+                        let _, _, _, bestScore = best
 
-                    if total > bestScore then
-                        best <- (floor, peak, decay, total)
+                        if total > bestScore then
+                            best <- (floor, peak, decay, total)
+
+                best)
+            |> Array.maxBy (fun (_, _, _, total) -> total)
 
         let floor, peak, decay, _ = best
 
         let p =
             ascend
-                [| (0.0005, 0.05); (0.005, 1.0); (2.0, 60.0); (0.0, 6.0) |]
-                [| floor; peak; decay; e.ThreatWidthPower |]
-                (fun p -> likelihood p[0] p[1] p[2] p[3])
+                [| (0.0005, 0.05); (0.005, 1.0); (2.0, 60.0); (0.0, 6.0); (0.0, 2.0) |]
+                [| floor; peak; decay; e.ThreatWidthPower; e.ThreatCover |]
+                (fun p -> likelihood p[0] p[1] p[2] p[3] p[4])
 
-        p[0], p[1], p[2], p[3]
+        p
 
     /// The shooter's chance as MatchMath.xGFrom reads it, from the parameters [scale; angle power; finishing floor;
     /// pressure share; block share].
@@ -565,6 +575,7 @@ module BeliefFit =
               "ThreatPeak", e.ThreatPeak
               "ThreatDecay", float e.ThreatDecay
               "ThreatWidthPower", e.ThreatWidthPower
+              "ThreatCover", e.ThreatCover
               "ShotChanceScale", e.ShotChanceScale
               "ShotChanceAnglePower", e.ShotChanceAnglePower
               "ShotFinishingFloor", e.ShotFinishingFloor
@@ -606,7 +617,7 @@ module BeliefFit =
             let e = current.ExpectedValue
             printf "round %d: " round
             summary corpus
-            let floor, peak, threatDecay, widthPower = fitThreat e corpus
+            let threat = fitThreat e corpus
             let shot = fitShots e corpus
             let passScale, ceiling, passFloor, steps, centre = fitPasses corpus
             let carry, advance = fitCarries e corpus
@@ -615,11 +626,12 @@ module BeliefFit =
             let clear = fitClears e corpus
 
             printfn
-                "  fit: threat floor %.4f peak %.4f decay %.1f m width %.2f | shot scale %.3f decay %.1f m finishing floor %.2f pressure %.2f block %.2f"
-                floor
-                peak
-                threatDecay
-                widthPower
+                "  fit: threat floor %.4f peak %.4f decay %.1f m width %.2f cover %.3f | shot scale %.3f decay %.1f m finishing floor %.2f pressure %.2f block %.2f"
+                threat[0]
+                threat[1]
+                threat[2]
+                threat[3]
+                threat[4]
                 shot[0]
                 shot[1]
                 shot[2]
@@ -664,10 +676,11 @@ module BeliefFit =
                 { current with
                     ExpectedValue =
                         { e with
-                            ThreatFloor = halfway e.ThreatFloor floor
-                            ThreatPeak = halfway e.ThreatPeak peak
-                            ThreatDecay = halfway (float e.ThreatDecay) threatDecay * 1.0<meter>
-                            ThreatWidthPower = halfway e.ThreatWidthPower widthPower
+                            ThreatFloor = halfway e.ThreatFloor threat[0]
+                            ThreatPeak = halfway e.ThreatPeak threat[1]
+                            ThreatDecay = halfway (float e.ThreatDecay) threat[2] * 1.0<meter>
+                            ThreatWidthPower = mean e.ThreatWidthPower threat[3]
+                            ThreatCover = mean e.ThreatCover threat[4]
                             ShotChanceScale = halfway e.ShotChanceScale shot[0]
                             ShotChanceAnglePower = halfway e.ShotChanceAnglePower shot[1]
                             ShotFinishingFloor = mean e.ShotFinishingFloor shot[2]

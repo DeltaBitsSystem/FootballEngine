@@ -7,18 +7,46 @@ module DecisionValue =
 
     /// Chance a possession at this spot ends in a goal for `side`: it falls with distance and, at the same distance,
     /// with how little of the goal the spot sees. Read by distance alone, a ball held on the touchline was believed as
-    /// dangerous as one in front of goal, so wide carriers kept it rather than cross.
-    let threat (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
+    /// dangerous as one in front of goal, so wide carriers kept it rather than cross. `cover` is the outfield
+    /// opponents still goal-side of the spot: the same ball is worth more behind a high line than before a deep block.
+    let threat (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) (cover: int) : float =
         let d = MatchMath.distanceToGoal side x y
 
         e.ThreatFloor
         + e.ThreatPeak
           * exp (-d / float e.ThreatDecay)
           * MatchMath.angleShare side x y ** e.ThreatWidthPower
+          * exp (-e.ThreatCover * float cover)
 
-    /// Chance a ball lost at this spot ends in a goal for the opponent of `side`.
-    let concession (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
-        threat e (MatchWorld.oppOf side) x y
+    /// Chance a ball lost at this spot ends in a goal for the opponent of `side`, who meets the `cover` outfield
+    /// players `side` has behind it.
+    let concession (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) (cover: int) : float =
+        threat e (MatchWorld.oppOf side) x y cover
+
+    /// Outfield opponents of `side` between `x` and the goal it attacks.
+    let coverAhead (world: World) (side: ClubSide) (x: float<meter>) : int =
+        let opponent = MatchWorld.team world (MatchWorld.oppOf side)
+        let dir = float32 (MatchMath.goalDirection side)
+        let line = float32 x * dir
+        let slots = MatchWorld.activeSlots opponent.Frame
+        let mutable count = 0
+
+        for i = 0 to slots.Length - 1 do
+            let s = slots.[i]
+
+            let isKeeper =
+                match opponent.GoalkeeperSlot with
+                | Some keeper -> keeper = s
+                | None -> false
+
+            if not isKeeper && opponent.Frame.PosX.[s] * dir > line then
+                count <- count + 1
+
+        count
+
+    /// Outfield players of `side` between `x` and its own goal.
+    let coverBehind (world: World) (side: ClubSide) (x: float<meter>) : int =
+        coverAhead world (MatchWorld.oppOf side) x
 
     /// Chance a pass arrives, from the intercept race margin (steps) and the passer's Passing: a good passer
     /// weights and places the ball so the receiver gets it earlier than the race of a plain ball says.
@@ -33,6 +61,7 @@ module DecisionValue =
     /// A pass: the receiver's threat if it arrives, the opponent's threat where the lane is cut if it does not.
     let pass
         (e: ExpectedValueConfig)
+        (world: World)
         (side: ClubSide)
         (completion: float)
         (fromX: float<meter>)
@@ -40,9 +69,11 @@ module DecisionValue =
         (toX: float<meter>)
         (toY: float<meter>)
         : float =
-        completion * threat e side toX toY
+        let cutX = (fromX + toX) / 2.0
+
+        completion * threat e side toX toY (coverAhead world side toX)
         - (1.0 - completion)
-          * concession e side ((fromX + toX) / 2.0) ((fromY + toY) / 2.0)
+          * concession e side cutX ((fromY + toY) / 2.0) (coverBehind world side cutX)
 
     /// Chance a carry survives the nearest opponent, the others closing in and those standing in its path.
     let carryKeep
@@ -142,9 +173,18 @@ module DecisionValue =
 
         count
 
-    let carry (e: ExpectedValueConfig) (side: ClubSide) (keep: float) (x: float<meter>) (y: float<meter>) : float =
+    let carry
+        (e: ExpectedValueConfig)
+        (world: World)
+        (side: ClubSide)
+        (keep: float)
+        (x: float<meter>)
+        (y: float<meter>)
+        : float =
         let ahead = x + e.CarryAdvance * MatchMath.goalDirection side
-        keep * threat e side ahead y - (1.0 - keep) * concession e side x y
+
+        keep * threat e side ahead y (coverAhead world side ahead)
+        - (1.0 - keep) * concession e side x y (coverBehind world side x)
 
     /// The attacker a cross from `slot` would be aimed at: the one nearest goal and the delivery spot, finishers
     /// first; -1 when nobody is there. The decision and the delivery share it, so a cross is only chosen when the
@@ -212,6 +252,7 @@ module DecisionValue =
     let cross
         (e: ExpectedValueConfig)
         (a: ActionsConfig)
+        (world: World)
         (side: ClubSide)
         (crossing: float)
         (x: float<meter>)
@@ -223,12 +264,13 @@ module DecisionValue =
 
         met * e.HeaderConversion
         + (1.0 - met)
-          * (e.CrossRetention * threat e side x y
-             - (1.0 - e.CrossRetention) * concession e side boxX 0.0<meter>)
+          * (e.CrossRetention * threat e side x y (coverAhead world side x)
+             - (1.0 - e.CrossRetention)
+               * concession e side boxX 0.0<meter> (coverBehind world side boxX))
 
     /// A clearance gives up the ball but moves the danger: it concedes a share of the opponent's threat here.
-    let clear (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
-        -e.ClearConcession * concession e side x y
+    let clear (e: ExpectedValueConfig) (world: World) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
+        -e.ClearConcession * concession e side x y (coverBehind world side x)
 
     /// A ball held at this spot: kept, it is worth its threat; the nearest opponent may take it, less so with a
     /// teammate in support.
@@ -248,6 +290,8 @@ module DecisionValue =
         (y: float<meter>)
         (nearestOpponent: float)
         (supported: bool)
+        (ahead: int)
+        (behind: int)
         : float =
         let loss = holdLoss e nearestOpponent supported
-        (1.0 - loss) * threat e side x y - loss * concession e side x y
+        (1.0 - loss) * threat e side x y ahead - loss * concession e side x y behind

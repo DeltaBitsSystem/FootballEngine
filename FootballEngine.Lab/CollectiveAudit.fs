@@ -296,8 +296,18 @@ module CollectiveAudit =
                             let tx = float toX * dir
 
                             let dxT =
-                                DecisionValue.threat ctx.Config.ExpectedValue side toX toY
-                                - DecisionValue.threat ctx.Config.ExpectedValue side fromX fromY
+                                DecisionValue.threat
+                                    ctx.Config.ExpectedValue
+                                    side
+                                    toX
+                                    toY
+                                    (DecisionValue.coverAhead world side toX)
+                                - DecisionValue.threat
+                                    ctx.Config.ExpectedValue
+                                    side
+                                    fromX
+                                    fromY
+                                    (DecisionValue.coverAhead world side fromX)
 
                             if dxT > 0.0 then
                                 xtAdded <- xtAdded + dxT

@@ -1192,6 +1192,9 @@ type ExpectedValueConfig =
         PassMarginScale: float
         /// Share of passes that arrive when the race is won by a distance: first touches, deflections and balls that
         /// die short still lose some. Fitted to the engine's passes (Training fit-beliefs).
+        /// How fast that chance falls with each outfield opponent still between the ball and his goal: it tells a ball
+        /// behind a high line from one in front of a deep block, which distance and angle cannot.
+        ThreatCover: float
         PassCompletionCeiling: float
         /// Share of passes that arrive when the race is lost by a distance: the opponent who gets there first still
         /// has to control the ball. Fitted to the engine's passes (Training fit-beliefs).
@@ -3192,6 +3195,7 @@ module BalanceConfig =
           ShotPressureCount = 4
           // One body in the lane leaves a shot about a third of its open chance; the engine blocks that often.
           ShotBlockShare = 0.32346
+          ThreatCover = 0.0
           // A defender's half-width plus a ball radius: a body whose centre is this far outside the lane still gets
           // a foot or a hip to the ball.
           ShotBlockBodyWidth = 0.5<meter>
