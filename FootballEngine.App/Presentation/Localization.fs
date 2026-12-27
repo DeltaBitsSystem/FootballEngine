@@ -759,6 +759,13 @@ type TranslationKey =
     | MatchStatusPaused
     | MatchStatusDecision
     | MatchStatusHalfTime
+    | MatchPeriodFirst
+    | MatchPeriodSecond
+    | MatchPeriodBreak
+    | MatchPeriodExtraFirst
+    | MatchPeriodExtraSecond
+    | MatchPeriodShootout
+    | MatchPeriodOver
     | MatchStatusFullTime
     | MatchStatusFailed
     | MatchKeyMoment
@@ -2398,6 +2405,13 @@ module Localization =
           TranslationKey.MatchStatusPaused, "EN PAUSA", "PAUSED"
           TranslationKey.MatchStatusDecision, "DECISIÓN PENDIENTE", "DECISION REQUIRED"
           TranslationKey.MatchStatusHalfTime, "DESCANSO", "HALF-TIME"
+          TranslationKey.MatchPeriodFirst, "1T", "1H"
+          TranslationKey.MatchPeriodSecond, "2T", "2H"
+          TranslationKey.MatchPeriodBreak, "DESC", "HT"
+          TranslationKey.MatchPeriodExtraFirst, "1TE", "ET1"
+          TranslationKey.MatchPeriodExtraSecond, "2TE", "ET2"
+          TranslationKey.MatchPeriodShootout, "PEN", "PEN"
+          TranslationKey.MatchPeriodOver, "FIN", "FT"
           TranslationKey.MatchStatusFullTime, "FINAL", "FULL-TIME"
           TranslationKey.MatchStatusFailed, "ERROR: {message}", "ERROR: {message}"
           TranslationKey.MatchKeyMoment, "MOMENTO CLAVE", "KEY MOMENT"

@@ -2148,30 +2148,35 @@ module MatchView =
     let private compareRow (title: string) (home: float) (away: float) (format: float -> string) : Element =
         let top = max home away
         let share value = if top > 0.0 then value / top else 0.0
-        let barWidth = 180f
 
+        // The bars share what the row has left: at a fixed width they squeezed the title down to two letters.
         let bar (value: float) (color: Color) (alignEnd: bool) : Element =
+            let filled = float32 (max 0.0 (min 1.0 (share value)))
+
+            let part size paint =
+                vstack [ flex size; height 6f; cornerRadius 3f; background paint ] []
+
             hstack
-                [ width barWidth
+                [ flex 1f
                   height 6f
                   cornerRadius 3f
                   align Align.Center
                   justify (if alignEnd then Justify.End else Justify.Start)
                   background (fill (color.WithOpacity 0.15f)) ]
-                [ vstack
-                      [ width (barWidth * float32 (max 0.0 (min 1.0 (share value))))
-                        height 6f
-                        cornerRadius 3f
-                        background (fill color) ]
-                      [] ]
+                [ if alignEnd && filled < 1f then
+                      part (1f - filled) (fill Color.Transparent)
+                  if filled > 0f then
+                      part filled (fill color)
+                  if not alignEnd && filled < 1f then
+                      part (1f - filled) (fill Color.Transparent) ]
 
         hstack
             [ widthFill; gap 12f; align Align.Center ]
-            [ label (Palette.bodyBold 15f Palette.textMain) (format home) [ width 60f; textAlign TextAlign.Right ]
+            [ label (Palette.bodyBold 15f Palette.textMain) (format home) [ width 48f; textAlign TextAlign.Right ]
               bar home (sideColor ClubSide.Home) true
-              label (Palette.body 13f Palette.textSub) title [ flex 1f; textAlign TextAlign.Center ]
+              label (Palette.body 13f Palette.textSub) title [ width 150f; textAlign TextAlign.Center ]
               bar away (sideColor ClubSide.Away) false
-              label (Palette.bodyBold 15f Palette.textMain) (format away) [ width 60f ] ]
+              label (Palette.bodyBold 15f Palette.textMain) (format away) [ width 48f ] ]
 
     let private comparison (gs: GameState) (fixture: MatchFixture) (report: MatchReport) : Element =
         let h, a = report.Home, report.Away
