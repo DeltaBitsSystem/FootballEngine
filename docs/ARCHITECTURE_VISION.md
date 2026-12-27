@@ -146,13 +146,13 @@ Perception and fatigue come first within this horizon. A player who sees everyth
 
 - **Works:** each player perceives, forms an intent, moves, decides and acts. The player on the ball searches short chains of actions before choosing. Teams coordinate shape, pressing, transitions, defensive duties and attacking patterns. Attacking coordination keeps a bounded memory per club.
 - **Partial:** perception.
-  - Vision improves the choice and execution of a pass, but does not limit what a player sees.
-  - Players read exact positions.
+  - Each player remembers where he last saw everyone else. Vision and Anticipation decide how far off he places a man and how often he looks round; what happens behind him stays unseen until he does. The player on the ball chooses in the pitch he believes in, and a pass played through a man he had misplaced is recorded as a misreading.
+  - Off the ball, marking, pressing and covering still read exact positions.
 - **Partial:** fatigue.
-  - It affects movement, execution, decision quality and pressing, but not perception.
-  - In sampled matches with fresh squads, starters never became tired enough to raise the tired player signal, so the opening example cannot yet happen that way.
+  - It affects movement, execution, decision quality and pressing. A tired player also looks round less often, misplaces others by more and takes fewer risks on the ball.
+  - A defender who is late because he is tired is late in his legs only: his reading of a run off the ball does not get worse yet.
 - **Partial:** collective learning. It runs, and its current evidence does not show that it produces better football ([evidence](evidence/COLLECTIVE_INTELLIGENCE.md)).
-- **Goal:** limited, believable perception. Fatigue that narrows what a player sees and makes their intentions more conservative. Chemistry that matters inside the match. Collective behavior that is measurably better, and visibly different from club to club.
+- **Goal:** limited, believable perception for all twenty two players, not only for the one on the ball. Chemistry that matters inside the match. Collective behavior that is measurably better, and visibly different from club to club.
 
 **The test:** could you recognize a club by the way it plays, with the badges hidden?
 
@@ -376,7 +376,7 @@ Contracts are types. Changing one and following every error is the correct way t
 
 An exhausted player perceives worse, decides worse and intends less, besides running slower. Condition travels through the whole chain from seeing to acting.
 
-*Gap today: it does not reach perception, and rarely gets deep enough to matter.*
+*Gap today: it reaches what the player on the ball sees and dares, not yet how a defender reads a run.*
 
 ### 7. If something does not emit an event, it does not exist for the viewer
 

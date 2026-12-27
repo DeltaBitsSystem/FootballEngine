@@ -407,7 +407,8 @@ module PlayerDecision =
     /// The same options as a list, last candidate first: the order the plan lists passes in before it reverses them.
     let passOptionsFor (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : (float * int * float) list =
         let found = PlanOptions()
-        passOptionsInto ctx world side slot found
+        let believed = PlayerMentalMap.believedWorld ctx world side slot world.State.Tick
+        passOptionsInto ctx believed side slot found
         let mutable options: (float * int * float) list = []
 
         for index in 0 .. found.Count - 1 do
@@ -433,6 +434,8 @@ module PlayerDecision =
         (tick: int<subtick>)
         (plan: PlanSlot)
         : unit =
+        // Everything below is judged in the world the carrier believes in, never in the one that is there.
+        let world = PlayerMentalMap.believedWorld ctx world side slot tick
         let team = MatchWorld.team world side
         let frame = team.Frame
         // Attacking mentality lowers the bar for shots and take-ons; defensive
@@ -454,6 +457,10 @@ module PlayerDecision =
                 0.0
 
         let cognitive = max 0.1 (float frame.Cognitive.[slot] - blindPenalty)
+        // Tired legs shrink what a man dares, not only how well he does it.
+        let riskShift =
+            riskShift - ctx.Config.Intelligence.FatigueCaution * (1.0 - cognitive)
+
         let mem = team.Memory.[slot]
 
         let pressure = MatchWorld.opponentsNear world side x y 4.0
@@ -681,7 +688,7 @@ module PlayerDecision =
         let options = plan.Options
 
         { Plan = plan
-          Chain = Planner.project ctx world side slot
+          Chain = Planner.project ctx (PlayerMentalMap.believedWorld ctx world side slot tick) side slot
           PlannerOptions = Array.init options.Count (fun i -> options.Code[i], options.Target[i], options.Utility[i])
           Intercept = PassIntercept.passParams ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball }
 
@@ -782,6 +789,72 @@ module PlayerDecision =
 
         rng'
 
+    /// Records a pass chosen through a man who was not where the passer believed: the cause of the interception that
+    /// may follow, and of nothing else. Only the largest gap is reported.
+    let private reportMisread
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        (tick: int<subtick>)
+        (buffer: EventBuffer)
+        : unit =
+        let team = MatchWorld.team world side
+
+        match team.Proposals.TryGetValue slot with
+        | true,
+          { Choice = DeliverPass target
+            DecidedAt = decidedAt } when decidedAt = tick ->
+            let believed = PlayerMentalMap.believedWorld ctx world side slot tick
+            let line = MatchWorld.offsideLine believed side
+
+            let plan =
+                PassIntercept.plan ctx.Config believed side target line team.Frame.LaneClear
+
+            if not plan.Lofted then
+                let opponentSide = MatchWorld.oppOf side
+                let real = (MatchWorld.team world opponentSide).Frame
+                let seen = (MatchWorld.team believed opponentSide).Frame
+                let ball = world.State.Ball.Position
+                let radius = float ctx.Config.Actions.LaneClearBlockRadius
+                let mutable worst = -1
+                let mutable worstGap = float ctx.Config.Perception.MisreadGap
+
+                let cuts x y =
+                    let ax, ay = float ball.X, float ball.Y
+                    let lx, ly = float plan.TargetX - ax, float plan.TargetY - ay
+                    let t = ((x - ax) * lx + (y - ay) * ly) / max 1e-6 (lx * lx + ly * ly)
+                    let ox, oy = ax + t * lx - x, ay + t * ly - y
+                    t > 0.0 && t < 1.0 && ox * ox + oy * oy < radius * radius
+
+                for opponent in MatchWorld.activeSlots real do
+                    let gap =
+                        MatchMath.distF32
+                            real.PosX.[opponent]
+                            real.PosY.[opponent]
+                            seen.PosX.[opponent]
+                            seen.PosY.[opponent]
+
+                    if
+                        gap >= worstGap
+                        && cuts (float real.PosX.[opponent]) (float real.PosY.[opponent])
+                        && not (cuts (float seen.PosX.[opponent]) (float seen.PosY.[opponent]))
+                    then
+                        worst <- opponent
+                        worstGap <- gap
+
+                if worst >= 0 then
+                    buffer.Events.Add
+                        { Tick = tick
+                          Data =
+                            EventData.Misread(
+                                side,
+                                (MatchWorld.profileOf ctx side slot).Id,
+                                (MatchWorld.profileOf ctx opponentSide worst).Id,
+                                worstGap * 1.0<meter>
+                            ) }
+        | _ -> ()
+
     /// The search over a slot, built once per match and handed to the planner's thread each decision.
     let private searchFor (ctx: MatchContext) (plan: PlanSlot) : unit -> unit =
         let pparams =
@@ -804,7 +877,7 @@ module PlayerDecision =
         finish ctx plan world tick rng
 
     let step: SystemStep =
-        fun ctx rng world _ ->
+        fun ctx rng world buffer ->
             let tick = world.State.Tick
             let plan = world.Cognition.Plan
 
@@ -813,7 +886,9 @@ module PlayerDecision =
                 (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
                 ->
                 if ctx.Ctx.Config.Planner.DeliberationTime = 0<subtick> then
-                    choose ctx.Ctx world side slot tick rng
+                    let next = choose ctx.Ctx world side slot tick rng
+                    reportMisread ctx.Ctx world side slot tick buffer
+                    next
                 else
                     fillPlan ctx.Ctx world side slot tick plan
                     plan.Due <- tick + ctx.Ctx.Config.Planner.DeliberationTime
@@ -840,7 +915,7 @@ module PlayerDecision =
     /// Ends a carrier's deliberation when it is due. The choice stands only if the same player still carries the
     /// ball in open play; otherwise the moment it was for has passed.
     let deliberate: SystemStep =
-        fun ctx rng world _ ->
+        fun ctx rng world buffer ->
             let tick = world.State.Tick
             let plan = world.Cognition.Plan
 
@@ -852,7 +927,9 @@ module PlayerDecision =
                 | MatchFlow.Live, None, ValueSome(struct (side, slot, carrier)) when
                     side = plan.Side && slot = plan.Slot && carrier = plan.Actor
                     ->
-                    finish ctx.Ctx plan world tick rng
+                    let next = finish ctx.Ctx plan world tick rng
+                    reportMisread ctx.Ctx world side slot tick buffer
+                    next
                 | _ -> rng
             else
                 rng
@@ -860,7 +937,7 @@ module PlayerDecision =
     /// A carrier the body has no action for, closed down within reach, decides at once instead of waiting for
     /// the decision cadence. It reads the body's pending actions as the latch left them, never live.
     let reflex: SystemStep =
-        fun ctx rng world _ ->
+        fun ctx rng world buffer ->
             let tick = world.State.Tick
 
             match world.State.Ball.PendingStrike, MatchWorld.ballCarrier ctx.Ctx world with
@@ -882,7 +959,9 @@ module PlayerDecision =
                     |> Option.isSome
 
                 if idle && pressed then
-                    choose ctx.Ctx world side slot tick rng
+                    let next = choose ctx.Ctx world side slot tick rng
+                    reportMisread ctx.Ctx world side slot tick buffer
+                    next
                 else
                     rng
             | _ -> rng

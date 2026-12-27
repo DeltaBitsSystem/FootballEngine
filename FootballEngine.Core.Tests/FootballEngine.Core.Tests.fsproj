@@ -46,6 +46,7 @@
     <Compile Include="Systems\Ball\BallFlightTests.fs"/>
     <Compile Include="Systems\Ball\EnvironmentTests.fs"/>
     <Compile Include="Systems\Players\PerceptionTests.fs"/>
+    <Compile Include="Systems\Players\MentalMapTests.fs"/>
     <Compile Include="Systems\Players\DecisionTests.fs"/>
     <Compile Include="Systems\Players\PlannerTests.fs"/>
     <Compile Include="Systems\Players\PlannerEvaluatorTests.fs"/>

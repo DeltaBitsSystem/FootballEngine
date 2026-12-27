@@ -487,6 +487,9 @@ module BeliefAudit =
                         proposal.DecidedAt >= world.State.Tick - 1<subtick>
                         && seen.Add(struct (side, slot, proposal.DecidedAt))
                     then
+                        // The belief judged is the one he chose with, so it is read in the world he believed in.
+                        let believed = PlayerMentalMap.believedWorld ctx world side slot proposal.DecidedAt
+
                         let x = MatchWorld.posX team.Frame slot
                         let y = MatchWorld.posY team.Frame slot
                         let distance = MatchMath.distanceToGoal side x y
@@ -501,18 +504,18 @@ module BeliefAudit =
                             let pparams =
                                 PassIntercept.passParams ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball
 
-                            let line = MatchWorld.offsideLine world side
+                            let line = MatchWorld.offsideLine believed side
 
-                            match PlayerDecision.passMarginTo ctx world side slot pparams line target with
+                            match PlayerDecision.passMarginTo ctx believed side slot pparams line target with
                             | ValueSome margin ->
                                 let profile = MatchWorld.profileOf ctx side slot
                                 let skill = float profile.Passing
-                                let believed = DecisionValue.passCompletion e skill margin
+                                let chance = DecisionValue.passCompletion e skill margin
 
                                 let plan =
                                     PassIntercept.plan
                                         ctx.Config
-                                        world
+                                        believed
                                         side
                                         target
                                         line
@@ -521,7 +524,7 @@ module BeliefAudit =
                                 passing[profile.Id] <-
                                     { Margin = margin
                                       Passing = skill
-                                      Believed = believed
+                                      Believed = chance
                                       OriginX = float world.State.Ball.Position.X
                                       OriginY = float world.State.Ball.Position.Y
                                       TargetX = float plan.TargetX
@@ -561,7 +564,7 @@ module BeliefAudit =
                         match proposal.Choice with
                         | TakeShot ->
                             let struct (shotDistance, angle, finishing, near, blocked) =
-                                PlayerDecision.shotInputs ctx world side slot
+                                PlayerDecision.shotInputs ctx believed side slot
 
                             deciding[pid] <-
                                 { Distance = shotDistance
@@ -569,11 +572,11 @@ module BeliefAudit =
                                   Finishing = finishing
                                   Near = near
                                   Blocked = blocked
-                                  Believed = PlayerDecision.xGValue ctx world side slot
+                                  Believed = PlayerDecision.xGValue ctx believed side slot
                                   Result = ShotResult.OffTarget }
                         | ContestDuel ->
                             let struct (dribbling, tackling, opponents, blockers) =
-                                PlayerDecision.carryInputs ctx world side slot
+                                PlayerDecision.carryInputs ctx believed side slot
 
                             carrying[pid] <-
                                 { Sample =

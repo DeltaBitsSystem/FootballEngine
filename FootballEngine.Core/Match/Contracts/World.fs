@@ -662,6 +662,34 @@ type AerialFlightCache() =
     member val EndWy: float = 0.0 with get, set
     member val EndWz: float = 0.0 with get, set
 
+/// What every player of one side remembers of the other bodies on the pitch: where he last saw each one and how it
+/// was moving. Written by PlayerPerception alone and read by whoever decides for that player. Team-mates come first
+/// in a player's row, opponents after them.
+type MentalMap() =
+    member val OwnCount = 0 with get, set
+    member val Stride = 0 with get, set
+    member val X: float32[] = [||] with get, set
+    member val Y: float32[] = [||] with get, set
+    member val Vx: float32[] = [||] with get, set
+    member val Vy: float32[] = [||] with get, set
+    /// Tick of the last sight of each body, or -1 before the first one.
+    member val SeenAt: int[] = [||] with get, set
+    /// Tick each player last looked all round him, or -1 before the first look.
+    member val LastScan: int[] = [||] with get, set
+
+    /// Sized for the squads on the pitch; a change of size forgets, because rows no longer name the same players.
+    member this.Ensure(own: int, opponents: int) =
+        if this.OwnCount <> own || this.Stride <> own + opponents then
+            this.OwnCount <- own
+            this.Stride <- own + opponents
+            let size = own * this.Stride
+            this.X <- Array.zeroCreate size
+            this.Y <- Array.zeroCreate size
+            this.Vx <- Array.zeroCreate size
+            this.Vy <- Array.zeroCreate size
+            this.SeenAt <- Array.create size -1
+            this.LastScan <- Array.create own -1
+
 /// The single object systems see. All arrays/books owned by this match.
 type World =
     {
@@ -713,6 +741,12 @@ and CognitionSide() =
     member val PositionAwayCtx: obj = null with get, set
     member val PositionAwayWorld: obj = null with get, set
     member val PositionAwayWork: (unit -> unit) voption = ValueNone with get, set
+    member val HomeMap = MentalMap()
+    member val AwayMap = MentalMap()
+    /// The world as the player now deciding believes it to be, refilled for each decision, and the frames whose
+    /// arrays it shares.
+    member val Believed: World voption = ValueNone with get, set
+    member val BelievedFrom: struct (TeamFrame * TeamFrame) voption = ValueNone with get, set
     /// The carrier's plan still being searched, and the thread it is searched on when the match has one.
     member val Plan = PlanSlot()
     member val Planner: ICognitionRunner voption = ValueNone with get, set

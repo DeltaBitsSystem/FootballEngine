@@ -629,6 +629,8 @@ type ActionsConfig =
         DecisionSoftmaxTemperature: float
         PerceptionConeAngle: float
         LaneClearBlockRadius: float<meter>
+        /// Condition at which half of what tiredness takes from a player's mind is gone.
+        CognitiveFatigueMidpoint: float
         CognitiveFatigueSteepness: float
         CognitiveFatigueFloor: float
         MemoryPassFailWeight: float
@@ -1616,6 +1618,8 @@ type IntelligenceConfig =
         CausalDiagnosisWindow: int<subtick>
         /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
         JudgmentNoiseScale: float
+        /// Style a spent mind takes from the bold options (a shot, a take-on), leaving the safe ones ahead.
+        FatigueCaution: float
         /// Additional judgment uncertainty under direct pressure for low-Composure players.
         LowComposureNoiseBoost: float
         /// Anticipation threshold above which receivers pre-plan an oriented first touch or one-touch layoff in flight.
@@ -1642,6 +1646,32 @@ type IntelligenceConfig =
         SweeperSweepMargin: float<second>
         /// Maximum distance (metres) from own goal line a sweeper keeper leaves his area to intercept a ball in behind.
         SweeperMaxRange: float<meter>
+    }
+
+/// What a player knows of the bodies around him. He sees those inside his vision cone, feels those next to him and
+/// brings the rest up to date only when he looks round; in between he remembers where they were.
+type PerceptionConfig =
+    {
+        /// Mean of Vision and Anticipation at which a player reads the pitch worst, and the points above it at which
+        /// he reads it perfectly.
+        SkillFloor: float
+        SkillSpan: float
+        /// A body this close is known without being seen.
+        FeltRadius: float<meter>
+        /// Time between two looks round for the best and the worst reader of the pitch.
+        ScanPeriodElite: int<subtick>
+        ScanPeriodPoor: int<subtick>
+        /// Share by which full pressure, and a spent mind, lengthen that time.
+        ScanPressureDelay: float
+        ScanFatigueDelay: float
+        /// Error of a seen position as a share of its distance, for the worst reader; the best makes none.
+        ErrorShare: float
+        /// How long one error holds, so that a body seen twice in a row does not jump.
+        ErrorHold: int<subtick>
+        /// How long a remembered run is carried on before the body is believed to have stopped.
+        MemoryRun: float<second>
+        /// Distance between where a man stood and where the passer believed him from which the pass is a misreading.
+        MisreadGap: float<meter>
     }
 
 /// Individual agency: how late each player perceives a change, how his body commits to a movement it cannot cancel,
@@ -1765,6 +1795,7 @@ type BalanceConfig =
       ExpectedValue: ExpectedValueConfig
       CollectiveAttack: CollectiveAttackConfig
       Intelligence: IntelligenceConfig
+      Perception: PerceptionConfig
       Agency: AgencyConfig
       Gaze: GazeConfig
       Guard: GuardConfig
@@ -2510,7 +2541,10 @@ module BalanceConfig =
           DecisionSoftmaxTemperature = 1.0
           PerceptionConeAngle = 0.6
           LaneClearBlockRadius = 2.5<meter>
-          CognitiveFatigueSteepness = 3.0
+          // Regulars end a match near 0.75 and the spent near 0.6: centred at 0.5 with a gentle slope, the mind of
+          // both was within a few points of a fresh one and tired men saw and chose as well as ever.
+          CognitiveFatigueMidpoint = 0.6
+          CognitiveFatigueSteepness = 6.0
           CognitiveFatigueFloor = 0.5
           MemoryPassFailWeight = 0.25
           MemoryDuelWeight = 0.2
@@ -3542,6 +3576,8 @@ module BalanceConfig =
           // Ideal-observer degradation: 99-DecisionMaking players evaluate exact EV; 40-stat players suffer bounded misjudgment
           // on the goal-probability scale (~0.03-0.06) without turning 30 m prayers into tap-ins.
           JudgmentNoiseScale = 0.048
+          // A man at the fatigue signal plays about as cautiously as one asked for half a step less mentality.
+          FatigueCaution = 0.15
           // Low composure under direct pressure amplifies misreads on the goal-probability scale.
           LowComposureNoiseBoost = 0.040
           // Players above 55 Anticipation plan oriented first touches or one-touch layoffs while the pass is in flight.
@@ -3568,6 +3604,26 @@ module BalanceConfig =
           SweeperSweepMargin = 0.30<second>
           // Sweeper keepers operate up to 28 m from their goal line on through balls in behind.
           SweeperMaxRange = 28.0<meter> }
+
+    let private defaultPerception: PerceptionConfig =
+        {
+          // An average professional (about 65) reads half of what the best (90) does.
+          SkillFloor = 40.0
+          SkillSpan = 50.0
+          // Closer than this he hears and touches the man.
+          FeltRadius = 2.5<meter>
+          // Elite midfielders look round about 0.6 times a second, poor ones about once in five seconds.
+          ScanPeriodElite = 64<subtick>
+          ScanPeriodPoor = 200<subtick>
+          // With a man on him, or with his legs gone, a player looks at the ball and half as often around.
+          ScanPressureDelay = 1.0
+          ScanFatigueDelay = 1.5
+          // Two metres off at 20 m for the worst reader, under one for an average one.
+          ErrorShare = 0.10
+          ErrorHold = 80<subtick>
+          MemoryRun = 1.0<second>
+          // A stride and a leg: enough to turn an open lane into a cut one.
+          MisreadGap = 2.0<meter> }
 
     let private defaultGaze: GazeConfig =
         {
@@ -3640,6 +3696,7 @@ module BalanceConfig =
           ExpectedValue = defaultExpectedValue
           CollectiveAttack = defaultCollectiveAttack
           Intelligence = defaultIntelligence
+          Perception = defaultPerception
           Agency = defaultAgency
           Gaze = defaultGaze
           Guard = defaultGuard

@@ -159,6 +159,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Ball.EnvironmentTests.tests
           FootballEngine.Core.Tests.Systems.Players.LocomotionTests.tests
           perceptionTests
+          FootballEngine.Core.Tests.Systems.Players.MentalMapTests.tests
           decisionTests
           plannerTests
           plannerEvaluatorTests

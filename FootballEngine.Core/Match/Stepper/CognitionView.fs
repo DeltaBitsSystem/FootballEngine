@@ -213,14 +213,8 @@ module CognitionView =
 
         mine
 
-    let private syncTeam (live: TeamWorld) (view: TeamWorld) =
-        // A substitution can give the live team a new frame; the view then needs copies of the new one.
-        view.Frame <-
-            if view.Frame.SlotCount <> live.Frame.SlotCount then
-                copyFrame live.Frame
-            else
-                syncFrame live.Frame view.Frame
-
+    /// Points everything but the bodies of `view` at `live`'s state.
+    let shareTeam (live: TeamWorld) (view: TeamWorld) =
         view.Dive <- live.Dive
         view.Block <- live.Block
         view.PenaltyGuess <- live.PenaltyGuess
@@ -247,6 +241,16 @@ module CognitionView =
         view.FormationTargets <- live.FormationTargets
         view.EvaluatorScratch <- live.EvaluatorScratch
         view.Latched <- live.Latched
+
+    let private syncTeam (live: TeamWorld) (view: TeamWorld) =
+        // A substitution can give the live team a new frame; the view then needs copies of the new one.
+        view.Frame <-
+            if view.Frame.SlotCount <> live.Frame.SlotCount then
+                copyFrame live.Frame
+            else
+                syncFrame live.Frame view.Frame
+
+        shareTeam live view
 
     let private commitTeam (view: TeamWorld) (live: TeamWorld) =
         live.Tactics <- view.Tactics

@@ -117,6 +117,32 @@ module ConfigValidation =
               if not (value >= low && value <= high) then
                   yield $"BallReturn.{name} must be in [{low}, {high}]" ]
 
+    let validatePerception (p: PerceptionConfig) : string list =
+        [ if p.SkillFloor < 0.0 || p.SkillFloor > 90.0 then
+              yield "Perception.SkillFloor must be in [0, 90]"
+          if p.SkillSpan < 1.0 || p.SkillSpan > 99.0 then
+              yield "Perception.SkillSpan must be in [1, 99]"
+          if p.FeltRadius < 0.0<meter> || p.FeltRadius > 10.0<meter> then
+              yield "Perception.FeltRadius must be in [0, 10] m"
+          if
+              p.ScanPeriodElite < 1<subtick>
+              || p.ScanPeriodPoor < p.ScanPeriodElite
+              || p.ScanPeriodPoor > 1200<subtick>
+          then
+              yield "Perception scan periods must satisfy 1 <= Elite <= Poor <= 1200 ticks"
+          if p.ScanPressureDelay < 0.0 || p.ScanPressureDelay > 5.0 then
+              yield "Perception.ScanPressureDelay must be in [0, 5]"
+          if p.ScanFatigueDelay < 0.0 || p.ScanFatigueDelay > 5.0 then
+              yield "Perception.ScanFatigueDelay must be in [0, 5]"
+          if p.ErrorShare < 0.0 || p.ErrorShare > 0.5 then
+              yield "Perception.ErrorShare must be in [0, 0.5]"
+          if p.ErrorHold < 1<subtick> || p.ErrorHold > 1200<subtick> then
+              yield "Perception.ErrorHold must be in [1, 1200] ticks"
+          if p.MemoryRun < 0.0<second> || p.MemoryRun > 5.0<second> then
+              yield "Perception.MemoryRun must be in [0, 5] s"
+          if p.MisreadGap <= 0.0<meter> || p.MisreadGap > 20.0<meter> then
+              yield "Perception.MisreadGap must be in (0, 20] m" ]
+
     let validateAgency (a: AgencyConfig) : string list =
         let seconds =
             [ "ReactionBase", a.ReactionBase, 0.05<second>, 0.5<second>
@@ -1410,6 +1436,8 @@ module ConfigValidation =
               yield "Actions.PerceptionConeAngle must be in [0, pi]"
           if a.LaneClearBlockRadius < 0.5<meter> || a.LaneClearBlockRadius > 10.0<meter> then
               yield "Actions.LaneClearBlockRadius must be in [0.5, 10] m"
+          if a.CognitiveFatigueMidpoint <= 0.0 || a.CognitiveFatigueMidpoint >= 1.0 then
+              yield "Actions.CognitiveFatigueMidpoint must be in (0, 1)"
           if a.CognitiveFatigueSteepness < 0.1 || a.CognitiveFatigueSteepness > 10.0 then
               yield "Actions.CognitiveFatigueSteepness must be in [0.1, 10]"
           if a.CognitiveFatigueFloor < 0.0 || a.CognitiveFatigueFloor > 1.0 then
@@ -2358,6 +2386,7 @@ module ConfigValidation =
             @ validatePlanner config.Planner
             @ validateQuickMatch config.QuickMatch
             @ validateExpectedValue config.ExpectedValue
+            @ validatePerception config.Perception
             @ validateAgency config.Agency
             @ validateGaze config.Gaze
             @ validateGuard config.Guard
@@ -2386,6 +2415,9 @@ module ConfigValidation =
                     || i.ScanDecayRate > 1.0
                 then
                     yield "Intelligence.ScanBuildRate and ScanDecayRate must be in (0, 1]"
+
+                if i.FatigueCaution < 0.0 || i.FatigueCaution > 2.0 then
+                    yield "Intelligence.FatigueCaution must be in [0, 2]"
 
                 if i.BlindSidePenalty < 0.0 || i.BlindSidePenalty > 0.5 then
                     yield "Intelligence.BlindSidePenalty must be in [0, 0.5]"

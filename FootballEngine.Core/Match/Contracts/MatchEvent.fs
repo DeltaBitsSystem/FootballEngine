@@ -155,6 +155,7 @@ type EventKind =
     | PlayerDown
     | PlayClock
     | StoppageRoam
+    | Misread
 
 module EventFlags =
 
@@ -217,6 +218,7 @@ module EventFlags =
             | EventKind.PlayClock -> 51
             | EventKind.BlockLunge -> 52
             | EventKind.StoppageRoam -> 53
+            | EventKind.Misread -> 54
 
         { Bits = 1UL <<< bit }
 
@@ -311,6 +313,8 @@ type EventData =
     | KickOff of side: ClubSide
     | HalfTime
     | FullTime
+    /// `player` of `side` played a pass through `opponent`, who stood `gap` metres from where the passer believed him.
+    | Misread of side: ClubSide * player: PlayerId * opponent: PlayerId * gap: float<meter>
     /// A player's condition fell below the fatigue signal; emitted once per player, `condition` in percent.
     | ConditionCritical of side: ClubSide * player: PlayerId * condition: int
     | RedCardIssued of player: PlayerId
@@ -730,6 +734,8 @@ module MatchEvent =
         | EventData.FullTime -> fnv h 19UL
         | EventData.ConditionCritical(side, player, condition) ->
             fnv (hashPlayer (hashSide (fnv h 20UL) side) player) (uint64 (uint32 condition))
+        | EventData.Misread(side, player, opponent, gap) ->
+            hashFloat (hashPlayer (hashPlayer (hashSide (fnv h 60UL) side) player) opponent) gap
         | EventData.RedCardIssued player -> hashPlayer (fnv h 21UL) player
         | EventData.ShootoutGoal side -> hashSide (fnv h 22UL) side
         | EventData.Offside player -> hashPlayer (fnv h 23UL) player
@@ -811,6 +817,7 @@ module MatchEvent =
         | EventData.HalfTime -> EventKind.HalfTime
         | EventData.FullTime -> EventKind.FullTime
         | EventData.ConditionCritical _ -> EventKind.ConditionCritical
+        | EventData.Misread _ -> EventKind.Misread
         | EventData.RedCardIssued _ -> EventKind.RedCard
         | EventData.ShootoutGoal _ -> EventKind.ShootoutGoal
         | EventData.Offside _ -> EventKind.Offside
@@ -919,6 +926,7 @@ module MatchEvent =
         | EventData.HalfTime -> "Half time"
         | EventData.FullTime -> "Full time"
         | EventData.ConditionCritical(_, _, condition) -> sprintf "Condition critical %d" condition
+        | EventData.Misread(_, player, opponent, gap) -> sprintf "%A misread %A by %.1fm" player opponent (float gap)
         | EventData.RedCardIssued _ -> "Red card issued"
         | EventData.ShootoutGoal side -> sprintf "Shootout goal: %A" side
         | EventData.Offside _ -> "Offside"

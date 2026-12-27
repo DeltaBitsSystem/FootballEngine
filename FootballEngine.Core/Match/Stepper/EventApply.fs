@@ -713,6 +713,7 @@ module EventApply =
             | EventData.DefensiveTransition _ -> ()
             | EventData.PenaltyAppealDenied _ -> ()
             | EventData.AerialDuel _ -> ()
+            | EventData.Misread _ -> ()
             | EventData.PlayClockChanged _ -> ()
             | EventData.GoalCelebration _
             | EventData.Regroup _ -> ()

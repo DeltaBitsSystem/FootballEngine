@@ -77,6 +77,7 @@ module PlayerPerception =
     let private perceiveTeam (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
         let team = MatchWorld.team world side
         let frame = team.Frame
+        let map = PlayerMentalMap.mapOf world side
         let aCfg = ctx.Config.Actions
         let radius = float aCfg.PerceptionRadius
 
@@ -148,7 +149,7 @@ module PlayerPerception =
             let cognitive =
                 aCfg.CognitiveFatigueFloor
                 + (1.0 - aCfg.CognitiveFatigueFloor)
-                  * MatchMath.sigmoid aCfg.CognitiveFatigueSteepness (cond - 0.5)
+                  * MatchMath.sigmoid aCfg.CognitiveFatigueSteepness (cond - aCfg.CognitiveFatigueMidpoint)
 
             cognitiveArr.[slot] <- float32 cognitive
 
@@ -158,8 +159,7 @@ module PlayerPerception =
                 | None -> false
 
             // Directional vision cone: skill widens peripheral awareness; pressure and fatigue create tunnel vision.
-            let visionSkill =
-                MatchMath.clamp01 ((float p.Vision + float p.Anticipation - 80.0) / 100.0)
+            let visionSkill = PlayerMentalMap.readingSkill ctx.Config.Perception p
 
             let composureFactor = MatchMath.clamp01 (float p.Composure / 100.0)
 
@@ -181,6 +181,18 @@ module PlayerPerception =
 
             let coneCos = cos halfAngle
             frame.VisionConeCos.[slot] <- float32 coneCos
+
+            PlayerMentalMap.refresh
+                ctx.Config.Perception
+                map
+                frame
+                oppFrame
+                p
+                slot
+                coneCos
+                cognitive
+                pressureLoad
+                world.State.Tick
 
             // Spatial scan freshness: unpressed off-ball players shoulder-check and refresh their mental map;
             // ball focus and direct pressure let that memory decay over ~2-3 seconds.
@@ -339,10 +351,17 @@ module PlayerPerception =
             let cx = float frame.PosX.[cSlot]
             let cy = float frame.PosY.[cSlot]
 
+            // The lanes are the carrier's own read: a body he has not seen does not close one for him.
+            let pCfg = ctx.Config.Perception
+            let tick = world.State.Tick
+
             for slot in MatchWorld.activeSlots frame do
                 if slot <> cSlot && slot <> 0 then
-                    let tx = float frame.PosX.[slot]
-                    let ty = float frame.PosY.[slot]
+                    let struct (believedX, believedY) =
+                        PlayerMentalMap.believedAt pCfg map cSlot 0 frame slot tick
+
+                    let tx = float believedX
+                    let ty = float believedY
 
                     // A single opponent on the segment does not kill a lane —
                     // the pass can still beat him — but two bodies make a wall.
@@ -353,8 +372,12 @@ module PlayerPerception =
 
                     while opponentIndex < opponents.Length && blockers < 2 do
                         let opp = opponents.[opponentIndex]
-                        let ox = float oppFrame.PosX.[opp]
-                        let oy = float oppFrame.PosY.[opp]
+
+                        let struct (oppX, oppY) =
+                            PlayerMentalMap.believedAt pCfg map cSlot map.OwnCount oppFrame opp tick
+
+                        let ox = float oppX
+                        let oy = float oppY
                         let struct (offsetSquared, inside) = offsetSquaredFromSegment cx cy tx ty ox oy
 
                         if inside && offsetSquared < blockRadiusSquared then
@@ -381,8 +404,8 @@ module PlayerPerception =
 
                         let dirY = if speed > 0.5 then vy / speed else 0.0
 
-                        let dx = cx - tx
-                        let dy = cy - ty
+                        let dx = cx - float frame.PosX.[slot]
+                        let dy = cy - float frame.PosY.[slot]
                         let d = sqrt (dx * dx + dy * dy)
 
                         if d < 0.001 then
