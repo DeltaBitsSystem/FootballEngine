@@ -124,6 +124,14 @@ type ManagerBrainState() =
     member val RecentXgFor = 0.0 with get, set
     member val RecentXgAgainst = 0.0 with get, set
     member val Shift: ManagerShift voption = ValueNone with get, set
+    /// How strongly the current shift is applied, so the plan can be composed again when an answer changes.
+    member val ShiftIntensity = 0.0 with get, set
+    member val Answer: ManagerAnswer voption = ValueNone with get, set
+    member val AnswerMinute = -1000 with get, set
+    /// The opposing slot the answer goes after, -1 for none.
+    member val AnswerTarget = -1 with get, set
+    /// The opponent's line height this coach last planned for; negative before he has seen one.
+    member val PlannedForLine = -1.0f with get, set
     /// A goal or a red card since the last move: such an event lifts the pause between moves.
     member val EventSinceMove = false with get, set
     member val OwnRedSinceReview = false with get, set

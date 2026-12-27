@@ -197,6 +197,33 @@ module MatchView =
         | ManagerShift.BackToPlan -> TranslationKey.MatchShiftBackToPlan
         | ManagerShift.RedCardReshape -> TranslationKey.MatchShiftRedCardReshape
 
+    let private answerKeys answer =
+        match answer with
+        | ManagerAnswer.AttackTiredDefender ->
+            TranslationKey.MatchAnswerAttackTiredDefender, TranslationKey.MatchAnswerAdviceAttackTiredDefender
+        | ManagerAnswer.AttackBeatenDefender ->
+            TranslationKey.MatchAnswerAttackBeatenDefender, TranslationKey.MatchAnswerAdviceAttackBeatenDefender
+        | ManagerAnswer.OverTheTop -> TranslationKey.MatchAnswerOverTheTop, TranslationKey.MatchAnswerAdviceOverTheTop
+        | ManagerAnswer.StretchDeepBlock ->
+            TranslationKey.MatchAnswerStretchDeepBlock, TranslationKey.MatchAnswerAdviceStretchDeepBlock
+        | ManagerAnswer.DropLine -> TranslationKey.MatchAnswerDropLine, TranslationKey.MatchAnswerAdviceDropLine
+        | ManagerAnswer.GoLonger -> TranslationKey.MatchAnswerGoLonger, TranslationKey.MatchAnswerAdviceGoLonger
+        | ManagerAnswer.ShieldFlank ->
+            TranslationKey.MatchAnswerShieldFlank, TranslationKey.MatchAnswerAdviceShieldFlank
+        | ManagerAnswer.CommitForward ->
+            TranslationKey.MatchAnswerCommitForward, TranslationKey.MatchAnswerAdviceCommitForward
+
+    /// What the manager can do about the moment, when it asks something of him.
+    let private keyMomentAdvice reason =
+        match reason with
+        | PlayerTiring _ -> Some(tr TranslationKey.MatchAdviceTiring)
+        | DefenderBeatenOften _ -> Some(tr TranslationKey.MatchAdviceBeaten)
+        | RivalAnswer(answer, _) -> Some(tr (snd (answerKeys answer)))
+        | GoalScored _
+        | RedCardShown _
+        | RivalChange _
+        | RivalShift _ -> None
+
     let private keyMomentText reason =
         match reason with
         | GoalScored true -> tr TranslationKey.MatchKeyOurGoal
@@ -208,6 +235,9 @@ module MatchView =
         | RivalChange "" -> tr TranslationKey.MatchKeyRivalApproach
         | RivalChange change -> Localization.resolve TranslationKey.MatchKeyRivalSub [ "change", change ]
         | RivalShift shift -> tr (shiftKey shift)
+        | DefenderBeatenOften(name, times) ->
+            Localization.resolve TranslationKey.MatchKeyBeaten [ "name", name; "times", string times ]
+        | RivalAnswer(answer, name) -> Localization.resolve (fst (answerKeys answer)) [ "name", name ]
 
     let private commentaryKey key =
         match key with
@@ -946,7 +976,10 @@ module MatchView =
                 [ vstack
                       [ gap 2f ]
                       [ label (Palette.bodyBold 11f Palette.accent) (tr TranslationKey.MatchKeyMoment) []
-                        label (Palette.bodyBold 16f Palette.textMain) (keyMomentText reason) [] ]
+                        label (Palette.bodyBold 16f Palette.textMain) (keyMomentText reason) []
+                        match keyMomentAdvice reason with
+                        | Some advice -> label (Palette.body 14f Palette.textSub) advice []
+                        | None -> () ]
                   Button.primary (tr TranslationKey.MatchResume) [ onClick (fun () -> dispatch (LiveMsg TogglePause)) ] ]
         | _ -> vstack [] []
 
@@ -2404,6 +2437,12 @@ module MatchView =
 
     let private causeLeadSeconds = 8
 
+    let private userSideOf (gs: GameState) (fixture: MatchFixture) =
+        if fixture.HomeClubId = gs.UserClubId then
+            ClubSide.Home
+        else
+            ClubSide.Away
+
     let private causesPanel
         (gs: GameState)
         (fixture: MatchFixture)
@@ -2416,10 +2455,15 @@ module MatchView =
         let row (cause: RankedCause) : Element =
             hstack
                 [ widthFill; gap 12f; align Align.Center ]
-                [ label
-                      (Palette.body 16f Palette.textMain)
-                      (CausePhrases.sentence gs fixture report.Clock cause.Cause)
-                      [ flex 1f; textWrap true ]
+                [ vstack
+                      [ flex 1f; gap 2f ]
+                      [ label
+                            (Palette.body 16f Palette.textMain)
+                            (CausePhrases.sentence gs fixture report.Clock cause.Cause)
+                            [ widthFill; textWrap true ]
+                        match CausePhrases.advice (userSideOf gs fixture) cause.Cause with
+                        | Some advice -> label (Palette.body 14f Palette.textSub) advice [ widthFill; textWrap true ]
+                        | None -> () ]
                   if hasRecording then
                       Button.secondary
                           (tr TranslationKey.CauseWatch)
@@ -2555,6 +2599,9 @@ module MatchView =
                     $"{tr TranslationKey.DigestTurningPoint} · {minute}"
                     Palette.accent
                     [ text 14f Palette.textMain (CausePhrases.sentence gs fixture report.Clock top.Cause)
+                      match CausePhrases.advice (userSideOf gs fixture) top.Cause with
+                      | Some advice -> text 13f Palette.textSub advice
+                      | None -> ()
                       if hasRecording then
                           Button.secondary
                               (tr TranslationKey.CauseWatch)

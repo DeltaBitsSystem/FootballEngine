@@ -330,6 +330,15 @@ module PlayerDecision =
         let offsideLine = MatchWorld.offsideLine world side
 
         let passing = float p.Passing
+        let focus = team.Directive.FocusFlank
+        let channelEdge = ctx.Config.Team.EmergentChannelEdge
+
+        /// 1 for a ball to the flank the coach sends play to, -1 for one to the other, 0 for the middle.
+        let flankFocus (y: float<meter>) =
+            if focus = 0 || abs y < channelEdge then
+                0.0
+            else
+                float (sign (float y) * focus)
 
         for s2 in MatchWorld.activeSlots frame do
             match passPlanAndMargin ctx world side slot pparams offsideLine s2 with
@@ -354,6 +363,7 @@ module PlayerDecision =
                     + e.StyleConcentration * (cognitive - 0.5)
                     - passMemoryMod
                     + e.StyleConsistency * (float frame.Cognitive.[s2] - 0.5)
+                    + e.StyleFlankFocus * flankFocus ry
 
                 // Shared physical pitch control: reward receivers occupying space our team wins the arrival race for.
                 let pitchCtrl =

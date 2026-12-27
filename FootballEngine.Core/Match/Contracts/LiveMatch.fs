@@ -28,6 +28,10 @@ type KeyMomentReason =
     | RivalChange of description: string
     /// An autonomous rival coach changed the plan; the shift says what he did so the banner can say it too.
     | RivalShift of ManagerShift
+    /// One of the user's defenders keeps being dribbled past.
+    | DefenderBeatenOften of playerName: string * times: int
+    /// The rival coach answered something he saw; `targetName` is the user's player he goes after, "" when nobody.
+    | RivalAnswer of answer: ManagerAnswer * targetName: string
 
 type LiveMatchStatus =
     | Connecting
@@ -417,6 +421,7 @@ module LiveMatchState =
           Offsides = 0
           Touches = 0
           Dribbles = 0
+          Interceptions = 0
           Crosses = 0
           XgSum = 0.0 }
 

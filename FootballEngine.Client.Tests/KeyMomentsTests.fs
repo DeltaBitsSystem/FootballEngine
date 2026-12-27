@@ -276,6 +276,35 @@ let unitTests =
               let _, again = stepKeyMoments (baseInput (seconds 61)) director
               Expect.isNone again "no second stop for the same move"
 
+          testCase "a rival answer is one stop that names the man he goes after, the user's own coach never stops it"
+          <| fun _ ->
+              let tick = seconds 60
+
+              let answerOf side =
+                  { baseInput tick with
+                      Events =
+                          [| { Tick = tick
+                               Data = EventData.TeamInstruction side }
+                             { Tick = tick
+                               Data = EventData.ManagerAnswer(side, ManagerAnswer.AttackTiredDefender, Some(PlayerId 2)) } |] }
+
+              let director, stop = stepKeyMoments (answerOf ClubSide.Away) KeyMoments.init
+              Expect.equal stop (Some(RivalAnswer(ManagerAnswer.AttackTiredDefender, "P2"))) "what and whom"
+              Expect.isEmpty director.Queue "the instruction that carries it adds no second stop"
+
+          testCase "the user's beaten defender stops the match, the rival's does not"
+          <| fun _ ->
+              let tick = seconds 60
+
+              let beaten side =
+                  stepKeyMoments
+                      (baseInput tick |> withEvent tick (EventData.DefenderBeaten(side, PlayerId 3, 8)))
+                      KeyMoments.init
+                  |> snd
+
+              Expect.equal (beaten userSide) (Some(DefenderBeatenOften("P3", 8))) "his flank is being opened"
+              Expect.isNone (beaten ClubSide.Away) "the rival's trouble is not an alarm"
+
           testCase "a bare rival TeamInstruction without a shift still stops, the user's own never does"
           <| fun _ ->
               let tick = seconds 60

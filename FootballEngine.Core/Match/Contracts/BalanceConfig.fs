@@ -981,32 +981,38 @@ type SetPieceConfig =
 /// shape. (was CollectiveWeights + UtilityWeights + MatchSituation + Influence +
 /// TeamDirector/Reactive/WinProb weights)
 type TeamConfig =
-    { UtilityAttackingWeight: float
-      DirectiveHysteresis: float
-      TransitionWindow: int<subtick>
-      EmergentCompactnessStep: float
-      EmergentPressingStep: float
-      EmergentWingplayStep: float
-      EmergentSpreadRange: float<meter>
-      EmergentEventWindow: int<subtick>
-      EmergentPressPerDuel: float
-      EmergentWingPerCross: float
-      EmergentWidthWeight: float
-      EmergentChannelEdge: float<meter>
-      EmergentChannelSmoothing: float
-      EmergentPressThreshold: float
-      RoleBiasStrength: float
-      WinProbGoalDiffWeight: float
-      WinProbXgDiffWeight: float
-      WinProbMomentumWeight: float
-      WinProbMinuteWeight: float
-      RiskLateMinute: int<matchMin>
-      PatternCenterBias: float
-      PatternWingBias: float
-      TacticalFamiliarityGain: float
-      LooseBallCoverDistance: float<meter>
-      RestDefenseDistance: float<meter>
-      WeakSideSeparation: float<meter> }
+    {
+        UtilityAttackingWeight: float
+        DirectiveHysteresis: float
+        TransitionWindow: int<subtick>
+        EmergentCompactnessStep: float
+        EmergentPressingStep: float
+        EmergentWingplayStep: float
+        EmergentSpreadRange: float<meter>
+        EmergentEventWindow: int<subtick>
+        EmergentPressPerDuel: float
+        EmergentWingPerCross: float
+        EmergentWidthWeight: float
+        EmergentChannelEdge: float<meter>
+        EmergentChannelSmoothing: float
+        /// Weight of each new look at the back line in LineSeen, and how far from halfway the ball may be for the line to
+        /// be read: near either goal it says where the ball is, not where the team defends.
+        EmergentLineSmoothing: float
+        EmergentLineBallRange: float<meter>
+        EmergentPressThreshold: float
+        RoleBiasStrength: float
+        WinProbGoalDiffWeight: float
+        WinProbXgDiffWeight: float
+        WinProbMomentumWeight: float
+        WinProbMinuteWeight: float
+        RiskLateMinute: int<matchMin>
+        PatternCenterBias: float
+        PatternWingBias: float
+        TacticalFamiliarityGain: float
+        LooseBallCoverDistance: float<meter>
+        RestDefenseDistance: float<meter>
+        WeakSideSeparation: float<meter>
+    }
 
 /// Referee behaviour — foul severity, cards, VAR, advantage, home-card bias.
 /// (was FoulAnalysis consts + RefereeWeights + HomeAdvantage card parts)
@@ -1186,15 +1192,15 @@ type ExpectedValueConfig =
         ThreatDecay: float<meter>
         /// Power of the goal-angle share (MatchMath.angleShare) that discounts a wide spot against a central one.
         ThreatWidthPower: float
+        /// How fast that chance falls with each outfield opponent still between the ball and his goal: it tells a ball
+        /// behind a high line from one in front of a deep block, which distance and angle cannot.
+        ThreatCover: float
         /// Chance a possession anywhere still ends in a goal.
         ThreatFloor: float
         /// Race margin, in intercept steps, over which a pass turns from the floor to the ceiling.
         PassMarginScale: float
         /// Share of passes that arrive when the race is won by a distance: first touches, deflections and balls that
         /// die short still lose some. Fitted to the engine's passes (Training fit-beliefs).
-        /// How fast that chance falls with each outfield opponent still between the ball and his goal: it tells a ball
-        /// behind a high line from one in front of a deep block, which distance and angle cannot.
-        ThreatCover: float
         PassCompletionCeiling: float
         /// Share of passes that arrive when the race is lost by a distance: the opponent who gets there first still
         /// has to control the ball. Fitted to the engine's passes (Training fit-beliefs).
@@ -1279,6 +1285,8 @@ type ExpectedValueConfig =
         StyleShotBravery: float
         StyleFlair: float
         StyleCrossWidth: float
+        /// Style a pass gains when it goes to the flank the coach sends play to, and loses when it goes to the other.
+        StyleFlankFocus: float
         StyleCarryBravery: float
         StyleCarryTempo: float
         /// Finishing assumed for a shot later in a planned chain, whose shooter is not settled yet.
@@ -1617,8 +1625,25 @@ type IntelligenceConfig =
         DuelAdaptBonus: float
         /// Bounded cognitive archetype preference weight on the goal-probability scale.
         ArchetypeBiasStrength: float
-        /// Rolling window (subticks) used by TeamEmergent to diagnose concrete tactical causes.
-        CausalDiagnosisWindow: int<subtick>
+        /// Time over which a side's memory of shots, crosses and interceptions fades by half; at a steady rate it holds
+        /// about one and a half half-lives of them.
+        DiagnosisHalfLife: int<subtick>
+        /// Play before this minute is too short to diagnose anything.
+        DiagnosisMinute: int
+        /// Shots conceded lately, with the line at least this high, that read as chances behind it.
+        ExposedShots: float
+        ExposedLineHeight: float<meter>
+        /// Own passes cut out lately, against at least this much pressing, that read as a side choked in buildup.
+        ChokedInterceptions: float
+        ChokedPressing: float
+        /// Crosses conceded lately, with at least this share of play down one side, that read as a flank overrun.
+        OverrunCrosses: float
+        OverrunChannelShare: float
+        /// Own shots lately below which a side that has completed StarvedPasses reads as starved of chances.
+        StarvedShots: float
+        StarvedPasses: int
+        /// A defender is reported beaten each time this many more opponents have dribbled past him.
+        BeatenSignalTimes: int
         /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
         JudgmentNoiseScale: float
         /// Style a spent mind takes from the bold options (a shot, a take-on), leaving the safe ones ahead.
@@ -2082,7 +2107,7 @@ module BalanceConfig =
           RecoveryPerSecond = 0.01
           // Under the 0.65 at which a manager replaces a tired player in a level game: past it, the player is
           // spent by any manager's standard, so the report never fires on a merely tiring player.
-          FatigueSignalCondition = 0.6
+          FatigueSignalCondition = 0.68
           ReactiveRadius = 3.0<meter>
           // A man that far out of place runs; one a few strides off walks back. Running to every spot put each
           // outfielder near 22 km a match, twice the real distance, and made pressing free.
@@ -2933,6 +2958,10 @@ module BalanceConfig =
           EmergentChannelEdge = 10.0<meter>
           // Smoothing of the corridor read per step, so one sample cannot redirect the team's play.
           EmergentChannelSmoothing = 0.05
+          // Five looks a second while the other side builds: about a minute of such play to change the picture.
+          EmergentLineSmoothing = 0.005
+          // The middle third.
+          EmergentLineBallRange = 17.5<meter>
           // Pressing read above which a defending team turns its reading into a pressing directive.
           EmergentPressThreshold = 0.6
           RoleBiasStrength = 0.3
@@ -3166,6 +3195,7 @@ module BalanceConfig =
           ThreatPeak = 0.27597
           ThreatDecay = 11.409<meter>
           ThreatWidthPower = 0.18557
+          ThreatCover = 0.0
           ThreatFloor = 0.0047881
           PassMarginScale = 0.5
           PassCompletionCeiling = 0.89462
@@ -3195,7 +3225,6 @@ module BalanceConfig =
           ShotPressureCount = 4
           // One body in the lane leaves a shot about a third of its open chance; the engine blocks that often.
           ShotBlockShare = 0.32346
-          ThreatCover = 0.0
           // A defender's half-width plus a ball radius: a body whose centre is this far outside the lane still gets
           // a foot or a hip to the ball.
           ShotBlockBodyWidth = 0.5<meter>
@@ -3241,6 +3270,8 @@ module BalanceConfig =
           StyleShotBravery = 0.12
           StyleFlair = 0.6
           StyleCrossWidth = 0.25
+          // About what twenty points of Consistency in the receiver are worth: it tips close choices, not clear ones.
+          StyleFlankFocus = 0.25
           StyleCarryBravery = 0.15
           StyleCarryTempo = 0.2
           // About a stride: assistant referees flag runners a stride off that the passer played as level.
@@ -3366,6 +3397,24 @@ module BalanceConfig =
           RedCardMentalityDrop = 0.25
           AttackLineShift = 6.0
           DefendLineShift = 6.0
+          AnswerReadingMin = 0.45
+          // A flexible coach may answer something new every ten minutes, a stubborn one twice a half.
+          AnswerMinutesFlexible = 10
+          AnswerMinutesStubborn = 25
+          AnswerBoldness = 0.5
+          // Inside this a defender covers the centre, and there is no flank to send play to.
+          WideDefenderOffset = 9.0<meter>
+          // More than half a step of the line dial: a change of plan, not a passing moment.
+          LineChangeSeen = 6.0<meter>
+          // Each answer turns a dial by about half a step: a correction inside the plan, not another plan.
+          AnswerLineShift = 6.0
+          AnswerDirectnessShift = 0.15
+          AnswerTempoShift = 0.1
+          AnswerWidthShift = 0.12
+          AnswerPressShift = 0.1
+          AnswerMentalityShift = 0.12
+          // Before the hour a change of winger for one defender costs a substitution he may need later.
+          RunnerMinute = 55
           // The best coach against the worst (0.75 of reading apart) gains 3 attribute points: a ~5% scoring edge.
           CoachStrengthPoints = 4.0
           CoachPeakEndAge = 58
@@ -3575,8 +3624,26 @@ module BalanceConfig =
           DuelAdaptBonus = 0.10
           // Bounded cognitive archetype bias so playmakers, dribblers and metronomes read differently on the pitch.
           ArchetypeBiasStrength = 0.06
-          // ~5 match minutes rolling window for causal tactical diagnostics.
-          CausalDiagnosisWindow = 12000<subtick>
+          // Five minutes: a spell of the match, neither its last attack nor its whole story.
+          DiagnosisHalfLife = 12000<subtick>
+          DiagnosisMinute = 15
+          // A side taking its thirteen shots at an even pace stands at about one, so this is a spell of pressure.
+          ExposedShots = 2.5
+          // Halfway between the balanced and the high step of the line dial.
+          ExposedLineHeight = 45.0<meter>
+          ChokedInterceptions = 4.0
+          // A little above what a balanced side reaches.
+          ChokedPressing = 0.58
+          // An even pace of seven crosses a side stands at about a half.
+          OverrunCrosses = 1.5
+          // Half of play down one side, where an even split gives a third.
+          OverrunChannelShare = 0.5
+          // An even pace stands at about one; without a shot it takes ten minutes to fall this low.
+          StarvedShots = 0.25
+          StarvedPasses = 60
+          // A carrier rides about a hundred challenges a match, five for each opponent. Four or five defenders a match
+          // reach eight, the ones who cannot cope.
+          BeatenSignalTimes = 8
           // Ideal-observer degradation: 99-DecisionMaking players evaluate exact EV; 40-stat players suffer bounded misjudgment
           // on the goal-probability scale (~0.03-0.06) without turning 30 m prayers into tap-ins.
           JudgmentNoiseScale = 0.048

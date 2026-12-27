@@ -111,6 +111,26 @@ type RivalManagerConfig =
         /// Line height change (meters) for attacking and defending moves.
         AttackLineShift: float
         DefendLineShift: float
+        /// Reading (0..1) from which a coach notices what happens on the pitch beyond the score and the chances.
+        AnswerReadingMin: float
+        /// Minutes between two answers for the most and the least adaptable coach.
+        AnswerMinutesFlexible: int
+        AnswerMinutesStubborn: int
+        /// Boldness (0..1) from which a coach goes for a weakness he sees before he mends his own.
+        AnswerBoldness: float
+        /// How far off the centre line a defender must play to be a flank's defender.
+        WideDefenderOffset: float<meter>
+        /// How far the opponent's back line must have moved for a coach to read a change of plan.
+        LineChangeSeen: float<meter>
+        /// What an answer adds to or takes from a dial: the line in meters, the rest on the engine's 0..1 scale.
+        AnswerLineShift: float
+        AnswerDirectnessShift: float
+        AnswerTempoShift: float
+        AnswerWidthShift: float
+        AnswerPressShift: float
+        AnswerMentalityShift: float
+        /// Minute from which a bold coach also sends on a fresh runner against the defender he goes after.
+        RunnerMinute: int
         // Background model and seasons.
         /// Mean-attribute points a full unit of reading difference is worth between two coaches in a background match.
         /// At 4 the best coach against the worst (0.75 apart) gains 3 attribute points, a ~5% scoring edge.

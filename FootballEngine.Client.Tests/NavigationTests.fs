@@ -128,12 +128,15 @@ let tests =
 
               let causes side =
                   [ MatchCause.TiredAndKept(side, somebody, 2400<subtick> * 70, 2)
+                    MatchCause.BeatenAndKept(side, somebody, 2400<subtick> * 70, 1)
                     MatchCause.Finishing(side, 3, 0.9)
                     MatchCause.Finishing(side, 0, 2.1)
                     MatchCause.Woodwork(side, 1)
                     MatchCause.SetPieceGoals(side, 2)
                     MatchCause.ManDown(side, somebody, 1)
                     MatchCause.PlanChange(side, ManagerShift.ChaseGame, 1)
+                    MatchCause.RivalRead(side, ManagerAnswer.AttackTiredDefender, Some somebody, 1)
+                    MatchCause.RivalRead(side, ManagerAnswer.OverTheTop, None, 1)
                     MatchCause.SubstituteDecided(side, somebody, 1, 0)
                     MatchCause.WingCrosses(side, 2) ]
 
@@ -148,7 +151,28 @@ let tests =
                   for cause in causes rivalSide do
                       let text = CausePhrases.sentence gs fixture clock cause
                       Expect.stringContains text gs.Clubs[rivalId].Name $"{locale} {cause} names the rival"
-                      Expect.isFalse (text.Contains yours) $"{locale} {cause} is not the manager's")
+                      Expect.isFalse (text.Contains yours) $"{locale} {cause} is not the manager's"
+
+                  let advised side =
+                      causes side
+                      |> List.filter (fun cause -> (CausePhrases.advice userSide cause).IsSome)
+
+                  Expect.equal
+                      (advised userSide)
+                      [ MatchCause.TiredAndKept(userSide, somebody, 2400<subtick> * 70, 2)
+                        MatchCause.BeatenAndKept(userSide, somebody, 2400<subtick> * 70, 1)
+                        MatchCause.Finishing(userSide, 0, 2.1)
+                        MatchCause.ManDown(userSide, somebody, 1) ]
+                      $"{locale}: his own mistakes come with what he can do"
+
+                  Expect.equal
+                      (advised rivalSide)
+                      [ MatchCause.SetPieceGoals(rivalSide, 2)
+                        MatchCause.PlanChange(rivalSide, ManagerShift.ChaseGame, 1)
+                        MatchCause.RivalRead(rivalSide, ManagerAnswer.AttackTiredDefender, Some somebody, 1)
+                        MatchCause.RivalRead(rivalSide, ManagerAnswer.OverTheTop, None, 1)
+                        MatchCause.WingCrosses(rivalSide, 2) ]
+                      $"{locale}: and so do the rival's merits he can answer")
 
               withLocale (fun locale ->
                   if locale = Locale.En then

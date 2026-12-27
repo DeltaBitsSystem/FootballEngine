@@ -63,6 +63,7 @@ module ConfigValidation =
                 "StyleShotBravery", e.StyleShotBravery, -5.0, 5.0
                 "StyleFlair", e.StyleFlair, -5.0, 5.0
                 "StyleCrossWidth", e.StyleCrossWidth, -5.0, 5.0
+                "StyleFlankFocus", e.StyleFlankFocus, 0.0, 5.0
                 "StyleCarryBravery", e.StyleCarryBravery, -5.0, 5.0
                 "StyleCarryTempo", e.StyleCarryTempo, -5.0, 5.0
                 "OffsideReadMargin", float e.OffsideReadMargin, 0.0, 5.0 ] do
@@ -347,6 +348,19 @@ module ConfigValidation =
               ranged "RedCardMentalityDrop" c.RedCardMentalityDrop 0.0 1.0
               ranged "AttackLineShift" c.AttackLineShift 0.0 20.0
               ranged "DefendLineShift" c.DefendLineShift 0.0 20.0
+              ranged "AnswerReadingMin" c.AnswerReadingMin 0.0 1.0
+              ranged' "AnswerMinutesFlexible" c.AnswerMinutesFlexible 1 90
+              ranged' "AnswerMinutesStubborn" c.AnswerMinutesStubborn c.AnswerMinutesFlexible 90
+              ranged "AnswerBoldness" c.AnswerBoldness 0.0 1.0
+              ranged "WideDefenderOffset" (float c.WideDefenderOffset) 0.0 34.0
+              ranged "LineChangeSeen" (float c.LineChangeSeen) 1.0 40.0
+              ranged "AnswerLineShift" c.AnswerLineShift 0.0 20.0
+              ranged "AnswerDirectnessShift" c.AnswerDirectnessShift 0.0 1.0
+              ranged "AnswerTempoShift" c.AnswerTempoShift 0.0 1.0
+              ranged "AnswerWidthShift" c.AnswerWidthShift 0.0 1.0
+              ranged "AnswerPressShift" c.AnswerPressShift 0.0 1.0
+              ranged "AnswerMentalityShift" c.AnswerMentalityShift 0.0 1.0
+              ranged' "RunnerMinute" c.RunnerMinute 1 120
               ranged "CoachStrengthPoints" c.CoachStrengthPoints 0.0 20.0
               ranged' "CoachPeakEndAge" c.CoachPeakEndAge 30 80
               ranged "CoachGrowthRate" c.CoachGrowthRate 0.0 1.0
@@ -1876,6 +1890,17 @@ module ConfigValidation =
           // Above 1 the corridor read would overshoot the sample it moves toward.
           if t.EmergentChannelSmoothing <= 0.0 || t.EmergentChannelSmoothing > 1.0 then
               yield "Team.EmergentChannelSmoothing must be in (0, 1]"
+
+          if not (t.EmergentLineSmoothing > 0.0 && t.EmergentLineSmoothing <= 1.0) then
+              yield "Team.EmergentLineSmoothing must be in (0, 1]"
+
+          if
+              not (
+                  t.EmergentLineBallRange > 0.0<meter>
+                  && t.EmergentLineBallRange <= Pitch.HalfLength
+              )
+          then
+              yield "Team.EmergentLineBallRange must be in (0, half the pitch]"
           if t.EmergentPressThreshold < 0.0 || t.EmergentPressThreshold > 1.0 then
               yield "Team.EmergentPressThreshold must be in [0, 1]"
           if t.RoleBiasStrength < 0.0 || t.RoleBiasStrength > 1.0 then
@@ -2464,11 +2489,32 @@ module ConfigValidation =
                 if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 0.3 then
                     yield "Intelligence.ArchetypeBiasStrength must be in [0, 0.3]"
 
-                if
-                    i.CausalDiagnosisWindow < 100<subtick>
-                    || i.CausalDiagnosisWindow > 60000<subtick>
-                then
-                    yield "Intelligence.CausalDiagnosisWindow must be in [100, 60000] subticks"
+                if i.DiagnosisHalfLife < 100<subtick> || i.DiagnosisHalfLife > 60000<subtick> then
+                    yield "Intelligence.DiagnosisHalfLife must be in [100, 60000] subticks"
+
+                for name, count in
+                    [ "DiagnosisMinute", i.DiagnosisMinute
+                      "StarvedPasses", i.StarvedPasses
+                      "BeatenSignalTimes", i.BeatenSignalTimes ] do
+                    if count < 1 || count > 200 then
+                        yield $"Intelligence.{name} must be in [1, 200]"
+
+                if not (i.ExposedLineHeight >= 15.0<meter> && i.ExposedLineHeight <= 70.0<meter>) then
+                    yield "Intelligence.ExposedLineHeight must be in [15, 70] m"
+
+                for name, count in
+                    [ "ExposedShots", i.ExposedShots
+                      "ChokedInterceptions", i.ChokedInterceptions
+                      "OverrunCrosses", i.OverrunCrosses
+                      "StarvedShots", i.StarvedShots ] do
+                    if not (count > 0.0 && count <= 100.0) then
+                        yield $"Intelligence.{name} must be in (0, 100]"
+
+                for name, share in
+                    [ "ChokedPressing", i.ChokedPressing
+                      "OverrunChannelShare", i.OverrunChannelShare ] do
+                    if not (share >= 0.0 && share <= 1.0) then
+                        yield $"Intelligence.{name} must be in [0, 1]"
 
                 if i.JudgmentNoiseScale < 0.0 || i.JudgmentNoiseScale > 0.5 then
                     yield "Intelligence.JudgmentNoiseScale must be in [0, 0.5]"

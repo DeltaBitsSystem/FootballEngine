@@ -38,6 +38,7 @@ module Program =
     /// Rival-manager moves per match on the corpus, where every side is autonomous: how often and when coaches act.
     let shiftsCmd (n: int) (cfg: BalanceConfig) =
         let causes = System.Collections.Generic.List<string>()
+        let signals = System.Collections.Generic.List<string>()
 
         let rows =
             [| for i in 0 .. n - 1 -> 42UL + uint64 i * 1013UL |]
@@ -61,6 +62,18 @@ module Program =
                         | _ -> None)
 
                 let reds = reds.Length, (reds |> List.distinct |> List.length)
+
+                for ev in outcome.Events do
+                    let key =
+                        match ev.Data with
+                        | EventData.ManagerAnswer(_, answer, _) -> Some $"answer {answer}"
+                        | EventData.DefenderBeaten _ -> Some "defender beaten"
+                        | EventData.ConditionCritical _ -> Some "player exhausted"
+                        | EventData.Misread _ -> Some "pass through a man misplaced"
+                        | EventData.Dribble(_, true, _, _) -> Some "dribble won"
+                        | _ -> None
+
+                    key |> Option.iter (fun key -> lock signals (fun () -> signals.Add key))
 
                 // Severity of the foul behind each dismissal: the last foul the dismissed player committed before it.
                 for red in outcome.Events do
@@ -101,6 +114,11 @@ module Program =
 
         for shift, count in all |> Array.countBy (fun (_, shift, _) -> shift) do
             printfn "  %A %d" shift count
+
+        printfn "signals and answers per match"
+
+        for signal, count in signals |> Seq.countBy id |> Seq.sort do
+            printfn "  %-40s %.2f" signal (float count / float n)
 
     let diagnoseCmd (n: int) (cfg: BalanceConfig) =
         let counts = System.Collections.Concurrent.ConcurrentDictionary<string, int>()

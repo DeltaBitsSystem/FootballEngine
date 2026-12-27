@@ -17,6 +17,7 @@ module DecisionTests =
           ShotsTaken = 0
           Yellows = 0
           CriticalFlagged = false
+          TimesBeaten = 0
           PassFailMod = passFail
           PassSuccessMod = 0.0
           DuelFailMod = duelFail

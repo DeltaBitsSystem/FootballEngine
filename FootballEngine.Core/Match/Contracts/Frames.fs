@@ -296,29 +296,34 @@ type TeamFrame =
 
 [<Struct>]
 type PlayerMemory =
-    { mutable LastTouchTick: int<subtick>
-      mutable SuccessfulDuels: int
-      mutable FailedDuels: int
-      mutable PassesMade: int
-      mutable PassesCompleted: int
-      mutable ShotsTaken: int
-      mutable Yellows: int
-      mutable CriticalFlagged: bool
-      // R6 — exponentially-decaying floats read by PlayerDecision as:
-      // passFailureMod / streakMod / duelHistoryMod. Updated by EventApply/Duel,
-      // decayed in batch every MemoryDecayIntervalSubTicks.
-      mutable PassFailMod: float
-      mutable PassSuccessMod: float
-      mutable DuelFailMod: float
-      mutable DuelSuccessMod: float
-      mutable ShotSuccessMod: float
-      mutable StreakMod: float
-      mutable LastMemoryDecayTick: int<subtick>
-      // 1v1 matchup duel memory: tracks repeated wins/losses against the same direct opponent so defenders adapt
-      // their cushion and attackers adjust their take-on vs pass balance within a match.
-      mutable LastDuelOpponent: int
-      mutable ConsecutiveDuelLosses: int
-      mutable ConsecutiveDuelWins: int }
+    {
+        mutable LastTouchTick: int<subtick>
+        mutable SuccessfulDuels: int
+        mutable FailedDuels: int
+        mutable PassesMade: int
+        mutable PassesCompleted: int
+        mutable ShotsTaken: int
+        mutable Yellows: int
+        /// ConditionCritical was reported for him.
+        mutable CriticalFlagged: bool
+        /// Times an opponent has dribbled past him.
+        mutable TimesBeaten: int
+        // R6 — exponentially-decaying floats read by PlayerDecision as:
+        // passFailureMod / streakMod / duelHistoryMod. Updated by EventApply/Duel,
+        // decayed in batch every MemoryDecayIntervalSubTicks.
+        mutable PassFailMod: float
+        mutable PassSuccessMod: float
+        mutable DuelFailMod: float
+        mutable DuelSuccessMod: float
+        mutable ShotSuccessMod: float
+        mutable StreakMod: float
+        mutable LastMemoryDecayTick: int<subtick>
+        // 1v1 matchup duel memory: tracks repeated wins/losses against the same direct opponent so defenders adapt
+        // their cushion and attackers adjust their take-on vs pass balance within a match.
+        mutable LastDuelOpponent: int
+        mutable ConsecutiveDuelLosses: int
+        mutable ConsecutiveDuelWins: int
+    }
 
 [<Struct>]
 type CardsBook =
@@ -361,9 +366,13 @@ type DirectiveParams =
 
 [<Struct>]
 type TeamDirective =
-    { mutable Kind: DirectiveKind
-      mutable SinceTick: int<subtick>
-      mutable Params: DirectiveParams }
+    {
+        mutable Kind: DirectiveKind
+        mutable SinceTick: int<subtick>
+        mutable Params: DirectiveParams
+        /// The touchline the coach wants play sent to, by the sign of its y; 0 for no preference.
+        mutable FocusFlank: int
+    }
 
 [<Struct>]
 type PhaseKind =
@@ -392,17 +401,31 @@ type CausalDiagnosis =
 
 [<Struct>]
 type EmergentState =
-    { mutable Compactness: float32
-      mutable PressingIntensity: float32
-      mutable WingplayBias: float32
-      mutable FatigueFactor: float32
-      // R9 — adaptive channel counters: which flank
-      // the team has been attacking from. Feed the Cross-vs-Pass bias.
-      mutable ChannelCenter: float32
-      mutable ChannelLeft: float32
-      mutable ChannelRight: float32
-      mutable DefenseLine: float32
-      mutable Diagnosis: CausalDiagnosis }
+    {
+        mutable Compactness: float32
+        mutable PressingIntensity: float32
+        mutable WingplayBias: float32
+        mutable FatigueFactor: float32
+        // R9 — adaptive channel counters: which flank
+        // the team has been attacking from. Feed the Cross-vs-Pass bias.
+        mutable ChannelCenter: float32
+        mutable ChannelLeft: float32
+        mutable ChannelRight: float32
+        mutable DefenseLine: float32
+        /// Metres from its own goal this side has been keeping its back line while the other builds in midfield; -1
+        /// before it has been seen. What a rival coach reads instead of the instruction behind it.
+        mutable LineSeen: float32
+        /// What this side has done lately: shots, crosses and passes cut out, each fading by half every
+        /// Intelligence.DiagnosisHalfLife, and the match totals already counted into them.
+        mutable RecentShots: float32
+        mutable RecentCrosses: float32
+        mutable RecentInterceptions: float32
+        mutable CountedShots: int
+        mutable CountedCrosses: int
+        mutable CountedInterceptions: int
+        mutable CountedAt: int<subtick>
+        mutable Diagnosis: CausalDiagnosis
+    }
 
 type InterceptState =
     { mutable ComputedAt: int<subtick>
@@ -415,17 +438,21 @@ type InterceptState =
 
 [<Struct>]
 type TeamStats =
-    { mutable Shots: int
-      mutable OnTarget: int
-      mutable Passes: int
-      mutable PassesCompleted: int
-      mutable Fouls: int
-      mutable Corners: int
-      mutable Offsides: int
-      mutable Touches: int
-      mutable Dribbles: int
-      mutable Crosses: int
-      mutable XgSum: float }
+    {
+        mutable Shots: int
+        mutable OnTarget: int
+        mutable Passes: int
+        mutable PassesCompleted: int
+        mutable Fouls: int
+        mutable Corners: int
+        mutable Offsides: int
+        mutable Touches: int
+        mutable Dribbles: int
+        /// Passes of the other side it has cut out.
+        mutable Interceptions: int
+        mutable Crosses: int
+        mutable XgSum: float
+    }
 
 [<Struct>]
 type CognitiveFrame =

@@ -123,8 +123,6 @@ module ManagerSystem =
 
     // ---- The autonomous side: a rival manager with a brain ----
 
-    let private clampF32 (lo: float32) (hi: float32) (v: float32) = max lo (min hi v)
-
     let private canChange (ctx: SystemContext) (team: TeamWorld) =
         team.SubsUsed < ctx.Ctx.SubstitutionRules.MaxSubstitutions
         && team.Substitution.Phase <> SubstitutionPhase.Requested
@@ -313,15 +311,8 @@ module ManagerSystem =
             { Tick = world.State.Tick
               Data = EventData.SubstitutionRequested(lineup.Profiles.[out].Id, lineup.Profiles.[inn].Id) }
 
-    /// Measures every shift from the plan the coach started with, so a chain of shifts never compounds.
-    let private applyMove
-        (ctx: SystemContext)
-        (world: World)
-        (buffer: EventBuffer)
-        (side: ClubSide)
-        (move: ManagerMove)
-        =
-        let cfg = ctx.Ctx.Config.RivalManager
+    /// Puts the plan with the coach's current shift and answer on the pitch and tells the viewer it changed.
+    let private applyPlan (ctx: SystemContext) (world: World) (buffer: EventBuffer) (side: ClubSide) =
         let team = MatchWorld.team world side
         let brain = team.Brain
 
@@ -332,39 +323,27 @@ module ManagerSystem =
                 brain.BasePlan <- ValueSome team.Tactics
                 team.Tactics
 
-        let mentality, line =
-            match move.Shift with
-            | ManagerShift.ChaseGame -> cfg.ChaseMentalityShift, cfg.AttackLineShift
-            | ManagerShift.AllOut -> cfg.AllOutMentalityShift, cfg.AttackLineShift
-            | ManagerShift.TakeInitiative -> cfg.InitiativeMentalityShift, cfg.AttackLineShift
-            | ManagerShift.ProtectLead -> -cfg.ProtectMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.WeatherStorm -> -cfg.StormMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.RedCardReshape -> -cfg.RedCardMentalityDrop, -cfg.DefendLineShift
-            | ManagerShift.BackToPlan -> 0.0, 0.0
-
         let tactics =
-            match move.Shift with
-            | ManagerShift.BackToPlan -> plan
-            | _ ->
-                { plan with
-                    Mentality = clampF32 0.0f 1.0f (plan.Mentality + float32 (mentality * move.Intensity))
-                    DefensiveLine = clampF32 15.0f 70.0f (plan.DefensiveLine + float32 (line * move.Intensity)) }
+            ManagerBrain.compose ctx.Ctx.Config.RivalManager plan brain.Shift brain.ShiftIntensity brain.Answer
 
         team.Tactics <- tactics
-        team.Directive.Kind <- move.Directive
-        team.Directive.SinceTick <- world.State.Tick
         team.Directive.Params.LineHeight <- tactics.DefensiveLine
         team.Directive.Params.PressIntensity <- tactics.PressIntensity
         team.Directive.Params.Width <- tactics.Width
 
-        // The viewer only knows what an event tells it: the instruction and the reason travel together.
         buffer.Events.Add
             { Tick = world.State.Tick
               Data = EventData.TeamInstruction side }
 
-        buffer.Events.Add
-            { Tick = world.State.Tick
-              Data = EventData.ManagerShift(side, move.Shift) }
+    let private applyMove
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (move: ManagerMove)
+        =
+        let team = MatchWorld.team world side
+        let brain = team.Brain
 
         brain.Shift <-
             (if move.Shift = ManagerShift.BackToPlan then
@@ -372,7 +351,175 @@ module ManagerSystem =
              else
                  ValueSome move.Shift)
 
+        brain.ShiftIntensity <- move.Intensity
+        team.Directive.Kind <- move.Directive
+        team.Directive.SinceTick <- world.State.Tick
+        applyPlan ctx world buffer side
+
+        // The viewer only knows what an event tells it: the instruction and the reason travel together.
+        buffer.Events.Add
+            { Tick = world.State.Tick
+              Data = EventData.ManagerShift(side, move.Shift) }
+
         brain.EventSinceMove <- false
+
+    /// The wide defender of `side` who gives most away: one reported exhausted before one reported beaten, the most
+    /// beaten first. Only what the match has announced counts, so a coach never knows more than the people watching.
+    let private weakDefender (ctx: SystemContext) (world: World) (side: ClubSide) : WeakDefender voption =
+        let team = MatchWorld.team world side
+        let lineup = MatchWorld.lineup ctx.Ctx side
+        let signal = ctx.Ctx.Config.Intelligence.BeatenSignalTimes
+        let mutable best = ValueNone
+        let mutable bestScore = 0
+
+        for slot in MatchWorld.activeSlots team.Frame do
+            let memory = team.Memory.[slot]
+            let role = lineup.Profiles.[slot].Role
+            let y = team.Shape.TargetsY.[slot]
+
+            if
+                (role = SlotRole.FullBack || role = SlotRole.Defender)
+                && abs (float y) >= float ctx.Ctx.Config.RivalManager.WideDefenderOffset
+                && (memory.CriticalFlagged || memory.TimesBeaten >= signal)
+            then
+                let score = memory.TimesBeaten + (if memory.CriticalFlagged then 1000 else 1)
+
+                if score > bestScore then
+                    bestScore <- score
+
+                    best <-
+                        ValueSome
+                            { Slot = slot
+                              Flank = sign (float y)
+                              Tired = memory.CriticalFlagged }
+
+        best
+
+    /// A fresh runner for the flank he goes after: the quickest forward on the bench for his own most tired one.
+    let private pickRunnerChange (ctx: SystemContext) (world: World) (side: ClubSide) : (int * int) voption =
+        let team = MatchWorld.team world side
+        let lineup = MatchWorld.lineup ctx.Ctx side
+
+        let forward slot =
+            isForwardRole lineup.Profiles.[slot].Role
+
+        let out =
+            MatchWorld.activeSlots team.Frame
+            |> List.ofArray
+            |> List.filter forward
+            |> mostTired team.Frame
+
+        let runner =
+            benchSlots lineup team.Frame
+            |> List.filter forward
+            |> bestOf (fun p -> p.Pace + p.Dribbling) lineup
+
+        match out, runner with
+        | ValueSome o, ValueSome i -> ValueSome(o, i)
+        | _ -> ValueNone
+
+    /// The coach looks at the other side and at his own trouble and answers one thing. True when he also asked for a
+    /// substitution.
+    let private answerOpponent
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (profile: ManagerProfile)
+        (minute: int)
+        (mayChange: bool)
+        : bool =
+        let cfg = ctx.Ctx.Config.RivalManager
+        let opponentSide = MatchWorld.oppOf side
+        let opponent = MatchWorld.team world opponentSide
+        let team = MatchWorld.team world side
+        let brain = team.Brain
+        let line = opponent.Emergent.LineSeen
+
+        if brain.PlannedForLine < 0.0f && minute >= cfg.ReadSettleMinute then
+            brain.PlannedForLine <- line
+
+        let weak = weakDefender ctx world opponentSide
+
+        let read: OpponentRead =
+            { Trouble = team.Emergent.Diagnosis
+              LineMoved =
+                if brain.PlannedForLine < 0.0f || line < 0.0f then
+                    0.0
+                else
+                    float (line - brain.PlannedForLine)
+              Weak = weak
+              MinutesSinceAnswer = minute - brain.AnswerMinute
+              Current = brain.Answer
+              CurrentTarget = brain.AnswerTarget }
+
+        match ManagerBrain.answer cfg profile read with
+        | ValueNone -> false
+        | ValueSome answer ->
+            let target =
+                match answer with
+                | ManagerAnswer.AttackTiredDefender
+                | ManagerAnswer.AttackBeatenDefender -> weak
+                | ManagerAnswer.OverTheTop
+                | ManagerAnswer.StretchDeepBlock ->
+                    brain.PlannedForLine <- line
+                    ValueNone
+                | _ -> ValueNone
+
+            brain.Answer <- ValueSome answer
+            brain.AnswerMinute <- minute
+
+            brain.AnswerTarget <-
+                (match target with
+                 | ValueSome w -> w.Slot
+                 | ValueNone -> -1)
+
+            team.Directive.FocusFlank <-
+                (match target with
+                 | ValueSome w -> w.Flank
+                 | ValueNone -> 0)
+
+            applyPlan ctx world buffer side
+
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data =
+                    EventData.ManagerAnswer(
+                        side,
+                        answer,
+                        (match target with
+                         | ValueSome w -> Some opponent.RosterIds.[w.Slot]
+                         | ValueNone -> None)
+                    ) }
+
+            if
+                target.IsSome
+                && mayChange
+                && minute >= cfg.RunnerMinute
+                && float profile.Boldness >= cfg.AnswerBoldness
+                && canChange ctx team
+            then
+                match pickRunnerChange ctx world side with
+                | ValueSome change ->
+                    requestChange world buffer ctx side change
+                    true
+                | ValueNone -> false
+            else
+                false
+
+    /// The man he went after has left the pitch: there is no longer a reason to send play to that flank. His
+    /// substitution is the event; the plan's dials do not change.
+    let private dropStaleTarget (world: World) (side: ClubSide) =
+        let team = MatchWorld.team world side
+        let target = team.Brain.AnswerTarget
+
+        if
+            target >= 0
+            && not (MatchWorld.isActiveSlot (MatchWorld.team world (MatchWorld.oppOf side)).Frame.Occupancy.[target])
+        then
+            team.Brain.Answer <- ValueNone
+            team.Brain.AnswerTarget <- -1
+            team.Directive.FocusFlank <- 0
 
     let private autonomousStep
         (ctx: SystemContext)
@@ -460,6 +607,8 @@ module ManagerSystem =
                 requested <- true
             | ValueNone -> brain.QueuedChanges <- 0
 
+        dropStaleTarget world side
+
         if pendingDue || intervalDue then
             let struct (noise, next) = Rng.normal 0.0 1.0 rng
             rng <- next
@@ -502,33 +651,8 @@ module ManagerSystem =
                         requested <- true
                     | ValueNone -> ()
             | ValueNone ->
-                // Causal tactical adjustment: a coach with sufficient reading responds to concrete emergent causes
-                // (exposed behind high line, choked in buildup, overrun on a flank, or starved of box chances).
-                if float profile.Reading >= 0.45 && team.Emergent.Diagnosis <> NoDiagnosis then
-                    let clamp01 v = float32 (max 0.0 (min 1.0 (float v)))
-
-                    match team.Emergent.Diagnosis with
-                    | ExposedBehindLine ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                DefensiveLine = clamp01 (team.Tactics.DefensiveLine - 0.12f) }
-                    | ChokedInBuildup ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Directness = clamp01 (team.Tactics.Directness + 0.14f)
-                                Tempo = clamp01 (team.Tactics.Tempo + 0.08f) }
-                    | OverrunOnLeftFlank
-                    | OverrunOnRightFlank ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Width = clamp01 (team.Tactics.Width - 0.08f)
-                                PressIntensity = clamp01 (team.Tactics.PressIntensity + 0.08f) }
-                    | StarvedInBox ->
-                        team.Tactics <-
-                            { team.Tactics with
-                                Mentality = clamp01 (team.Tactics.Mentality + 0.10f)
-                                Width = clamp01 (team.Tactics.Width + 0.08f) }
-                    | NoDiagnosis -> ()
+                if answerOpponent ctx world buffer side profile minute (not requested) then
+                    requested <- true
 
             // A hothead who is losing at the break cannot wait: he asks for a second change as well.
             if
