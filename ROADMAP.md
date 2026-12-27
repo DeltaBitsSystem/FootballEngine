@@ -18,13 +18,15 @@ A player who tries the demo should come away able to say these things:
 * A 3D match viewer with five cameras and replays.
 * The career loop: calendar, squad, tactics, training, scouting, transfers, finances, board and news.
 * Rival managers with personalities who study you between matches.
+* Rival managers who answer what they see during the match, with an event for each answer.
+* Orders on single opponents and routines for corners and free kicks, before and during the match.
+* Players who choose with what they have seen and tire in what they see and decide, not only in their legs.
 * Match pacing around key moments: the match stops for chances and for the signals a manager reacts to.
 * A mod editor for countries, leagues, clubs, kits and squads, with checks, publishing and a local library.
 * A post-match report with the causes of the result.
 
 ## Next
 
-* Rival managers who change their plan during the match, not only before it.
 * A world with more in it: people with a history, places with character, situations that ask you for a decision, a manager who grows.
 * Morale and promises as real state, so people react to what you did and you can trace why.
 * Original 3D players, animation, stadium and crowd to replace the current work in progress.

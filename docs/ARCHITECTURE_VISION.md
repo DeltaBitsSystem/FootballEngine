@@ -109,7 +109,7 @@ Your team belongs to you. It carries out your decisions and leaves the rest alon
 
 **Today**
 
-- **Works:** the pre-match plan reaches positioning and behavior. A mentality change or a substitution during a match takes effect.
+- **Works:** the pre-match plan reaches positioning and behavior. A mentality change or a substitution during a match takes effect. So do an order to mark one opponent tightly and a routine for corners and crossed free kicks, before the match or during it.
 - **Partial:** familiarity. It affects how crisply a team takes its shape, but it does not grow when you play a match interactively.
 - **Partial:** control during a match.
   - A formation change is accepted and has no effect on play.
@@ -164,8 +164,8 @@ Rival managers study you and answer according to their personality, in believabl
 
 **Today**
 
-- **Works:** rival managers have traits and a memory of you. Before meeting you they study your recent matches and prepare a plan. During the match they read score, time, chances and red cards with errors that depend on their ability, then change approach and make substitutions.
-- **Partial:** adaptation. They prepare this way only against you, and during a match they do not read your tactical changes.
+- **Works:** rival managers have traits and a memory of you. Before meeting you they study your recent matches and prepare a plan. During the match they read score, time, chances and red cards with errors that depend on their ability, then change approach and make substitutions. They also look at the other side: they go at a defender the match has reported exhausted or beaten, play behind a line that moved up and stretch a block that dropped. Each answer is an event.
+- **Partial:** adaptation. They prepare this way only against you. During a match they answer what a change does on the pitch, never the instruction itself, and only from a short list of answers.
 - **Goal:** managers who see patterns on the pitch, respond to your changes, copy what works, adapt against each other and can be wrong in ways that match who they are.
 
 **The test:** can a manager lose a match through their own decisions, whatever the players did? If not, the agent is not intelligent enough yet.
@@ -299,7 +299,7 @@ The viewer must answer three questions: **what is happening, why, and what can I
 **Today**
 
 - **Works:** a 3D viewer with five cameras, animated players, a stadium designed for each club that grows with the works it pays for, live play, replays with seeking and a timeline. Key moments are the default, with fast forward between them.
-- **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. There is no signal for a flank being beaten.
+- **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. A defender beaten again and again stops the match too, with what you can do about it.
 - **Partial:** causes. An evidence inspector can show recorded causal links, but it is a tool for inspection and not yet an explanation a player would understand at a glance.
 - **Goal:** causes readable from the pitch, tactical overlays, slow motion, a match director that knows what matters, and every decision available at the moment it is needed.
 
