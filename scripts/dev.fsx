@@ -326,6 +326,35 @@ let builtins () =
        "Data/Builtins" ]
      @ workspaces)
 
+let hasCommand (name: string) =
+  let probe = if OperatingSystem.IsWindows() then "where" else "which"
+
+  let info =
+    ProcessStartInfo(probe, name, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
+
+  try
+    use child = Process.Start info
+    child.WaitForExit()
+    child.ExitCode = 0
+  with _ ->
+    false
+
+let montage (images: string list) (geometry: string) (sheet: string) =
+  if hasCommand "magick" then
+    printfn "%s" sheet
+
+    run
+      "magick"
+      ([ "montage" ]
+       @ images
+       @ [ "-tile"; "2x"; "-geometry"; geometry; "-background"; "#555"; sheet ])
+  else
+    // ImageMagick is optional on Windows; keep the individual captures rather than failing the run.
+    for image in images do
+      printfn "%s" image
+
+    0
+
 // Pages are judged at 1280x720, where they break, and at 1920x1080, where they leave holes. A failed build ends the run:
 // a capture of the old client looks exactly like a change that did nothing.
 let look (pages: string) (flags: string list) =
@@ -364,17 +393,11 @@ let look (pages: string) (flags: string list) =
           else
             let images = Directory.GetFiles(shots, "*.png") |> Array.sort |> List.ofArray
             let sheet = Path.Combine(dir, $"{lang}-{size}.png")
-            printfn "%s" sheet
-
-            run
-              "magick"
-              ([ "montage" ]
-               @ images
-               @ [ "-tile"; "2x"; "-geometry"; "960x+4+4"; "-background"; "#555"; sheet ]) ]
+            montage images "960x+4+4" sheet ]
     |> sequence
 
-// The match as the player sees it. Needs gamescope, which gives the client a screen of its own: a capture must not depend
-// on the monitor, nor take it over.
+// The match as the player sees it. On Linux this runs under gamescope so the capture never depends on the monitor;
+// on Windows the client renders directly at 2560x1440.
 let viewer (sets: string) (before: string option) =
   let client = "FootballEngine.Client/FootballEngine.Client.fsproj"
   let built = run "dotnet" [ "build"; client; "-c"; "Release"; "-v"; "q"; "--nologo" ]
@@ -408,21 +431,32 @@ let viewer (sets: string) (before: string option) =
         fun () ->
           let shots = Path.Combine(dir, set)
 
+          let viewerArgs =
+            [ "--viewer-scenes"; shots ]
+            @ (if set = "scenes" then
+                 []
+               else
+                 [ "--viewer-inspect"; recipe set ])
+            @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440" ]
+            // Nobody scores with this seed, so the scene named goal is only one more moment of play, always the same.
+            @ [ "--match-seed"; "7"; "--viewer-goal-at"; "1200" ]
+
           let captured =
-            run
-              "timeout"
-              ([ "400"; "gamescope"; "--backend"; "headless" ]
-               @ [ "-W"; "2560"; "-H"; "1440"; "-w"; "2560"; "-h"; "1440"; "--" ]
-               @ [ Path.Combine(root, "FootballEngine.Client/bin/Release/net11.0/FootballEngine.Client")
-                   "--viewer-scenes"
-                   shots ]
-               @ (if set = "scenes" then
-                    []
-                  else
-                    [ "--viewer-inspect"; recipe set ])
-               @ [ "--viewer-frames"; "20"; "--shots-size"; "2560x1440" ]
-               // Nobody scores with this seed, so the scene named goal is only one more moment of play, always the same.
-               @ [ "--match-seed"; "7"; "--viewer-goal-at"; "1200" ])
+            if OperatingSystem.IsWindows() then
+              let assembly =
+                Path.Combine(root, "FootballEngine.Client", "bin", "Release", "net11.0", "FootballEngine.Client.dll")
+
+              // WinExe detaches from console stdout; running the assembly through dotnet keeps logs and exit codes.
+              run "dotnet" (assembly :: viewerArgs)
+            else
+              let executable =
+                Path.Combine(root, "FootballEngine.Client/bin/Release/net11.0/FootballEngine.Client")
+
+              run
+                "timeout"
+                ([ "400"; "gamescope"; "--backend"; "headless" ]
+                 @ [ "-W"; "2560"; "-H"; "1440"; "-w"; "2560"; "-h"; "1440"; "--"; executable ]
+                 @ viewerArgs)
 
           let images =
             if Directory.Exists shots then
@@ -445,13 +479,7 @@ let viewer (sets: string) (before: string option) =
                 Option.toList old @ [ image ])
 
             let sheet = Path.Combine(dir, $"{set}.png")
-            printfn "%s" sheet
-
-            run
-              "magick"
-              ([ "montage" ]
-               @ paired
-               @ [ "-tile"; "2x"; "-geometry"; "1280x+4+4"; "-background"; "#555"; sheet ]) ]
+            montage paired "1280x+4+4" sheet ]
     |> sequence
 
 let faces (side: string) =

@@ -349,10 +349,12 @@ let backupTests =
         save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
         save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL)
         let path = Path.Combine(root, "career-backup.db3")
-        use db = new SQLiteConnection(path, true)
 
-        db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy; 2uy; 3uy |])
-        |> ignore
+        do
+            use db = new SQLiteConnection(path, true)
+
+            db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy; 2uy; 3uy |])
+            |> ignore
 
         match load root slot with
         | Ok recovered ->
@@ -426,7 +428,15 @@ let walRecoveryTests =
 
         let path = Path.Combine(root, "career-wal-recovery.db3")
 
-        do
+        let readShared file =
+            use stream =
+                new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)
+
+            use copy = new MemoryStream()
+            stream.CopyTo copy
+            copy.ToArray()
+
+        let primaryBytes, walBytes =
             use db = new SQLiteConnection(path, true)
             db.ExecuteScalar<string>("PRAGMA journal_mode=WAL") |> ignore
             db.ExecuteScalar<int>("PRAGMA wal_autocheckpoint=0") |> ignore
@@ -435,13 +445,22 @@ let walRecoveryTests =
             |> ignore
 
             Expect.isTrue (File.Exists(path + "-wal")) "corrupt revision is stored in a WAL sidecar"
+            readShared path, readShared (path + "-wal")
 
-            match load root slot with
-            | Ok recovered -> Expect.equal recovered.State first "backup is recovered while WAL exists"
-            | Error error -> failtestf "WAL recovery failed: %A" error
+        // Closing a WAL connection checkpoints and deletes the sidecar; replaying the captured files
+        // reproduces an uncheckpointed crash state on both Linux and Windows without holding a file lock.
+        File.WriteAllBytes(path, primaryBytes)
+        File.WriteAllBytes(path + "-wal", walBytes)
+        Expect.isTrue (File.Exists(path + "-wal")) "uncheckpointed WAL sidecar is present before recovery"
 
         match load root slot with
-        | Ok loaded -> Expect.equal loaded.State first "recovered primary stays loadable after the WAL closes"
+        | Ok recovered -> Expect.equal recovered.State first "backup is recovered while WAL exists"
+        | Error error -> failtestf "WAL recovery failed: %A" error
+
+        Expect.isFalse (File.Exists(path + "-wal")) "stale WAL sidecar is quarantined with the damaged primary"
+
+        match load root slot with
+        | Ok loaded -> Expect.equal loaded.State first "recovered primary stays loadable after recovery"
         | Error error -> failtestf "stale WAL corrupted the recovered primary: %A" error
 
 let commitFailureTests =
@@ -731,10 +750,11 @@ let newCareerReplacementTests =
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
-        use db = new SQLiteConnection(Path.Combine(root, "career-new-career.db3"), true)
+        do
+            use db = new SQLiteConnection(Path.Combine(root, "career-new-career.db3"), true)
 
-        db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
-        |> ignore
+            db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
+            |> ignore
 
         match load root slot with
         | Ok loaded ->
@@ -1232,11 +1252,12 @@ let replacementWriteOrderTests =
             Expect.equal loaded.Envelope.ConfirmedRevision 0UL "the new career revision is reset"
         | Error error -> failtestf "new-career edit was lost: %A" error
 
-        use db =
-            new SQLiteConnection(Path.Combine(root, "career-replacement-order.db3"), true)
+        do
+            use db =
+                new SQLiteConnection(Path.Combine(root, "career-replacement-order.db3"), true)
 
-        db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
-        |> ignore
+            db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
+            |> ignore
 
         match load root slot with
         | Ok recovered -> Expect.equal recovered.State edited "backup also belongs to the edited new career"
@@ -1331,10 +1352,12 @@ let metadataTests =
         let root = tempRoot ()
         let slot = "metadata"
         save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
-        use db = new SQLiteConnection(Path.Combine(root, "career-metadata.db3"), true)
 
-        db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
-        |> ignore
+        do
+            use db = new SQLiteConnection(Path.Combine(root, "career-metadata.db3"), true)
+
+            db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
+            |> ignore
 
         let listed = Db.listSaveSlotsAsync () |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -1404,10 +1427,11 @@ let chunkTests =
         | Ok loaded -> Expect.equal loaded.State.Clubs second.Clubs "changed aggregate replaces prior row"
         | Error error -> failtestf "updated aggregate could not load: %A" error
 
-        use db = new SQLiteConnection(Path.Combine(root, "career-chunks.db3"), true)
+        do
+            use db = new SQLiteConnection(Path.Combine(root, "career-chunks.db3"), true)
 
-        db.Execute("UPDATE CareerChunk SET Payload = ? WHERE Key = ?", [| 1uy |], "club:1")
-        |> ignore
+            db.Execute("UPDATE CareerChunk SET Payload = ? WHERE Key = ?", [| 1uy |], "club:1")
+            |> ignore
 
         match load root slot with
         | Ok loaded -> Expect.equal loaded.State.Clubs first.Clubs "corrupt chunk recovers last complete snapshot"
@@ -1431,15 +1455,17 @@ let dataSnapshotChunkTests =
         save root slot first (clock 1UL)
         let path = Path.Combine(root, "career-resolved-chunk.db3")
 
-        use db = new SQLiteConnection(path, true)
-
         let rowId () =
+            use db = new SQLiteConnection(path, true)
             db.ExecuteScalar<int64>("SELECT rowid FROM CareerChunk WHERE Key = 'datalock:snapshot'")
 
         let originalRowId = rowId ()
         Expect.isGreaterThan originalRowId 0L "the data snapshot has its own chunk"
 
-        let payload = db.Find<CareerSnapshot>(1).Payload
+        let payload =
+            use db = new SQLiteConnection(path, true)
+            db.Find<CareerSnapshot>(1).Payload
+
         use input = new MemoryStream(payload)
         use zip = new GZipStream(input, CompressionMode.Decompress)
         use text = new StreamReader(zip)
@@ -1457,8 +1483,11 @@ let dataSnapshotChunkTests =
         | Ok loaded -> Expect.equal loaded.State second "load restores the locked resolved data"
         | Error error -> failtestf "resolved snapshot did not round-trip: %A" error
 
-        db.Execute("UPDATE CareerChunk SET Payload = ? WHERE Key = 'datalock:snapshot'", [| 1uy |])
-        |> ignore
+        do
+            use db = new SQLiteConnection(path, true)
+
+            db.Execute("UPDATE CareerChunk SET Payload = ? WHERE Key = 'datalock:snapshot'", [| 1uy |])
+            |> ignore
 
         match load root slot with
         | Ok recovered ->

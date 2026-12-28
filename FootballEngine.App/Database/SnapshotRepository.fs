@@ -911,28 +911,43 @@ module Db =
     let private restorePrimary slot path =
         let backup = path + ".bak"
         let recovered = path + ".recovered-" + Guid.NewGuid().ToString("N")
-        let mutable quarantined = None
+        let sidecars = [ ""; "-wal"; "-shm"; "-journal" ]
+        let moved = ResizeArray<string * string>()
 
         try
-            use db = openRead backup
-            db.Backup(recovered, "main")
+            do
+                use db = openRead backup
+                db.Backup(recovered, "main")
 
-            if File.Exists path then
-                // Preserve the damaged primary for diagnosis; never overwrite user data while recovering.
-                let damaged = path + ".corrupt-" + Guid.NewGuid().ToString("N")
-                File.Move(path, damaged)
-                quarantined <- Some damaged
+            // Preserve the damaged primary and its SQLite sidecars together so a stale WAL cannot
+            // contaminate the restored primary.
+            let damaged = path + ".corrupt-" + Guid.NewGuid().ToString("N")
+
+            for suffix in sidecars do
+                let source = path + suffix
+
+                if File.Exists source then
+                    let target = damaged + suffix
+                    File.Move(source, target)
+                    moved.Add(source, target)
 
             File.Move(recovered, path)
             Ok()
         with error ->
-            match quarantined with
-            | Some damaged when not (File.Exists path) ->
+            if File.Exists recovered then
                 try
-                    File.Move(damaged, path)
+                    File.Delete recovered
                 with _ ->
                     ()
-            | _ -> ()
+
+            for index = moved.Count - 1 downto 0 do
+                let source, target = moved[index]
+
+                if File.Exists target && not (File.Exists source) then
+                    try
+                        File.Move(target, source)
+                    with _ ->
+                        ()
 
             Error(Corrupt(slot, "Backup is valid but cannot restore the primary: " + error.Message))
 
