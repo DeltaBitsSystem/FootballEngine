@@ -418,8 +418,16 @@ module PassIntercept =
                 let m = margin cfg.PassIntercept p world side targetSlot launched offsideLine
                 struct (m, DecisionValue.passCompletion e passing m)
 
+        // A race lost by more than he would ever accept is no pass at all. Its belief sits at the floor all the same,
+        // and compared with it the ball over the rival who cuts the line was never played.
+        let toBeat =
+            if groundMargin >= e.PassMinimumMargin then
+                groundBelief
+            else
+                -1.0
+
         // PassAirShare is the most a lofted pass can be worth, so a surer ground pass needs no second race.
-        if plan.Lofted || (plan.Either && groundBelief < e.PassAirShare) then
+        if plan.Lofted || (plan.Either && toBeat < e.PassAirShare) then
             let m =
                 loftedMargin
                     cfg.PassIntercept
@@ -435,7 +443,7 @@ module PassIntercept =
 
             let belief = e.PassAirShare * DecisionValue.passCompletion e passing m
 
-            if belief > groundBelief then
+            if belief > toBeat then
                 struct ({ plan with Lofted = true }, m, belief)
             else
                 struct (plan, groundMargin, groundBelief)

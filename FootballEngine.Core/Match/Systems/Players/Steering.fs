@@ -8,6 +8,34 @@ namespace FootballEngine.Core.Match
 /// read it.
 module PlayerSteering =
 
+    /// The slot of the runner a man marks at a restart whose runs have started, or -1.
+    let private markedRunner (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : int =
+        let plan =
+            match world.State.Flow with
+            | MatchFlow.Restart { Plan = Some plan
+                                  Phase = (RestartPhase.Authorized | RestartPhase.AwaitingContact) } -> ValueSome plan
+            | MatchFlow.Live -> world.Delivery
+            | _ -> ValueNone
+
+        match plan with
+        | ValueNone -> -1
+        | ValueSome plan ->
+            let player = (MatchWorld.profileOf ctx side slot).Id
+            let mutable runner = -1
+            let mutable i = 0
+
+            while runner < 0 && i < plan.Targets.Length do
+                let target = plan.Targets[i]
+
+                if target.Side = side && target.Player = player then
+                    match target.Role with
+                    | RestartRole.Marker marked -> runner <- MatchWorld.slotIndex ctx (MatchWorld.oppOf side) marked
+                    | _ -> i <- plan.Targets.Length
+
+                i <- i + 1
+
+            runner
+
     /// Set-piece positioning is uncontested, so a run turns aside from the nearest body ahead of it instead of
     /// pressing into it; contact resolution alone left two players walking into each other frozen chest to chest.
     /// Turning away from the side the body stands on, and to the right when it is dead ahead, means two players
@@ -414,9 +442,17 @@ module PlayerSteering =
         // A target that rides on a moving man is chased at his velocity plus the correction toward it. Arrival alone
         // slows down as it closes, so a defender steering at a running carrier settled a few metres behind his mark
         // and never came near the ball.
-        // Only live play has a run to follow; a stopped match or a man on the ground leaves only his spot.
+        // Live play has a run to follow, and so has a restart from the authorization until its ball is played; a
+        // stopped match or a man on the ground leaves only his spot.
         let leadX, leadY =
             match frame.SteerIntent.Kind.[slot], world.State.Ball.Control with
+            | IntentCode.SetPieceRun, _ ->
+                match markedRunner ctx world side slot with
+                | -1 -> 0.0, 0.0
+                | runner ->
+                    let opponentFrame = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+                    let share = ctx.Config.SetPiece.Layout.MarkerPaceShare
+                    float opponentFrame.VelX.[runner] * share, float opponentFrame.VelY.[runner] * share
             | _ when world.State.Flow <> MatchFlow.Live -> 0.0, 0.0
             | _ when chasesBall -> float ball.Vx, float ball.Vy
             | (IntentCode.Press | IntentCode.Contain | IntentCode.Engage),

@@ -29,8 +29,8 @@ module ContactActionPlanner =
         | ContactActionKind.ContactContain, _
         | ContactActionKind.ContactShield, _
         | ContactActionKind.ContactShoulderChallenge, _ -> MotionEffector.Body
-        | _, Some ContactFoot.Left -> MotionEffector.LeftFoot
-        | _, Some ContactFoot.Right -> MotionEffector.RightFoot
+        | _, ValueSome ContactFoot.Left -> MotionEffector.LeftFoot
+        | _, ValueSome ContactFoot.Right -> MotionEffector.RightFoot
         | _ -> MotionEffector.Body
 
     // A strike or header contested in a duel keeps the family of the same touch in open play, so the viewer draws
@@ -61,8 +61,8 @@ module ContactActionPlanner =
 
             let chosen =
                 match action.Target with
-                | Some target -> MatchWorld.slotOf ctx.Ctx rivalSide target
-                | None ->
+                | ValueSome target -> MatchWorld.slotOf ctx.Ctx rivalSide target
+                | ValueNone ->
                     let mutable best = ValueNone
                     let mutable bestDistance = System.Single.MaxValue
 
@@ -115,23 +115,25 @@ module ContactActionPlanner =
         (side: ClubSide)
         (slot: int)
         (kind: ContactActionKind)
-        (target: PlayerId option)
-        : ContactAction option =
+        (target: PlayerId voption)
+        : ContactAction voption =
         let team = MatchWorld.team world side
         let frame = team.Frame
+
+        let busy =
+            match frame.ContactActions[slot] with
+            | ValueSome action ->
+                action.Generation = frame.ContactGeneration[slot]
+                && action.EndsAt > world.State.Tick
+                && action.Phase <> ContactActionPhase.ContactActionCancelled
+            | ValueNone -> false
 
         if
             world.State.Flow <> MatchFlow.Live
             || not (MatchWorld.isActiveSlot frame.Occupancy[slot])
-            // A man holding a stance is asked again every subtick, so this builds no closure.
-            || (match frame.ContactActions[slot] with
-                | Some action ->
-                    action.Generation = frame.ContactGeneration[slot]
-                    && action.EndsAt > world.State.Tick
-                    && action.Phase <> ContactActionPhase.ContactActionCancelled
-                | None -> false)
+            || busy
         then
-            None
+            ValueNone
         else
             let tick = world.State.Tick
             let profile = MatchWorld.profileOf ctx.Ctx side slot
@@ -170,17 +172,18 @@ module ContactActionPlanner =
                   EndsAt = endsAt
                   Foot =
                     if kind = ContactActionKind.ContactHeader then
-                        None
+                        ValueNone
                     else
-                        Some profile.Morphology.PreferredFoot
+                        ValueSome profile.Morphology.PreferredFoot
                   PredictedX = predictedX * 1.0<meter>
                   PredictedY = predictedY * 1.0<meter>
                   PredictedZ = predictedZ * 1.0<meter>
                   ErrorX = 0.0f
                   ErrorY = 0.0f
-                  ErrorZ = 0.0f }
+                  ErrorZ = 0.0f
+                  Sanctioned = false }
 
-            frame.ContactActions[slot] <- Some action
+            frame.ContactActions[slot] <- ValueSome action
 
             world.Motion.Append
                 { Sequence = 0UL
@@ -203,4 +206,4 @@ module ContactActionPlanner =
                   OutgoingVelocity = ValueNone }
             |> ignore
 
-            Some action
+            ValueSome action

@@ -104,7 +104,7 @@ module EventApply =
         team.Frame.RoleBias[slot] <- 1.0f
         team.Frame.Intent.Kind[slot] <- IntentCode.None
         team.Frame.Intent.Phase[slot] <- IntentPhase.Completed
-        team.Frame.ContactActions[slot] <- None
+        team.Frame.ContactActions[slot] <- ValueNone
 
         team.Frame.ContactState[slot] <-
             { BodyContactState.stable with
@@ -474,11 +474,11 @@ module EventApply =
                 then
                     let acquiredSide, acquiredPlayer =
                         match contact.ControlAfter.Kind, contact.ControlAfter.Side, contact.ControlAfter.Player with
-                        | ContactControlKind.ReceivingBall, Some ownerSide, Some player when
+                        | ContactControlKind.ReceivingBall, ValueSome ownerSide, ValueSome player when
                             ownerSide = side && player = contact.Actor && world.State.Flow = MatchFlow.Live
                             ->
-                            Some ownerSide, Some player
-                        | _ -> None, None
+                            ValueSome ownerSide, ValueSome player
+                        | _ -> ValueNone, ValueNone
 
                     // A caught ball is already in his hands. Read as a first touch it was dropped at his feet, where a man
                     // still on the ground cannot play it, and the shooter ran onto his own saved shot.
@@ -494,7 +494,8 @@ module EventApply =
                             Control =
                                 match acquiredSide, acquiredPlayer with
                                 | _ when caught -> ball.Control
-                                | Some ownerSide, Some player -> BallControl.Receiving(ownerSide, player, contact.Tick)
+                                | ValueSome ownerSide, ValueSome player ->
+                                    BallControl.Receiving(ownerSide, player, contact.Tick)
                                 | _ -> BallControl.Free
                             GKHoldSince = if caught then ball.GKHoldSince else None
                             StationarySince = None })
@@ -739,12 +740,17 @@ module EventApply =
             | EventData.DefensiveTransition _ -> ()
             | EventData.PenaltyAppealDenied _ -> ()
             | EventData.AerialDuel _ -> ()
+            | EventData.Misread _ -> ()
+            | EventData.DefenderBeaten _ -> ()
+            | EventData.OrderCarriedOut _ -> ()
+            | EventData.RoutineCalled _ -> ()
             | EventData.PlayClockChanged _ -> ()
             | EventData.GoalCelebration _
             | EventData.Regroup _ -> ()
             | EventData.CollectiveAttack _ -> ()
             | EventData.TeamInstruction _ -> ()
             | EventData.ManagerShift _ -> ()
+            | EventData.ManagerAnswer _ -> ()
             | EventData.PhysicalContact contact -> applyPhysicalContact ctx world buffer contact
             | EventData.BallLoose(x, y) ->
                 world.Home.Proposals.Clear()
@@ -919,7 +925,12 @@ module EventApply =
             | EventData.RestartContact _
             | EventData.RestartCompleted _
             | EventData.RestartPlanChanged _ -> ()
-            | EventData.Interception _ -> ()
+            | EventData.Interception(winner, _) ->
+                match MatchWorld.sideOfPlayer ctx winner with
+                | ValueSome side ->
+                    let team = MatchWorld.team world side
+                    team.Stats.Interceptions <- team.Stats.Interceptions + 1
+                | ValueNone -> ()
             // Body physics already committed the motion; applying its notification must not integrate it twice.
             | EventData.PlayerBodyFlight _ -> ()
             | EventData.Tackle _ -> ()
@@ -974,6 +985,17 @@ module EventApply =
                                     oppTeam.Memory.[nearestOpp].ConsecutiveDuelLosses <- 1
 
                                 oppTeam.Memory.[nearestOpp].ConsecutiveDuelWins <- 0
+                                let times = oppTeam.Memory.[nearestOpp].TimesBeaten + 1
+                                oppTeam.Memory.[nearestOpp].TimesBeaten <- times
+
+                                if times % ctx.Config.Intelligence.BeatenSignalTimes = 0 then
+                                    match buffer with
+                                    | Some b ->
+                                        b.Events.Add
+                                            { Tick = tick
+                                              Data =
+                                                EventData.DefenderBeaten(oppSide, oppTeam.RosterIds.[nearestOpp], times) }
+                                    | None -> ()
                         else
                             team.Memory.[slot].FailedDuels <- team.Memory.[slot].FailedDuels + 1
 
@@ -1170,7 +1192,10 @@ module EventApply =
                                 { world.State.Clock with
                                     Phase = ClockPhase.HalfTime } }
             | EventData.FullTime -> applyFullTime ctx world
-            | EventData.ConditionCritical _ -> ()
+            | EventData.ConditionCritical(side, player, _) ->
+                match MatchWorld.slotOf ctx side player with
+                | ValueSome slot -> (MatchWorld.team world side).Memory.[slot].CriticalFlagged <- true
+                | ValueNone -> ()
             | EventData.RedCardIssued player ->
                 match MatchWorld.sideOfPlayer ctx player with
                 | ValueSome side ->

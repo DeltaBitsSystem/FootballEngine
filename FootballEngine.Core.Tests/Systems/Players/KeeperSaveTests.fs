@@ -84,7 +84,14 @@ module KeeperSaveTests =
     /// A home striker shoots, rising at `lift` m/s, from `distance` metres straight out from the away goal, aimed
     /// `aimY` metres beside the away keeper who stands on his line; everyone else is far away. Keeper and contact
     /// systems run as in a match until the ball is saved or crosses the line.
-    let private shootWith (config: BalanceConfig) (distance: float) (aimY: float) (speed: float) (lift: float) =
+    let private strikeWith
+        (intentOf: PlayerId -> TrajectoryIntent)
+        (config: BalanceConfig)
+        (distance: float)
+        (aimY: float)
+        (speed: float)
+        (lift: float)
+        =
         let ctx = { ctx with Config = config }
         let sctx = { sctx with Ctx = ctx }
         let world = MatchFactory.create ctx
@@ -153,11 +160,7 @@ module KeeperSaveTests =
                 (SimTick.ofSubTicks world.State.Tick)
                 ExecutionContext.OpenPlay
 
-        BallPhysics.applyImpulse
-            world
-            impulse
-            (TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.3))
-            None
+        BallPhysics.applyImpulse world impulse (intentOf shooter) None
 
         let mutable dived, saved, crossed = false, false, false
         let trace = ResizeArray<string>()
@@ -205,6 +208,16 @@ module KeeperSaveTests =
           Crossed = crossed
           Speed = sqrt (float v.Vx * float v.Vx + float v.Vy * float v.Vy)
           Trace = List.ofSeq trace }
+
+    let private shootWith config distance aimY speed lift =
+        strikeWith
+            (fun shooter ->
+                TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.3))
+            config
+            distance
+            aimY
+            speed
+            lift
 
     let private shoot = shootWith BalanceConfig.defaultConfig
 
@@ -297,6 +310,55 @@ module KeeperSaveTests =
                   let outcome = shoot 18.0 1.2 22.0 1.5
                   Expect.isTrue outcome.Dived $"he commits his gloves to the shot\n{explain outcome}"
                   Expect.isTrue outcome.Saved $"and they meet the ball\n{explain outcome}")
+
+              testCase
+                  "a keeper saves a ball that is going in though nobody shot it, and leaves one going wide"
+                  (fun _ ->
+                      // The same flights as a cross: one inside the post that he has time to reach, one that passes outside.
+                      let cross aimY =
+                          strikeWith
+                              (fun crosser -> TrajectoryIntent.Aimed(crosser, ctx.HomeLineup.Profiles[10].Id, 0.5))
+                              BalanceConfig.defaultConfig
+                              18.0
+                              aimY
+                              22.0
+                              1.5
+
+                      let goingIn = cross 1.2
+                      Expect.isTrue goingIn.Saved $"a cross that goes in is his to stop\n{explain goingIn}"
+                      Expect.isFalse (cross 5.0).Dived "a cross that misses the goal is no dive")
+
+              testCase
+                  "a keeper waits for a high ball that is going in instead of diving while it is in the air"
+                  (fun _ ->
+                      // About 1.4 s of flight: he has reacted long before the dive is due.
+                      let outcome =
+                          strikeWith
+                              (fun crosser -> TrajectoryIntent.Aimed(crosser, ctx.HomeLineup.Profiles[10].Id, 0.5))
+                              BalanceConfig.defaultConfig
+                              28.0
+                              1.2
+                              21.0
+                              6.5
+
+                      let firstDive =
+                          outcome.Trace |> List.findIndex (fun line -> line.EndsWith "dive true")
+
+                      let remaining =
+                          float (outcome.Trace.Length - firstDive)
+                          / float SimulationClock.defaultClock.SubTicksPerSecond
+
+                      let keeper = BalanceConfig.defaultConfig.Keeper
+
+                      let longestDive =
+                          float keeper.DiveSetup + float keeper.MaxDive / (0.75 * float keeper.DiveSpeed)
+
+                      Expect.isLessThan
+                          remaining
+                          (longestDive + 0.1)
+                          $"he commits only when a dive needs it\n{explain outcome}"
+
+                      Expect.isFalse outcome.Crossed $"and he still stops it\n{explain outcome}")
 
               testCase "a keeper gets down to a low shot beside him" (fun _ ->
                   // A ground shot 1.6 m wide from 16 m at 22 m/s arrives in ~0.75 s: a routine save, made by

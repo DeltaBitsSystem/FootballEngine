@@ -189,6 +189,9 @@ module PassTests =
                           { world.Home.Tactics with
                               Tempo = tempo }
 
+                      // The body strikes at the tempo the tick began with, which the barrier hands it.
+                      CognitionLatch.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+
                       Pass.launch sctx (Rng.ofSeed 29UL) world (buffer ()) ClubSide.Home 5 7 0.0
                       |> ignore
 

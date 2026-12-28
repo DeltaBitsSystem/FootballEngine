@@ -97,10 +97,66 @@ module DefensiveTransitionTests =
         Array.copy session.World.Home.Frame.Condition,
         Array.copy session.World.Away.Frame.Condition
 
+    let private pressRival (opponent: TeamWorld) slot : FootballEngine.Domain.OppositionInstruction =
+        { Rival = opponent.RosterIds[slot]
+          Order = FootballEngine.Domain.OppositionOrder.PressHard }
+
     let tests =
         testList
             "DefensiveTransitions"
-            [ testCase "organized defense assigns coherent movement on both sides" (fun _ ->
+            [ testCase
+                  "an order to press one man sends the press at him and nobody else, whatever the instructions"
+                  (fun _ ->
+                      for side in [ ClubSide.Home; ClubSide.Away ] do
+                          let pressersWith orderedSlot =
+                              let ctx, world = DefensiveTransitionFixtures.scenario side false 1.0f
+                              let team = MatchWorld.team world side
+                              let opponent = MatchWorld.team world (MatchWorld.oppOf side)
+                              team.Defense.Episode <- None
+
+                              team.Tactics <-
+                                  { team.Tactics with
+                                      PressIntensity = 0.0f
+                                      PressTriggerZone = 0.0f
+                                      Opposition = orderedSlot |> Option.map (pressRival opponent) |> Option.toList }
+
+                              let system = DefensiveTransitionFixtures.systemContext ctx
+                              let buffer = DefensiveTransitionFixtures.buffer ()
+                              TeamTransition.step system (Rng.ofSeed 1UL) world buffer |> ignore
+                              TeamTransition.step system (Rng.ofSeed 1UL) world buffer |> ignore
+                              team.Defense.Episode <- None
+                              TeamPosition.step system (Rng.ofSeed 1UL) world buffer |> ignore
+
+                              let reported =
+                                  buffer.Events
+                                  |> Seq.filter (fun e ->
+                                      match e.Data with
+                                      | EventData.OrderCarriedOut(by, rival, _) ->
+                                          by = side && rival = opponent.RosterIds[9]
+                                      | _ -> false)
+                                  |> Seq.length
+
+                              let pressing =
+                                  team.Defense.Tasks
+                                  |> Array.exists (function
+                                      | ValueSome task -> task.Role = DefensiveRole.FirstDefender
+                                      | ValueNone -> false)
+
+                              pressing, team.Defense.PressTrigger, reported
+
+                          Expect.equal (pressersWith None) (false, NoTrigger, 0) "a passive side waits for the carrier"
+
+                          Expect.equal
+                              (pressersWith (Some 8))
+                              (false, NoTrigger, 0)
+                              "an order about another man does not wake the press"
+
+                          Expect.equal
+                              (pressersWith (Some 9))
+                              (true, OrderedPress, 1)
+                              "the ordered man is pressed, and it is said once")
+
+              testCase "organized defense assigns coherent movement on both sides" (fun _ ->
                   for side in [ ClubSide.Home; ClubSide.Away ] do
                       let ctx, world = DefensiveTransitionFixtures.scenario side false 1.0f
                       let team = MatchWorld.team world side

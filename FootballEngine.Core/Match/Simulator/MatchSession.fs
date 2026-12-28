@@ -531,6 +531,17 @@ module MatchSession =
                         |> Array.exists (fun value -> not (Single.IsFinite value) || value < 0.0f || value > 1.0f)
                     then
                         Error(InvalidCommandRules "tactical intensities must be finite and within [0, 1]")
+                    elif
+                        tactics.Opposition
+                        |> List.exists (fun instruction ->
+                            (slotOfPlayer session.Input.Context (MatchWorld.oppOf side) instruction.Rival).IsNone)
+                    then
+                        Error(InvalidCommandPlayers "an opposition order names a player who is not in the other side")
+                    elif
+                        (tactics.Opposition |> List.distinctBy _.Rival).Length
+                        <> tactics.Opposition.Length
+                    then
+                        Error(InvalidCommandRules "an opponent can be under one order at a time")
                     else
                         Ok()
                 | RequestSubstitution(outgoing, incoming) ->

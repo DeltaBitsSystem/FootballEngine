@@ -58,24 +58,25 @@ module TackleFoulTests =
                         Control = BallControl.Controlled(ClubSide.Home, carrier) } }
 
         away.ContactActions[5] <-
-            Some
+            ValueSome
                 { Id = ActionId 91UL
                   Actor = world.Away.RosterIds[5]
                   Generation = away.ContactGeneration[5]
                   Kind = kind
-                  Target = Some carrier
+                  Target = ValueSome carrier
                   Phase = phase
                   StartedAt = 0<subtick>
                   CommitAt = 0<subtick>
                   EndsAt = 20<subtick>
-                  Foot = Some ContactFoot.Right
+                  Foot = ValueSome ContactFoot.Right
                   // Aimed at the carrier's feet, where the ball was when the tackle was launched.
                   PredictedX = 0.0<meter>
                   PredictedY = 0.0<meter>
                   PredictedZ = 0.0<meter>
                   ErrorX = 0.0f
                   ErrorY = 0.0f
-                  ErrorZ = 0.0f }
+                  ErrorZ = 0.0f
+                  Sanctioned = false }
 
         world
 
@@ -139,7 +140,52 @@ module TackleFoulTests =
     let tests =
         testList
             "TackleFoul"
-            [ testCase "a tackle that meets the legs without the ball is a foul even at walking speed" (fun _ ->
+            [ testCase "a man running against another's back is whistled once and not cautioned for it" (fun _ ->
+                  let world =
+                      duelWorld
+                          0.45f
+                          6.0f
+                          ContactActionPhase.ContactActionCommitted
+                          ContactActionKind.ContactStandingTackle
+
+                  // The carrier takes the ball on the run with his back to the man behind him, both at one pace.
+                  let home, away = world.Home.Frame, world.Away.Frame
+                  home.BodyFacing[5] <- float32 System.Math.PI
+                  home.TargetFacing[5] <- float32 System.Math.PI
+
+                  home.ContactActions[5] <-
+                      away.ContactActions[5]
+                      |> ValueOption.map (fun action ->
+                          { action with
+                              Id = ActionId 92UL
+                              Actor = world.Home.RosterIds[5]
+                              Generation = home.ContactGeneration[5]
+                              Kind = ContactActionKind.ContactTrap
+                              Target = ValueNone })
+
+                  away.ContactActions[5] <- ValueNone
+
+                  let given = ResizeArray()
+
+                  for _ in 1..8 do
+                      for frame in [ home; away ] do
+                          frame.VelX[5] <- -6.0f
+                          frame.TargetVelX[5] <- -6.0f
+
+                      // Half a stride slower, so the man behind leans on him at every step.
+                      home.VelX[5] <- -5.0f
+                      given.AddRange(fouls (run world))
+
+                      world.State <-
+                          { world.State with
+                              Tick = world.State.Tick + 1<subtick> }
+
+                  Expect.equal
+                      (List.ofSeq given)
+                      [ world.Away.RosterIds[5], world.Home.RosterIds[5], FoulSeverity.Tactical ]
+                      "one careless push, given once")
+
+              testCase "a tackle that meets the legs without the ball is a foul even at walking speed" (fun _ ->
                   // 1 m/s closing is below the careless body-charge speed: only the trip rule can whistle this.
                   let world =
                       duelWorld
@@ -154,7 +200,7 @@ module TackleFoulTests =
                   | Some record ->
                       Expect.equal record.SurfaceA ContactSurface.ContactFoot "the boot is the striking surface"
                       Expect.equal record.Actor world.Away.RosterIds[5] "the tackler struck"
-                      Expect.equal record.Other (Some world.Home.RosterIds[5]) "the carrier's legs were struck"
+                      Expect.equal record.Other (ValueSome world.Home.RosterIds[5]) "the carrier's legs were struck"
                       Expect.isFalse record.BallTouched "the ball was nowhere near"
                   | None -> failtest "a boot planted on the carrier's feet did not meet his legs"
 
@@ -164,9 +210,9 @@ module TackleFoulTests =
                       "a slow trip is a careless foul by the tackler"
 
                   match world.Away.Frame.ContactActions[5] with
-                  | Some action ->
+                  | ValueSome action ->
                       Expect.equal action.Phase ContactActionPhase.ContactActionRecovering "the boot is spent"
-                  | None -> failtest "the spent challenge must still be recovering")
+                  | ValueNone -> failtest "the spent challenge must still be recovering")
 
               testCase "feet that brush as two players step together are incidental contact" (fun _ ->
                   let speed = float32 ctx.Config.ContactAction.TripCarelessSpeed * 0.5f
@@ -285,23 +331,24 @@ module TackleFoulTests =
                                         Z = 40.0<radianPerSecond> } } }
 
                   home.ContactActions[5] <-
-                      Some
+                      ValueSome
                           { Id = ActionId 92UL
                             Actor = world.Home.RosterIds[5]
                             Generation = home.ContactGeneration[5]
                             Kind = ContactActionKind.ContactTrap
-                            Target = None
+                            Target = ValueNone
                             Phase = ContactActionPhase.ContactActionCommitted
                             StartedAt = 0<subtick>
                             CommitAt = 0<subtick>
                             EndsAt = 20<subtick>
-                            Foot = Some ContactFoot.Right
+                            Foot = ValueSome ContactFoot.Right
                             PredictedX = 0.45<meter>
                             PredictedY = 0.0<meter>
                             PredictedZ = 0.0<meter>
                             ErrorX = 0.0f
                             ErrorY = 0.0f
-                            ErrorZ = 0.0f }
+                            ErrorZ = 0.0f
+                            Sanctioned = false }
 
                   let mutable received = false
 

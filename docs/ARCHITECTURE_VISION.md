@@ -109,7 +109,7 @@ Your team belongs to you. It carries out your decisions and leaves the rest alon
 
 **Today**
 
-- **Works:** the pre-match plan reaches positioning and behavior. A mentality change or a substitution during a match takes effect.
+- **Works:** the pre-match plan reaches positioning and behavior. A mentality change or a substitution during a match takes effect. So do an order to mark one opponent tightly and a routine for corners and crossed free kicks, before the match or during it.
 - **Partial:** familiarity. It affects how crisply a team takes its shape, but it does not grow when you play a match interactively.
 - **Partial:** control during a match.
   - A formation change is accepted and has no effect on play.
@@ -146,13 +146,13 @@ Perception and fatigue come first within this horizon. A player who sees everyth
 
 - **Works:** each player perceives, forms an intent, moves, decides and acts. The player on the ball searches short chains of actions before choosing. Teams coordinate shape, pressing, transitions, defensive duties and attacking patterns. Attacking coordination keeps a bounded memory per club.
 - **Partial:** perception.
-  - Vision improves the choice and execution of a pass, but does not limit what a player sees.
-  - Players read exact positions.
+  - Each player remembers where he last saw everyone else. Vision and Anticipation decide how far off he places a man and how often he looks round; what happens behind him stays unseen until he does. The player on the ball chooses in the pitch he believes in, and a pass played through a man he had misplaced is recorded as a misreading.
+  - Off the ball, marking, pressing and covering still read exact positions.
 - **Partial:** fatigue.
-  - It affects movement, execution, decision quality and pressing, but not perception.
-  - In sampled matches with fresh squads, starters never became tired enough to raise the tired player signal, so the opening example cannot yet happen that way.
+  - It affects movement, execution, decision quality and pressing. A tired player also looks round less often, misplaces others by more and takes fewer risks on the ball.
+  - A defender who is late because he is tired is late in his legs only: his reading of a run off the ball does not get worse yet.
 - **Partial:** collective learning. It runs, and its current evidence does not show that it produces better football ([evidence](evidence/COLLECTIVE_INTELLIGENCE.md)).
-- **Goal:** limited, believable perception. Fatigue that narrows what a player sees and makes their intentions more conservative. Chemistry that matters inside the match. Collective behavior that is measurably better, and visibly different from club to club.
+- **Goal:** limited, believable perception for all twenty two players, not only for the one on the ball. Chemistry that matters inside the match. Collective behavior that is measurably better, and visibly different from club to club.
 
 **The test:** could you recognize a club by the way it plays, with the badges hidden?
 
@@ -164,8 +164,8 @@ Rival managers study you and answer according to their personality, in believabl
 
 **Today**
 
-- **Works:** rival managers have traits and a memory of you. Before meeting you they study your recent matches and prepare a plan. During the match they read score, time, chances and red cards with errors that depend on their ability, then change approach and make substitutions.
-- **Partial:** adaptation. They prepare this way only against you, and during a match they do not read your tactical changes.
+- **Works:** rival managers have traits and a memory of you. Before meeting you they study your recent matches and prepare a plan. During the match they read score, time, chances and red cards with errors that depend on their ability, then change approach and make substitutions. They also look at the other side: they go at a defender the match has reported exhausted or beaten, play behind a line that moved up and stretch a block that dropped. Each answer is an event.
+- **Partial:** adaptation. They prepare this way only against you. During a match they answer what a change does on the pitch, never the instruction itself, and only from a short list of answers.
 - **Goal:** managers who see patterns on the pitch, respond to your changes, copy what works, adapt against each other and can be wrong in ways that match who they are.
 
 **The test:** can a manager lose a match through their own decisions, whatever the players did? If not, the agent is not intelligent enough yet.
@@ -307,7 +307,7 @@ The viewer must answer three questions: **what is happening, why, and what can I
 **Today**
 
 - **Works:** a 3D viewer with five cameras, animated players, a stadium designed for each club that grows with the works it pays for, live play, replays with seeking and a timeline. Key moments are the default, with fast forward between them.
-- **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. There is no signal for a flank being beaten.
+- **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. A defender beaten again and again stops the match too, with what you can do about it.
 - **Partial:** causes. An evidence inspector can show recorded causal links, but it is a tool for inspection and not yet an explanation a player would understand at a glance.
 - **Goal:** causes readable from the pitch, tactical overlays, slow motion, a match director that knows what matters, and every decision available at the moment it is needed.
 
@@ -384,7 +384,7 @@ Contracts are types. Changing one and following every error is the correct way t
 
 An exhausted player perceives worse, decides worse and intends less, besides running slower. Condition travels through the whole chain from seeing to acting.
 
-*Gap today: it does not reach perception, and rarely gets deep enough to matter.*
+*Gap today: it reaches what the player on the ball sees and dares, not yet how a defender reads a run.*
 
 ### 7. If something does not emit an event, it does not exist for the viewer
 

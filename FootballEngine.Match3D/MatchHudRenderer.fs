@@ -9,15 +9,18 @@ open FootballEngine.LiveMatch
 
 module MatchHudRenderer =
     let periodLabel (period: MatchPeriod) =
-        match period with
-        | FirstHalf -> "1T"
-        | HalfTimeInterval -> "DESC"
-        | SecondHalf -> "2T"
-        | ExtraTimeFirstHalf -> "1TE"
-        | ExtraTimeInterval -> "DESC"
-        | ExtraTimeSecondHalf -> "2TE"
-        | PenaltyShootout -> "PEN"
-        | FullTime -> "FIN"
+        let key =
+            match period with
+            | FirstHalf -> TranslationKey.MatchPeriodFirst
+            | SecondHalf -> TranslationKey.MatchPeriodSecond
+            | HalfTimeInterval
+            | ExtraTimeInterval -> TranslationKey.MatchPeriodBreak
+            | ExtraTimeFirstHalf -> TranslationKey.MatchPeriodExtraFirst
+            | ExtraTimeSecondHalf -> TranslationKey.MatchPeriodExtraSecond
+            | PenaltyShootout -> TranslationKey.MatchPeriodShootout
+            | FullTime -> TranslationKey.MatchPeriodOver
+
+        Localization.resolve key []
 
     /// A dark kit is lifted halfway to white, or a black bar or badge would vanish on the night panels.
     let toColor fallback packed : Color =

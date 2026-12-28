@@ -95,23 +95,24 @@ module DuelContactTests =
                                 Y = 0.0<meter> } } }
 
         home.ContactActions[5] <-
-            Some
+            ValueSome
                 { Id = ActionId 91UL
                   Actor = homeId
                   Generation = home.ContactGeneration[5]
                   Kind = ContactActionKind.ContactShield
-                  Target = Some awayId
+                  Target = ValueSome awayId
                   Phase = ContactActionPhase.ContactActionCommitted
                   StartedAt = 0<subtick>
                   CommitAt = 0<subtick>
                   EndsAt = 20<subtick>
-                  Foot = None
+                  Foot = ValueNone
                   PredictedX = 0.0<meter>
                   PredictedY = 0.0<meter>
                   PredictedZ = 0.0<meter>
                   ErrorX = 0.0f
                   ErrorY = 0.0f
-                  ErrorZ = 0.0f }
+                  ErrorZ = 0.0f
+                  Sanctioned = false }
 
         let events = buffer ()
         ContactDynamics.step system (Rng.ofSeed 17UL) world events |> ignore
@@ -120,7 +121,7 @@ module DuelContactTests =
             events.Events
             |> Seq.exists (fun event ->
                 match event.Data with
-                | EventData.PhysicalContact record -> record.Actor = homeId && record.Other = Some awayId
+                | EventData.PhysicalContact record -> record.Actor = homeId && record.Other = ValueSome awayId
                 | _ -> false)
 
         if not touched then
@@ -141,15 +142,19 @@ module DuelContactTests =
                   // horizon; arming then left the boot recovering as the ball rolled by, and the pass ran out.
                   let far = rollingTowards 3.0f
                   Actions.step system (Rng.ofSeed 1UL) far (buffer ()) |> ignore
-                  Expect.isNone far.Home.Frame.ContactActions[5] "a ball still too far away is not trapped yet"
+
+                  Expect.equal
+                      far.Home.Frame.ContactActions[5]
+                      ValueNone
+                      "a ball still too far away is not trapped yet"
 
                   let near = rollingTowards 1.0f
                   Actions.step system (Rng.ofSeed 1UL) near (buffer ()) |> ignore
 
                   match near.Home.Frame.ContactActions[5] with
-                  | Some action ->
+                  | ValueSome action ->
                       Expect.equal action.Kind ContactActionKind.ContactTrap "the receiver sets to trap it"
-                  | None -> failtest "a ball arriving inside the window is trapped")
+                  | ValueNone -> failtest "a ball arriving inside the window is trapped")
 
               testCase "a ball that brushes a rival who makes no challenge stays with the man who carries it" (fun _ ->
                   let world = carrierWorld ClubSide.Home
@@ -210,16 +215,16 @@ module DuelContactTests =
                       Expect.isEmpty events.Events "an action proposal is not a sporting contact"
 
                       match team.Frame.ContactActions[5] with
-                      | Some action ->
+                      | ValueSome action ->
                           Expect.equal action.Kind ContactActionKind.ContactShield "take-on protects the carrier"
-                          Expect.equal action.Target None "shield has no opponent winner"
+                          Expect.equal action.Target ValueNone "shield has no opponent winner"
                           Expect.equal action.Phase ContactActionPhase.ContactActionPreparing "protection has a windup"
 
                           Expect.equal
                               action.Generation
                               team.Frame.ContactGeneration[5]
                               "action belongs to this participation"
-                      | None -> failtest "reachable carrier did not receive a shield action")
+                      | ValueNone -> failtest "reachable carrier did not receive a shield action")
 
               testCase "unreachable or inactive carrier cannot prepare a shield" (fun _ ->
                   for kind in [ 0; 1 ] do
@@ -250,7 +255,7 @@ module DuelContactTests =
                           rng
                           "rejection consumes no sporting randomness"
 
-                      Expect.isNone frame.ContactActions[5] "rejected proposal leaves no action"
+                      Expect.equal frame.ContactActions[5] ValueNone "rejected proposal leaves no action"
                       Expect.isEmpty events.Events "rejection emits no sporting result"
 
                       Expect.isTrue
@@ -316,23 +321,24 @@ module DuelContactTests =
                   let actionId = ActionId 77UL
 
                   away.ContactActions[5] <-
-                      Some
+                      ValueSome
                           { Id = actionId
                             Actor = awayId
                             Generation = away.ContactGeneration[5]
                             Kind = ContactActionKind.ContactStandingTackle
-                            Target = Some homeId
+                            Target = ValueSome homeId
                             Phase = ContactActionPhase.ContactActionCommitted
                             StartedAt = 0<subtick>
                             CommitAt = 0<subtick>
                             EndsAt = 20<subtick>
-                            Foot = Some ContactFoot.Right
+                            Foot = ValueSome ContactFoot.Right
                             PredictedX = 0.0<meter>
                             PredictedY = 0.0<meter>
                             PredictedZ = 0.0<meter>
                             ErrorX = 0.0f
                             ErrorY = 0.0f
-                            ErrorZ = 0.0f }
+                            ErrorZ = 0.0f
+                            Sanctioned = false }
 
                   let events = buffer ()
                   let rng = Rng.ofSeed 17UL
@@ -344,17 +350,17 @@ module DuelContactTests =
                       events.Events
                       |> Seq.tryPick (fun event ->
                           match event.Data with
-                          | EventData.PhysicalContact record when record.Other = Some homeId -> Some record
+                          | EventData.PhysicalContact record when record.Other = ValueSome homeId -> Some record
                           | _ -> None)
                       |> Option.defaultWith (fun () ->
                           failtest "the body collision produced no physical contact record")
 
                   Expect.equal contact.Actor awayId "the committed challenge actor is retained"
-                  Expect.equal contact.Action (Some actionId) "contact links to the committed action"
+                  Expect.equal contact.Action (ValueSome actionId) "contact links to the committed action"
 
                   Expect.equal
                       contact.ActionKind
-                      (Some ContactActionKind.ContactStandingTackle)
+                      (ValueSome ContactActionKind.ContactStandingTackle)
                       "the action kind is evidence, not a result"
 
                   Expect.equal

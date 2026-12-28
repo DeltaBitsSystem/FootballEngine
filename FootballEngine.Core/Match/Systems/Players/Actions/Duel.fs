@@ -23,7 +23,7 @@ module Duel =
         if not carrierAvailable then
             world.Observation.RejectAction(tick, p.Id, DuelCarrierUnavailable) |> ignore
         else
-            ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactShield None
+            ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactShield ValueNone
             |> ignore
 
         rng

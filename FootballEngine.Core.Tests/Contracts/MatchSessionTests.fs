@@ -43,7 +43,10 @@ module MatchSessionTests =
           Mentality = 0.5f
           PressTriggerZone = 0.5f
           Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
-          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
+          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement
+          SetPieceAttack = FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceAttack
+          SetPieceDefence = FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceDefence
+          Opposition = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Opposition }
 
     let private create mode lineupSize =
         MatchSession.create Scheduler.systems (input lineupSize) mode |> unwrap
@@ -450,6 +453,33 @@ module MatchSessionTests =
                   with
                   | Error(InvalidCommandRules _) -> Expect.hasLength session.Pending 1 "invalid tactics are not queued"
                   | other -> failtestf "expected InvalidCommandRules, got %A" other)
+              testCase "orders about opponents must name men of the other side, once each" (fun _ ->
+                  let session = create Simulator.RunMode.Fast 11
+                  let revision = session.Input.EffectiveConfig.Revision
+
+                  let send orders =
+                      MatchSession.receive
+                          (command revision 0<subtick> 0UL 1UL (ChangeTactics { tactics with Opposition = orders }))
+                          session
+
+                  let order rival : FootballEngine.Domain.OppositionInstruction =
+                      { Rival = rival
+                        Order = FootballEngine.Domain.OppositionOrder.TightMark }
+
+                  let home = session.World.Home.RosterIds
+                  let away = session.World.Away.RosterIds
+
+                  for side, own in [ "home", home; "away", away ] do
+                      match send [ order own[1]; order (if side = "home" then away[1] else home[1]) ] with
+                      | Error(InvalidCommandPlayers _) -> ()
+                      | other -> failtestf "a list with a man of each side must be refused, got %A" other
+
+                  match send [ order away[1]; order away[1] ], send [ order home[1]; order home[1] ] with
+                  | Error(InvalidCommandRules _), Error(InvalidCommandPlayers _)
+                  | Error(InvalidCommandPlayers _), Error(InvalidCommandRules _) -> ()
+                  | other -> failtestf "one order per man, got %A" other
+
+                  Expect.isEmpty session.Pending "nothing refused is queued")
               testCase "effective tactics expose applied fields without claiming unimplemented effects" (fun _ ->
                   let session = create Simulator.RunMode.Fast 11
 

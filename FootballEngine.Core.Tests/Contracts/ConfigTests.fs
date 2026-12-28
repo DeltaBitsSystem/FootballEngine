@@ -70,7 +70,7 @@ module ConfigTests =
                           [ "ExpectedValue.StylePhasePenalty"
                             "ExpectedValue.PassMinimumMargin"
                             // A race margin, and a lost race is below zero.
-                            "ExpectedValue.PassMarginCentre"
+                            "ExpectedValue.PassMarginStart"
                             "TacticalTradeoffs.PressHighPpdaDelta" ]
 
                   for KeyValue(path, value) in leaves do

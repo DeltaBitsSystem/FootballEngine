@@ -51,7 +51,7 @@ module Report =
                     | EventData.AerialDuel _ -> add "aerial duels"
                     | EventData.PhysicalContact record when record.BallTouched ->
                         match record.ActionKind with
-                        | Some ContactActionKind.ContactTrap ->
+                        | ValueSome ContactActionKind.ContactTrap ->
                             add "traps"
 
                             if record.ControlAfter.Kind = ContactControlKind.UncontrolledBall then

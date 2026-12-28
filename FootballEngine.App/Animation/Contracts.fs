@@ -144,6 +144,16 @@ type BallTouch =
         Outgoing: Vector3
     }
 
+    static member None: BallTouch =
+        { TaskId = 0UL
+          Actor = PlayerId 0
+          LeftFoot = false
+          Family = MotionFamily.FootStrike
+          Tick = System.Int32.MinValue / 2
+          Point = Vector3.Zero
+          Centre = Vector3.Zero
+          Outgoing = Vector3.Zero }
+
 type IMotionPlanSource =
     abstract TryCopyPlan: actor: PlayerId * time: MotionTime * plan: byref<ActorPlan> -> bool
     /// The first touch of this foot after one tick and no later than another, if Core has already confirmed it.

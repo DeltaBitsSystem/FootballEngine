@@ -146,13 +146,9 @@ type private Chain(start: int, joints: int) =
     member val GripBefore = 0.0f with get, set
     member val Root = RootState.Zero with get, set
 
-    /// The ball each foot is after or has just played (Tick -1 for none), and how far it is into reaching it at
+    /// The ball each foot is after or has just played (BallTouch.None for none), and how far it is into reaching it at
     /// FeetTick and the tick before.
-    member val Balls =
-        Array.create
-            2
-            { Unchecked.defaultof<BallTouch> with
-                Tick = Int32.MinValue / 2 }
+    member val Balls = Array.create 2 BallTouch.None
 
     member val Reach = Array.create 2 FootReach.None
     member val ReachBefore = Array.create 2 FootReach.None
@@ -797,7 +793,7 @@ type MotionMatcher
         let mutable found = ValueNone
 
         for foot = 0 to 1 do
-            let mutable touch = Unchecked.defaultof<BallTouch>
+            let mutable touch = BallTouch.None
             let mutable after = chain.Tick
             let until = chain.Tick + strikeLead
 
@@ -1322,7 +1318,7 @@ type MotionMatcher
         halfWidth
         stagger
         =
-        let mutable touch = Unchecked.defaultof<BallTouch>
+        let mutable touch = BallTouch.None
         let known: BallTouch = chain.Balls[foot]
         let state = chain.Reach[foot]
         chain.ReachBefore[foot] <- state

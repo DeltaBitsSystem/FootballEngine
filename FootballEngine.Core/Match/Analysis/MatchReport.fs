@@ -351,9 +351,8 @@ module MatchReport =
                     lastTouch[contact.Actor] <- (contact.PointX, contact.PointY)
 
                 match contact.ActionKind, contact.Action with
-                | Some(ContactActionKind.ContactStandingTackle | ContactActionKind.ContactSlidingTackle), Some action when
-                    tackles.Add((contact.Actor, action))
-                    ->
+                | ValueSome(ContactActionKind.ContactStandingTackle | ContactActionKind.ContactSlidingTackle),
+                  ValueSome action when tackles.Add((contact.Actor, action)) ->
                     byPlayer contact.Actor (fun t -> { t with Tackles = t.Tackles + 1 })
                     line contact.Actor (fun l -> { l with Tackles = l.Tackles + 1 })
                 | _ -> ()

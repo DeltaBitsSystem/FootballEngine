@@ -18,7 +18,7 @@ module FieldEvaluator =
           SearchRadius: float
           CandidateCount: int
           MinTeammateDist: float
-          OffsideX: float option }
+          OffsideX: float voption }
 
     /// The search space for refinement: a fixed, evenly-spaced cloud around
     /// the base point (reproducible every tick, unlike random sampling) plus,
@@ -35,8 +35,8 @@ module FieldEvaluator =
             pts.[k] <- FPoint.ofXY (cx + p.SearchRadius * cos ang) (cy + p.SearchRadius * sin ang)
 
         match p.OffsideX with
-        | Some lineX -> pts.[count] <- FPoint.ofXY (lineX - 1.0) cy
-        | None -> ()
+        | ValueSome lineX -> pts.[count] <- FPoint.ofXY (lineX - 1.0) cy
+        | ValueNone -> ()
 
         pts
 
@@ -238,7 +238,7 @@ module FieldEvaluator =
                 bestScore <- candidateScore
 
         match p.OffsideX with
-        | Some lineX ->
+        | ValueSome lineX ->
             let cx = lineX - 1.0
 
             let candidateScore =
@@ -261,9 +261,85 @@ module FieldEvaluator =
             if candidateScore > bestScore then
                 bestX <- cx
                 bestY <- baseY
-        | None -> ()
+        | ValueNone -> ()
 
         FPoint.ofXY bestX bestY
+
+    /// Register-resident batch SIMD refinement: loads all teammates and opponents into AVX2 registers once across
+    /// every candidate of the ring + offside spot instead of reloading per candidate. Bit-for-bit identical to `refineIntoSimd`.
+    let refineIntoSimdBatch
+        (p: EvaluatorParams)
+        (cache: TeamPositionCache)
+        (tmX: float32[])
+        (tmY: float32[])
+        (tmCount: int)
+        (excludedTmIdx: int)
+        (oppX: float32[])
+        (oppY: float32[])
+        (oppCount: int)
+        (baseX: float)
+        (baseY: float)
+        : PositionPoint =
+        let count = max 1 p.CandidateCount
+        let hasOffside = p.OffsideX.IsSome
+        let candCount = if hasOffside then count + 1 else count
+        cache.EnsureCandidates candCount
+
+        let directions = unitCircleFor count
+        let candX32 = cache.CandX32
+        let candY32 = cache.CandY32
+        let candX64 = cache.CandX64
+        let candY64 = cache.CandY64
+
+        candX64.[0] <- baseX
+        candY64.[0] <- baseY
+        candX32.[0] <- float32 baseX
+        candY32.[0] <- float32 baseY
+
+        for k in 1 .. count - 1 do
+            let struct (c, s) = directions.[k]
+            let cx = baseX + p.SearchRadius * c
+            let cy = baseY + p.SearchRadius * s
+            candX64.[k] <- cx
+            candY64.[k] <- cy
+            candX32.[k] <- float32 cx
+            candY32.[k] <- float32 cy
+
+        match p.OffsideX with
+        | ValueSome lineX ->
+            let cx = lineX - 1.0
+            candX64.[count] <- cx
+            candY64.[count] <- baseY
+            candX32.[count] <- float32 cx
+            candY32.[count] <- float32 baseY
+        | ValueNone -> ()
+
+        let maxR = max 1.0 p.SearchRadius
+
+        let bestIdx =
+            SimdKernels.bestVoronoiCandidate32To64
+                tmCount
+                tmX
+                tmY
+                excludedTmIdx
+                oppCount
+                oppX
+                oppY
+                candCount
+                candX32
+                candY32
+                candX64
+                p.MinTeammateDist
+                (1.0 / maxR)
+                (1.0 / (2.0 * p.SearchRadius))
+                (1.0 / (2.0 * float Pitch.HalfLength))
+                (1.0 / (2.0 * maxR))
+                p.TeammateWeight
+                p.OpponentWeight
+                p.ProgressWeight
+                p.OppOurWeight
+
+        FPoint.ofXY candX64.[bestIdx] candY64.[bestIdx]
 
     /// Under free movement everyone in possession leaves his place to support the ball except the keeper and the
     /// centre-backs, who stay as the rest defence that stops the counter when the ball is lost.

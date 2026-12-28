@@ -26,9 +26,7 @@ module ManagerBrainTests =
           MinutesSinceMove = 99
           EventSinceMove = false
           OwnRedSinceReview = false
-          Current = ValueNone
-          Diagnosis = NoDiagnosis
-          Opponent = ValueNone }
+          Current = ValueNone }
 
     let private shiftOf (move: ManagerMove voption) = move |> ValueOption.map _.Shift
 
@@ -135,6 +133,42 @@ module ManagerBrainTests =
         |> List.choose (fun ev ->
             match ev.Data with
             | EventData.SubstitutionRequested(out, inn) -> Some(out, inn)
+            | _ -> None)
+
+    let private balance = BalanceConfig.defaultConfig
+
+    /// The home full back the coach tests make the weak one; he plays at the touchline with positive y.
+    let private weakBack = 2
+
+    let private weakBackWorld (ctx: MatchContext) minute =
+        let world = worldAt ctx (minuteTick minute) 0 0
+
+        ctx.HomeLineup.Profiles.[weakBack] <-
+            { ctx.HomeLineup.Profiles.[weakBack] with
+                Role = SlotRole.FullBack }
+
+        for slot in 0..10 do
+            world.Home.Shape.TargetsY.[slot] <- 0.0f
+            world.Home.Frame.PosX.[slot] <- -40.0f
+            world.Home.Frame.PosY.[slot] <- -30.0f
+
+        world.Home.Shape.TargetsY.[weakBack] <- 20.0f
+        world.Home.Frame.PosY.[weakBack] <- 20.0f
+        world
+
+    let private moveTo (world: World) minute =
+        world.State <-
+            { world.State with
+                Tick = minuteTick minute
+                Clock =
+                    { world.State.Clock with
+                        Tick = minuteTick minute } }
+
+    let private answersOf (side: ClubSide) (events: MatchEvent list) =
+        events
+        |> List.choose (fun ev ->
+            match ev.Data with
+            | EventData.ManagerAnswer(s, answer, target) when s = side -> Some(answer, target)
             | _ -> None)
 
     let private idOf (ctx: MatchContext) (slot: int) = ctx.AwayLineup.Profiles.[slot].Id
@@ -364,6 +398,189 @@ module ManagerBrainTests =
                   Expect.equal world.Away.Brain.Shift (ValueSome ManagerShift.ChaseGame) "and the brain remembers"
                   Expect.isEmpty (shiftsOf ClubSide.Home events) "the commanded side is not touched"
                   Expect.isEmpty (instructionsOf ClubSide.Home events) "no instruction is made for it")
+
+              testCase
+                  "a coach goes at the full back the match has shown to be spent, and tells the viewer whom"
+                  (fun _ ->
+                      let run reading (announce: World -> unit) =
+                          let ctx = contextWith (profile reading 0.4f 0.2f) ManagerProfile.human
+                          let world = weakBackWorld ctx 40
+                          announce world
+                          let plan = world.Away.Tactics
+                          let events = step ctx world []
+                          ctx, world, plan, events
+
+                      let exhausted (world: World) =
+                          EventApply.apply
+                              (contextWith ManagerProfile.human ManagerProfile.human)
+                              world
+                              { Tick = world.State.Tick
+                                Data = EventData.ConditionCritical(ClubSide.Home, world.Home.RosterIds.[weakBack], 60) }
+
+                      let ctx, world, plan, events = run 1.0f exhausted
+
+                      Expect.equal
+                          (answersOf ClubSide.Away events)
+                          [ ManagerAnswer.AttackTiredDefender, Some ctx.HomeLineup.Profiles.[weakBack].Id ]
+                          "he names the answer and the man"
+
+                      Expect.equal world.Away.Directive.FocusFlank 1 "play goes to that man's touchline"
+                      Expect.equal world.Away.Tactics plan "and no other dial moves"
+
+                      let _, silent, _, unannounced =
+                          run 1.0f (fun world -> world.Home.Frame.Condition.[weakBack] <- 0.4f)
+
+                      Expect.isEmpty
+                          (answersOf ClubSide.Away unannounced)
+                          "tiredness nobody has seen is not known to him"
+
+                      Expect.equal silent.Away.Directive.FocusFlank 0 "so nothing changes"
+
+                      let _, _, _, unread = run 0.2f exhausted
+                      Expect.isEmpty (answersOf ClubSide.Away unread) "a coach who does not read the game misses it")
+
+              testCase "taking the target off ends the plan against him" (fun _ ->
+                  let ctx = contextWith (profile 1.0f 0.4f 0.2f) ManagerProfile.human
+                  let world = weakBackWorld ctx 40
+                  world.Home.Memory.[weakBack].TimesBeaten <- balance.Intelligence.BeatenSignalTimes
+                  let events = step ctx world []
+
+                  Expect.equal
+                      (answersOf ClubSide.Away events |> List.map fst)
+                      [ ManagerAnswer.AttackBeatenDefender ]
+                      "beaten again and again, he is the target"
+
+                  world.Home.Frame.Occupancy.[weakBack] <-
+                      OccupancyKind.Sidelined
+                          { Id = world.Home.RosterIds.[weakBack]
+                            Reason = PlayerOutReason.Substituted }
+
+                  world.Home.Frame.ActiveCache.Revision <- world.Home.Frame.ActiveCache.Revision + 1
+                  moveTo world 41
+                  step ctx world [] |> ignore
+                  Expect.equal world.Away.Directive.FocusFlank 0 "the substitution answers the coach's answer"
+                  Expect.equal world.Away.Brain.Answer ValueNone "and he is free to look for something else")
+
+              testCase "a coach answers the line he sees the other side keep, not an instruction" (fun _ ->
+                  let answerTo seen =
+                      let ctx = contextWith (profile 1.0f 0.9f 0.2f) ManagerProfile.human
+                      let world = worldAt ctx (minuteTick 20) 0 0
+                      world.Home.Emergent.LineSeen <- 30.0f
+                      // The dial says the opposite of what the line does, so reading it would give the other answer.
+                      world.Home.Tactics <-
+                          { world.Home.Tactics with
+                              DefensiveLine = 60.0f - seen + 30.0f }
+
+                      step ctx world [] |> ignore
+                      world.Home.Emergent.LineSeen <- seen
+                      moveTo world 45
+                      let plan = world.Away.Tactics
+                      answersOf ClubSide.Away (step ctx world []) |> List.map fst, plan, world.Away.Tactics
+
+                  let raised, plan, changed = answerTo 40.0f
+                  Expect.equal raised [ ManagerAnswer.OverTheTop ] "a line pushed up is attacked behind"
+                  Expect.isGreaterThan changed.Directness plan.Directness "with longer balls"
+
+                  let dropped, plan, changed = answerTo 20.0f
+                  Expect.equal dropped [ ManagerAnswer.StretchDeepBlock ] "a block that dropped is stretched"
+                  Expect.isGreaterThan changed.Width plan.Width "with width"
+
+                  let same, plan, changed = answerTo 32.0f
+                  Expect.isEmpty same "a line that breathes is not a change of plan"
+                  Expect.equal changed plan "and changes nothing")
+
+              testCase "a coach exposed behind his line drops it a step and never compounds it" (fun _ ->
+                  let ctx = contextWith (profile 1.0f 0.2f 0.2f) ManagerProfile.human
+                  let world = worldAt ctx (minuteTick 20) 0 0
+
+                  world.Away.Tactics <-
+                      { world.Away.Tactics with
+                          DefensiveLine = 50.0f }
+
+                  let plan = world.Away.Tactics
+                  world.Away.Emergent.Diagnosis <- ExposedBehindLine
+                  let events = step ctx world []
+                  Expect.equal (answersOf ClubSide.Away events) [ ManagerAnswer.DropLine, None ] "he announces it"
+
+                  Expect.floatClose
+                      Accuracy.low
+                      (float world.Away.Tactics.DefensiveLine)
+                      (float plan.DefensiveLine - cfg.AnswerLineShift)
+                      "the line drops by one answer, in metres"
+
+                  for minute in [ 45; 70 ] do
+                      moveTo world minute
+
+                      Expect.isEmpty
+                          (answersOf ClubSide.Away (step ctx world []))
+                          "the same trouble is not answered twice"
+
+                  Expect.floatClose
+                      Accuracy.low
+                      (float world.Away.Tactics.DefensiveLine)
+                      (float plan.DefensiveLine - cfg.AnswerLineShift)
+                      "and the line stays where he put it")
+
+              testCase
+                  "personality decides what comes first: the bold attack a weakness, the cautious mend their own"
+                  (fun _ ->
+                      let read =
+                          { Trouble = ExposedBehindLine
+                            LineMoved = 0.0
+                            Weak = ValueSome { Slot = 2; Flank = 1; Tired = false }
+                            MinutesSinceAnswer = 99
+                            Current = ValueNone
+                            CurrentTarget = -1 }
+
+                      Expect.equal
+                          (ManagerBrain.answer cfg (profile 1.0f 0.9f 0.5f) read)
+                          (ValueSome ManagerAnswer.AttackBeatenDefender)
+                          "bold"
+
+                      Expect.equal
+                          (ManagerBrain.answer cfg (profile 1.0f 0.1f 0.5f) read)
+                          (ValueSome ManagerAnswer.DropLine)
+                          "cautious"
+
+                      let wait adaptability =
+                          ManagerBrain.minutesBetweenAnswers
+                              cfg
+                              { profile 1.0f 0.5f 0.5f with
+                                  Adaptability = adaptability }
+
+                      Expect.isLessThan (wait 1.0f) (wait 0.0f) "an adaptable coach answers again sooner")
+
+              testCase "a defender dribbled past again and again is put on the record" (fun _ ->
+                  let ctx = contextWith ManagerProfile.human ManagerProfile.human
+                  let world = weakBackWorld ctx 40
+                  let attacker = 9
+                  world.Away.Frame.PosX.[attacker] <- world.Home.Frame.PosX.[weakBack] + 1.0f
+                  world.Away.Frame.PosY.[attacker] <- world.Home.Frame.PosY.[weakBack]
+                  let b = buffer ()
+                  let times = balance.Intelligence.BeatenSignalTimes
+
+                  // An event is applied once, so each dribble has its own tick.
+                  for i in 1..times do
+                      EventApply.applyBuffered
+                          ctx
+                          world
+                          b
+                          { Tick = world.State.Tick + i * 1<subtick>
+                            Data = EventData.Dribble(world.Away.RosterIds.[attacker], true, 0.0<meter>, 0.0<meter>) }
+                      |> ignore
+
+                  let beaten =
+                      b.Events
+                      |> Seq.choose (fun ev ->
+                          match ev.Data with
+                          | EventData.DefenderBeaten(side, player, count) -> Some(side, player, count)
+                          | _ -> None)
+                      |> List.ofSeq
+
+                  Expect.equal
+                      beaten
+                      [ ClubSide.Home, world.Home.RosterIds.[weakBack], times ]
+                      "one report, at the signal")
 
               testCase
                   "one lone chance in a quiet spell is no storm, sustained pressure over a quarter of an hour is"
@@ -600,124 +817,6 @@ module ManagerBrainTests =
                   bluntWorld.Away.Memory.[1].Yellows <- 1
                   Expect.isEmpty (substitutions (step blunt bluntWorld [])) "a coach who reads poorly leaves him on")
 
-              testCase "a line caught out drops by metres, once, and says so" (fun _ ->
-                  let ctx = contextWith (profile 0.8f 0.5f 0.2f) ManagerProfile.human
-                  let world = worldAt ctx (minuteTick 30) 0 0
-
-                  world.Away.Tactics <-
-                      { world.Away.Tactics with
-                          DefensiveLine = 50.0f }
-
-                  world.Away.Emergent.Diagnosis <- ExposedBehindLine
-                  let events = step ctx world []
-                  Expect.equal (shiftsOf ClubSide.Away events) [ ManagerShift.DropOff ] "the viewer is told"
-
-                  Expect.floatClose
-                      Accuracy.medium
-                      (float world.Away.Tactics.DefensiveLine)
-                      (50.0 - cfg.DefendLineShift)
-                      "a few metres back, not to his own goal line"
-
-                  goTo world 45
-                  let again = step ctx world []
-                  Expect.isEmpty (shiftsOf ClubSide.Away again) "the same trouble is not corrected twice"
-
-                  Expect.floatClose
-                      Accuracy.medium
-                      (float world.Away.Tactics.DefensiveLine)
-                      (50.0 - cfg.DefendLineShift)
-                      "and the line does not creep")
-
-              testCase "a coach who reads poorly does not see what is hurting him" (fun _ ->
-                  let ctx = contextWith (profile 0.2f 0.5f 0.2f) ManagerProfile.human
-                  let world = worldAt ctx (minuteTick 30) 0 0
-                  world.Away.Emergent.Diagnosis <- ExposedBehindLine
-                  Expect.isEmpty (shiftsOf ClubSide.Away (step ctx world [])) "nothing changes")
-
-              testCase "each change of the user's plan gets its own answer, after a delay his reading sets" (fun _ ->
-                  // Minute and shift of the rival's first answer to a change the user makes on minute 20.
-                  let answered reading (change: TacticsConfig -> TacticsConfig) =
-                      let ctx = contextWith (profile reading 0.5f 0.0f) ManagerProfile.human
-                      let world = worldAt ctx (minuteTick 18) 0 0
-
-                      world.Home.Tactics <-
-                          { world.Home.Tactics with
-                              DefensiveLine = 40.0f
-                              PressIntensity = 0.5f
-                              Directness = 0.5f
-                              Mentality = 0.5f }
-
-                      step ctx world [] |> ignore
-
-                      [ 19..40 ]
-                      |> List.tryPick (fun minute ->
-                          if minute = 20 then
-                              world.Home.Tactics <- change world.Home.Tactics
-
-                          goTo world minute
-
-                          step ctx world []
-                          |> shiftsOf ClubSide.Away
-                          |> List.tryHead
-                          |> Option.map (fun shift -> minute - 20, shift))
-
-                  let sharp = int cfg.AnswerMinutesSharp
-
-                  for name, change, expected in
-                      [ "higher line", (fun t -> { t with DefensiveLine = 50.0f }), ManagerShift.AttackBehind
-                        "harder press", (fun t -> { t with PressIntensity = 0.75f }), ManagerShift.PlayOverPress
-                        "deeper block", (fun t -> { t with DefensiveLine = 30.0f }), ManagerShift.OpenBlock
-                        "longer balls", (fun t -> { t with Directness = 0.75f }), ManagerShift.GuardDepth ] do
-                      Expect.equal (answered 1.0f change) (Some(sharp, expected)) $"a sharp coach answers the {name}"
-
-                  Expect.isNone (answered 1.0f id) "the same match without the user's change has no answer"
-
-                  match answered 0.5f (fun t -> { t with DefensiveLine = 60.0f }) with
-                  | Some(delay, _) -> Expect.isGreaterThan delay sharp "an average coach takes longer"
-                  | None -> failtest "an average coach still notices two levels of line")
-
-              testCase "the worse he reads the game, the more often he answers something else" (fun _ ->
-                  let seen = (TestBuilders.minimalWorld ()).Home.Tactics
-
-                  let now =
-                      { seen with
-                          PressIntensity = seen.PressIntensity + 0.25f }
-
-                  let wrong reading =
-                      let mutable rng = Rng.ofSeed 5UL
-                      let mutable misses = 0
-
-                      for _ in 1..400 do
-                          let draw () =
-                              let struct (n, next) = Rng.normal 0.0 1.0 rng
-                              rng <- next
-                              n
-
-                          let noise = struct (draw (), draw (), draw (), draw ())
-
-                          if
-                              ManagerBrain.readOpponent cfg (profile reading 0.5f 0.5f) seen now noise
-                              <> ValueSome OpponentChange.PressedHarder
-                          then
-                              misses <- misses + 1
-
-                      misses
-
-                  Expect.equal (wrong 1.0f) 0 "a perfect reader never misses"
-                  Expect.isGreaterThan (wrong 0.1f) (wrong 0.8f) "a poor one misses more than a good one"
-                  Expect.isLessThan (wrong 0.1f) 300 "but he is still guided by what he sees")
-
-              testCase "a coach chasing the game does not stop to answer a change" (fun _ ->
-                  let losing =
-                      { read 70 -1 with
-                          Current = ValueSome ManagerShift.ChaseGame
-                          Opponent = ValueSome OpponentChange.PressedHarder }
-
-                  Expect.equal
-                      (ManagerBrain.decide cfg (profile 1.0f 0.5f 0.5f) losing 0.0)
-                      ValueNone
-                      "the score comes first")
-
               testCase "a shift is part of the event record and has its own kind" (fun _ ->
                   let ev: MatchEvent =
                       { Tick = 5<subtick>
@@ -733,22 +832,14 @@ module ManagerBrainTests =
                         ManagerShift.WeatherStorm
                         ManagerShift.TakeInitiative
                         ManagerShift.BackToPlan
-                        ManagerShift.RedCardReshape
-                        ManagerShift.DropOff
-                        ManagerShift.GoLong
-                        ManagerShift.GuardFlanks
-                        ManagerShift.StretchPlay
-                        ManagerShift.AttackBehind
-                        ManagerShift.PlayOverPress
-                        ManagerShift.OpenBlock
-                        ManagerShift.GuardDepth ]
+                        ManagerShift.RedCardReshape ]
                       |> List.map (fun shift ->
                           MatchEvent.id
                               { ev with
                                   Data = EventData.ManagerShift(ClubSide.Away, shift) })
                       |> List.distinct
 
-                  Expect.hasLength ids 15 "every shift hashes differently, so none is lost as a duplicate")
+                  Expect.hasLength ids 7 "every shift hashes differently, so none is lost as a duplicate")
 
               testCase "the schedule wakes the manager on goals, red cards and the break" (fun _ ->
                   let manager = Scheduler.systems |> List.find (fun s -> s.Name = "ManagerSystem")
@@ -851,9 +942,9 @@ module ManagerBrainTests =
                       Expect.isTrue changed "for at least one seed the autonomous coach's shifts alter the hash")
 
               testCase
-                  "an autonomous side that is losing pairs every instruction with a shift, the commanded side never gets one"
+                  "an autonomous side that is losing pairs every instruction with its reason, the commanded side never gets one"
                   (fun _ ->
-                      let mutable shifts = 0
+                      let mutable reasons = 0
 
                       for seed in 1UL .. 3UL do
                           let outcome = runWith Scheduler.systems strongHome seed
@@ -863,19 +954,21 @@ module ManagerBrainTests =
                               |> List.choose (fun ev ->
                                   match ev.Data with
                                   | EventData.TeamInstruction s when kind = 0 && s = side -> Some ev.Tick
-                                  | EventData.ManagerShift(s, _) when kind = 1 && s = side -> Some ev.Tick
+                                  // An answer to the opponent is a reason too, since the coach gives both.
+                                  | EventData.ManagerShift(s, _)
+                                  | EventData.ManagerAnswer(s, _, _) when kind = 1 && s = side -> Some ev.Tick
                                   | _ -> None)
 
                           Expect.equal
                               (at 0 ClubSide.Away)
                               (at 1 ClubSide.Away)
-                              $"seed {seed}: each instruction has its shift at the same tick"
+                              $"seed {seed}: each instruction has its reason at the same tick"
 
                           Expect.isEmpty
                               (at 0 ClubSide.Home)
                               "the commanded side received no instruction it did not give"
 
-                          Expect.isEmpty (at 1 ClubSide.Home) "and no shift"
-                          shifts <- shifts + (at 1 ClubSide.Away).Length
+                          Expect.isEmpty (at 1 ClubSide.Home) "and no reason"
+                          reasons <- reasons + (at 1 ClubSide.Away).Length
 
-                      Expect.isGreaterThan shifts 0 "the autonomous coach did change his plan somewhere in the corpus") ]
+                      Expect.isGreaterThan reasons 0 "the autonomous coach did change his plan somewhere in the corpus") ]

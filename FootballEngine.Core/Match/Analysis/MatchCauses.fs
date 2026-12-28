@@ -6,6 +6,9 @@ open FootballEngine
 type MatchCause =
     /// `player` of `side` was reported exhausted at `tiredAt`, stayed on, and `side` then conceded `conceded`.
     | TiredAndKept of side: ClubSide * player: PlayerId * tiredAt: int<subtick> * conceded: int
+    /// `player` of `side` was dribbled past again and again (reported at `beatenAt`), stayed on, and `side` then
+    /// conceded `conceded`.
+    | BeatenAndKept of side: ClubSide * player: PlayerId * beatenAt: int<subtick> * conceded: int
     /// `side` scored `goals` from chances worth `xG` in total.
     | Finishing of side: ClubSide * goals: int * xG: float
     /// `side` hit the woodwork `count` times.
@@ -16,6 +19,8 @@ type MatchCause =
     | ManDown of side: ClubSide * player: PlayerId * conceded: int
     /// The manager of `side` changed the plan (`shift`) and `side` scored `goals` afterwards.
     | PlanChange of side: ClubSide * shift: ManagerShift * goals: int
+    /// The manager of `side` answered what he saw (`answer`, going after `target`) and `side` scored `goals` afterwards.
+    | RivalRead of side: ClubSide * answer: ManagerAnswer * target: PlayerId option * goals: int
     /// `player` came off the bench for `side` and scored `goals` and assisted `assists`.
     | SubstituteDecided of side: ClubSide * player: PlayerId * goals: int * assists: int
     /// `side` scored `goals` from crosses swung in from the same wing.
@@ -100,21 +105,38 @@ module MatchCauses =
             | EventData.RedCardIssued sent when sent = player -> Some e.Tick
             | _ -> None)
 
-    let private tired (record: Record) =
+    /// The first report about each player that left him on the pitch while his side conceded.
+    let private keptOn (record: Record) report cause =
         record.Events
-        |> List.choose (fun e ->
-            match e.Data with
-            | EventData.ConditionCritical(side, player, _) -> Some(e.Tick, side, player)
-            | _ -> None)
+        |> List.choose (fun e -> report e.Data |> Option.map (fun (side, player) -> e.Tick, side, player))
         |> List.distinctBy (fun (_, _, player) -> player)
-        |> List.choose (fun (tiredAt, side, player) ->
-            match conceded record side tiredAt (leftAt record player) with
+        |> List.choose (fun (since, side, player) ->
+            match conceded record side since (leftAt record player) with
             | [] -> None
             | goals ->
                 Some
-                    { Cause = TiredAndKept(side, player, tiredAt, goals.Length)
+                    { Cause = cause (side, player, since, goals.Length)
                       Weight = contributoryWeight * float goals.Length
                       At = goals.Head.Tick })
+
+    let private exhausted =
+        function
+        | EventData.ConditionCritical(side, player, _) -> Some(side, player)
+        | _ -> None
+
+    let private tired (record: Record) = keptOn record exhausted TiredAndKept
+
+    let private beaten (record: Record) =
+        // Exhaustion is the reason behind being beaten, so a man reported for both is told once, by the reason.
+        let spent =
+            record.Events |> List.choose (fun e -> exhausted e.Data |> Option.map snd)
+
+        keptOn
+            record
+            (function
+            | EventData.DefenderBeaten(side, player, _) when not (List.contains player spent) -> Some(side, player)
+            | _ -> None)
+            BeatenAndKept
 
     let private finishing (record: Record) =
         // The report decides whose shot each one was, so a goal off a defender counts for the side that scored it.
@@ -245,11 +267,14 @@ module MatchCauses =
             record.Events
             |> List.choose (fun e ->
                 match e.Data with
-                | EventData.ManagerShift(side, shift) -> Some(e.Tick, side, shift)
+                | EventData.ManagerShift(side, shift) ->
+                    Some(e.Tick, side, (fun goals -> PlanChange(side, shift, goals)))
+                | EventData.ManagerAnswer(side, answer, target) ->
+                    Some(e.Tick, side, (fun goals -> RivalRead(side, answer, target, goals)))
                 | _ -> None)
 
         shifts
-        |> List.choose (fun (tick, side, shift) ->
+        |> List.choose (fun (tick, side, cause) ->
             // A later change of the same side takes the credit for what follows it.
             let until =
                 shifts
@@ -262,7 +287,7 @@ module MatchCauses =
             | [] -> None
             | goals ->
                 Some
-                    { Cause = PlanChange(side, shift, goals.Length)
+                    { Cause = cause goals.Length
                       Weight = contributoryWeight * float goals.Length
                       At = goals.Head.Tick })
 
@@ -339,6 +364,7 @@ module MatchCauses =
                     | _ -> None) }
 
         [ tired
+          beaten
           finishing
           woodwork
           setPieces

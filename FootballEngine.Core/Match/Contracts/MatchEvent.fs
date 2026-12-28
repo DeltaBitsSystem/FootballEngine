@@ -1,6 +1,7 @@
 namespace FootballEngine.Core.Match
 
 open FootballEngine
+open FootballEngine.Domain
 
 /// Bit i = EventKind i occurred this tick. Scheduler matches flags in O(1).
 [<Struct>]
@@ -89,18 +90,32 @@ type ManagerShift =
     | TakeInitiative
     | BackToPlan
     | RedCardReshape
-    /// He saw what was hurting his side and corrected it: shots behind a high line, passes cut out in build-up,
-    /// crosses from one flank, no chances of his own.
-    | DropOff
-    | GoLong
-    | GuardFlanks
-    | StretchPlay
-    /// He saw the other side change its plan and answered it: a higher line, a harder press, a deeper block, longer
-    /// balls.
-    | AttackBehind
-    | PlayOverPress
-    | OpenBlock
-    | GuardDepth
+
+/// What a rival coach saw on the pitch and answered. Each one names something anybody watching could have seen.
+[<RequireQualifiedAccess>]
+type ManagerAnswer =
+    /// A wide defender is spent: play goes to his flank.
+    | AttackTiredDefender
+    /// A wide defender keeps losing his duels: play goes to his flank.
+    | AttackBeatenDefender
+    /// The other side moved its line up: balls in behind it.
+    | OverTheTop
+    /// The other side dropped its line: a wide, patient attack.
+    | StretchDeepBlock
+    /// Chances keep coming in behind his own high line: it drops.
+    | DropLine
+    /// His side cannot play through the press: longer and quicker.
+    | GoLonger
+    /// Crosses keep coming from one flank: narrower, and harder on the ball.
+    | ShieldFlank
+    /// His side has the ball and no shots: more men forward.
+    | CommitForward
+
+/// The set piece a manager chose, as one side carries it out.
+[<RequireQualifiedAccess>]
+type RoutineCall =
+    | Attack of AttackingRoutine
+    | Defend of DefendingRoutine
 
 /// How a side moves while the ball is dead: standing for a review, ambling to waste time, walking, or jogging
 /// because it is behind and short of time.
@@ -162,11 +177,16 @@ type EventKind =
     | KeeperDive
     | BlockLunge
     | ManagerShift
+    | ManagerAnswer
     | PenaltyAppealDenied
     | AerialDuel
     | PlayerDown
     | PlayClock
     | StoppageRoam
+    | Misread
+    | DefenderBeaten
+    | OrderCarriedOut
+    | RoutineCalled
 
 module EventFlags =
 
@@ -229,6 +249,11 @@ module EventFlags =
             | EventKind.PlayClock -> 51
             | EventKind.BlockLunge -> 52
             | EventKind.StoppageRoam -> 53
+            | EventKind.Misread -> 54
+            | EventKind.DefenderBeaten -> 55
+            | EventKind.ManagerAnswer -> 56
+            | EventKind.OrderCarriedOut -> 57
+            | EventKind.RoutineCalled -> 58
 
         { Bits = 1UL <<< bit }
 
@@ -260,6 +285,9 @@ type EventData =
     | TeamInstruction of ClubSide
     /// A rival manager changed the plan on his own initiative; always paired with the TeamInstruction it caused.
     | ManagerShift of side: ClubSide * shift: ManagerShift
+    /// The coach of `side` answered what he saw; `target` is the opponent he goes after, when he goes after one.
+    /// Always paired with the TeamInstruction it caused.
+    | ManagerAnswer of side: ClubSide * answer: ManagerAnswer * target: PlayerId option
     | FootContact of
         player: PlayerId *
         foot: ContactFoot *
@@ -323,6 +351,14 @@ type EventData =
     | KickOff of side: ClubSide
     | HalfTime
     | FullTime
+    /// `player` of `side` played a pass through `opponent`, who stood `gap` metres from where the passer believed him.
+    | Misread of side: ClubSide * player: PlayerId * opponent: PlayerId * gap: float<meter>
+    /// `side` carried out an order about `rival`: his marker was with him, or the press went for him, as he got the ball.
+    | OrderCarriedOut of side: ClubSide * rival: PlayerId * order: OppositionOrder
+    /// `side` lines up for a set piece the way its manager chose.
+    | RoutineCalled of restart: RestartId * side: ClubSide * call: RoutineCall
+    /// `player` of `side` has now been dribbled past `times` times; emitted every Intelligence.BeatenSignalTimes.
+    | DefenderBeaten of side: ClubSide * player: PlayerId * times: int
     /// A player's condition fell below the fatigue signal; emitted once per player, `condition` in percent.
     | ConditionCritical of side: ClubSide * player: PlayerId * condition: int
     | RedCardIssued of player: PlayerId
@@ -438,6 +474,11 @@ module MatchEvent =
 
         fnv h tag
 
+    let private hashPlayerVOption (h: uint64) (p: PlayerId voption) =
+        match p with
+        | ValueNone -> fnv h 0UL
+        | ValueSome player -> hashPlayer (fnv h 1UL) player
+
     let private hashContactControl (h: uint64) (control: ContactControlSnapshot) =
         let tag =
             match control.Kind with
@@ -451,31 +492,31 @@ module MatchEvent =
 
         let h =
             match control.Side with
-            | None -> fnv h 0UL
-            | Some side -> hashSide (fnv h 1UL) side
+            | ValueNone -> fnv h 0UL
+            | ValueSome side -> hashSide (fnv h 1UL) side
 
-        hashPlayerOption h control.Player
+        hashPlayerVOption h control.Player
 
     let private hashContact (h: uint64) (contact: ContactRecord) =
         let h = fnv h (ContactId.value contact.Id)
         let h = hashPlayer h contact.Actor
         let h = fnv h (uint64 (uint32 contact.ActorGeneration))
-        let h = hashPlayerOption h contact.Other
+        let h = hashPlayerVOption h contact.Other
 
         let h =
             match contact.OtherGeneration with
-            | None -> fnv h 0UL
-            | Some generation -> fnv (fnv h 1UL) (uint64 (uint32 generation))
+            | ValueNone -> fnv h 0UL
+            | ValueSome generation -> fnv (fnv h 1UL) (uint64 (uint32 generation))
 
         let h =
             match contact.Action with
-            | None -> fnv h 0UL
-            | Some action -> fnv (fnv h 1UL) (ActionId.value action)
+            | ValueNone -> fnv h 0UL
+            | ValueSome action -> fnv (fnv h 1UL) (ActionId.value action)
 
         let h =
             match contact.ActionKind with
-            | None -> fnv h 0UL
-            | Some kind ->
+            | ValueNone -> fnv h 0UL
+            | ValueSome kind ->
                 let tag =
                     match kind with
                     | ContactActionKind.ContactContain -> 0UL
@@ -514,8 +555,8 @@ module MatchEvent =
 
         let h =
             match contact.BallTouchOrder with
-            | None -> fnv h 0UL
-            | Some order -> fnv (fnv h 1UL) (uint64 (uint32 order))
+            | ValueNone -> fnv h 0UL
+            | ValueSome order -> fnv (fnv h 1UL) (uint64 (uint32 order))
 
         hashContactControl (hashContactControl h contact.ControlBefore) contact.ControlAfter
 
@@ -570,16 +611,25 @@ module MatchEvent =
                 | ManagerShift.TakeInitiative -> 4UL
                 | ManagerShift.BackToPlan -> 5UL
                 | ManagerShift.RedCardReshape -> 6UL
-                | ManagerShift.DropOff -> 7UL
-                | ManagerShift.GoLong -> 8UL
-                | ManagerShift.GuardFlanks -> 9UL
-                | ManagerShift.StretchPlay -> 10UL
-                | ManagerShift.AttackBehind -> 11UL
-                | ManagerShift.PlayOverPress -> 12UL
-                | ManagerShift.OpenBlock -> 13UL
-                | ManagerShift.GuardDepth -> 14UL
 
             fnv (hashSide (fnv h 52UL) side) tag
+        | EventData.ManagerAnswer(side, answer, target) ->
+            let tag =
+                match answer with
+                | ManagerAnswer.AttackTiredDefender -> 0UL
+                | ManagerAnswer.AttackBeatenDefender -> 1UL
+                | ManagerAnswer.OverTheTop -> 2UL
+                | ManagerAnswer.StretchDeepBlock -> 3UL
+                | ManagerAnswer.DropLine -> 4UL
+                | ManagerAnswer.GoLonger -> 5UL
+                | ManagerAnswer.ShieldFlank -> 6UL
+                | ManagerAnswer.CommitForward -> 7UL
+
+            let h = fnv (hashSide (fnv h 62UL) side) tag
+
+            match target with
+            | Some player -> hashPlayer h player
+            | None -> h
         | EventData.DefensiveTransition(side, episode, change) ->
             let h = fnv (hashSide (fnv h 46UL) side) (EventId.value episode)
 
@@ -745,6 +795,30 @@ module MatchEvent =
         | EventData.FullTime -> fnv h 19UL
         | EventData.ConditionCritical(side, player, condition) ->
             fnv (hashPlayer (hashSide (fnv h 20UL) side) player) (uint64 (uint32 condition))
+        | EventData.Misread(side, player, opponent, gap) ->
+            hashFloat (hashPlayer (hashPlayer (hashSide (fnv h 60UL) side) player) opponent) gap
+        | EventData.DefenderBeaten(side, player, times) ->
+            fnv (hashPlayer (hashSide (fnv h 61UL) side) player) (uint64 (uint32 times))
+        | EventData.OrderCarriedOut(side, rival, order) ->
+            let tag =
+                match order with
+                | OppositionOrder.TightMark -> 0UL
+                | OppositionOrder.PressHard -> 1UL
+
+            fnv (hashPlayer (hashSide (fnv h 63UL) side) rival) tag
+        | EventData.RoutineCalled(restart, side, call) ->
+            let tag =
+                match call with
+                | RoutineCall.Attack AttackingRoutine.Mixed -> 0UL
+                | RoutineCall.Attack AttackingRoutine.NearPost -> 1UL
+                | RoutineCall.Attack AttackingRoutine.FarPost -> 2UL
+                | RoutineCall.Attack AttackingRoutine.Short -> 3UL
+                | RoutineCall.Defend DefendingRoutine.Mixed -> 4UL
+                | RoutineCall.Defend DefendingRoutine.Zonal -> 5UL
+                | RoutineCall.Defend DefendingRoutine.ManToMan -> 6UL
+                | RoutineCall.Defend DefendingRoutine.StayForward -> 7UL
+
+            fnv (hashSide (fnv (fnv h 64UL) (RestartId.value restart)) side) tag
         | EventData.RedCardIssued player -> hashPlayer (fnv h 21UL) player
         | EventData.ShootoutGoal side -> hashSide (fnv h 22UL) side
         | EventData.Offside player -> hashPlayer (fnv h 23UL) player
@@ -785,6 +859,7 @@ module MatchEvent =
         | EventData.CollectiveAttack _ -> EventKind.CollectiveAttack
         | EventData.TeamInstruction _ -> EventKind.TeamInstruction
         | EventData.ManagerShift _ -> EventKind.ManagerShift
+        | EventData.ManagerAnswer _ -> EventKind.ManagerAnswer
         | EventData.DefensiveTransition _ -> EventKind.DefensiveTransition
         | EventData.Possession _ -> EventKind.PossessionGained
         | EventData.Pass _ -> EventKind.PassLaunched
@@ -826,6 +901,10 @@ module MatchEvent =
         | EventData.HalfTime -> EventKind.HalfTime
         | EventData.FullTime -> EventKind.FullTime
         | EventData.ConditionCritical _ -> EventKind.ConditionCritical
+        | EventData.Misread _ -> EventKind.Misread
+        | EventData.DefenderBeaten _ -> EventKind.DefenderBeaten
+        | EventData.OrderCarriedOut _ -> EventKind.OrderCarriedOut
+        | EventData.RoutineCalled _ -> EventKind.RoutineCalled
         | EventData.RedCardIssued _ -> EventKind.RedCard
         | EventData.ShootoutGoal _ -> EventKind.ShootoutGoal
         | EventData.Offside _ -> EventKind.Offside
@@ -883,6 +962,10 @@ module MatchEvent =
             sprintf "Collective attack %A #%d: %A" side episode change
         | EventData.TeamInstruction side -> sprintf "Effective team instruction: %A" side
         | EventData.ManagerShift(side, shift) -> sprintf "Manager shift %A: %A" side shift
+        | EventData.ManagerAnswer(side, answer, target) -> sprintf "Manager answer %A: %A at %A" side answer target
+        | EventData.OrderCarriedOut(side, rival, order) -> sprintf "%A carries out %A on %A" side order rival
+        | EventData.RoutineCalled(_, side, call) -> sprintf "%A calls %A" side call
+        | EventData.DefenderBeaten(side, player, times) -> sprintf "%A of %A beaten %d times" player side times
         | EventData.DefensiveTransition(side, _, change) -> sprintf "Defensive transition %A: %A" side change
         | EventData.Possession(side, _) -> sprintf "Possession: %A" side
         | EventData.Pass(_, _, distance, _, completed, _, _, _, _) ->
@@ -934,6 +1017,7 @@ module MatchEvent =
         | EventData.HalfTime -> "Half time"
         | EventData.FullTime -> "Full time"
         | EventData.ConditionCritical(_, _, condition) -> sprintf "Condition critical %d" condition
+        | EventData.Misread(_, player, opponent, gap) -> sprintf "%A misread %A by %.1fm" player opponent (float gap)
         | EventData.RedCardIssued _ -> "Red card issued"
         | EventData.ShootoutGoal side -> sprintf "Shootout goal: %A" side
         | EventData.Offside _ -> "Offside"

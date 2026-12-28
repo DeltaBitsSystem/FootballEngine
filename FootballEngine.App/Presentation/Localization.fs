@@ -332,6 +332,30 @@ type TranslationKey =
     | MovementFixedDesc
     | MovementFree
     | MovementFreeDesc
+    | TacticsSetPieceAttack
+    | TacticsSetPieceDefence
+    | AttackMixed
+    | AttackMixedDesc
+    | AttackNearPost
+    | AttackNearPostDesc
+    | AttackFarPost
+    | AttackFarPostDesc
+    | AttackShort
+    | AttackShortDesc
+    | DefendMixed
+    | DefendMixedDesc
+    | DefendZonal
+    | DefendZonalDesc
+    | DefendManToMan
+    | DefendManToManDesc
+    | DefendStayForward
+    | DefendStayForwardDesc
+    | TacticsOpposition
+    | TacticsOppositionHint
+    | TacticsOppositionNone
+    | OrderTightMark
+    | OrderPressHard
+    | OrderNone
     | PlaybookProtectLead
     | PlaybookProtectLeadSummary
     | PlaybookProtectLeadEffects
@@ -613,6 +637,23 @@ type TranslationKey =
     | CausePlanChange
     | CauseSubstitute
     | CauseWing
+    | CauseBeaten
+    | CauseRivalRead
+    | AnswerAttackTiredDefender
+    | AnswerAttackBeatenDefender
+    | AnswerOverTheTop
+    | AnswerStretchDeepBlock
+    | AnswerDropLine
+    | AnswerGoLonger
+    | AnswerShieldFlank
+    | AnswerCommitForward
+    | AdviceTired
+    | AdviceBeaten
+    | AdviceWasteful
+    | AdviceSetPieces
+    | AdviceManDown
+    | AdviceRivalPlan
+    | AdviceWing
     | CauseGoalsOne
     | CauseGoalsMany
     | CauseShotsOne
@@ -626,14 +667,6 @@ type TranslationKey =
     | ShiftTakeInitiative
     | ShiftBackToPlan
     | ShiftRedCardReshape
-    | ShiftDropOff
-    | ShiftGoLong
-    | ShiftGuardFlanks
-    | ShiftStretchPlay
-    | ShiftAttackBehind
-    | ShiftPlayOverPress
-    | ShiftOpenBlock
-    | ShiftGuardDepth
     | MarkReviewed
     | MarkReviewedHint
     | InboxAll
@@ -718,6 +751,13 @@ type TranslationKey =
     | MatchStatusPaused
     | MatchStatusDecision
     | MatchStatusHalfTime
+    | MatchPeriodFirst
+    | MatchPeriodSecond
+    | MatchPeriodBreak
+    | MatchPeriodExtraFirst
+    | MatchPeriodExtraSecond
+    | MatchPeriodShootout
+    | MatchPeriodOver
     | MatchStatusFullTime
     | MatchStatusFailed
     | MatchKeyMoment
@@ -726,6 +766,25 @@ type TranslationKey =
     | MatchKeyOurRed
     | MatchKeyRivalRed
     | MatchKeyTiring
+    | MatchKeyBeaten
+    | MatchAdviceTiring
+    | MatchAdviceBeaten
+    | MatchAnswerAttackTiredDefender
+    | MatchAnswerAttackBeatenDefender
+    | MatchAnswerOverTheTop
+    | MatchAnswerStretchDeepBlock
+    | MatchAnswerDropLine
+    | MatchAnswerGoLonger
+    | MatchAnswerShieldFlank
+    | MatchAnswerCommitForward
+    | MatchAnswerAdviceAttackTiredDefender
+    | MatchAnswerAdviceAttackBeatenDefender
+    | MatchAnswerAdviceOverTheTop
+    | MatchAnswerAdviceStretchDeepBlock
+    | MatchAnswerAdviceDropLine
+    | MatchAnswerAdviceGoLonger
+    | MatchAnswerAdviceShieldFlank
+    | MatchAnswerAdviceCommitForward
     | MatchKeyRivalApproach
     | MatchKeyRivalSub
     | MatchShiftChaseGame
@@ -735,14 +794,6 @@ type TranslationKey =
     | MatchShiftTakeInitiative
     | MatchShiftBackToPlan
     | MatchShiftRedCardReshape
-    | MatchShiftDropOff
-    | MatchShiftGoLong
-    | MatchShiftGuardFlanks
-    | MatchShiftStretchPlay
-    | MatchShiftAttackBehind
-    | MatchShiftPlayOverPress
-    | MatchShiftOpenBlock
-    | MatchShiftGuardDepth
     | MatchCommentary
     | MatchCommentaryEmpty
     | MatchCorners
@@ -1729,6 +1780,50 @@ module Localization =
           TranslationKey.MovementFreeDesc,
           "Los jugadores se mueven hacia la pelota para dar opciones.",
           "Players move toward the ball to offer options."
+          TranslationKey.TacticsSetPieceAttack, "Córners y faltas a favor", "Attacking corners and free kicks"
+          TranslationKey.TacticsSetPieceDefence, "Córners y faltas en contra", "Defending corners and free kicks"
+          TranslationKey.AttackMixed, "Variado", "Mixed"
+          TranslationKey.AttackMixedDesc,
+          "El mejor cabeceador ataca el punto de penalti; de vez en cuando, un córner en corto.",
+          "Your best header attacks the penalty spot, with a short corner now and then."
+          TranslationKey.AttackNearPost, "Primer palo", "Near post"
+          TranslationKey.AttackNearPostDesc,
+          "El centro y el mejor cabeceador van al primer palo: llega antes, con menos ángulo.",
+          "The ball and your best header go to the near post: quicker to arrive, tighter angle."
+          TranslationKey.AttackFarPost, "Segundo palo", "Far post"
+          TranslationKey.AttackFarPostDesc,
+          "El centro y el mejor cabeceador van al segundo palo: más tiempo de vuelo para todos.",
+          "The ball and your best header go to the far post: a longer flight for everybody."
+          TranslationKey.AttackShort, "En corto", "Short"
+          TranslationKey.AttackShortDesc,
+          "Se juega en corto y el ataque vuelve a empezar: conserva el balón, pierde el remate directo.",
+          "Played short to start the attack again: keeps the ball, gives up the direct header."
+          TranslationKey.DefendMixed, "Mixta", "Mixed"
+          TranslationKey.DefendMixedDesc,
+          "Tres hombres guardan el área pequeña y el resto marca a los que llegan.",
+          "Three men hold the six-yard box and the rest mark the runners."
+          TranslationKey.DefendZonal, "En zona", "Zonal"
+          TranslationKey.DefendZonalDesc,
+          "Casi todos guardan el área pequeña: protege la portería, deja correr a los rematadores.",
+          "Nearly everyone holds the six-yard box: guards the goal, lets the runners come."
+          TranslationKey.DefendManToMan, "Al hombre", "Man-to-man"
+          TranslationKey.DefendManToManDesc,
+          "Cada uno sigue a un rival, también en la frontal: nadie llega libre, queda menos gente en la zona.",
+          "Each man follows a rival, on the edge too: no free runners, fewer men in the zone."
+          TranslationKey.DefendStayForward, "Dos arriba", "Two up"
+          TranslationKey.DefendStayForwardDesc,
+          "Dos delanteros esperan la contra: más peligro al robar, un hombre menos en el área.",
+          "Two forwards wait for the counter: more threat when you win it, one man fewer in the box."
+          TranslationKey.TacticsOpposition, "Órdenes sobre rivales", "Opposition instructions"
+          TranslationKey.TacticsOppositionHint,
+          "Encima: un marcador lo sigue por todo el campo y deja su zona. Presión: el equipo va a por él en cuanto recibe.",
+          "Tight: a marker follows him everywhere and leaves his zone. Press: the team goes at him as soon as he gets the ball."
+          TranslationKey.TacticsOppositionNone,
+          "No hay un próximo rival confirmado.",
+          "There is no confirmed next opponent."
+          TranslationKey.OrderTightMark, "Encima", "Tight"
+          TranslationKey.OrderPressHard, "Presión", "Press"
+          TranslationKey.OrderNone, "Sin orden", "No order"
           TranslationKey.PlaybookProtectLead, "Cerrar el partido", "See the game out"
           TranslationKey.PlaybookProtectLeadSummary,
           "Reduce el espacio concedido cuando el marcador ya favorece al equipo.",
@@ -2135,6 +2230,45 @@ module Localization =
           TranslationKey.CauseWing,
           "{team} marcó {goals} con centros desde la misma banda.",
           "{team} scored {goals} from crosses down the same wing."
+          TranslationKey.CauseBeaten,
+          "{team} dejó en cancha a {player}, superado una y otra vez desde el {minute}, y después recibió {goals}.",
+          "{team} kept {player} on, beaten again and again from {minute}, and conceded {goals} after that."
+          TranslationKey.CauseRivalRead,
+          "{team} supo {answer} y marcó {goals} después.",
+          "{team} chose to {answer} and scored {goals} after."
+          TranslationKey.AnswerAttackTiredDefender,
+          "cargar el juego sobre {name}, que estaba agotado",
+          "send play at {name}, who was exhausted"
+          TranslationKey.AnswerAttackBeatenDefender,
+          "cargar el juego sobre {name}, a quien venían superando",
+          "send play at {name}, who kept being beaten"
+          TranslationKey.AnswerOverTheTop, "buscar la espalda de una línea adelantada", "play in behind a high line"
+          TranslationKey.AnswerStretchDeepBlock, "abrir el campo contra un bloque bajo", "go wide against a deep block"
+          TranslationKey.AnswerDropLine, "retrasar su línea", "drop its line"
+          TranslationKey.AnswerGoLonger, "saltarse la presión con juego largo", "go long over the press"
+          TranslationKey.AnswerShieldFlank, "cerrar la banda por la que sufría", "close the flank it suffered down"
+          TranslationKey.AnswerCommitForward, "sumar gente en ataque", "send more men forward"
+          TranslationKey.AdviceTired,
+          "Cámbialo antes: el rival carga el juego sobre quien no puede más.",
+          "Change him sooner: a rival sends play at the man who is spent."
+          TranslationKey.AdviceBeaten,
+          "Cámbialo antes o baja la línea para darle cobertura.",
+          "Change him sooner, or drop the line to give him cover."
+          TranslationKey.AdviceWasteful,
+          "Entrena la definición o alinea a quien mejor remata.",
+          "Work on finishing, or pick whoever finishes best."
+          TranslationKey.AdviceSetPieces,
+          "Revisa la defensa de la pelota parada en Tácticas.",
+          "Review how you defend set pieces in Tactics."
+          TranslationKey.AdviceManDown,
+          "Saca a tiempo al amonestado y baja la presión.",
+          "Take a booked player off in time and ease the press."
+          TranslationKey.AdviceRivalPlan,
+          "Cuando el rival cambia, responde: ajusta la altura de tu línea o la presión.",
+          "When the rival changes, answer him: adjust your line height or your press."
+          TranslationKey.AdviceWing,
+          "Estrecha esa banda o cambia al lateral que la defiende.",
+          "Close that flank, or change the full back who defends it."
           TranslationKey.CauseGoalsOne, "1 gol", "1 goal"
           TranslationKey.CauseGoalsMany, "{count} goles", "{count} goals"
           TranslationKey.CauseShotsOne, "1 remate", "1 shot"
@@ -2148,16 +2282,6 @@ module Localization =
           TranslationKey.ShiftTakeInitiative, "tomar la iniciativa", "take the initiative"
           TranslationKey.ShiftBackToPlan, "volver al plan", "go back to the plan"
           TranslationKey.ShiftRedCardReshape, "reordenarse tras la roja", "reshape after the red card"
-          TranslationKey.ShiftDropOff,
-          "retrasar la línea para tapar la espalda",
-          "drop the line to cover the space behind"
-          TranslationKey.ShiftGoLong, "saltear la salida con pelota larga", "skip the build-up with long balls"
-          TranslationKey.ShiftGuardFlanks, "cerrar las bandas", "close the flanks"
-          TranslationKey.ShiftStretchPlay, "abrir la cancha y sumar gente arriba", "spread out and commit men forward"
-          TranslationKey.ShiftAttackBehind, "buscar la espalda de la línea adelantada", "go behind the raised line"
-          TranslationKey.ShiftPlayOverPress, "pasar por arriba de la presión", "play over the press"
-          TranslationKey.ShiftOpenBlock, "abrir el bloque bajo", "open up the deep block"
-          TranslationKey.ShiftGuardDepth, "cuidarse de la pelota larga", "guard against the long ball"
           TranslationKey.MarkReviewed, "Marcar como revisado", "Mark reviewed"
           TranslationKey.MarkReviewedHint,
           "Solo marca el mensaje como revisado. No acepta ofertas ni ejecuta decisiones por ti.",
@@ -2266,6 +2390,13 @@ module Localization =
           TranslationKey.MatchStatusPaused, "EN PAUSA", "PAUSED"
           TranslationKey.MatchStatusDecision, "DECISIÓN PENDIENTE", "DECISION REQUIRED"
           TranslationKey.MatchStatusHalfTime, "DESCANSO", "HALF-TIME"
+          TranslationKey.MatchPeriodFirst, "1T", "1H"
+          TranslationKey.MatchPeriodSecond, "2T", "2H"
+          TranslationKey.MatchPeriodBreak, "DESC", "HT"
+          TranslationKey.MatchPeriodExtraFirst, "1TE", "ET1"
+          TranslationKey.MatchPeriodExtraSecond, "2TE", "ET2"
+          TranslationKey.MatchPeriodShootout, "PEN", "PEN"
+          TranslationKey.MatchPeriodOver, "FIN", "FT"
           TranslationKey.MatchStatusFullTime, "FINAL", "FULL-TIME"
           TranslationKey.MatchStatusFailed, "ERROR: {message}", "ERROR: {message}"
           TranslationKey.MatchKeyMoment, "MOMENTO CLAVE", "KEY MOMENT"
@@ -2274,6 +2405,63 @@ module Localization =
           TranslationKey.MatchKeyOurRed, "{name}, expulsado", "{name} is sent off"
           TranslationKey.MatchKeyRivalRed, "{name} (rival), expulsado", "{name} (rival) is sent off"
           TranslationKey.MatchKeyTiring, "{name} está agotado ({condition}%)", "{name} is exhausted ({condition}%)"
+          TranslationKey.MatchKeyBeaten,
+          "A {name} ya lo han superado {times} veces",
+          "{name} has now been beaten {times} times"
+          TranslationKey.MatchAdviceTiring,
+          "Lee y decide peor. Cámbialo antes de que el rival cargue su zona",
+          "He sees and decides worse. Change him before the rival goes at him"
+          TranslationKey.MatchAdviceBeaten,
+          "Cámbialo o baja la línea para darle cobertura",
+          "Change him, or drop the line to give him cover"
+          TranslationKey.MatchAnswerAttackTiredDefender,
+          "El rival carga el juego sobre {name}, que está agotado",
+          "The rival is sending play at {name}, who is exhausted"
+          TranslationKey.MatchAnswerAttackBeatenDefender,
+          "El rival carga el juego sobre {name}: ha visto que lo superan",
+          "The rival is sending play at {name}: they saw him being beaten"
+          TranslationKey.MatchAnswerOverTheTop,
+          "El rival busca la espalda de tu línea adelantada",
+          "The rival is playing in behind your high line"
+          TranslationKey.MatchAnswerStretchDeepBlock,
+          "El rival abre el campo contra tu bloque bajo",
+          "The rival is going wide against your deep block"
+          TranslationKey.MatchAnswerDropLine,
+          "El rival retrasa su línea: le ganabas la espalda",
+          "The rival is dropping their line: you were getting in behind"
+          TranslationKey.MatchAnswerGoLonger,
+          "El rival juega más largo para saltarse tu presión",
+          "The rival is going longer to skip your press"
+          TranslationKey.MatchAnswerShieldFlank,
+          "El rival se cierra: tus centros le hacen daño",
+          "The rival is narrowing up: your crosses are hurting them"
+          TranslationKey.MatchAnswerCommitForward,
+          "El rival suma gente arriba: no te generaba ocasiones",
+          "The rival is sending men forward: they were creating nothing"
+          TranslationKey.MatchAnswerAdviceAttackTiredDefender,
+          "Cámbialo o baja la línea para cubrirlo",
+          "Change him, or drop the line to cover him"
+          TranslationKey.MatchAnswerAdviceAttackBeatenDefender,
+          "Cámbialo o baja la línea para cubrirlo",
+          "Change him, or drop the line to cover him"
+          TranslationKey.MatchAnswerAdviceOverTheTop,
+          "Baja la línea o presiona a quien lanza",
+          "Drop the line, or press whoever plays the pass"
+          TranslationKey.MatchAnswerAdviceStretchDeepBlock,
+          "Ensancha el equipo o sal a contragolpear",
+          "Widen the team, or hit them on the break"
+          TranslationKey.MatchAnswerAdviceDropLine,
+          "Queda menos espacio atrás: toca más en corto",
+          "There is less room behind: play shorter"
+          TranslationKey.MatchAnswerAdviceGoLonger,
+          "Baja la línea y gana los balones largos",
+          "Drop the line and win the long balls"
+          TranslationKey.MatchAnswerAdviceShieldFlank,
+          "Queda sitio en el otro costado: cambia de banda",
+          "There is room on the far side: switch the play"
+          TranslationKey.MatchAnswerAdviceCommitForward,
+          "Deja espacio atrás: sal rápido",
+          "They leave room behind: break quickly"
           TranslationKey.MatchKeyRivalApproach, "El rival cambió su planteamiento", "The rival changed approach"
           TranslationKey.MatchKeyRivalSub, "Cambio del rival: {change}", "Rival substitution: {change}"
           TranslationKey.MatchShiftChaseGame, "El rival sale a buscarlo", "The rival is going for it"
@@ -2289,30 +2477,6 @@ module Localization =
           TranslationKey.MatchShiftRedCardReshape,
           "El rival se reacomoda con uno menos",
           "The rival is reshaping with ten men"
-          TranslationKey.MatchShiftDropOff,
-          "Le estaban ganando la espalda: el rival retrasa la línea",
-          "They were being caught behind: the rival drops the line"
-          TranslationKey.MatchShiftGoLong,
-          "No podía salir jugando: el rival pasa a la pelota larga",
-          "They could not play out: the rival goes long"
-          TranslationKey.MatchShiftGuardFlanks,
-          "Lo lastimaban por la banda: el rival cierra los costados",
-          "They were hurt out wide: the rival closes the flanks"
-          TranslationKey.MatchShiftStretchPlay,
-          "No llegaba al área: el rival abre la cancha y suma gente",
-          "They could not reach the box: the rival spreads out and commits men"
-          TranslationKey.MatchShiftAttackBehind,
-          "Vio que adelantaste la línea: el rival busca la espalda",
-          "They saw you raise the line: the rival goes in behind"
-          TranslationKey.MatchShiftPlayOverPress,
-          "Vio que subiste la presión: el rival la saltea por arriba",
-          "They saw you press harder: the rival plays over it"
-          TranslationKey.MatchShiftOpenBlock,
-          "Vio que te metiste atrás: el rival se abre y va con más gente",
-          "They saw you sit back: the rival spreads out and pushes on"
-          TranslationKey.MatchShiftGuardDepth,
-          "Vio que vas más directo: el rival retrasa la línea",
-          "They saw you go long: the rival drops the line"
           TranslationKey.MatchCommentary, "Relato", "Commentary"
           TranslationKey.MatchCommentaryEmpty,
           "Esperando la primera acción importante.",
@@ -3266,6 +3430,26 @@ module TacticsText =
         | Marking.Zonal -> TranslationKey.MarkingZonalDesc
         | Marking.Mixed -> TranslationKey.MarkingMixedDesc
         | Marking.ManToMan -> TranslationKey.MarkingManToManDesc
+
+    let attackingRoutine (r: AttackingRoutine) =
+        match r with
+        | AttackingRoutine.Mixed -> TranslationKey.AttackMixed, TranslationKey.AttackMixedDesc
+        | AttackingRoutine.NearPost -> TranslationKey.AttackNearPost, TranslationKey.AttackNearPostDesc
+        | AttackingRoutine.FarPost -> TranslationKey.AttackFarPost, TranslationKey.AttackFarPostDesc
+        | AttackingRoutine.Short -> TranslationKey.AttackShort, TranslationKey.AttackShortDesc
+
+    let defendingRoutine (r: DefendingRoutine) =
+        match r with
+        | DefendingRoutine.Mixed -> TranslationKey.DefendMixed, TranslationKey.DefendMixedDesc
+        | DefendingRoutine.Zonal -> TranslationKey.DefendZonal, TranslationKey.DefendZonalDesc
+        | DefendingRoutine.ManToMan -> TranslationKey.DefendManToMan, TranslationKey.DefendManToManDesc
+        | DefendingRoutine.StayForward -> TranslationKey.DefendStayForward, TranslationKey.DefendStayForwardDesc
+
+    let oppositionOrder (order: OppositionOrder option) =
+        match order with
+        | Some OppositionOrder.TightMark -> TranslationKey.OrderTightMark
+        | Some OppositionOrder.PressHard -> TranslationKey.OrderPressHard
+        | None -> TranslationKey.OrderNone
 
     let movement (m: Movement) =
         match m with

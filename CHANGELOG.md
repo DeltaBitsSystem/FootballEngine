@@ -24,6 +24,9 @@ First public snapshot after months of private development.
 * Every screen shows the June a player's contract really ends. They showed the year before.
 * The manager's contract ends. The board offers another in the last spring if it trusts him; otherwise he leaves in July and looks for a job.
 * A national coach has a year of work: monthly reports, clubs that ask him to spare a tired star, players who want their place back and youngsters the country asks for.
+* Rival managers answer what they see during a match: a tired or beaten defender, a line that moved up, a block that dropped. Each answer is an event.
+* Orders on single opponents and routines for corners and free kicks, before and during the match.
+* Players choose with what they remember of the pitch, not with exact positions. A pass played through a man they had misplaced is recorded as a misreading.
 * Clubs appear as knitted scarves in the pattern of their shirt, in the sidebar, before and after a match, and on the front page. What needs an answer shows its last day on a calendar leaf.
 
 ### Changed

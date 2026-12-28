@@ -241,6 +241,25 @@ let tests =
               finally
                   Theme.currentTokens.Value <- oldTokens
                   Localization.setActive oldLocale)
+          testCase "the HUD names the authoritative period in the player's language" (fun _ ->
+              let before = Localization.active ()
+
+              try
+                  for locale, expected in
+                      [ Locale.Es, [ "1T"; "2T"; "DESC"; "1TE" ]
+                        Locale.En, [ "1H"; "2H"; "HT"; "ET1" ] ] do
+                      Localization.setActive locale
+
+                      let shown =
+                          [ MatchPeriod.FirstHalf
+                            MatchPeriod.SecondHalf
+                            MatchPeriod.HalfTimeInterval
+                            MatchPeriod.ExtraTimeFirstHalf ]
+                          |> List.map MatchHudRenderer.periodLabel
+
+                      Expect.equal shown expected $"{locale}"
+              finally
+                  Localization.setActive before)
           testCase "the play reading repaints the whole image while on and on the frame it goes off" (fun _ ->
               use hud = new RetainedMatchHud(600, 400)
               let canvas = RecordingCanvas()

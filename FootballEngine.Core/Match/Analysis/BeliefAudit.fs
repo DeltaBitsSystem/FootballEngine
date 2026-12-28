@@ -392,7 +392,7 @@ module BeliefAudit =
 
                             pass.FirstTouch <-
                                 ValueSome(
-                                    struct (record.ActionKind = Some ContactActionKind.ContactTrap,
+                                    struct (record.ActionKind = ValueSome ContactActionKind.ContactTrap,
                                             speed,
                                             record.SurfaceA)
                                 )
@@ -519,6 +519,9 @@ module BeliefAudit =
                         proposal.DecidedAt >= world.State.Tick - 1<subtick>
                         && seen.Add(struct (side, slot, proposal.DecidedAt))
                     then
+                        // The belief judged is the one he chose with, so it is read in the world he believed in.
+                        let believed = PlayerMentalMap.believedWorld ctx world side slot proposal.DecidedAt
+
                         let x = MatchWorld.posX team.Frame slot
                         let y = MatchWorld.posY team.Frame slot
                         let distance = MatchMath.distanceToGoal side x y
@@ -534,7 +537,7 @@ module BeliefAudit =
                         let draw = (uint32 (int world.State.Tick) * 2654435761u) >>> 8
 
                         if draw % uint32 count = 0u then
-                            let guard = DecisionValue.guardAt world side x y (MatchWorld.heldFor world)
+                            let guard = DecisionValue.guardAt believed side x y (MatchWorld.heldFor world)
 
                             pending[index side][band] <-
                                 struct (count,
@@ -555,17 +558,17 @@ module BeliefAudit =
                             let pparams =
                                 PassIntercept.passParams ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball
 
-                            let line = MatchWorld.offsideLine world side
+                            let line = MatchWorld.offsideLine believed side
 
-                            match PlayerDecision.passDelivery ctx world side slot pparams line target with
-                            | ValueSome(struct (margin, believed, plan)) ->
+                            match PlayerDecision.passDelivery ctx believed side slot pparams line target with
+                            | ValueSome(struct (margin, chance, plan)) ->
                                 let profile = MatchWorld.profileOf ctx side slot
                                 let skill = float profile.Passing
 
                                 passing[profile.Id] <-
                                     { Margin = margin
                                       Passing = skill
-                                      Believed = believed
+                                      Believed = chance
                                       OriginX = float world.State.Ball.Position.X
                                       OriginY = float world.State.Ball.Position.Y
                                       TargetX = float plan.TargetX
@@ -605,7 +608,7 @@ module BeliefAudit =
                         match proposal.Choice with
                         | TakeShot ->
                             let struct (shotDistance, angle, finishing, near, blocked, turn) =
-                                PlayerDecision.shotInputs ctx world side slot
+                                PlayerDecision.shotInputs ctx believed side slot
 
                             deciding[pid] <-
                                 { Distance = shotDistance
@@ -614,11 +617,11 @@ module BeliefAudit =
                                   Near = near
                                   Blocked = blocked
                                   Turn = turn
-                                  Believed = PlayerDecision.xGValue ctx world side slot
+                                  Believed = PlayerDecision.xGValue ctx believed side slot
                                   Result = ShotResult.OffTarget }
                         | ContestDuel ->
                             let struct (dribbling, tackling, opponents, blockers) =
-                                PlayerDecision.carryInputs ctx world side slot
+                                PlayerDecision.carryInputs ctx believed side slot
 
                             carrying[pid] <-
                                 { Sample =

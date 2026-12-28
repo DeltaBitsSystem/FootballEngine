@@ -249,36 +249,34 @@ module CollectiveAndIndividualIntelligenceTests =
                       PlayerDecision.Metronome
                       "high passing/composure/teamwork -> Metronome"
 
-                  // Causal tactical diagnosis: 3 opponent shots against a high defensive line -> ExposedBehindLine.
-                  let world = TestBuilders.minimalWorld ()
+                  // Causal tactical diagnosis: a spell of opponent shots against a high defensive line -> ExposedBehindLine,
+                  // and the same spell of the side's own shots says nothing against its line.
+                  let diagnosisAfter (shooting: World -> TeamWorld) =
+                      let world = TestBuilders.minimalWorld ()
 
-                  world.Home.Tactics <-
-                      { world.Home.Tactics with
-                          DefensiveLine = 48.0f }
+                      world.Home.Tactics <-
+                          { world.Home.Tactics with
+                              DefensiveLine = 50.0f }
 
-                  let tick = 500<subtick>
-                  world.State <- { world.State with Tick = tick }
+                      let tick = 30 * int SimulationClock.minuteSubticks * 1<subtick>
 
-                  for i in 1..3 do
-                      EventWindow.push world.Away.EventWindow (tick - i * 10<subtick>) EventKind.ShotLaunched
+                      world.State <-
+                          { world.State with
+                              Tick = tick
+                              Clock = { world.State.Clock with Tick = tick } }
 
-                  TeamEmergent.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+                      (shooting world).Stats.Shots <- 3
+                      TeamEmergent.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+                      // The away side counts its shots after the home side has read them, so the reading is one look behind.
+                      TeamEmergent.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+                      world.Home.Emergent.Diagnosis
 
                   Expect.equal
-                      world.Home.Emergent.Diagnosis
+                      (diagnosisAfter _.Away)
                       ExposedBehindLine
                       "high line conceding 3 recent shots diagnoses ExposedBehindLine"
 
-                  world.Home.Tactics <-
-                      { world.Home.Tactics with
-                          DefensiveLine = 25.0f }
-
-                  TeamEmergent.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
-
-                  Expect.notEqual
-                      world.Home.Emergent.Diagnosis
-                      ExposedBehindLine
-                      "a deep block that concedes shots gave no space away behind it"
+                  Expect.equal (diagnosisAfter _.Home) NoDiagnosis "its own shots do not expose its line"
 
               testCase
                   "Ideal-observer judgment degradation is near zero for elite decision-makers and rises with lower stats, pressure and fatigue"

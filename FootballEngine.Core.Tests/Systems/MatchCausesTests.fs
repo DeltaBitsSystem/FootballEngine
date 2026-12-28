@@ -116,6 +116,61 @@ module MatchCausesTests =
                            | _ -> false))
                       "the manager fixed it before the goal"
 
+              testCase "a defender beaten again and again explains the goals conceded while he stayed on"
+              <| fun () ->
+                  let beatenAt player =
+                      [ at 100 (EventData.DefenderBeaten(ClubSide.Home, PlayerId player, 8))
+                        at 160 (EventData.DefenderBeaten(ClubSide.Home, PlayerId player, 16)) ]
+
+                  let conceded =
+                      [ yield! goal 50 ClubSide.Away 101 0.4; yield! goal 200 ClubSide.Away 102 0.4 ]
+
+                  Expect.contains
+                      (causes (beatenAt 3 @ conceded))
+                      (BeatenAndKept(ClubSide.Home, PlayerId 3, 100 * second, 1))
+                      "once, from the first report, with the goal that came after it"
+
+                  let named events =
+                      causes events
+                      |> List.exists (function
+                          | BeatenAndKept _ -> true
+                          | _ -> false)
+
+                  Expect.isFalse
+                      (named (
+                          beatenAt 3
+                          @ conceded
+                          @ [ at 170 (EventData.SubstitutionApplied(PlayerId 3, PlayerId 20)) ]
+                      ))
+                      "replaced before the goal, he explains nothing"
+
+                  Expect.isFalse
+                      (named (
+                          beatenAt 3
+                          @ conceded
+                          @ [ at 90 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 60)) ]
+                      ))
+                      "exhausted, he is told by the reason and not twice"
+
+              testCase "a coach's answer takes the goals that follow until his next change"
+              <| fun () ->
+                  let events =
+                      [ at
+                            100
+                            (EventData.ManagerAnswer(ClubSide.Away, ManagerAnswer.AttackTiredDefender, Some(PlayerId 3)))
+                        yield! goal 200 ClubSide.Away 101 0.6
+                        at 300 (EventData.ManagerShift(ClubSide.Away, ManagerShift.ProtectLead))
+                        yield! goal 400 ClubSide.Away 101 0.6 ]
+
+                  let found = causes events
+
+                  Expect.contains
+                      found
+                      (RivalRead(ClubSide.Away, ManagerAnswer.AttackTiredDefender, Some(PlayerId 3), 1))
+                      "the goal between the answer and the shift"
+
+                  Expect.contains found (PlanChange(ClubSide.Away, ManagerShift.ProtectLead, 1)) "the goal after it"
+
               testCase "finishing is named only when goals and xG differ by a goal"
               <| fun () ->
                   let clinical =

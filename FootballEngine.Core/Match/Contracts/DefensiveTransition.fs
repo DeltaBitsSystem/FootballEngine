@@ -34,6 +34,8 @@ type PressTriggerKind =
     | BackPassTrap
     | TouchlineBackToGoal
     | LooseControlTouch
+    /// An opponent the manager wants pressed has the ball.
+    | OrderedPress
 
 type DefensiveTransitionState =
     { mutable Episode: DefensiveEpisode option

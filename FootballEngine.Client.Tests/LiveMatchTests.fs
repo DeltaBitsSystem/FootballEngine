@@ -1357,13 +1357,6 @@ let tests =
               Expect.equal repeated committed "a second confirmation is idempotent"
               Expect.isEmpty secondCommand "a second confirmation emits no effects"
 
-          testCase "the match HUD displays the authoritative half under the score"
-          <| fun _ ->
-              Expect.equal (MatchHudRenderer.periodLabel MatchPeriod.FirstHalf) "1T" "first half"
-              Expect.equal (MatchHudRenderer.periodLabel MatchPeriod.SecondHalf) "2T" "second half"
-              Expect.equal (MatchHudRenderer.periodLabel MatchPeriod.HalfTimeInterval) "DESC" "half-time"
-              Expect.equal (MatchHudRenderer.periodLabel MatchPeriod.ExtraTimeFirstHalf) "1TE" "extra time"
-
           testCase "a seek resets the timeline: old readers see nothing earlier and the next pose starts a seeked epoch"
           <| fun _ ->
               let stream = new MatchPresentationStream(MatchRuntimeId 1UL, policy)

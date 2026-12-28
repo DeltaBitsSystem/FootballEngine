@@ -156,9 +156,9 @@ You can start a career, play several seasons, watch your matches in 3D and repla
 
 | Area | Works | Missing |
 |---|---|---|
-| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners, fouls and offsides |
-| Your control | Pre-match plan, live formation changes, tactical dials, marking, quick playbooks and substitutions | Set piece routines, opposition instructions |
-| Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
+| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Less running and more stoppages, fewer goals and more corners, goals from corners closer to the real rate, defensive styles that hold their own |
+| Your control | Pre-match plan, live formation changes, tactical dials, marking, orders on single opponents, corner and free kick routines, quick playbooks and substitutions | Routines you draw yourself, a hard press on one man that can be felt |
+| Rival managers | Personalities, memory of your recent matches, pre-match plans, live shifts and substitutions, and answers to a tired or beaten defender, a high line or a deep block | Broader in-match tactical repertoire |
 | World | Calendar, cups, national teams you can coach (you choose who is called up), training, youth, an academy you run (its school, who gets a contract, who goes on loan), a transfer market between clubs with loans, release clauses, rival bids and a deadline day, economy, stadium works, board, news and jobs | Borrowing a player from another club |
 | People | Morale, stories, players who remember how you treated them, decisions whose consequences return, and promises | Press conferences, longer conversations, a captain, staff who remember |
 | Viewer | Five cameras, GPU pitch-control and play-reading overlay, stadiums that grow with the club, instanced crowds, LED boards, animated players, night games under floodlights, rain, and match sounds | Goal celebrations, slow motion, club badges, a validated Windows build |

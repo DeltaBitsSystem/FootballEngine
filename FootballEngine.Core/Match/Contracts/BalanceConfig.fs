@@ -671,6 +671,8 @@ type ActionsConfig =
         DecisionSoftmaxTemperature: float
         PerceptionConeAngle: float
         LaneClearBlockRadius: float<meter>
+        /// Condition at which half of what tiredness takes from a player's mind is gone.
+        CognitiveFatigueMidpoint: float
         CognitiveFatigueSteepness: float
         CognitiveFatigueFloor: float
         MemoryPassFailWeight: float
@@ -812,6 +814,13 @@ type SetPieceLayoutConfig =
         CornerZonalDepth: float<meter>
         CornerZonalWidth: float<meter>
         CornerZonalCount: int
+        /// The six-yard line of a side that defends corners zonally, and the runners it still marks.
+        CornerFullZonalWidth: float<meter>
+        CornerFullZonalCount: int
+        CornerFullZonalMarkers: int
+        /// Men left on the six-yard line when the rest mark man to man, and when two forwards wait for the counter.
+        CornerManMarkZonalCount: int
+        CornerStayForwardZonalCount: int
         /// A post guard covers the near post, just inside the six-yard line.
         CornerPostGuardDepth: float<meter>
         CornerPostGuardWidth: float<meter>
@@ -819,8 +828,14 @@ type SetPieceLayoutConfig =
         CornerEdgeGuardDepth: float<meter>
         /// A forward stays high at this depth from the kicking side's goal, ready for the counter.
         CounterDepth: float<meter>
+        /// The forwards who wait when the manager keeps some up, and how far off the centre line they stand.
+        StayForwardCount: int
+        CounterWidth: float<meter>
         /// A marker stands this much goal-side of his runner, so he meets the runner before the ball does.
         MarkerGoalSideDepth: float<meter>
+        /// Share of his runner's pace a marker matches. The runner knows where he is going and the marker answers him, so
+        /// below 1 he trails by a step that grows with the run.
+        MarkerPaceShare: float
         /// Players who stay back against the counter, on the flanks of the kicking side's own half.
         RestDefenceDepth: float<meter>
         RestDefenceWidth: float<meter>
@@ -834,6 +849,9 @@ type SetPieceLayoutConfig =
         CrossLineMargin: float<meter>
         /// Players on a line are spread this far either side of the centre line, about the width of the box.
         DefenceLineSpread: float<meter>
+        /// Where the keeper waits for a crossed free kick: off his line, a little past the middle toward the far post.
+        CrossKeeperDepth: float<meter>
+        CrossKeeperFarPost: float<meter>
         /// A crossed free kick is guarded by this many men on the ball's line to the near post.
         CrossedWallPlayers: int
         /// Attacking runners who start on the line, up to the four zones below.
@@ -1044,6 +1062,10 @@ type TeamConfig =
         EmergentWidthWeight: float
         EmergentChannelEdge: float<meter>
         EmergentChannelSmoothing: float
+        /// Weight of each new look at the back line in LineSeen, and how far from halfway the ball may be for the line to
+        /// be read: near either goal it says where the ball is, not where the team defends.
+        EmergentLineSmoothing: float
+        EmergentLineBallRange: float<meter>
         EmergentPressThreshold: float
         RoleBiasStrength: float
         WinProbGoalDiffWeight: float
@@ -1250,7 +1272,7 @@ type ExpectedValueConfig =
         /// What the time the ball has been with one man takes away in the end, and how fast: the defence settles around him.
         ThreatHeld: float
         ThreatSettleTime: float<second>
-        /// Race margin, in intercept steps, over which a pass turns from the floor to the ceiling.
+        /// Steps won in the race that take completion half way from the floor to the ceiling.
         PassMarginScale: float
         /// Share of passes that arrive when the race is won by a distance: first touches, deflections and balls that
         /// die short still lose some. Fitted to the engine's passes (Training fit-beliefs).
@@ -1263,9 +1285,8 @@ type ExpectedValueConfig =
         PassAirShare: float
         /// Margin steps an excellent passer (Passing 100) gains over an average one (60): weight and accuracy.
         PassSkillSteps: float
-        /// Race margin, in intercept steps, at which completion rises fastest, about a third of the way from the floor to
-        /// the ceiling.
-        PassMarginCentre: float
+        /// Race margin, in intercept steps, from which completion starts to rise above the floor.
+        PassMarginStart: float
         /// Lowest race margin a carrier still considers; below it the pass is not on at all.
         PassMinimumMargin: int
         /// Metres a carry gains before the next decision.
@@ -1321,8 +1342,10 @@ type ExpectedValueConfig =
         LossFloor: float
         /// Chance a ball idle beside a nearby opponent is lost before the next action, on top of LossFloor.
         LossNear: float
-        /// Distance over which that chance fades.
+        /// Distance at which that chance is half gone.
         LossRange: float<meter>
+        /// Distance beyond which no opponent arrives before the holder's next action.
+        LossReach: float<meter>
         /// Share of that loss a teammate within support distance prevents.
         SupportRelief: float
         SupportDistance: float<meter>
@@ -1345,6 +1368,8 @@ type ExpectedValueConfig =
         StyleShotBravery: float
         StyleFlair: float
         StyleCrossWidth: float
+        /// Style a pass gains when it goes to the flank the coach sends play to, and loses when it goes to the other.
+        StyleFlankFocus: float
         StyleCarryBravery: float
         StyleCarryTempo: float
         /// Finishing assumed for a shot later in a planned chain, whose shooter is not settled yet.
@@ -1728,14 +1753,31 @@ type IntelligenceConfig =
         DuelAdaptBonus: float
         /// Bounded cognitive archetype preference weight on the goal-probability scale.
         ArchetypeBiasStrength: float
-        /// Defensive line from which shots against a side read as space given away behind it.
-        ExposedLineMin: float<meter>
-        /// Rolling window (subticks) used by TeamEmergent to diagnose concrete tactical causes.
-        CausalDiagnosisWindow: int<subtick>
+        /// Time over which a side's memory of shots, crosses and interceptions fades by half; at a steady rate it holds
+        /// about one and a half half-lives of them.
+        DiagnosisHalfLife: int<subtick>
+        /// Play before this minute is too short to diagnose anything.
+        DiagnosisMinute: int
+        /// Shots conceded lately, with the line at least this high, that read as chances behind it.
+        ExposedShots: float
+        ExposedLineHeight: float<meter>
+        /// Own passes cut out lately, against at least this much pressing, that read as a side choked in buildup.
+        ChokedInterceptions: float
+        ChokedPressing: float
+        /// Crosses conceded lately, with at least this share of play down one side, that read as a flank overrun.
+        OverrunCrosses: float
+        OverrunChannelShare: float
+        /// Own shots lately below which a side that has completed StarvedPasses reads as starved of chances.
+        StarvedShots: float
+        StarvedPasses: int
+        /// A defender is reported beaten each time this many more opponents have dribbled past him.
+        BeatenSignalTimes: int
         /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
         JudgmentNoiseScale: float
         /// How long a misread option keeps being misread by the man on the ball.
         MisreadDuration: int<subtick>
+        /// Style a spent mind takes from the bold options (a shot, a take-on), leaving the safe ones ahead.
+        FatigueCaution: float
         /// Additional judgment uncertainty under direct pressure for low-Composure players.
         LowComposureNoiseBoost: float
         /// Anticipation threshold above which receivers pre-plan an oriented first touch or one-touch layoff in flight.
@@ -1764,6 +1806,32 @@ type IntelligenceConfig =
         SweeperSweepMargin: float<second>
         /// Maximum distance (metres) from own goal line a sweeper keeper leaves his area to intercept a ball in behind.
         SweeperMaxRange: float<meter>
+    }
+
+/// What a player knows of the bodies around him. He sees those inside his vision cone, feels those next to him and
+/// brings the rest up to date only when he looks round; in between he remembers where they were.
+type PerceptionConfig =
+    {
+        /// Mean of Vision and Anticipation at which a player reads the pitch worst, and the points above it at which
+        /// he reads it perfectly.
+        SkillFloor: float
+        SkillSpan: float
+        /// A body this close is known without being seen.
+        FeltRadius: float<meter>
+        /// Time between two looks round for the best and the worst reader of the pitch.
+        ScanPeriodElite: int<subtick>
+        ScanPeriodPoor: int<subtick>
+        /// Share by which full pressure, and a spent mind, lengthen that time.
+        ScanPressureDelay: float
+        ScanFatigueDelay: float
+        /// Error of a seen position as a share of its distance, for the worst reader; the best makes none.
+        ErrorShare: float
+        /// How long one error holds, so that a body seen twice in a row does not jump.
+        ErrorHold: int<subtick>
+        /// How long a remembered run is carried on before the body is believed to have stopped.
+        MemoryRun: float<second>
+        /// Distance between where a man stood and where the passer believed him from which the pass is a misreading.
+        MisreadGap: float<meter>
     }
 
 /// Individual agency: how late each player perceives a change, how his body commits to a movement it cannot cancel,
@@ -1887,6 +1955,7 @@ type BalanceConfig =
       ExpectedValue: ExpectedValueConfig
       CollectiveAttack: CollectiveAttackConfig
       Intelligence: IntelligenceConfig
+      Perception: PerceptionConfig
       Agency: AgencyConfig
       Gaze: GazeConfig
       Guard: GuardConfig
@@ -2187,7 +2256,7 @@ module BalanceConfig =
           RecoveryPerSecond = 0.01
           // Under the 0.65 at which a manager replaces a tired player in a level game: past it, the player is
           // spent by any manager's standard, so the report never fires on a merely tiring player.
-          FatigueSignalCondition = 0.6
+          FatigueSignalCondition = 0.68
           ReactiveRadius = 3.0<meter>
           // A man that far out of place runs; one a few strides off walks back. Running to every spot put each
           // outfielder near 22 km a match, twice the real distance, and made pressing free. At 25 m a side walked up
@@ -2524,10 +2593,10 @@ module BalanceConfig =
           // calling every brush sent the foul count well past the top-flight ~23 per match.
           TripCarelessSpeed = 1.0<meterPerSecond>
           // Read against the offender's own speed. A defender at a jog (3-5 m/s) who catches the leg is careless;
-          // reckless needs the momentum of a committed run, and excessive force near top sprint (8-10 m/s) into the
-          // leg, which keeps straight reds near the top-flight ~0.1 per match.
+          // reckless needs the momentum of a committed run, and excessive force a high-speed lunge (7.25 m/s after
+          // turning drag lowered sprint contact speeds, where 8.2 m/s produced zero straight reds).
           RecklessRelativeSpeed = 5.5<meterPerSecond>
-          ExcessiveRelativeSpeed = 8.2<meterPerSecond>
+          ExcessiveRelativeSpeed = 7.25<meterPerSecond>
           DangerousBallFirstSpeed = 5.6<meterPerSecond>
           // Read against the charger's own speed into the man on the ball. A defender who steps in at a jog, up to
           // the 5 m/s a quick man jogs at, is contesting; one who runs into his back is careless. Without this rule a
@@ -2693,7 +2762,10 @@ module BalanceConfig =
           // on one moment in ten, and near the box there were three passes a match.
           PerceptionConeAngle = 4.8
           LaneClearBlockRadius = 2.5<meter>
-          CognitiveFatigueSteepness = 3.0
+          // Regulars end a match near 0.75 and the spent near 0.6: centred at 0.5 with a gentle slope, the mind of
+          // both was within a few points of a fresh one and tired men saw and chose as well as ever.
+          CognitiveFatigueMidpoint = 0.6
+          CognitiveFatigueSteepness = 6.0
           CognitiveFatigueFloor = 0.5
           MemoryPassFailWeight = 0.25
           MemoryDuelWeight = 0.2
@@ -2988,6 +3060,15 @@ module BalanceConfig =
               CornerZonalDepth = 7.5<meter>
               CornerZonalWidth = 3.0<meter>
               CornerZonalCount = 3
+              // With one marker, the post, the edge and the man up the pitch, six on the line use all ten outfielders,
+              // little more than two metres apart across the goal and the space beside it.
+              CornerFullZonalWidth = 5.5<meter>
+              CornerFullZonalCount = 6
+              CornerFullZonalMarkers = 1
+              // The best header keeps the zone where most deliveries land, whatever the others do.
+              CornerManMarkZonalCount = 1
+              // The second forward up the pitch is paid for with one man of the zone, never with a marker.
+              CornerStayForwardZonalCount = 2
               // The post guard stands 0.8 m off the goal line at the near post, to meet a flick there.
               CornerPostGuardDepth = 0.8<meter>
               CornerPostGuardWidth = 3.4<meter>
@@ -2995,8 +3076,13 @@ module BalanceConfig =
               CornerEdgeGuardDepth = 17.0<meter>
               // Near the centre spot is where a counter starts, so a forward waiting there is out of the box's way.
               CounterDepth = 50.0<meter>
+              // Two forwards keep at least two defenders back; a third would leave the box short.
+              StayForwardCount = 2
+              // Far enough apart that one defender cannot watch both.
+              CounterWidth = 10.0<meter>
               // A marker stands this far goal-side of his runner, so he meets the run before the ball does.
               MarkerGoalSideDepth = 0.8<meter>
+              MarkerPaceShare = 0.5
               // Men holding a line 14 m inside their own half cover a counter without leaving the box to attack alone.
               RestDefenceDepth = 38.0<meter>
               RestDefenceWidth = 10.0<meter>
@@ -3012,6 +3098,10 @@ module BalanceConfig =
               CrossLineMargin = 2.0<meter>
               // Players on the line spread about the width of the box, either side of the centre.
               DefenceLineSpread = 14.0<meter>
+              // Close enough to his line to get back for a header, far enough off it to come for a ball in the six-yard box.
+              CrossKeeperDepth = 1.5<meter>
+              // Half a metre past the middle: the far post is the longer way for him, the near one the quicker ball.
+              CrossKeeperFarPost = 0.5<meter>
               // A wide free kick is walled by two men: enough to block the near post, few enough to leave the line.
               CrossedWallPlayers = 2
               // Four runners start on the line, one for each zone: spot, far post, near post and centre.
@@ -3020,7 +3110,8 @@ module BalanceConfig =
               CrossSpotRunDepth = 11.0<meter>
               CrossFarPostRunDepth = 6.0<meter>
               CrossFarPostRunWidth = 5.0<meter>
-              CrossNearPostRunDepth = 5.0<meter>
+              // Beyond the reach of a keeper coming off his line: at 5 m a free header there went in one time in two.
+              CrossNearPostRunDepth = 8.0<meter>
               CrossNearPostRunWidth = 4.0<meter>
               CrossCentreRunDepth = 6.0<meter>
               // Shoulder to shoulder is about 0.55 m, so a wall leaves no gap for a shot to pass through.
@@ -3089,6 +3180,10 @@ module BalanceConfig =
           EmergentChannelEdge = 10.0<meter>
           // Smoothing of the corridor read per step, so one sample cannot redirect the team's play.
           EmergentChannelSmoothing = 0.05
+          // Five looks a second while the other side builds: about a minute of such play to change the picture.
+          EmergentLineSmoothing = 0.005
+          // The middle third.
+          EmergentLineBallRange = 17.5<meter>
           // Pressing read above which a defending team turns its reading into a pressing directive.
           EmergentPressThreshold = 0.6
           RoleBiasStrength = 0.3
@@ -3216,8 +3311,8 @@ module BalanceConfig =
     let defaultReferee: RefereeConfig =
         // Top-flight referees book roughly one foul in six; nearly all of those are careless fouls stopping attacks.
         { FoulMinorChance = 0.0
-          // Generated squads commit ~27 tactical fouls a match; 0.05 books ~1.4 of them, cards ~8 with the rest.
-          FoulTacticalChance = 0.05
+          // With ~23 tactical fouls a match, 0.09 books ~2 of them and keeps total yellows near ~5 (~20% of fouls).
+          FoulTacticalChance = 0.09
           FoulYellowWorthyChance = 0.85
           FoulRedWorthyChance = 0.7
           SecondYellowSuspension = true
@@ -3345,12 +3440,12 @@ module BalanceConfig =
           ThreatHeld = 0.26678
           // About how long a back line takes to drop, turn and close the gaps around a ball that has stopped moving.
           ThreatSettleTime = 3.0<second>
-          PassMarginScale = 3.2108
-          PassCompletionCeiling = 0.97595
-          PassCompletionFloor = 0.76001
-          PassAirShare = 0.78746
-          PassSkillSteps = 0.7792
-          PassMarginCentre = 2.9717
+          PassMarginScale = 5.8991
+          PassCompletionCeiling = 0.99327
+          PassCompletionFloor = 0.75919
+          PassAirShare = 0.76305
+          PassSkillSteps = 0.34025
+          PassMarginStart = 0.15309
           PassMinimumMargin = -6
           CarryAdvance = 0.5<meter>
           CarryKeepBase = 0.99973
@@ -3394,10 +3489,12 @@ module BalanceConfig =
           ClearConcession = 0.14311
           // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
-          LossFloor = 2.6431e-05
-          LossNear = 0.42042
-          LossRange = 4.5462<meter>
-          SupportRelief = 0.20176
+          LossFloor = 0.0018331
+          LossNear = 0.46287
+          LossRange = 3.0633<meter>
+          // Without an end the risk of a man fifteen metres away was believed half again what it is.
+          LossReach = 18.164<meter>
+          SupportRelief = 0.17703
           SupportDistance = 10.0<meter>
           // Styles add up to about half a unit, so a strong preference is worth a fifth of the stake. In absolute goals
           // the bonuses for a carry were worth more than the box itself, and men kept the ball with a goal to shoot at.
@@ -3410,6 +3507,8 @@ module BalanceConfig =
           StyleShotBravery = 0.12
           StyleFlair = 0.6
           StyleCrossWidth = 0.25
+          // About what twenty points of Consistency in the receiver are worth: it tips close choices, not clear ones.
+          StyleFlankFocus = 0.25
           StyleCarryBravery = 0.15
           StyleCarryTempo = 0.2
           // About a stride: assistant referees flag runners a stride off that the passer played as level.
@@ -3535,18 +3634,24 @@ module BalanceConfig =
           RedCardMentalityDrop = 0.25
           AttackLineShift = 6.0
           DefendLineShift = 6.0
-          DiagnosisReadingMin = 0.45
-          // Half a dial level: a correction, not a new plan.
-          CorrectionShift = 0.12
-          // Four fifths of a dial level, so one step on the touchline is seen and rounding is not.
-          OpponentChangeMin = 0.2
-          // A sharp coach needs a few attacks to be sure of what changed; a blunt one most of a quarter of an hour.
-          AnswerMinutesSharp = 3.0
-          AnswerMinutesBlunt = 13.0
-          // As large as one dial level: the worst reader answers something that did not change about one time in three.
-          AnswerNoise = 0.25
-          // One dial level, the same size as the smallest change the user can make.
-          AnswerShift = 0.25
+          AnswerReadingMin = 0.45
+          // A flexible coach may answer something new every ten minutes, a stubborn one twice a half.
+          AnswerMinutesFlexible = 10
+          AnswerMinutesStubborn = 25
+          AnswerBoldness = 0.5
+          // Inside this a defender covers the centre, and there is no flank to send play to.
+          WideDefenderOffset = 9.0<meter>
+          // More than half a step of the line dial: a change of plan, not a passing moment.
+          LineChangeSeen = 6.0<meter>
+          // Each answer turns a dial by about half a step: a correction inside the plan, not another plan.
+          AnswerLineShift = 6.0
+          AnswerDirectnessShift = 0.15
+          AnswerTempoShift = 0.1
+          AnswerWidthShift = 0.12
+          AnswerPressShift = 0.1
+          AnswerMentalityShift = 0.12
+          // Before the hour a change of winger for one defender costs a substitution he may need later.
+          RunnerMinute = 55
           // The best coach against the worst (0.75 of reading apart) gains 3 attribute points: a ~5% scoring edge.
           CoachStrengthPoints = 4.0
           CoachPeakEndAge = 58
@@ -3826,16 +3931,34 @@ module BalanceConfig =
           DuelAdaptBonus = 0.10
           // In units of style: a born dribbler or poacher leans to his game about as much as a brave man does.
           ArchetypeBiasStrength = 0.25
-          // ~5 match minutes rolling window for causal tactical diagnostics.
-          // Between the middle and the high line of the instructions (40 and 50 m): only a side that defends far up can be
-          // hurt behind it.
-          ExposedLineMin = 43.0<meter>
-          CausalDiagnosisWindow = 12000<subtick>
+          // Five minutes: a spell of the match, neither its last attack nor its whole story.
+          DiagnosisHalfLife = 12000<subtick>
+          DiagnosisMinute = 15
+          // A side taking its thirteen shots at an even pace stands at about one, so this is a spell of pressure.
+          ExposedShots = 2.5
+          // Between the balanced step of the line dial (40 m) and the high one (47 m): only a side that defends far up
+          // can be hurt behind it.
+          ExposedLineHeight = 43.0<meter>
+          ChokedInterceptions = 4.0
+          // A little above what a balanced side reaches.
+          ChokedPressing = 0.58
+          // An even pace of seven crosses a side stands at about a half.
+          OverrunCrosses = 1.5
+          // Half of play down one side, where an even split gives a third.
+          OverrunChannelShare = 0.5
+          // An even pace stands at about one; without a shot it takes ten minutes to fall this low.
+          StarvedShots = 0.25
+          StarvedPasses = 60
+          // A carrier rides about a hundred challenges a match, five for each opponent. Four or five defenders a match
+          // reach eight, the ones who cannot cope.
+          BeatenSignalTimes = 8
           // How far a man can misread an option, as a share of the stake: a player of 99 reads it as it is, one of 70
           // is out by up to a quarter of what is at stake.
           JudgmentNoiseScale = 0.8
           // A second and a half: about what a man needs to lift his head and look again.
           MisreadDuration = 60<subtick>
+          // A man at the fatigue signal plays about as cautiously as one asked for half a step less mentality.
+          FatigueCaution = 0.15
           // An uncomposed man with two opponents on him misreads as much again.
           LowComposureNoiseBoost = 0.7
           // Players above 55 Anticipation plan oriented first touches or one-touch layoffs while the pass is in flight.
@@ -3864,6 +3987,26 @@ module BalanceConfig =
           SweeperSweepMargin = 0.30<second>
           // Sweeper keepers operate up to 28 m from their goal line on through balls in behind.
           SweeperMaxRange = 28.0<meter> }
+
+    let private defaultPerception: PerceptionConfig =
+        {
+          // An average professional (about 65) reads half of what the best (90) does.
+          SkillFloor = 40.0
+          SkillSpan = 50.0
+          // Closer than this he hears and touches the man.
+          FeltRadius = 2.5<meter>
+          // Elite midfielders look round about 0.6 times a second, poor ones about once in five seconds.
+          ScanPeriodElite = 64<subtick>
+          ScanPeriodPoor = 200<subtick>
+          // With a man on him, or with his legs gone, a player looks at the ball and half as often around.
+          ScanPressureDelay = 1.0
+          ScanFatigueDelay = 1.5
+          // Two metres off at 20 m for the worst reader, under one for an average one.
+          ErrorShare = 0.10
+          ErrorHold = 80<subtick>
+          MemoryRun = 1.0<second>
+          // A stride and a leg: enough to turn an open lane into a cut one.
+          MisreadGap = 2.0<meter> }
 
     let private defaultGaze: GazeConfig =
         {
@@ -3936,6 +4079,7 @@ module BalanceConfig =
           ExpectedValue = defaultExpectedValue
           CollectiveAttack = defaultCollectiveAttack
           Intelligence = defaultIntelligence
+          Perception = defaultPerception
           Agency = defaultAgency
           Gaze = defaultGaze
           Guard = defaultGuard

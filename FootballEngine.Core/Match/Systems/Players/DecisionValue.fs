@@ -141,11 +141,11 @@ module DecisionValue =
     /// symmetric: a lost race is lost by any margin, the first ticks won are worth the most and the rest add slowly.
     let passCompletion (e: ExpectedValueConfig) (passing: float) (margin: int) : float =
         let effective =
-            float margin - e.PassMarginCentre + e.PassSkillSteps * (passing - 60.0) / 40.0
+            max 0.0 (float margin - e.PassMarginStart + e.PassSkillSteps * (passing - 60.0) / 40.0)
 
         e.PassCompletionFloor
         + (e.PassCompletionCeiling - e.PassCompletionFloor)
-          * exp (-(exp (-effective / e.PassMarginScale)))
+          * (effective / (effective + e.PassMarginScale))
 
     /// A pass: the receiver's threat if it arrives, the opponent's threat where the lane is cut if it does not.
     let pass
@@ -379,8 +379,8 @@ module DecisionValue =
     /// Chance a ball held with the nearest opponent this far away is lost before the holder's next action.
     let holdLoss (e: ExpectedValueConfig) (nearestOpponent: float) (supported: bool) : float =
         let challenged =
-            e.LossNear
-            * exp (-nearestOpponent / float e.LossRange)
+            e.LossNear * max 0.0 (1.0 - nearestOpponent / float e.LossReach)
+            / (1.0 + nearestOpponent / float e.LossRange)
             * (if supported then 1.0 - e.SupportRelief else 1.0)
 
         min 1.0 (e.LossFloor + challenged)

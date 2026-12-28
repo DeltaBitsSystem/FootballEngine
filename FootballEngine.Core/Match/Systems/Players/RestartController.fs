@@ -468,6 +468,26 @@ module RestartController =
                 | _ -> None)
         | _ -> Array.empty
 
+    /// The wall of a direct free kick jumps on the first live tick after the strike. Only the wall is sent up: a ball
+    /// the body contact path cannot reach is still not blocked.
+    let private jumpWall (ctx: MatchContext) (world: World) =
+        for side, player in world.WallJumpers do
+            match MatchWorld.slotIndex ctx side player with
+            | -1 -> ()
+            | slot ->
+                let frame = (MatchWorld.team world side).Frame
+
+                if MatchWorld.isActive frame slot then
+                    frame.JumpRequested.[slot] <- true
+
+        world.WallJumpers <- Array.empty
+
+    /// A delivery lasts until somebody plays the ball or it comes down: any later touch replaces the restart's impulse.
+    let private stillInTheAir (world: World) : bool =
+        match world.State.Ball.Control, world.State.Ball.Impulse with
+        | BallControl.Airborne, Some { StrikeKind = StrikeKind.Restart _ } -> true
+        | _ -> false
+
     /// Law 8.2: the ball lies where play stopped until the referee reaches it; he then picks it up and holds it out
     /// at the release height until the restart is authorized.
     let private holdDrop (ctx: SystemContext) (world: World) (restart: RestartState) =
@@ -530,6 +550,12 @@ module RestartController =
                             // The wall is recorded here because the restart's plan is gone once play is live.
                             world.WallJumpers <- wallOf plan
 
+                            world.Delivery <-
+                                if SetPieceLayout.delivered ctx.Ctx plan.Kind plan.Side plan.Spot then
+                                    ValueSome plan
+                                else
+                                    ValueNone
+
                             setRestart
                                 world
                                 { restart with
@@ -569,6 +595,11 @@ module RestartController =
                             Shootout = shootout }
                 // Awarded restarts are planned by RestartPlanning, and a plan-less restart has nothing to drive.
                 | _ -> ()
+            | MatchFlow.Live ->
+                jumpWall ctx.Ctx world
+
+                if world.Delivery.IsSome && not (stillInTheAir world) then
+                    world.Delivery <- ValueNone
             | _ -> ()
 
             rng

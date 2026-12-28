@@ -33,14 +33,17 @@ module CausePhrases =
         | ManagerShift.TakeInitiative -> TranslationKey.ShiftTakeInitiative
         | ManagerShift.BackToPlan -> TranslationKey.ShiftBackToPlan
         | ManagerShift.RedCardReshape -> TranslationKey.ShiftRedCardReshape
-        | ManagerShift.DropOff -> TranslationKey.ShiftDropOff
-        | ManagerShift.GoLong -> TranslationKey.ShiftGoLong
-        | ManagerShift.GuardFlanks -> TranslationKey.ShiftGuardFlanks
-        | ManagerShift.StretchPlay -> TranslationKey.ShiftStretchPlay
-        | ManagerShift.AttackBehind -> TranslationKey.ShiftAttackBehind
-        | ManagerShift.PlayOverPress -> TranslationKey.ShiftPlayOverPress
-        | ManagerShift.OpenBlock -> TranslationKey.ShiftOpenBlock
-        | ManagerShift.GuardDepth -> TranslationKey.ShiftGuardDepth
+
+    let private answer =
+        function
+        | ManagerAnswer.AttackTiredDefender -> TranslationKey.AnswerAttackTiredDefender
+        | ManagerAnswer.AttackBeatenDefender -> TranslationKey.AnswerAttackBeatenDefender
+        | ManagerAnswer.OverTheTop -> TranslationKey.AnswerOverTheTop
+        | ManagerAnswer.StretchDeepBlock -> TranslationKey.AnswerStretchDeepBlock
+        | ManagerAnswer.DropLine -> TranslationKey.AnswerDropLine
+        | ManagerAnswer.GoLonger -> TranslationKey.AnswerGoLonger
+        | ManagerAnswer.ShieldFlank -> TranslationKey.AnswerShieldFlank
+        | ManagerAnswer.CommitForward -> TranslationKey.AnswerCommitForward
 
     /// The manager's own side reads as "your team"; the other side, or both when he did not play, by club name.
     let private team (gs: GameState) (fixture: MatchFixture) (side: FootballEngine.Core.Match.ClubSide) =
@@ -70,6 +73,13 @@ module CausePhrases =
                   "player", player who
                   "minute", MatchReport.minuteLabel clock tiredAt
                   "goals", goals conceded ]
+        | MatchCause.BeatenAndKept(side, who, beatenAt, conceded) ->
+            tr
+                TranslationKey.CauseBeaten
+                [ "team", team side
+                  "player", player who
+                  "minute", MatchReport.minuteLabel clock beatenAt
+                  "goals", goals conceded ]
         | MatchCause.Finishing(side, scored, xG) ->
             tr
                 (if float scored > xG then
@@ -87,6 +97,14 @@ module CausePhrases =
             tr
                 TranslationKey.CausePlanChange
                 [ "team", team side; "shift", tr (shift change) []; "goals", goals scored ]
+        | MatchCause.RivalRead(side, change, target, scored) ->
+            let name = target |> Option.map player |> Option.defaultValue ""
+
+            tr
+                TranslationKey.CauseRivalRead
+                [ "team", team side
+                  "answer", tr (answer change) [ "name", name ]
+                  "goals", goals scored ]
         | MatchCause.SubstituteDecided(side, who, scored, assisted) ->
             tr
                 TranslationKey.CauseSubstitute
@@ -96,3 +114,21 @@ module CausePhrases =
                   "assists", assists assisted ]
         | MatchCause.WingCrosses(side, scored) ->
             tr TranslationKey.CauseWing [ "team", team side; "goals", goals scored ]
+
+    /// What the manager can do about it next time; None when the cause went his way or nothing he decides changes it.
+    let advice (userSide: FootballEngine.Core.Match.ClubSide) (cause: MatchCause) : string option =
+        let ifSo condition key =
+            if condition then Some(tr key []) else None
+
+        match cause with
+        | MatchCause.TiredAndKept(side, _, _, _) -> ifSo (side = userSide) TranslationKey.AdviceTired
+        | MatchCause.BeatenAndKept(side, _, _, _) -> ifSo (side = userSide) TranslationKey.AdviceBeaten
+        | MatchCause.Finishing(side, scored, xG) ->
+            ifSo (side = userSide && float scored < xG) TranslationKey.AdviceWasteful
+        | MatchCause.Woodwork _ -> None
+        | MatchCause.SetPieceGoals(side, _) -> ifSo (side <> userSide) TranslationKey.AdviceSetPieces
+        | MatchCause.ManDown(side, _, _) -> ifSo (side = userSide) TranslationKey.AdviceManDown
+        | MatchCause.PlanChange(side, _, _)
+        | MatchCause.RivalRead(side, _, _, _) -> ifSo (side <> userSide) TranslationKey.AdviceRivalPlan
+        | MatchCause.SubstituteDecided _ -> None
+        | MatchCause.WingCrosses(side, _) -> ifSo (side <> userSide) TranslationKey.AdviceWing

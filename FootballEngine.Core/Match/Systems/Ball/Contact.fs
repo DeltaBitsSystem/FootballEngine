@@ -118,7 +118,7 @@ module BallContact =
 
             let controlled =
                 record.ControlAfter.Kind = ContactControlKind.ReceivingBall
-                && record.ControlAfter.Player = Some record.Actor
+                && record.ControlAfter.Player = ValueSome record.Actor
 
             // A completed pass is one a teammate controls (the Opta definition the calibration bands use); a
             // teammate who takes a ball meant for his neighbour keeps possession just the same.
@@ -162,7 +162,7 @@ module BallContact =
         | Some record, Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
             let controlled =
                 record.ControlAfter.Kind = ContactControlKind.ReceivingBall
-                && record.ControlAfter.Player = Some record.Actor
+                && record.ControlAfter.Player = ValueSome record.Actor
 
             let keeper =
                 match MatchWorld.sideOfPlayer ctx.Ctx record.Actor with

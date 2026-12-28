@@ -29,7 +29,7 @@ module ConfigValidation =
                 "PassCompletionFloor", e.PassCompletionFloor, 0.0, 0.95
                 "PassAirShare", e.PassAirShare, 0.0, 1.0
                 "PassSkillSteps", e.PassSkillSteps, 0.0, 40.0
-                "PassMarginCentre", e.PassMarginCentre, -10.0, 10.0
+                "PassMarginStart", e.PassMarginStart, -10.0, 10.0
                 "CarryAdvance", float e.CarryAdvance, 0.5, 20.0
                 "CarryKeepBase", e.CarryKeepBase, 0.0, 1.0
                 "CarrySkillWeight", e.CarrySkillWeight, 0.0, 0.05
@@ -56,6 +56,7 @@ module ConfigValidation =
                 "LossFloor", e.LossFloor, 0.0, 0.5
                 "LossNear", e.LossNear, 0.0, 1.0
                 "LossRange", float e.LossRange, 0.5, 30.0
+                "LossReach", float e.LossReach, 5.0, 60.0
                 "SupportRelief", e.SupportRelief, 0.0, 1.0
                 "SupportDistance", float e.SupportDistance, 0.0, 40.0
                 "StyleValue", e.StyleValue, 0.0, 1.0
@@ -70,6 +71,7 @@ module ConfigValidation =
                 "StyleShotBravery", e.StyleShotBravery, -5.0, 5.0
                 "StyleFlair", e.StyleFlair, -5.0, 5.0
                 "StyleCrossWidth", e.StyleCrossWidth, -5.0, 5.0
+                "StyleFlankFocus", e.StyleFlankFocus, 0.0, 5.0
                 "StyleCarryBravery", e.StyleCarryBravery, -5.0, 5.0
                 "StyleCarryTempo", e.StyleCarryTempo, -5.0, 5.0
                 "OffsideReadMargin", float e.OffsideReadMargin, 0.0, 5.0 ] do
@@ -124,6 +126,32 @@ module ConfigValidation =
                 "Range", float b.Range, 0.0, 200.0 ] do
               if not (value >= low && value <= high) then
                   yield $"BallReturn.{name} must be in [{low}, {high}]" ]
+
+    let validatePerception (p: PerceptionConfig) : string list =
+        [ if p.SkillFloor < 0.0 || p.SkillFloor > 90.0 then
+              yield "Perception.SkillFloor must be in [0, 90]"
+          if p.SkillSpan < 1.0 || p.SkillSpan > 99.0 then
+              yield "Perception.SkillSpan must be in [1, 99]"
+          if p.FeltRadius < 0.0<meter> || p.FeltRadius > 10.0<meter> then
+              yield "Perception.FeltRadius must be in [0, 10] m"
+          if
+              p.ScanPeriodElite < 1<subtick>
+              || p.ScanPeriodPoor < p.ScanPeriodElite
+              || p.ScanPeriodPoor > 1200<subtick>
+          then
+              yield "Perception scan periods must satisfy 1 <= Elite <= Poor <= 1200 ticks"
+          if p.ScanPressureDelay < 0.0 || p.ScanPressureDelay > 5.0 then
+              yield "Perception.ScanPressureDelay must be in [0, 5]"
+          if p.ScanFatigueDelay < 0.0 || p.ScanFatigueDelay > 5.0 then
+              yield "Perception.ScanFatigueDelay must be in [0, 5]"
+          if p.ErrorShare < 0.0 || p.ErrorShare > 0.5 then
+              yield "Perception.ErrorShare must be in [0, 0.5]"
+          if p.ErrorHold < 1<subtick> || p.ErrorHold > 1200<subtick> then
+              yield "Perception.ErrorHold must be in [1, 1200] ticks"
+          if p.MemoryRun < 0.0<second> || p.MemoryRun > 5.0<second> then
+              yield "Perception.MemoryRun must be in [0, 5] s"
+          if p.MisreadGap <= 0.0<meter> || p.MisreadGap > 20.0<meter> then
+              yield "Perception.MisreadGap must be in (0, 20] m" ]
 
     let validateAgency (a: AgencyConfig) : string list =
         let seconds =
@@ -346,13 +374,19 @@ module ConfigValidation =
               ranged "RedCardMentalityDrop" c.RedCardMentalityDrop 0.0 1.0
               ranged "AttackLineShift" c.AttackLineShift 0.0 20.0
               ranged "DefendLineShift" c.DefendLineShift 0.0 20.0
-              ranged "DiagnosisReadingMin" c.DiagnosisReadingMin 0.0 1.0
-              ranged "CorrectionShift" c.CorrectionShift 0.0 0.5
-              ranged "OpponentChangeMin" c.OpponentChangeMin 0.05 1.0
-              ranged "AnswerMinutesSharp" c.AnswerMinutesSharp 0.0 c.AnswerMinutesBlunt
-              ranged "AnswerMinutesBlunt" c.AnswerMinutesBlunt 0.0 45.0
-              ranged "AnswerNoise" c.AnswerNoise 0.0 1.0
-              ranged "AnswerShift" c.AnswerShift 0.0 0.5
+              ranged "AnswerReadingMin" c.AnswerReadingMin 0.0 1.0
+              ranged' "AnswerMinutesFlexible" c.AnswerMinutesFlexible 1 90
+              ranged' "AnswerMinutesStubborn" c.AnswerMinutesStubborn c.AnswerMinutesFlexible 90
+              ranged "AnswerBoldness" c.AnswerBoldness 0.0 1.0
+              ranged "WideDefenderOffset" (float c.WideDefenderOffset) 0.0 34.0
+              ranged "LineChangeSeen" (float c.LineChangeSeen) 1.0 40.0
+              ranged "AnswerLineShift" c.AnswerLineShift 0.0 20.0
+              ranged "AnswerDirectnessShift" c.AnswerDirectnessShift 0.0 1.0
+              ranged "AnswerTempoShift" c.AnswerTempoShift 0.0 1.0
+              ranged "AnswerWidthShift" c.AnswerWidthShift 0.0 1.0
+              ranged "AnswerPressShift" c.AnswerPressShift 0.0 1.0
+              ranged "AnswerMentalityShift" c.AnswerMentalityShift 0.0 1.0
+              ranged' "RunnerMinute" c.RunnerMinute 1 120
               ranged "CoachStrengthPoints" c.CoachStrengthPoints 0.0 20.0
               ranged' "CoachPeakEndAge" c.CoachPeakEndAge 30 80
               ranged "CoachGrowthRate" c.CoachGrowthRate 0.0 1.0
@@ -1496,6 +1530,8 @@ module ConfigValidation =
               yield "Actions.PerceptionConeAngle must be in [0, 2 pi]"
           if a.LaneClearBlockRadius < 0.5<meter> || a.LaneClearBlockRadius > 10.0<meter> then
               yield "Actions.LaneClearBlockRadius must be in [0.5, 10] m"
+          if a.CognitiveFatigueMidpoint <= 0.0 || a.CognitiveFatigueMidpoint >= 1.0 then
+              yield "Actions.CognitiveFatigueMidpoint must be in (0, 1)"
           if a.CognitiveFatigueSteepness < 0.1 || a.CognitiveFatigueSteepness > 10.0 then
               yield "Actions.CognitiveFatigueSteepness must be in [0.1, 10]"
           if a.CognitiveFatigueFloor < 0.0 || a.CognitiveFatigueFloor > 1.0 then
@@ -1630,6 +1666,15 @@ module ConfigValidation =
           if l.BoxRunnerCount < 0 || l.BoxRunnerCount > 5 then
               yield "SetPiece.Layout.BoxRunnerCount must be in [0, 5]"
 
+          for name, count in
+              [ "CornerFullZonalCount", l.CornerFullZonalCount
+                "CornerFullZonalMarkers", l.CornerFullZonalMarkers
+                "CornerManMarkZonalCount", l.CornerManMarkZonalCount
+                "CornerStayForwardZonalCount", l.CornerStayForwardZonalCount
+                "StayForwardCount", l.StayForwardCount ] do
+              if count < 0 || count > 10 then
+                  yield $"SetPiece.Layout.{name} must be in [0, 10]"
+
           if l.WallKeptFree < 0 || l.WallKeptFree > 5 then
               yield "SetPiece.Layout.WallKeptFree must be in [0, 5]"
 
@@ -1666,6 +1711,7 @@ module ConfigValidation =
               yield "SetPiece.Layout.WallNearRange must not exceed WallMidRange"
 
           yield! inUnit "SetPiece.Layout.DirectKeeperFarPost" l.DirectKeeperFarPost
+          yield! inUnit "SetPiece.Layout.MarkerPaceShare" l.MarkerPaceShare
 
           for name, value, lo, hi in
               [ "CornerRunnerStartDepth", l.CornerRunnerStartDepth, 0.0, 16.5
@@ -1689,10 +1735,12 @@ module ConfigValidation =
                 "CornerKeeperFarPost", l.CornerKeeperFarPost, 0.0, 3.66
                 "CornerZonalDepth", l.CornerZonalDepth, 0.0, 16.5
                 "CornerZonalWidth", l.CornerZonalWidth, 0.0, 9.16
+                "CornerFullZonalWidth", l.CornerFullZonalWidth, 0.0, 9.16
                 "CornerPostGuardDepth", l.CornerPostGuardDepth, 0.0, 6.0
                 "CornerPostGuardWidth", l.CornerPostGuardWidth, 0.0, 7.0
                 "CornerEdgeGuardDepth", l.CornerEdgeGuardDepth, 0.0, 30.0
                 "CounterDepth", l.CounterDepth, 0.0, 52.5
+                "CounterWidth", l.CounterWidth, 0.0, 34.0
                 "MarkerGoalSideDepth", l.MarkerGoalSideDepth, 0.0, 5.0
                 "RestDefenceDepth", l.RestDefenceDepth, 0.0, 52.5
                 "RestDefenceWidth", l.RestDefenceWidth, 0.0, 34.0
@@ -1701,6 +1749,8 @@ module ConfigValidation =
                 "CrossLineMinDepth", l.CrossLineMinDepth, 0.0, 30.0
                 "CrossLineMaxDepth", l.CrossLineMaxDepth, 0.0, 30.0
                 "CrossLineMargin", l.CrossLineMargin, 0.0, 10.0
+                "CrossKeeperDepth", l.CrossKeeperDepth, 0.0, 11.0
+                "CrossKeeperFarPost", l.CrossKeeperFarPost, 0.0, 3.66
                 "DefenceLineSpread", l.DefenceLineSpread, 0.0, 34.0
                 "CrossSpotRunDepth", l.CrossSpotRunDepth, 0.0, 16.5
                 "CrossFarPostRunDepth", l.CrossFarPostRunDepth, 0.0, 16.5
@@ -1960,6 +2010,17 @@ module ConfigValidation =
           // Above 1 the corridor read would overshoot the sample it moves toward.
           if t.EmergentChannelSmoothing <= 0.0 || t.EmergentChannelSmoothing > 1.0 then
               yield "Team.EmergentChannelSmoothing must be in (0, 1]"
+
+          if not (t.EmergentLineSmoothing > 0.0 && t.EmergentLineSmoothing <= 1.0) then
+              yield "Team.EmergentLineSmoothing must be in (0, 1]"
+
+          if
+              not (
+                  t.EmergentLineBallRange > 0.0<meter>
+                  && t.EmergentLineBallRange <= Pitch.HalfLength
+              )
+          then
+              yield "Team.EmergentLineBallRange must be in (0, half the pitch]"
           if t.EmergentPressThreshold < 0.0 || t.EmergentPressThreshold > 1.0 then
               yield "Team.EmergentPressThreshold must be in [0, 1]"
           if t.RoleBiasStrength < 0.0 || t.RoleBiasStrength > 1.0 then
@@ -2495,6 +2556,7 @@ module ConfigValidation =
             @ validatePlanner config.Planner
             @ validateQuickMatch config.QuickMatch
             @ validateExpectedValue config.ExpectedValue
+            @ validatePerception config.Perception
             @ validateAgency config.Agency
             @ validateGaze config.Gaze
             @ validateGuard config.Guard
@@ -2529,6 +2591,9 @@ module ConfigValidation =
 
                 if not (i.PressedScanShare >= 0.0 && i.PressedScanShare <= 1.0) then
                     yield "Intelligence.PressedScanShare must be in [0, 1]"
+
+                if i.FatigueCaution < 0.0 || i.FatigueCaution > 2.0 then
+                    yield "Intelligence.FatigueCaution must be in [0, 2]"
 
                 if i.BlindSidePenalty < 0.0 || i.BlindSidePenalty > 0.5 then
                     yield "Intelligence.BlindSidePenalty must be in [0, 0.5]"
@@ -2574,14 +2639,32 @@ module ConfigValidation =
                 if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 1.0 then
                     yield "Intelligence.ArchetypeBiasStrength must be in [0, 1]"
 
-                if not (i.ExposedLineMin >= 20.0<meter> && i.ExposedLineMin <= 60.0<meter>) then
-                    yield "Intelligence.ExposedLineMin must be in [20, 60] metres"
+                if i.DiagnosisHalfLife < 100<subtick> || i.DiagnosisHalfLife > 60000<subtick> then
+                    yield "Intelligence.DiagnosisHalfLife must be in [100, 60000] subticks"
 
-                if
-                    i.CausalDiagnosisWindow < 100<subtick>
-                    || i.CausalDiagnosisWindow > 60000<subtick>
-                then
-                    yield "Intelligence.CausalDiagnosisWindow must be in [100, 60000] subticks"
+                for name, count in
+                    [ "DiagnosisMinute", i.DiagnosisMinute
+                      "StarvedPasses", i.StarvedPasses
+                      "BeatenSignalTimes", i.BeatenSignalTimes ] do
+                    if count < 1 || count > 200 then
+                        yield $"Intelligence.{name} must be in [1, 200]"
+
+                if not (i.ExposedLineHeight >= 15.0<meter> && i.ExposedLineHeight <= 70.0<meter>) then
+                    yield "Intelligence.ExposedLineHeight must be in [15, 70] m"
+
+                for name, count in
+                    [ "ExposedShots", i.ExposedShots
+                      "ChokedInterceptions", i.ChokedInterceptions
+                      "OverrunCrosses", i.OverrunCrosses
+                      "StarvedShots", i.StarvedShots ] do
+                    if not (count > 0.0 && count <= 100.0) then
+                        yield $"Intelligence.{name} must be in (0, 100]"
+
+                for name, share in
+                    [ "ChokedPressing", i.ChokedPressing
+                      "OverrunChannelShare", i.OverrunChannelShare ] do
+                    if not (share >= 0.0 && share <= 1.0) then
+                        yield $"Intelligence.{name} must be in [0, 1]"
 
                 if i.JudgmentNoiseScale < 0.0 || i.JudgmentNoiseScale > 2.0 then
                     yield "Intelligence.JudgmentNoiseScale must be in [0, 2]"

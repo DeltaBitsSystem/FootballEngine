@@ -164,6 +164,7 @@ module CognitionLatch =
         team.Latched <-
             { OurPhase = team.Blackboard.OurPhase
               InTransition = inTransition
+              Tempo = team.Tactics.Tempo
               PendingSlots = pending }
 
     let latchAll (ctx: MatchContext) (perSecond: int) (world: World) (flags: EventFlags) =

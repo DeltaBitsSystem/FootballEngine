@@ -65,6 +65,7 @@ module PlayerIntent =
         : struct (float32 * float32) =
         let team = MatchWorld.team world side
         let opponents = MatchWorld.team world (MatchWorld.oppOf side)
+        let map = PlayerMentalMap.mapOf world side
         let frame = team.Frame
         let dir = MatchMath.goalDirection side
         let px = float (MatchWorld.posX frame slot)
@@ -101,8 +102,18 @@ module PlayerIntent =
             let mutable nearestSq = System.Double.MaxValue
 
             for opponentSlot in MatchWorld.activeSlots opponents.Frame do
-                let dx = float tx - float (MatchWorld.posX opponents.Frame opponentSlot) * dir
-                let dy = float ty - float (MatchWorld.posY opponents.Frame opponentSlot)
+                let struct (oppX, oppY) =
+                    PlayerMentalMap.believedAt
+                        ctx.Config.Perception
+                        map
+                        slot
+                        map.OwnCount
+                        opponents.Frame
+                        opponentSlot
+                        world.State.Tick
+
+                let dx = float tx - float oppX * dir
+                let dy = float ty - float oppY
                 let d2 = dx * dx + dy * dy
 
                 if d2 < nearestSq then
@@ -623,6 +634,12 @@ module PlayerIntent =
                     | ValueSome(struct (carrierSide, _, _)) -> carrierSide <> side
                     | ValueNone -> false
 
+                // Matched, not compared: `=` on a value option boxes both sides, once per player and tick.
+                let opponentHasBall =
+                    match possession with
+                    | ValueSome holder -> holder <> side
+                    | ValueNone -> false
+
                 // Bitmask avoids allocating a bool[] on every incoming-pass tick.
                 let mutable cancelledMask = 0UL
 
@@ -715,7 +732,7 @@ module PlayerIntent =
                                 looseBallChaser
                                 looseBall
                                 opponentControlsBall
-                                (possession <> ValueNone && possession <> ValueSome side)
+                                opponentHasBall
                                 ownFlight
                                 slot
                                 tick

@@ -240,7 +240,8 @@ module Actions =
 
                             match kind with
                             | ValueSome kind ->
-                                ContactActionPlanner.prepare ctx world side slot kind (Some ownerId) |> ignore
+                                ContactActionPlanner.prepare ctx world side slot kind (ValueSome ownerId)
+                                |> ignore
                             | ValueNone -> ()
         | _ -> ()
 
@@ -501,7 +502,7 @@ module Actions =
                                     ((bx - ox) / dt)
                                     ((by - oy) / dt)
                         elif meets && not (volleying ball team.RosterIds[slot]) then
-                            ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactTrap None
+                            ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactTrap ValueNone
                             |> ignore
         | _ -> ()
 

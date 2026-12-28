@@ -4,6 +4,29 @@ namespace FootballEngine.Core.Match
 /// behavior responds to its own play instead of only to the configured tactics.
 module TeamEmergent =
 
+    /// Fades the side's memory of its own attacks and adds what the match totals have gained since the last look.
+    let private remember (cfg: IntelligenceConfig) (team: TeamWorld) (tick: int<subtick>) =
+        let elapsed = float (tick - team.Emergent.CountedAt) / float cfg.DiagnosisHalfLife
+        let fade = float32 (0.5 ** elapsed)
+
+        let shots, crosses, cut =
+            team.Stats.Shots, team.Stats.Crosses, team.Stats.Interceptions
+
+        team.Emergent.RecentShots <- team.Emergent.RecentShots * fade + float32 (shots - team.Emergent.CountedShots)
+
+        team.Emergent.RecentCrosses <-
+            team.Emergent.RecentCrosses * fade
+            + float32 (crosses - team.Emergent.CountedCrosses)
+
+        team.Emergent.RecentInterceptions <-
+            team.Emergent.RecentInterceptions * fade
+            + float32 (cut - team.Emergent.CountedInterceptions)
+
+        team.Emergent.CountedShots <- shots
+        team.Emergent.CountedCrosses <- crosses
+        team.Emergent.CountedInterceptions <- cut
+        team.Emergent.CountedAt <- tick
+
     let private emergentTeam (ctx: MatchContext) (world: World) (side: ClubSide) (tick: int<subtick>) : unit =
         let cfg = ctx.Config.Team
         let team = MatchWorld.team world side
@@ -142,35 +165,53 @@ module TeamEmergent =
 
         team.Emergent.FatigueFactor <- float32 fatigue
 
-        // Causal tactical diagnosis from real recent match events and channel pressure.
-        let diagWindow = ctx.Config.Intelligence.CausalDiagnosisWindow
+        // Read only while the other side has the ball in midfield, where the line is a choice and not an emergency.
+        let theyBuild =
+            match world.State.Ball.Control with
+            | BallControl.Controlled(owner, _) -> owner <> side
+            | _ -> false
+
+        if theyBuild && abs world.State.Ball.Position.X <= cfg.EmergentLineBallRange then
+            let height =
+                float32 (abs (float (DefenseLine.secondDeepest world side - MatchMath.ownGoalX side)))
+
+            team.Emergent.LineSeen <-
+                if team.Emergent.LineSeen < 0.0f then
+                    height
+                else
+                    team.Emergent.LineSeen
+                    + float32 cfg.EmergentLineSmoothing * (height - team.Emergent.LineSeen)
+
+        remember ctx.Config.Intelligence team tick
+
+        // Causal tactical diagnosis from what each side has done lately and where it has done it.
+        let iCfg = ctx.Config.Intelligence
         let opp = MatchWorld.team world (MatchWorld.oppOf side)
-
-        let ownIntercepted =
-            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.Interception
-
-        let oppShots =
-            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.ShotLaunched
-
-        let ownShots =
-            EventWindow.countInWindow team.EventWindow tick diagWindow EventKind.ShotLaunched
-
-        let oppCrosses =
-            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.CrossAttempt
+        let minute = int (PlayClock.toMatchMinute (MatchClock.playClock world.State.Clock))
+        let theirs = opp.Emergent
+        let overrun = float theirs.RecentCrosses >= iCfg.OverrunCrosses
 
         let diagnosis =
-            if
-                oppShots >= 3
-                && float team.Tactics.DefensiveLine >= float ctx.Config.Intelligence.ExposedLineMin
+            if minute < iCfg.DiagnosisMinute then
+                NoDiagnosis
+            elif
+                float theirs.RecentShots >= iCfg.ExposedShots
+                && float team.Tactics.DefensiveLine >= float iCfg.ExposedLineHeight
             then
                 ExposedBehindLine
-            elif ownIntercepted >= 4 && float opp.Emergent.PressingIntensity >= 0.58 then
+            elif
+                float theirs.RecentInterceptions >= iCfg.ChokedInterceptions
+                && float theirs.PressingIntensity >= iCfg.ChokedPressing
+            then
                 ChokedInBuildup
-            elif oppCrosses >= 3 && float opp.Emergent.ChannelLeft >= 0.50 then
+            elif overrun && float theirs.ChannelLeft >= iCfg.OverrunChannelShare then
                 OverrunOnLeftFlank
-            elif oppCrosses >= 3 && float opp.Emergent.ChannelRight >= 0.50 then
+            elif overrun && float theirs.ChannelRight >= iCfg.OverrunChannelShare then
                 OverrunOnRightFlank
-            elif tick > diagWindow && ownShots = 0 && team.Stats.Passes >= 25 then
+            elif
+                float team.Emergent.RecentShots < iCfg.StarvedShots
+                && team.Stats.PassesCompleted >= iCfg.StarvedPasses
+            then
                 StarvedInBox
             else
                 NoDiagnosis

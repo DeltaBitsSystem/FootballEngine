@@ -189,14 +189,33 @@ module MatchView =
         | ManagerShift.TakeInitiative -> TranslationKey.MatchShiftTakeInitiative
         | ManagerShift.BackToPlan -> TranslationKey.MatchShiftBackToPlan
         | ManagerShift.RedCardReshape -> TranslationKey.MatchShiftRedCardReshape
-        | ManagerShift.DropOff -> TranslationKey.MatchShiftDropOff
-        | ManagerShift.GoLong -> TranslationKey.MatchShiftGoLong
-        | ManagerShift.GuardFlanks -> TranslationKey.MatchShiftGuardFlanks
-        | ManagerShift.StretchPlay -> TranslationKey.MatchShiftStretchPlay
-        | ManagerShift.AttackBehind -> TranslationKey.MatchShiftAttackBehind
-        | ManagerShift.PlayOverPress -> TranslationKey.MatchShiftPlayOverPress
-        | ManagerShift.OpenBlock -> TranslationKey.MatchShiftOpenBlock
-        | ManagerShift.GuardDepth -> TranslationKey.MatchShiftGuardDepth
+
+    let private answerKeys answer =
+        match answer with
+        | ManagerAnswer.AttackTiredDefender ->
+            TranslationKey.MatchAnswerAttackTiredDefender, TranslationKey.MatchAnswerAdviceAttackTiredDefender
+        | ManagerAnswer.AttackBeatenDefender ->
+            TranslationKey.MatchAnswerAttackBeatenDefender, TranslationKey.MatchAnswerAdviceAttackBeatenDefender
+        | ManagerAnswer.OverTheTop -> TranslationKey.MatchAnswerOverTheTop, TranslationKey.MatchAnswerAdviceOverTheTop
+        | ManagerAnswer.StretchDeepBlock ->
+            TranslationKey.MatchAnswerStretchDeepBlock, TranslationKey.MatchAnswerAdviceStretchDeepBlock
+        | ManagerAnswer.DropLine -> TranslationKey.MatchAnswerDropLine, TranslationKey.MatchAnswerAdviceDropLine
+        | ManagerAnswer.GoLonger -> TranslationKey.MatchAnswerGoLonger, TranslationKey.MatchAnswerAdviceGoLonger
+        | ManagerAnswer.ShieldFlank ->
+            TranslationKey.MatchAnswerShieldFlank, TranslationKey.MatchAnswerAdviceShieldFlank
+        | ManagerAnswer.CommitForward ->
+            TranslationKey.MatchAnswerCommitForward, TranslationKey.MatchAnswerAdviceCommitForward
+
+    /// What the manager can do about the moment, when it asks something of him.
+    let private keyMomentAdvice reason =
+        match reason with
+        | PlayerTiring _ -> Some(tr TranslationKey.MatchAdviceTiring)
+        | DefenderBeatenOften _ -> Some(tr TranslationKey.MatchAdviceBeaten)
+        | RivalAnswer(answer, _) -> Some(tr (snd (answerKeys answer)))
+        | GoalScored _
+        | RedCardShown _
+        | RivalChange _
+        | RivalShift _ -> None
 
     let private keyMomentText reason =
         match reason with
@@ -209,6 +228,9 @@ module MatchView =
         | RivalChange "" -> tr TranslationKey.MatchKeyRivalApproach
         | RivalChange change -> Localization.resolve TranslationKey.MatchKeyRivalSub [ "change", change ]
         | RivalShift shift -> tr (shiftKey shift)
+        | DefenderBeatenOften(name, times) ->
+            Localization.resolve TranslationKey.MatchKeyBeaten [ "name", name; "times", string times ]
+        | RivalAnswer(answer, name) -> Localization.resolve (fst (answerKeys answer)) [ "name", name ]
 
     let private commentaryKey key =
         match key with
@@ -242,6 +264,12 @@ module MatchView =
             live.Squads.Home
         else
             live.Squads.Away
+
+    let private rivalSquad (live: LiveMatchState) =
+        if isHomeUser live then
+            live.Squads.Away
+        else
+            live.Squads.Home
 
     let private playerName (live: LiveMatchState) playerId =
         live.Fixture.PlayerNames |> Map.tryFind playerId |> Option.defaultValue ""
@@ -291,18 +319,7 @@ module MatchView =
             | Rejected _ -> false
             | _ -> true)
         |> List.fold
-            (fun (plan: TacticsConfig) (_, pending) ->
-                match pending.Command.Payload with
-                | ChangeFormation formation ->
-                    { plan with
-                        Formation = string formation }
-                | SetTacticalDial(instruction, level) -> TacticsConfig.withLevel instruction level plan
-                | SetMarking marking -> { plan with Marking = marking }
-                | SetMovement movement -> { plan with Movement = movement }
-                | ApplyPlaybook playbook ->
-                    TacticalPlaybook.values playbook
-                    |> List.fold (fun plan (instruction, level) -> TacticsConfig.withLevel instruction level plan) plan
-                | _ -> plan)
+            (fun plan (_, pending) -> LiveMatchCommand.retune pending.Command.Payload plan |> Option.defaultValue plan)
             (userSquad live).Tactics
 
     let private pendingSubstitutions (live: LiveMatchState) =
@@ -729,6 +746,58 @@ module MatchView =
                     label (Palette.body 12f Palette.textMuted) (tr levelNames[current]) [] ]
               hstack [ widthFill; gap 4f ] [ for level in 0 .. levels - 1 -> step level ] ]
 
+    /// One toggle per routine, with what the chosen one gives and costs underneath.
+    let private routineChoice
+        (canAct: bool)
+        (all: 'routine list)
+        (textOf: 'routine -> TranslationKey * TranslationKey)
+        (current: 'routine)
+        (choose: 'routine -> unit)
+        : Element =
+        vstack
+            [ widthFill; gap 6f ]
+            [ hstack
+                  [ widthFill; gap 6f; wrap Wrap.Wrap ]
+                  [ for routine in all ->
+                        Button.toggle
+                            (routine = current)
+                            (tr (fst (textOf routine)))
+                            (if canAct then
+                                 [ onClick (fun () ->
+                                       if routine <> current then
+                                           choose routine) ]
+                             else
+                                 [ enabled false ]) ]
+              hint (tr (snd (textOf current))) ]
+
+    /// One opponent on the pitch and the order about him; pressing the active order withdraws it.
+    let private oppositionRow
+        (live: LiveMatchState)
+        (dispatch: Msg -> unit)
+        (canAct: bool)
+        (plan: TacticsConfig)
+        (player: LivePlayer)
+        : Element =
+        let current = TacticalInstructions.orderAbout player.Id plan.Opposition
+
+        hstack
+            [ widthFill; gap 6f; align Align.Center ]
+            [ label (Palette.body 13f Palette.textMain) (playerName live player.Id) [ flex 1f; textMaxLines 1 ]
+              for order in OppositionOrder.all do
+                  let active = current = Some order
+
+                  Button.toggle
+                      active
+                      (tr (TacticsText.oppositionOrder (Some order)))
+                      (if canAct then
+                           [ onClick (fun () ->
+                                 submit
+                                     live
+                                     dispatch
+                                     (SetOppositionOrder(player.Id, (if active then None else Some order)))) ]
+                       else
+                           [ enabled false ]) ]
+
     let private tacticsPanel (live: LiveMatchState) (dispatch: Msg -> unit) : Element list =
         let plan = plannedTactics live
         let canAct = canManage live
@@ -780,7 +849,32 @@ module MatchView =
                                          if movement <> plan.Movement then
                                              submit live dispatch (SetMovement movement)) ]
                                else
-                                   [ enabled false ]) ] ] ]
+                                   [ enabled false ]) ] ]
+          Card.create
+              [ widthFill; padding 12f; gap 8f ]
+              [ Label.overline (tr TranslationKey.TacticsSetPieceAttack) [ textColor _.Muted; paddingTop 4f ]
+                routineChoice
+                    canAct
+                    AttackingRoutine.all
+                    TacticsText.attackingRoutine
+                    plan.SetPieceAttack
+                    (SetAttackingRoutine >> submit live dispatch)
+                Label.overline (tr TranslationKey.TacticsSetPieceDefence) [ textColor _.Muted; paddingTop 4f ]
+                routineChoice
+                    canAct
+                    DefendingRoutine.all
+                    TacticsText.defendingRoutine
+                    plan.SetPieceDefence
+                    (SetDefendingRoutine >> submit live dispatch) ]
+          Card.create
+              [ widthFill; padding 12f; gap 6f ]
+              [ Label.overline (tr TranslationKey.TacticsOpposition) [ textColor _.Muted; paddingTop 4f ]
+                hint (tr TranslationKey.TacticsOppositionHint)
+                vstack
+                    [ widthFill; gap 4f ]
+                    [ for player in (rivalSquad live).Players do
+                          if player.Status = OnPitch then
+                              yield oppositionRow live dispatch canAct plan player ] ] ]
 
     // ── Players and substitutions ───────────────────────────────────
 
@@ -947,7 +1041,10 @@ module MatchView =
                 [ vstack
                       [ gap 2f ]
                       [ label (Palette.bodyBold 11f Palette.accent) (tr TranslationKey.MatchKeyMoment) []
-                        label (Palette.bodyBold 16f Palette.textMain) (keyMomentText reason) [] ]
+                        label (Palette.bodyBold 16f Palette.textMain) (keyMomentText reason) []
+                        match keyMomentAdvice reason with
+                        | Some advice -> label (Palette.body 14f Palette.textSub) advice []
+                        | None -> () ]
                   Button.primary (tr TranslationKey.MatchResume) [ onClick (fun () -> dispatch (LiveMsg TogglePause)) ] ]
         | _ -> vstack [] []
 
@@ -983,6 +1080,12 @@ module MatchView =
                 | SetTacticalDial(instruction, level) ->
                     $"{tr (TacticsText.instruction instruction)}: {tr levelNames[level]}"
                 | SetMarking marking -> $"{tr TranslationKey.TacticsMarking}: {tr (TacticsText.marking marking)}"
+                | SetAttackingRoutine routine ->
+                    $"{tr TranslationKey.TacticsSetPieceAttack}: {tr (fst (TacticsText.attackingRoutine routine))}"
+                | SetDefendingRoutine routine ->
+                    $"{tr TranslationKey.TacticsSetPieceDefence}: {tr (fst (TacticsText.defendingRoutine routine))}"
+                | SetOppositionOrder(rival, order) ->
+                    $"{playerName live rival}: {tr (TacticsText.oppositionOrder order)}"
                 | SetMovement movement -> $"{tr TranslationKey.TacticsMovement}: {tr (TacticsText.movement movement)}"
                 | ApplyPlaybook playbook -> tr (TacticsText.playbook playbook).Name
                 | ConfirmSubstitution change ->
@@ -2032,30 +2135,35 @@ module MatchView =
     let private compareRow (title: string) (home: float) (away: float) (format: float -> string) : Element =
         let top = max home away
         let share value = if top > 0.0 then value / top else 0.0
-        let barWidth = 180f
 
+        // The bars share what the row has left: at a fixed width they squeezed the title down to two letters.
         let bar (value: float) (color: Color) (alignEnd: bool) : Element =
+            let filled = float32 (max 0.0 (min 1.0 (share value)))
+
+            let part size paint =
+                vstack [ flex size; height 6f; cornerRadius 3f; background paint ] []
+
             hstack
-                [ width barWidth
+                [ flex 1f
                   height 6f
                   cornerRadius 3f
                   align Align.Center
                   justify (if alignEnd then Justify.End else Justify.Start)
                   background (fill (color.WithOpacity 0.15f)) ]
-                [ vstack
-                      [ width (barWidth * float32 (max 0.0 (min 1.0 (share value))))
-                        height 6f
-                        cornerRadius 3f
-                        background (fill color) ]
-                      [] ]
+                [ if alignEnd && filled < 1f then
+                      part (1f - filled) (fill Color.Transparent)
+                  if filled > 0f then
+                      part filled (fill color)
+                  if not alignEnd && filled < 1f then
+                      part (1f - filled) (fill Color.Transparent) ]
 
         hstack
             [ widthFill; gap 12f; align Align.Center ]
-            [ label (Palette.bodyBold 15f Palette.textMain) (format home) [ width 60f; textAlign TextAlign.Right ]
+            [ label (Palette.bodyBold 15f Palette.textMain) (format home) [ width 48f; textAlign TextAlign.Right ]
               bar home (sideColor ClubSide.Home) true
-              label (Palette.body 13f Palette.textSub) title [ flex 1f; textAlign TextAlign.Center ]
+              label (Palette.body 13f Palette.textSub) title [ width 150f; textAlign TextAlign.Center ]
               bar away (sideColor ClubSide.Away) false
-              label (Palette.bodyBold 15f Palette.textMain) (format away) [ width 60f ] ]
+              label (Palette.bodyBold 15f Palette.textMain) (format away) [ width 48f ] ]
 
     let private comparison (gs: GameState) (fixture: MatchFixture) (report: MatchReport) : Element =
         let h, a = report.Home, report.Away
@@ -2399,6 +2507,12 @@ module MatchView =
 
     let private causeLeadSeconds = 8
 
+    let private userSideOf (gs: GameState) (fixture: MatchFixture) =
+        if fixture.HomeClubId = gs.UserClubId then
+            ClubSide.Home
+        else
+            ClubSide.Away
+
     let private causesPanel
         (gs: GameState)
         (fixture: MatchFixture)
@@ -2411,10 +2525,15 @@ module MatchView =
         let row (cause: RankedCause) : Element =
             hstack
                 [ widthFill; gap 12f; align Align.Center ]
-                [ label
-                      (Palette.body 16f Palette.textMain)
-                      (CausePhrases.sentence gs fixture report.Clock cause.Cause)
-                      [ flex 1f; textWrap true ]
+                [ vstack
+                      [ flex 1f; gap 2f ]
+                      [ label
+                            (Palette.body 16f Palette.textMain)
+                            (CausePhrases.sentence gs fixture report.Clock cause.Cause)
+                            [ widthFill; textWrap true ]
+                        match CausePhrases.advice (userSideOf gs fixture) cause.Cause with
+                        | Some advice -> label (Palette.body 14f Palette.textSub) advice [ widthFill; textWrap true ]
+                        | None -> () ]
                   if hasRecording then
                       Button.secondary
                           (tr TranslationKey.CauseWatch)
@@ -2531,6 +2650,9 @@ module MatchView =
                     $"{tr TranslationKey.DigestTurningPoint} · {minute}"
                     Palette.accent
                     [ text 14f Palette.textMain (CausePhrases.sentence gs fixture report.Clock top.Cause)
+                      match CausePhrases.advice (userSideOf gs fixture) top.Cause with
+                      | Some advice -> text 13f Palette.textSub advice
+                      | None -> ()
                       if hasRecording then
                           Button.secondary
                               (tr TranslationKey.CauseWatch)

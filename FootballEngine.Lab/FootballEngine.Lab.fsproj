@@ -32,6 +32,7 @@
     <Compile Include="AttackReport.fs"/>
     <Compile Include="BeliefFit.fs"/>
     <Compile Include="StyleMatrix.fs"/>
+    <Compile Include="OrderReport.fs"/>
     <Compile Include="CollectiveAudit.fs"/>
     <Compile Include="AttributeAudit.fs"/>
     <Compile Include="LabTrainer.fs"/>

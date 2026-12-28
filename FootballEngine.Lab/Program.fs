@@ -38,6 +38,7 @@ module Program =
     /// Rival-manager moves per match on the corpus, where every side is autonomous: how often and when coaches act.
     let shiftsCmd (n: int) (cfg: BalanceConfig) =
         let causes = System.Collections.Generic.List<string>()
+        let signals = System.Collections.Generic.List<string>()
 
         let rows =
             [| for i in 0 .. n - 1 -> 42UL + uint64 i * 1013UL |]
@@ -61,6 +62,18 @@ module Program =
                         | _ -> None)
 
                 let reds = reds.Length, (reds |> List.distinct |> List.length)
+
+                for ev in outcome.Events do
+                    let key =
+                        match ev.Data with
+                        | EventData.ManagerAnswer(_, answer, _) -> Some $"answer {answer}"
+                        | EventData.DefenderBeaten _ -> Some "defender beaten"
+                        | EventData.ConditionCritical _ -> Some "player exhausted"
+                        | EventData.Misread _ -> Some "pass through a man misplaced"
+                        | EventData.Dribble(_, true, _, _) -> Some "dribble won"
+                        | _ -> None
+
+                    key |> Option.iter (fun key -> lock signals (fun () -> signals.Add key))
 
                 // Severity of the foul behind each dismissal: the last foul the dismissed player committed before it.
                 for red in outcome.Events do
@@ -101,6 +114,11 @@ module Program =
 
         for shift, count in all |> Array.countBy (fun (_, shift, _) -> shift) do
             printfn "  %A %d" shift count
+
+        printfn "signals and answers per match"
+
+        for signal, count in signals |> Seq.countBy id |> Seq.sort do
+            printfn "  %-40s %.2f" signal (float count / float n)
 
     let diagnoseCmd (n: int) (cfg: BalanceConfig) =
         let counts = System.Collections.Concurrent.ConcurrentDictionary<string, int>()
@@ -148,7 +166,11 @@ module Program =
                 for event in events do
                     match event.Data with
                     | EventData.PhysicalContact record ->
-                        let kind = record.ActionKind |> Option.map string |> Option.defaultValue "noAction"
+                        let kind =
+                            match record.ActionKind with
+                            | ValueSome actionKind -> string actionKind
+                            | ValueNone -> "noAction"
+
                         lastContact <- $"{kind} {record.SurfaceA}->{record.SurfaceB} ball={record.BallTouched}"
                         add $"contact {lastContact}"
 
@@ -301,7 +323,7 @@ module Program =
                         closest <- d
 
                         closestAt <-
-                            $"closest {d:F2} m at t{world.State.Tick} ball z {b.Z:F2} speed {sqrt (float b.Vx ** 2.0 + float b.Vy ** 2.0):F1} control {world.State.Ball.Control} action {team.Frame.ContactActions[slot] |> Option.map (fun a -> a.Kind, a.Phase)} status {team.Frame.ContactState[slot].Status}"
+                            $"closest {d:F2} m at t{world.State.Tick} ball z {b.Z:F2} speed {sqrt (float b.Vx ** 2.0 + float b.Vy ** 2.0):F1} control {world.State.Ball.Control} action {team.Frame.ContactActions[slot] |> ValueOption.map (fun a -> a.Kind, a.Phase)} status {team.Frame.ContactState[slot].Status}"
                 | _ -> ()
 
                 for event in events do
@@ -796,6 +818,8 @@ module Program =
         printfn
             "  styles [n=10] [--own-formation] [--seed-base B]  each philosophy against each other, both legs per fixture"
 
+        printfn "  orders [n=6] [--seed-base B]          a side given each order or set-piece routine against itself"
+
         printfn
             "  knobs [n=6] [--only TEXT] [--seed-base B]           a neutral side against itself with one knob or formation changed"
 
@@ -1016,6 +1040,9 @@ module Program =
                     | None -> ""
 
                 StyleMatrix.knobs cfg only (countArg rest 6) (seedBaseArg rest)
+                0
+            | "orders" :: rest ->
+                OrderReport.run cfg (countArg rest 6) (seedBaseArg rest)
                 0
             | "own-goals" :: rest ->
                 StyleMatrix.ownGoals cfg (countArg rest 24) (seedBaseArg rest)

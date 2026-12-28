@@ -198,9 +198,18 @@ module MatchContextBuilder =
 
     /// Slider units (ints 0..4) mean nothing to the engine; TacticsConfig.ofInstructions owns the conversion so the
     /// pre-match plan and a dial moved during the match land on the same values.
-    let private tacticsOf (lu: Lineup) : TacticsConfig =
+    /// A manager keeps his orders about players of other clubs for the next time he meets them; only those about the men
+    /// this rival brings to the match go into it.
+    let private tacticsOf (rivals: PlayerProfile[]) (lu: Lineup) : TacticsConfig =
         let plan = TacticalPlan.fromLineup lu
-        TacticsConfig.ofInstructions (string plan.Formation) plan.Instructions
+
+        TacticsConfig.ofInstructions
+            (string plan.Formation)
+            { plan.Instructions with
+                Opposition =
+                    plan.Instructions.Opposition
+                    |> List.filter (fun instruction ->
+                        rivals |> Array.exists (fun profile -> profile.Id = instruction.Rival)) }
 
     /// The signature is what the scouting memory keys its trust on: the same
     /// identity check CounterPlan.ofMemory runs, so both sides agree on what
@@ -242,6 +251,7 @@ module MatchContextBuilder =
         (clubId: ClubId)
         (coach: Staff)
         (rivalId: ClubId)
+        (rivals: PlayerProfile[])
         (rivalSignature: string * TacticalInstructions)
         (lu: Lineup)
         : ClubRef option =
@@ -261,7 +271,7 @@ module MatchContextBuilder =
                     club.ScoutingMemory
                     rivalId
                     rivalSignature
-                    (tacticsOf lu)
+                    (tacticsOf rivals lu)
               Chemistry = club.CoordinationMemory.PressingCoordination
               AttackPrior = club.CoordinationMemory.AttackLearning
               // Unfamiliar shapes execute the plan sloppily; drilled shapes snap.
@@ -320,8 +330,11 @@ module MatchContextBuilder =
             let! hl, hp = lineupOf gs fixture.HomeClubId config.Training
             let! al, ap = lineupOf gs fixture.AwayClubId config.Training
 
-            let! homeClub = clubRef config.Counter gs fixture.HomeClubId hc fixture.AwayClubId (signatureOf alu) hlu
-            let! awayClub = clubRef config.Counter gs fixture.AwayClubId ac fixture.HomeClubId (signatureOf hlu) alu
+            let! homeClub =
+                clubRef config.Counter gs fixture.HomeClubId hc fixture.AwayClubId al.Profiles (signatureOf alu) hlu
+
+            let! awayClub =
+                clubRef config.Counter gs fixture.AwayClubId ac fixture.HomeClubId hl.Profiles (signatureOf hlu) alu
 
             let substitutionRules =
                 { MaxSubstitutions = config.Manager.MaxSubs

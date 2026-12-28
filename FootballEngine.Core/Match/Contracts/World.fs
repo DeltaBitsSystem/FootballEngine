@@ -99,6 +99,8 @@ type LatchedTeam =
     {
         OurPhase: PhaseKind
         InTransition: bool
+        /// The tempo the bench has asked for. A rival coach changes it during play, on cognition's half of the tick.
+        Tempo: float32
         /// Slots holding an action the body may still execute, bit per slot.
         PendingSlots: uint64
     }
@@ -124,6 +126,14 @@ type ManagerBrainState() =
     member val RecentXgFor = 0.0 with get, set
     member val RecentXgAgainst = 0.0 with get, set
     member val Shift: ManagerShift voption = ValueNone with get, set
+    /// How strongly the current shift is applied, so the plan can be composed again when an answer changes.
+    member val ShiftIntensity = 0.0 with get, set
+    member val Answer: ManagerAnswer voption = ValueNone with get, set
+    member val AnswerMinute = -1000 with get, set
+    /// The opposing slot the answer goes after, -1 for none.
+    member val AnswerTarget = -1 with get, set
+    /// The opponent's line height this coach last planned for; negative before he has seen one.
+    member val PlannedForLine = -1.0f with get, set
     /// A goal or a red card since the last move: such an event lifts the pause between moves.
     member val EventSinceMove = false with get, set
     member val OwnRedSinceReview = false with get, set
@@ -131,10 +141,6 @@ type ManagerBrainState() =
     member val HalfTimeSeen = false with get, set
     /// The plan the coach started with; a shift is always measured from it, so shifts never stack.
     member val BasePlan: TacticsConfig voption = ValueNone with get, set
-    /// The other side's plan as he last took it in; a change is measured against it.
-    member val SeenOpponent: TacticsConfig voption = ValueNone with get, set
-    /// Minute he has made up his mind about the other side's change; -1 when he has noticed none.
-    member val AnswerMinute = -1 with get, set
     /// Changes still to make after the one in flight, because a team holds one substitution at a time.
     member val QueuedChanges = 0 with get, set
     member val QueuedIntent = SubstitutionIntent.Keep with get, set
@@ -150,6 +156,22 @@ type TeamPositionCache() =
     member val OwnY: float32[] = Array.create 16 1e9f
     member val OppX: float32[] = Array.create 16 1e9f
     member val OppY: float32[] = Array.create 16 1e9f
+    // Per-tick world-space snapshot written before MatchWorld.bothTeams and read-only during parallel lanes.
+    member val WorldAllCount: int = 0 with get, set
+    member val WorldAllX: float[] = Array.create 16 1e9
+    member val WorldAllY: float[] = Array.create 16 1e9
+    member val OutfieldCount: int = 0 with get, set
+    member val OutfieldSlot: int[] = Array.create 16 -1
+    member val OutfieldX32: float32[] = Array.create 16 1e9f
+    member val OutfieldY32: float32[] = Array.create 16 1e9f
+    // Per-side scratch owned exclusively by this side's lane during MatchWorld.bothTeams.
+    member val DistSqScratch: float32[] = Array.create 16 System.Single.MaxValue
+    member val CandX32: float32[] = Array.zeroCreate 16 with get, set
+    member val CandY32: float32[] = Array.zeroCreate 16 with get, set
+    member val CandX64: float[] = Array.zeroCreate 16 with get, set
+    member val CandY64: float[] = Array.zeroCreate 16 with get, set
+    member val StencilX: float[] = Array.zeroCreate 8
+    member val StencilY: float[] = Array.zeroCreate 8
     member val LastTick: int<subtick> = -100<subtick> with get, set
     member val LastBallX: float32 = 1e9f with get, set
     member val LastBallY: float32 = 1e9f with get, set
@@ -157,6 +179,15 @@ type TeamPositionCache() =
     member val LastDirective: DirectiveKind = DirectiveKind.Balanced with get, set
     member val LastCarrier: int = -2 with get, set
     member val LastRevision: int = -1 with get, set
+
+    member this.EnsureCandidates(count: int) =
+        if count > this.CandX32.Length then
+            let raw = max count (this.CandX32.Length * 2)
+            let size = ((raw + 7) / 8) * 8
+            this.CandX32 <- Array.zeroCreate size
+            this.CandY32 <- Array.zeroCreate size
+            this.CandX64 <- Array.zeroCreate size
+            this.CandY64 <- Array.zeroCreate size
 
 type TeamWorld =
     {
@@ -241,43 +272,75 @@ type OfficialsState =
 /// Per-match fixed-capacity storage keeps contact integration allocation-free after creation.
 type ContactScratch(capacity: int) =
     let size = max 1 capacity
+    let paddedSize = max 24 (((size + 7) / 8) * 8)
     let sides = Array.zeroCreate<ClubSide> size
     let slots = Array.zeroCreate<int> size
-    let startX = Array.zeroCreate<float> size
-    let startY = Array.zeroCreate<float> size
-    let startZ = Array.zeroCreate<float> size
-    let velocityX = Array.zeroCreate<float> size
-    let velocityY = Array.zeroCreate<float> size
-    let velocityZ = Array.zeroCreate<float> size
-    let accelerationX = Array.zeroCreate<float> size
-    let accelerationY = Array.zeroCreate<float> size
+    let startX = Array.zeroCreate<float> paddedSize
+    let startY = Array.zeroCreate<float> paddedSize
+    let startZ = Array.zeroCreate<float> paddedSize
+    let velocityX = Array.zeroCreate<float> paddedSize
+    let velocityY = Array.zeroCreate<float> paddedSize
+    let velocityZ = Array.zeroCreate<float> paddedSize
+    let accelerationX = Array.zeroCreate<float> paddedSize
+    let accelerationY = Array.zeroCreate<float> paddedSize
     let radius = Array.zeroCreate<float> size
     let height = Array.zeroCreate<float> size
     let airborneAtStart = Array.zeroCreate<bool> size
     let resolvedBodyRows = Array.zeroCreate<uint64> size
-    let reach = Array.zeroCreate<float> size
-    let bodyReach = Array.zeroCreate<float> size
-    let endX = Array.zeroCreate<float> size
-    let endY = Array.zeroCreate<float> size
-    let travel = Array.zeroCreate<float> size
+    let reach = Array.zeroCreate<float> paddedSize
+    let bodyReach = Array.zeroCreate<float> paddedSize
+    let endX = Array.zeroCreate<float> paddedSize
+    let endY = Array.zeroCreate<float> paddedSize
+    let endVx = Array.zeroCreate<float> paddedSize
+    let endVy = Array.zeroCreate<float> paddedSize
+    let endSpeed = Array.zeroCreate<float> paddedSize
+    let travel = Array.zeroCreate<float> paddedSize
+    let targetX = Array.zeroCreate<float> paddedSize
+    let targetY = Array.zeroCreate<float> paddedSize
+    // Non-zero defaults keep padded SIMD tail lanes finite without branches.
+    let effTau = Array.create<float> paddedSize 1.0
+    let effGrip = Array.create<float> paddedSize 1.0
+    let commitScale = Array.create<float> paddedSize 1.0
     let pairCandidates = Array.zeroCreate<uint64> size
     let mayBoot = Array.zeroCreate<bool> size
     // Int32.MinValue is no player id, so the first tick always fills a body's constants.
     let bodyPlayer = Array.create<int> size System.Int32.MinValue
     let tau = Array.zeroCreate<float> size
     let footLength = Array.zeroCreate<float> size
-    let restingReach = Array.zeroCreate<float> size
-    let restingBodyReach = Array.zeroCreate<float> size
     let morphology = Array.zeroCreate<PhysicalMorphology> size
-    let paddedSize = max 24 (((size + 7) / 8) * 8)
+    let gaitLegScale = Array.zeroCreate<float> size
+    let baseBodyReach = Array.zeroCreate<float> size
+    let baseReach = Array.zeroCreate<float> size
+    let shoulderWidth = Array.zeroCreate<float> size
+    // NaN guarantees the first tick computes sinCos and gaitLimited for any finite inputs.
+    let cachedFacing = Array.create<float32> size System.Single.NaN
+    let cachedSinFacing = Array.zeroCreate<float> size
+    let cachedCosFacing = Array.zeroCreate<float> size
+    let cachedTargetVx = Array.create<float32> size System.Single.NaN
+    let cachedTargetVy = Array.create<float32> size System.Single.NaN
+    let cachedGaitFacing = Array.create<float32> size System.Single.NaN
+    let cachedGaitX = Array.zeroCreate<float> size
+    let cachedGaitY = Array.zeroCreate<float> size
     let startX32 = Array.create<float32> paddedSize 1e9f
     let startY32 = Array.create<float32> paddedSize 1e9f
     let reachCache32 = Array.zeroCreate<float32> paddedSize
 
     member val Count = 0 with get, set
+    member val HomeCount = 0 with get, set
     member val SaturationCount = 0UL with get, set
     member val ResolvedBallMask = 0UL with get, set
     member val BallCandidateMask = 0UL with get, set
+    member val PairOuterMask = 0UL with get, set
+    member val PairActiveMask = 0UL with get, set
+    // Match-level config constants cached once per (BalanceConfig, dt, envGrip) to avoid per-tick pow/cos/sqrt.
+    member val CachedConfig: obj voption = ValueNone with get, set
+    member val CachedDt = -1.0 with get, set
+    member val CachedEnvGrip = -1.0 with get, set
+    member val SegmentSpinDecay = 1.0 with get, set
+    member val WrongFootCos = 0.0 with get, set
+    member val TurfGrip = 0.0 with get, set
+    member val FootContactRadius = 0.0 with get, set
+    member val LegReach = 0.0 with get, set
     member _.Sides = sides
     member _.Slots = slots
     member _.StartX = startX
@@ -302,7 +365,15 @@ type ContactScratch(capacity: int) =
     /// Predicted end of the current sub-step and the horizontal distance travelled to it.
     member _.EndX = endX
     member _.EndY = endY
+    member _.EndVx = endVx
+    member _.EndVy = endVy
+    member _.EndSpeed = endSpeed
     member _.Travel = travel
+    member _.TargetX = targetX
+    member _.TargetY = targetY
+    member _.EffTau = effTau
+    member _.EffGrip = effGrip
+    member _.CommitScale = commitScale
     /// Bodies that can still meet the ball in what is left of the tick; refreshed after every impact.
     member _.PairCandidates = pairCandidates
     /// Whether the body held a boot challenge when the tick began: within a tick a challenge can end, never start.
@@ -314,9 +385,19 @@ type ContactScratch(capacity: int) =
     member _.Tau = tau
     member _.FootLength = footLength
     /// Reach and BodyReach of the body while it has no action under way.
-    member _.RestingReach = restingReach
-    member _.RestingBodyReach = restingBodyReach
     member _.Morphology = morphology
+    member _.GaitLegScale = gaitLegScale
+    member _.BaseBodyReach = baseBodyReach
+    member _.BaseReach = baseReach
+    member _.ShoulderWidth = shoulderWidth
+    member _.CachedFacing = cachedFacing
+    member _.CachedSinFacing = cachedSinFacing
+    member _.CachedCosFacing = cachedCosFacing
+    member _.CachedTargetVx = cachedTargetVx
+    member _.CachedTargetVy = cachedTargetVy
+    member _.CachedGaitFacing = cachedGaitFacing
+    member _.CachedGaitX = cachedGaitX
+    member _.CachedGaitY = cachedGaitY
 
 type EventBuffer =
     { mutable Events: ResizeArray<MatchEvent>
@@ -599,6 +680,34 @@ type AerialFlightCache() =
     member val EndWy: float = 0.0 with get, set
     member val EndWz: float = 0.0 with get, set
 
+/// What every player of one side remembers of the other bodies on the pitch: where he last saw each one and how it
+/// was moving. Written by PlayerPerception alone and read by whoever decides for that player. Team-mates come first
+/// in a player's row, opponents after them.
+type MentalMap() =
+    member val OwnCount = 0 with get, set
+    member val Stride = 0 with get, set
+    member val X: float32[] = [||] with get, set
+    member val Y: float32[] = [||] with get, set
+    member val Vx: float32[] = [||] with get, set
+    member val Vy: float32[] = [||] with get, set
+    /// Tick of the last sight of each body, or -1 before the first one.
+    member val SeenAt: int[] = [||] with get, set
+    /// Tick each player last looked all round him, or -1 before the first look.
+    member val LastScan: int[] = [||] with get, set
+
+    /// Sized for the squads on the pitch; a change of size forgets, because rows no longer name the same players.
+    member this.Ensure(own: int, opponents: int) =
+        if this.OwnCount <> own || this.Stride <> own + opponents then
+            this.OwnCount <- own
+            this.Stride <- own + opponents
+            let size = own * this.Stride
+            this.X <- Array.zeroCreate size
+            this.Y <- Array.zeroCreate size
+            this.Vx <- Array.zeroCreate size
+            this.Vy <- Array.zeroCreate size
+            this.SeenAt <- Array.create size -1
+            this.LastScan <- Array.create own -1
+
 /// The single object systems see. All arrays/books owned by this match.
 type World =
     {
@@ -614,8 +723,11 @@ type World =
         mutable NextRestartId: uint64
         mutable NextContactId: uint64
         Cognition: CognitionSide
-        /// Players sent to jump by the wall of the last direct free kick; consumed on the first live tick.
+        /// Owned by RestartController: the wall of the last direct free kick, sent up on the first live tick.
         mutable WallJumpers: (ClubSide * PlayerId) array
+        /// Owned by RestartController: the corner or crossed free kick in the air and not yet touched. Its runs and
+        /// marks hold until then, when the restart itself is already over.
+        mutable Delivery: RestartPlan voption
         /// The aerial claim on the current flight, if AerialPlay has made one.
         mutable AerialClaim: AerialClaim voption
         /// Owned by RestartController: the settle watch of the restart being set up, empty between restarts.
@@ -644,6 +756,18 @@ and CognitionSide() =
     /// A second thread for the away team's half of a team-by-team cognition system: such a system writes only
     /// its own team's state and reads the other team's bodies, so the two halves run at once.
     member val Lanes: ICognitionRunner voption = ValueNone with get, set
+    /// Pre-bound away-side callback and shared predicted ball point for TeamPosition so parallel lanes allocate nothing per tick.
+    member val PredBallX: float<meter> = 0.0<meter> with get, set
+    member val PredBallY: float<meter> = 0.0<meter> with get, set
+    member val PositionAwayCtx: obj = null with get, set
+    member val PositionAwayWorld: obj = null with get, set
+    member val PositionAwayWork: (unit -> unit) voption = ValueNone with get, set
+    member val HomeMap = MentalMap()
+    member val AwayMap = MentalMap()
+    /// The world as the player now deciding believes it to be, refilled for each decision, and the frames whose
+    /// arrays it shares.
+    member val Believed: World voption = ValueNone with get, set
+    member val BelievedFrom: struct (TeamFrame * TeamFrame) voption = ValueNone with get, set
     /// The carrier's plan still being searched, and the thread it is searched on when the match has one.
     member val Plan = PlanSlot()
     member val Planner: ICognitionRunner voption = ValueNone with get, set

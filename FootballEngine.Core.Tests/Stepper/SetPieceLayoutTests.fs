@@ -1,6 +1,7 @@
 namespace FootballEngine.Core.Tests.Stepper
 
 open Expecto
+open FootballEngine.Domain
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure
 
@@ -516,6 +517,123 @@ module SetPieceLayoutTests =
     let private withRole (role: RestartRole) (side: ClubSide) (plan: RestartPlan) : RestartTarget array =
         plan.Targets |> Array.filter (fun t -> t.Side = side && t.Role = role)
 
+    /// A corner or free kick for the home side with both routines chosen.
+    let private planWith attack defence kind x y =
+        let ctx = TestBuilders.defaultCtx ()
+        let world = TestBuilders.minimalWorld ()
+
+        world.Home.Tactics <-
+            { world.Home.Tactics with
+                SetPieceAttack = attack }
+
+        world.Away.Tactics <-
+            { world.Away.Tactics with
+                SetPieceDefence = defence }
+
+        ctx, world, planOn ctx world kind ClubSide.Home x y
+
+    let private routineTests =
+        testList
+            "FootballEngine.Core.Stepper.SetPieceLayoutTests.Routines"
+            [ testCase "the attacking routine decides where the best header runs and the ball goes" (fun _ ->
+                  for kind, x, y in [ SetPieceKind.Corner, 52.5, 34.0; SetPieceKind.FreeKick, 40.0, 24.0 ] do
+                      let targetOf attack =
+                          let _, _, plan = planWith attack DefendingRoutine.Mixed kind x y
+
+                          match plan.Action with
+                          | RestartAction.RestartCross(_, y) -> float y
+                          | other -> failtestf "%A with %A should be crossed, got %A" kind attack other
+
+                      // The kick comes from positive Y, so the near post is on that side.
+                      Expect.isGreaterThan (targetOf AttackingRoutine.NearPost) 0.0 $"{kind}: near post"
+                      Expect.isLessThan (targetOf AttackingRoutine.FarPost) 0.0 $"{kind}: far post")
+
+              testCase
+                  "a short routine is played to a team-mate near the ball, from a corner and from a wide free kick"
+                  (fun _ ->
+                      for kind, x, y in [ SetPieceKind.Corner, 52.5, 34.0; SetPieceKind.FreeKick, 40.0, 24.0 ] do
+                          let _, _, plan = planWith AttackingRoutine.Short DefendingRoutine.Mixed kind x y
+
+                          match plan.Action with
+                          | RestartAction.RestartPass receiver ->
+                              let target = plan.Targets |> Array.find (fun t -> t.Player = receiver)
+
+                              Expect.isLessThanOrEqual
+                                  (distanceTo plan.Spot target)
+                                  (20.0 + 1e-3)
+                                  $"{kind}: he is close"
+                          | other -> failtestf "%A should be played short, got %A" kind other)
+
+              testCase
+                  "the defending routine decides who holds the line, who marks and who stays up at a corner"
+                  (fun _ ->
+                      let shape defence =
+                          let _, _, plan =
+                              planWith AttackingRoutine.NearPost defence SetPieceKind.Corner 52.5 34.0
+
+                          let markers =
+                              plan.Targets
+                              |> Array.filter (fun t ->
+                                  t.Side = ClubSide.Away
+                                  && (match t.Role with
+                                      | RestartRole.Marker _ -> true
+                                      | _ -> false))
+
+                          (withRole RestartRole.ZonalDefender ClubSide.Away plan).Length,
+                          markers.Length,
+                          (withRole RestartRole.RestDefence ClubSide.Away plan).Length
+
+                      let zonal, markers, forward = shape DefendingRoutine.Mixed
+                      let fullZonal, fewMarkers, _ = shape DefendingRoutine.Zonal
+                      let oneZonal, manyMarkers, _ = shape DefendingRoutine.ManToMan
+                      let _, stillMarked, twoForward = shape DefendingRoutine.StayForward
+
+                      Expect.isGreaterThan fullZonal zonal "a zonal side fills the six-yard line"
+                      Expect.isLessThan fewMarkers markers "and marks fewer runners"
+                      Expect.isLessThan oneZonal zonal "a side marking man to man empties the line"
+                      Expect.isGreaterThan manyMarkers markers "to mark more men"
+                      Expect.equal forward 1 "usually one man waits for the counter"
+                      Expect.equal twoForward 2 "two wait when the manager asks for it"
+                      Expect.equal stillMarked markers "and no runner is left free for it")
+
+              testCase "every pair of routines satisfies every restart law, and only a chosen one is called" (fun _ ->
+                  for attack in AttackingRoutine.all do
+                      for defence in DefendingRoutine.all do
+                          for kind, x, y in
+                              [ SetPieceKind.Corner, 52.5, 34.0
+                                SetPieceKind.Corner, 52.5, -34.0
+                                SetPieceKind.FreeKick, 40.0, 24.0
+                                SetPieceKind.IndirectFreeKick, 27.5, -6.0 ] do
+                              let ctx, world, plan = planWith attack defence kind x y
+                              let validation = RestartRules.validate ctx world plan
+
+                              Expect.isTrue
+                                  validation.Valid
+                                  $"{attack}/{defence} {kind} at {x}, {y}: {validation.Violations |> List.map (fun v -> v.Rule, v.Detail)}"
+
+                              let expected =
+                                  [ if attack <> AttackingRoutine.Mixed then
+                                        ClubSide.Home, RoutineCall.Attack attack
+                                    if defence <> DefendingRoutine.Mixed then
+                                        ClubSide.Away, RoutineCall.Defend defence ]
+
+                              Expect.equal
+                                  (SetPieceLayout.routines ctx world kind ClubSide.Home plan.Spot)
+                                  expected
+                                  "the call names what each side does"
+
+                  let ctx, world, _ =
+                      planWith AttackingRoutine.NearPost DefendingRoutine.Zonal SetPieceKind.Corner 52.5 34.0
+
+                  Expect.isEmpty
+                      (SetPieceLayout.routines
+                          ctx
+                          world
+                          SetPieceKind.ThrowIn
+                          ClubSide.Home
+                          (Vec2.create 10.0<meter> 34.0<meter>))
+                      "a throw-in has no routine") ]
+
     let private cornerAndFreeKickTests =
         testList
             "FootballEngine.Core.Stepper.SetPieceLayoutTests.CornersAndFreeKicks"
@@ -818,7 +936,8 @@ module SetPieceLayoutTests =
 
                   let play kind x y =
                       let spot = spotOf kind ClubSide.Home x y
-                      SetPieceTakers.freeKickPlay ctx ClubSide.Home kind spot
+
+                      SetPieceTakers.freeKickPlay ctx AttackingRoutine.Mixed ClubSide.Home kind spot
 
                   Expect.equal
                       (play SetPieceKind.FreeKick 30.0 0.0)
@@ -916,6 +1035,32 @@ module SetPieceLayoutTests =
                       (List.contains RestartRules.Rule.OpponentDistance rules)
                       "the wall distance catches him")
 
+              testCase
+                  "a keeper may leave his line for a free kick, but not to stand inside the minimum distance"
+                  (fun _ ->
+                      let ctx = TestBuilders.defaultCtx ()
+
+                      let verdictAt spotX spotY keeperX =
+                          let world = TestBuilders.minimalWorld ()
+                          let plan = planOn ctx world SetPieceKind.IndirectFreeKick ClubSide.Home spotX spotY
+
+                          let moved =
+                              { plan with
+                                  Targets =
+                                      plan.Targets
+                                      |> Array.map (fun t ->
+                                          if t.Side = ClubSide.Away && t.Role = RestartRole.Goalkeeper then
+                                              { t with
+                                                  Position = Vec2.create (keeperX * 1.0<meter>) 0.0<meter> }
+                                          else
+                                              t) }
+
+                          (RestartRules.validate ctx world moved).Violations
+                          |> List.exists (fun v -> v.Rule = RestartRules.Rule.GoalLineException)
+
+                      Expect.isFalse (verdictAt 27.5 -6.0 50.5) "two metres off his line, 23 m from the ball"
+                      Expect.isTrue (verdictAt 45.5 0.0 50.5) "two metres off his line, 5 m from the ball")
+
               testCase "negative control: a goal-line wall man moved off the line is rejected" (fun _ ->
                   let ctx = TestBuilders.defaultCtx ()
                   let world = TestBuilders.minimalWorld ()
@@ -942,4 +1087,4 @@ module SetPieceLayoutTests =
     let layoutAndTakerTests =
         testList
             "FootballEngine.Core.Stepper.SetPieceLayoutTests"
-            [ takerTests; layoutTests; controlTests; cornerAndFreeKickTests ]
+            [ takerTests; layoutTests; controlTests; cornerAndFreeKickTests; routineTests ]

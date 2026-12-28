@@ -105,9 +105,9 @@ module DuelPhysicsTests =
                 ClubSide.Away
                 5
                 ContactActionKind.ContactStandingTackle
-                (Some carrier)
+                (ValueSome carrier)
 
-        Expect.isSome prepared "a defender with the ball at his boot can prepare a standing tackle"
+        Expect.isTrue prepared.IsSome "a defender with the ball at his boot can prepare a standing tackle"
         world, carrier, world.Away.RosterIds[5]
 
     /// Steps contact physics until the challenge is over and returns every event it emitted.

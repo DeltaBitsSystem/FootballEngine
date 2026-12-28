@@ -8,7 +8,7 @@ The engine has three kinds of numbers, and they are set in different ways.
 
 **Physics and skill.** How hard a shot is struck and how wide it can go, how a boot cushions a pass, how fast a player turns, how a keeper reaches a ball. These are the only numbers tuned by hand, and they are tuned toward real football: a shot from 20 m should beat the keeper about one time in twenty, a free receiver should control a pass played to his feet.
 
-**Beliefs.** What a player expects before he acts: the chance a shot from here scores (`ShotChance*` and the `Shot*` shares, read by `MatchMath.xGFrom`), the chance a possession from here ends in a goal (`Threat*`, read by `DecisionValue.threat`), the chance a pass arrives (`PassCompletion*`, `PassMarginScale`, `PassSkillSteps`, read by `DecisionValue.passCompletion`), the chance a carry keeps the ball (`Carry*`), the chance a ball taken is lost at once (`LossNear`, `LossRange`, `SupportRelief`), the chance a cross meets a team-mate and a met cross scores (`CrossBaseSuccess`, `HeaderConversion`) and the chance a clearance concedes (`ClearConcession`). Players choose by comparing these expectations, so they decide how often a side shoots, passes or carries. Beliefs are never tuned by hand. They are fitted to what the engine's own physics produces, so a player's expectation of a shot is the rate at which this engine's shots actually go in.
+**Beliefs.** What a player expects before he acts: the chance a shot from here scores (`ShotChance*` and the `Shot*` shares, read by `MatchMath.xGFrom`), the chance a possession from here ends in a goal (`Threat*`, read by `DecisionValue.threat`), the chance a pass arrives (`PassCompletion*`, `PassMarginScale`, `PassSkillSteps`, read by `DecisionValue.passCompletion`), the chance a carry keeps the ball (`Carry*`), the chance a ball taken is lost at once (`LossNear`, `LossRange`, `LossReach`, `LossFloor`, `SupportRelief`), the chance a cross meets a team-mate and a met cross scores (`CrossBaseSuccess`, `HeaderConversion`) and the chance a clearance concedes (`ClearConcession`). Players choose by comparing these expectations, so they decide how often a side shoots, passes or carries. Beliefs are never tuned by hand. They are fitted to what the engine's own physics produces, so a player's expectation of a shot is the rate at which this engine's shots actually go in.
 
 **Statistics.** Goals, shots, pass accuracy, corners and the rest. They are not set anywhere; they follow from the two layers above. When a statistic is wrong, the fix is in physics or skill, followed by a refit of the beliefs, never a nudge to a belief.
 
@@ -77,7 +77,6 @@ How long a side keeps the ball is decided by small physical rules. Each of these
 * The race for a pass is run for `Intercept.PassMaxSteps`, longer than the horizon the team's own interceptions use. On the shorter one a receiver and his marker both failed to reach a long pass in time and tied, so an open man 30 m away looked like an even contest.
 * A pass goes along the ground unless it has to clear someone. Past `ExpectedValue.PassAirShare` of believed arrival nothing in the air can be surer, so the lofted race is run only below it. The fit sets that share, and `beliefs` reports ground and lofted passes apart.
 * A pressed man still takes `Intelligence.PressedScanShare` of his looks around, against what pressure makes him lose (`ScanDecayRate`), so a player of good vision keeps his map with a man on him and a poor one loses it.
-
 * A crowd round a carrier costs him less for each man added: the risk grows with the number of rivals raised to `ExpectedValue.CarryCrowdPower`, which the fit sets.
 
 ## Defending the ball
@@ -141,8 +140,8 @@ How far and how hard players run is set in `Movement`, and `dotnet run --project
 
 * Tempo sets how fast a side's ground passes arrive (`TacticalTradeoffs.TempoPassSpeed`, read through `MatchWorld.passArrivalSpeed` by the planner, the strike and the receivers alike) and how hard its men run to offer themselves (`TempoSupportEffort`). The neutral dial leaves both as they were.
 * Pressing intensity sets how many men step onto the lanes round the ball (`DefensiveTransition.MaximumScreens`, plus or minus `PressExtraScreens`) and from how far a man may be sent (`PressArrivalExtension`). Before this, a match played at tempo 1 and at tempo 3 was the same match event for event, and so was one at pressing 3 and 4.
-* A coach who reads the game (`RivalManager.DiagnosisReadingMin`) corrects what hurts his side, once per trouble and measured from his starting plan. His dials run from 0 to 1 but his line is in metres: an earlier version cut the line to between 0 and 1 metre, so any side with a good coach that conceded three shots defended on its own goal line.
-* The same coach notices a change in the other side's plan of `OpponentChangeMin` or more and answers it after `AnswerMinutesSharp` to `AnswerMinutesBlunt` minutes. The worse he reads the game, the more often he answers something that did not change (`AnswerNoise`). Every such move is a `ManagerShift` event, so the viewer can say what he saw.
+* A coach who reads the game (`RivalManager.AnswerReadingMin`) answers what he sees: a tired or beaten defender on a flank, a line that moved up or a block that dropped, his own players getting beaten. The bold ones (`AnswerBoldness`) go for the weakness first and the cautious ones mend their own trouble first. He waits `AnswerMinutesFlexible` to `AnswerMinutesStubborn` minutes between two answers, and every one is a `ManagerAnswer` event, so the viewer can say what he saw.
+* The body reads the tempo the tick began with (`LatchedTeam.Tempo`). A rival coach changes it during play, and read live it reached the players a tick later when a match ran on two threads. Compare many seeds when a change touches both halves of a tick: `hash 4` missed this and one corpus match caught it. `hash 48` against `hash 48 --own-thread` is the check.
 
 ## Crosses and the air
 
@@ -152,7 +151,7 @@ A cross is a decision with its own geometry, each piece a named value in `Action
 * It is aimed into the delivery zone between `CrossZoneNear` and `CrossZoneFar` from the goal line, within `CrossZoneHalfWidth` of the centre, at the point of the zone nearest the chosen runner. The runner is the team-mate within `CrossTargetRadius` of the zone who is nearest it, with `CrossTargetSkillWeight` metres of credit for a strong header of the ball. The ball arrives at `CrossArrivalHeight`, head height, struck at a speed that grows with its length (`CrossSpeed*`).
 * The delivery keeps its aim. A ground pass is re-led onto the receiver's run at the moment of contact; a cross is not, because the runner attacks the zone.
 * Both sides read a cross as they read a long ball, and run to where it comes down through `CrossArrivalHeight`.
-* While the ball is in a crossing position, `Positioning.BoxRunners` forwards, wingers or attacking midfielders take the near post, the far post and the far edge of the cross zone, held at the offside line until the cross starts their run (`crosses` reports who is in the box as a cross is struck). Holding their shape left 1.6 attackers against 7.7 outfield defenders and one cross in nine met. One runner raised open-play crosses from about 10 to 17 a match; three doubled header shots and gave headers 37 % of goals. With one runner and today's beliefs a match has about 28 crosses, nearly one in four met.
+* While the ball is in a crossing position, `Positioning.BoxRunners` forwards, wingers or attacking midfielders take the near post, the far post and the far edge of the cross zone, held at the offside line until the cross starts their run (`crosses` reports who is in the box as a cross is struck). Holding their shape left 1.6 attackers against 7.7 outfield defenders and one cross in nine met. One runner raised open-play crosses from about 10 to 17 a match; three doubled header shots and gave headers 37 % of goals. With one runner and today's beliefs a match has about 38 crosses, and attackers get the first header on about six (`crosses 16`).
 * A contested ball goes to the head that meets it first. A man running at it at `RunUpFullPace` gains `RunUpSeconds` on one waiting under it, a defender gains `OwnBoxSetSeconds` in his own box and `OwnHalfSetSeconds` in the rest of his half for being set and facing the ball, a higher head gains up to `ReachSecondsMax`, and a poor header mistimes his jump by up to `JumpTimingError`. `aerial-stats 24` holds the result to 80,000 duels of open data: who wins by height, the defender's edge at equal height, and jumping before heading before strength. Defenders meet about three first balls in four at corners (`setpieces 48`).
 * A player is in the aerial contest only if he can reach the meeting point from where his present velocity carries him, so a man sprinting away from the flight is not taken for one who can stop and come back. The man who wins the contest runs at the pace that reaches the point exactly at contact, because he leaves the ground before it and flies on at his take-off velocity. Arriving early at a sprint carried 44 % of claimed headers a metre or more past the ball; 8 % miss now.
 * `HeadReach` is the forehead's reach plus the step into a challenge. At 0.75 m a marker at the runner's shoulder was out of the contest, and of 76 first headers by attackers from open-play crosses only 6 were contested, with five or six outfield defenders in the box (`crosses` reports both, and the nearest defender to each header).
@@ -173,6 +172,10 @@ Fouls come from three places, and the referee treats them all alike (advantage, 
 * A charge into the back of a man shielding or receiving the ball, by an opponent running at `ChargeCarelessSpeed` or more. Behind is judged by `BehindCarrierCosine` against the victim's facing. Met from the front or the side, the contact is a contest for the ball. Counting every closing body sent markers into receivers in the box and gave over two penalties a match.
 * A contested aerial duel: a beaten rival fouls the winner with chance `AerialFoulChance`, scaled by his Aggression, and `AerialFoulRecklessShare` of those are cautionable. The foul is whistled when the two meet, not when the contest is decided.
 
+A challenge is one foul. Two bodies stay in contact for several ticks, and each tick used to be whistled again: over 12 matches, 9 of 208 fouls repeated the one before, with a second free kick and sometimes a second card. An action that has been sanctioned (`ContactAction.Sanctioned`) is not whistled twice.
+
+A charge into the back is careless for the charger's own run and is graded by how hard the two bodies meet. Graded by his run alone, a man running against another's back at the same pace was cautioned as if he had flown into him, and 9 fouls a match were worth a yellow card before the referee considered anything else. With both corrections `ExcessiveRelativeSpeed` is back at 7.25 m/s.
+
 ## Making one change safe
 
 A change to a physics value moves outcomes. That is expected, and it changes the hash (`dotnet fsi scripts/dev.fsx hash`); the commit says why. Then the beliefs no longer match the physics, BeliefCalibration says which belief drifted, and `fit-beliefs` brings it back. The statistics are judged only after that refit, on held-out seeds, so a physics change is judged by what it does to the football and not by how far it pushed a guess.
@@ -189,21 +192,61 @@ The possession belief reads it too: the threat of a ball held at a spot decays w
 
 A belief fitted on fewer than 30 samples keeps its value. A rare option fitted on one or two outcomes lands on a bound, the bound makes the option worthless, nobody chooses it again and no data can correct it: one met cross that did not score once set the header belief to zero, and crosses and clearances vanished from the game.
 
+## Set pieces, orders and what a player has seen
+
+* A player chooses with the pitch he remembers, not the real one. How far off he places a man and how often he looks round depend on Vision and Anticipation, and pressure and tiredness put off the next look. `Misread` marks a pass played through a man the passer had misplaced.
+* The runs and marks of a corner or a crossed free kick hold until the ball is played (`World.Delivery`), and a marker matches `SetPiece.Layout.MarkerPaceShare` of his runner's pace. Before the kick is authorized nobody leaves his mark.
+* `orders 16` measures what an opposition order or a set-piece routine is worth. A tight mark cuts the space of the marked man from 5.3 to 4.3 m and from 6.0 to 4.4 m in its two cases, and his touches by 8 and 4 %. The goals from routines are too few in 32 matches to rank one above another.
+
+## Where the statistics stand
+
+`validate 48 --heldout`. The first two columns are the two lines of work that were joined here: one had the remembered pitch, the rival coach's answers and the set-piece orders, the other the new contacts, the aerial play and the possession value.
+
+| Held-out seeds, both sides together | Target | First line | Joined |
+|---|---|---|---|
+| Goals | 2.7 | 3.1 | 3.6 |
+| Shots | 28 | 27.5 | 33.6 |
+| Shots scored | 11 % | 11.5 % | 11.8 % |
+| Shots on target saved | 70 % | 68.2 % | 70.1 % |
+| Pass completion | 81 % | 82.4 % | 82.3 % |
+| Corners | 10.5 | 10.8 | 7.0 |
+| Fouls | 23 | 25.1 | 25.7 |
+| Yellow cards | 5 | 4.2 | 4.5 |
+| Offsides | 3.5 | 2.0 | 3.8 |
+| Total error of `validate` | 0 | 1.82 | 0.99 |
+
+Every band is met but one: corners are 6.98 against a lower limit of 7.
+
+`styles 16 --own-formation`, points a match:
+
+| Philosophy | First line | Joined |
+|---|---|---|
+| Possession | 1.45 | 1.54 |
+| Pressing | 1.27 | 1.48 |
+| Counter | 1.40 | 1.23 |
+| Direct | 1.43 | 1.54 |
+| Fortress | 1.36 | 1.13 |
+| Fluid | 1.42 | 1.61 |
+
+The standard error of a philosophy's points is about 0.10, so Fortress is behind by more than chance and the first line was more even.
+
 ## What is not settled yet
 
-* Outfielders cover about 15 km a match (`fatigue Pressing Fortress 6`) against 10 to 11 in top flights. The ball is in play about 70 % of the time against about 57 %. Part of the distance is the price of a side that arrives with its attack: with `PaceEaseDistance` at 25 m instead of 15 it is about 14 km, and men get there 10 m late.
-* Attacks still climb the pitch slowly, 0.9 m/s against 1.3 or more, few carriers have a rival within 2.5 m, and `collective-audit` counts far more passes through a line than top flights have. The ball reaches the final third about 28 % of the time, in the range of top flights.
-* Throw-ins are nearly always kept, 93 % against 65 to 85 % (`setpieces 96`).
-* The six philosophies are not even, and Fortress and Counter are clearly the weak ones. Over 20 corpus seeds, 40 matches a pair (`styles 20 --seed-base 860000`), Fluid takes 1.74 points a match, Possession 1.65, Direct 1.61, Pressing 1.59, Counter 0.94 and Fortress 0.88. Fortress concedes about as many chances as a side that presses and makes about half as many: `breaks Fortress Possession` shows seven or eight rivals still behind the ball when it wins it. `reshape Fortress` tries every one-step change of a preset; none of them levels it. One standard error of a pair is about 14 goals over 60 matches, so a tuning run needs at least that many a pair or knob; at 16 the table reorders itself between seeds. `knobs 40 --only TEXT` measures one dial, and `style A` one philosophy against the rest.
-* Fair falls are rare. With `FallInjuryChance` at 1, six seeds produced about one fair fall a match after the planner fix and about 2.8 before it, when carriers ran into defenders; real players go down from fair challenges far more often. The injury and dropped ball tests search a whole match of their seeds for one.
-* The hold belief is too gloomy far from any rival: it expects 1.5 % of the balls taken there to be lost and 0.9 % are. The test "a ball taken is lost before the next touch as often as believed" fails on that band. An exponential in the distance to the nearest rival falls off too slowly to fit both ends.
+* Goals are high, 3.6 a match against 2.7. The share of shots that go in is right, so the excess is in the number of shots.
+* Corners are few. In the first line 4.9 of its 10.8 corners came off defenders' headers, which could stray behind their own goal; that error also put headers into a side's own net from 30 m, and it is gone. A hurried defender still puts the ball behind on purpose near his line (`ClearBehindDistance`), and that alone does not make up the difference.
+* Corners give too little: 1.1 goals in 100 against 2 to 5, and 14 shots in 100 against 20 to 40 (`setpieces 96`).
+* Fortress and Counter are the weak philosophies. When Fortress wins the ball in its own half against Possession there are seven or eight rivals still ahead of the ball, and it reaches the last third 11 % of the time (`breaks Fortress Possession`). `reshape Fortress` tries every one-step change of a preset, `knobs 40 --only TEXT` measures one dial and `style A` one philosophy against the rest. At 16 seeds the table still reorders itself, so a tuning run needs more.
+* Outfielders cover about 15.5 km a match counting dead time (`fatigue Pressing Fortress 6`) against 10 to 11 in top flights. The ball is in play 68 % of the time against about 57 %. Part of the distance is the price of a side that arrives with its attack: a longer `PaceEaseDistance` takes some off and men get there late.
+* Red cards are too rare, 0.02 a match, now that a charge is graded by the force of the contact.
+* Throw-ins are nearly always kept, 97 % against 65 to 85 % (`setpieces 96`), and there are about 57 a match against about 40.
+* Pressing one opponent hard shows no reduction of his touches in `orders 16`.
+* Fair falls are rare; real players go down from fair challenges far more often. The injury and dropped ball tests search a whole match of their seeds for one.
 * `QuickMatch.StyleEdges`, what a philosophy is worth in a background match, was fitted before the last change to the philosophies and has not been refitted (`quick-styles 36`).
-
 * Style terms (`Style*`) and `Temperature` are preferences, not beliefs: they shape how a player chooses between options of similar value, and nothing fits them.
 * Clearances are offered only in the defending third under pressure, and a pass or a carry is nearly always worth more there, so `ClearConcession` rarely has samples and stays at its prior.
-* A keeper sees every strike clearly; nothing yet models a screened view. Keepers save about 73 % of the shots on target against about 70 % in top flights; about 39 % of the shots are on target, against about a third there.
-* Offsides are about 2.8 a match on held-out seeds against about 3.5. Forwards stand on the line less often than real ones, because a striker's duty in an attacking pattern can still pull him off it.
-* The pass belief is a lopsided curve over the race margin (a Gompertz curve): a pass that loses its race fails quickly and one that wins it nears the ceiling slowly. It describes the corpus better than a symmetric one with the same number of values. Even so most passes sit at a large margin, where the margin says little.
+* A keeper sees every strike clearly; nothing yet models a screened view.
+* The pass belief grows from a floor to a ceiling with the margin by which the pass wins its race (`PassMarginStart`, `PassMarginScale`), and the risk of a ball taken ends `LossReach` metres from the nearest rival. Both were fitted over five rounds of 96 matches (seed 1) that kept only the pass and loss values. A joint fit of every belief raised shots to 38 to 40 a match and was not applied. Most passes sit at a large margin, where the margin says little.
+* The fixed point is noisy. Thousands of decisions sit on the boundary between shooting and keeping the ball, so a fit round can swing the threat curve by a third. Damping and a large corpus keep it settling; a small one does not.
 
 ## Collective intelligence and stat audits
 

@@ -318,11 +318,18 @@ module RestartRules =
                         if d + float ctx.Config.SetPiece.TargetTolerance < float ctx.Config.SetPiece.WallDistance then
                             add Rule.OpponentDistance (Some target.Player) "wall is inside the minimum distance"
                 | (SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick), RestartRole.Goalkeeper ->
-                    if not (onGoalLineBetweenPosts side target.Position) then
+                    // The goal line is the exception to the distance, not a place a keeper is bound to: he may stand
+                    // anywhere the other opponents may.
+                    let d = distance target.Position spot
+
+                    if
+                        d + float ctx.Config.SetPiece.TargetTolerance < float ctx.Config.SetPiece.WallDistance
+                        && not (onGoalLineBetweenPosts side target.Position)
+                    then
                         add
                             Rule.GoalLineException
                             (Some target.Player)
-                            "goalkeeper is not in a legal goal-line position"
+                            "goalkeeper is inside the minimum distance and off the goal line"
                 | SetPieceKind.Penalty, RestartRole.Goalkeeper ->
                     if
                         abs (float target.Position.X - float (MatchMath.goalX side)) > 0.01

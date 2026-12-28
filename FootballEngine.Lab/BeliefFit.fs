@@ -120,16 +120,22 @@ module BeliefFit =
             total corpus.Possessions (fun s ->
                 bernoulli (floor + peak * exp (-s.Distance / decay) * s.Share ** power) s.Scored)
 
-        let mutable best = (nan, nan, nan, -infinity)
+        // One task per floor; the winner is then taken in grid order, so the result does not depend on the threads.
+        let best =
+            logGrid 0.0005 0.05 25
+            |> Array.Parallel.map (fun floor ->
+                let mutable best = (floor, nan, nan, -infinity)
 
-        for floor in logGrid 0.0005 0.05 25 do
-            for peak in logGrid 0.005 1.0 40 do
-                for decay in logGrid 2.0 60.0 40 do
-                    let sum = likelihood floor peak decay e.ThreatWidthPower
-                    let _, _, _, bestScore = best
+                for peak in logGrid 0.005 1.0 40 do
+                    for decay in logGrid 2.0 60.0 40 do
+                        let sum = likelihood floor peak decay e.ThreatWidthPower
+                        let _, _, _, bestScore = best
 
-                    if sum > bestScore then
-                        best <- (floor, peak, decay, sum)
+                        if sum > bestScore then
+                            best <- (floor, peak, decay, sum)
+
+                best)
+            |> Array.maxBy (fun (_, _, _, sum) -> sum)
 
         let floor, peak, decay, _ = best
 
@@ -251,12 +257,17 @@ module BeliefFit =
             total corpus.Holds (fun s ->
                 bernoulli
                     (p[3]
-                     + p[0] * exp (-s.Nearest / p[1]) * (if s.Supported then 1.0 - p[2] else 1.0))
+                     + p[0] * max 0.0 (1.0 - s.Nearest / p[4]) / (1.0 + s.Nearest / p[1])
+                       * (if s.Supported then 1.0 - p[2] else 1.0))
                     s.Lost)
 
         ascend
-            [| (0.0, 1.0); (0.5, 30.0); (0.0, 1.0); (0.0, 0.5) |]
-            [| e.LossNear; float e.LossRange; e.SupportRelief; e.LossFloor |]
+            [| (0.0, 1.0); (0.5, 30.0); (0.0, 1.0); (0.0, 0.5); (5.0, 60.0) |]
+            [| e.LossNear
+               float e.LossRange
+               e.SupportRelief
+               e.LossFloor
+               float e.LossReach |]
             score
 
     /// Below this many samples a belief keeps its value. A rare option fitted on one or two outcomes lands on a
@@ -306,7 +317,7 @@ module BeliefFit =
         else
             (ascend [| (0.0, 1.0) |] [| e.ClearConcession |] score)[0]
 
-    /// Pass completion floor + (ceiling - floor) / (1 + exp(-(margin - centre + steps * (passing - 60) / 40) / scale))
+    /// Pass completion floor + (ceiling - floor) / (1 + scale / won), won = max 0 (margin - centre + steps * (passing - 60) / 40),
     /// by maximum likelihood: a grid that keeps the search from a poor local optimum, then a joint ascent. Passes are
     /// grouped by margin and whole points of Passing first, which keeps the grid fast.
     let private fitPasses (corpus: Corpus) =
@@ -324,10 +335,9 @@ module BeliefFit =
                 let mutable total = 0.0
 
                 for struct (margin, passing, n, hits) in groups do
-                    let p =
-                        floor
-                        + (ceiling - floor)
-                          * exp (-(exp (-(margin - centre + steps * (passing - 60.0) / 40.0) / scale)))
+                    let won = max 0.0 (margin - centre + steps * (passing - 60.0) / 40.0)
+
+                    let p = floor + (ceiling - floor) * won / (won + scale)
 
                     let p = min (1.0 - 1e-9) (max 1e-9 p)
                     total <- total + hits * log p + (n - hits) * log (1.0 - p)
@@ -477,6 +487,50 @@ module BeliefFit =
                 (share (fun p -> p.Failure = BeliefAudit.PassFailure.Intercepted))
                 (share (fun p -> p.Failure = BeliefAudit.PassFailure.TouchedByTeammate))
                 (share (fun p -> p.Failure = BeliefAudit.PassFailure.Stopped))
+
+        printfn "  ground passes by race margin, believed against kept"
+        printfn "    %-10s %7s %9s %9s" "margin" "count" "believed" "kept"
+
+        for low, high in
+            [| (-1000, -1)
+               (0, 0)
+               (1, 2)
+               (3, 5)
+               (6, 10)
+               (11, 15)
+               (16, 20)
+               (21, 30)
+               (31, 40)
+               (41, 60)
+               (61, 1000) |] do
+            let band =
+                corpus.Passes
+                |> Array.filter (fun p -> not p.Lofted && p.Margin >= low && p.Margin <= high)
+
+            if band.Length > 0 then
+                printfn
+                    "    %-10s %7d %9.3f %9.3f"
+                    $"{low}..{high}"
+                    band.Length
+                    (band |> Array.averageBy _.Believed)
+                    (band |> Array.averageBy (fun p -> if p.Kept then 1.0 else 0.0))
+
+        printfn "  ball taken: loss by the nearest opponent's distance, believed against lost"
+
+        for supported in [| false; true |] do
+            for low, high in Array.pairwise [| 0.0; 1.0; 2.0; 3.0; 4.0; 6.0; 8.0; 10.0; 13.0; 17.0; 25.0; 100.0 |] do
+                let band =
+                    corpus.Holds
+                    |> Array.filter (fun h -> h.Supported = supported && h.Nearest >= low && h.Nearest < high)
+
+                if band.Length > 0 then
+                    printfn
+                        "    %-10s %-5b %7d %9.4f %9.4f"
+                        $"{low}-{high}"
+                        supported
+                        band.Length
+                        (band |> Array.averageBy _.Believed)
+                        (band |> Array.averageBy (fun h -> if h.Lost then 1.0 else 0.0))
 
         // Where along the planned line the passes the race calls safe (margin above 20) ended.
         printfn "  safe passes (margin > 20) by where they ended, as a share of the planned length"
@@ -688,7 +742,7 @@ module BeliefFit =
               "PassCompletionFloor", e.PassCompletionFloor
               "PassAirShare", e.PassAirShare
               "PassSkillSteps", e.PassSkillSteps
-              "PassMarginCentre", e.PassMarginCentre
+              "PassMarginStart", e.PassMarginStart
               "CarryKeepBase", e.CarryKeepBase
               "CarrySkillWeight", e.CarrySkillWeight
               "CarryPressurePenalty", e.CarryPressurePenalty
@@ -698,6 +752,7 @@ module BeliefFit =
               "LossNear", e.LossNear
               "LossFloor", e.LossFloor
               "LossRange", float e.LossRange
+              "LossReach", float e.LossReach
               "SupportRelief", e.SupportRelief
               "CrossBaseSuccess", e.CrossBaseSuccess
               "HeaderConversion", e.HeaderConversion
@@ -852,7 +907,7 @@ module BeliefFit =
                             PassCompletionFloor = min (mean e.PassCompletionFloor passFloor) (nextCeiling - 0.01)
                             PassAirShare = mean e.PassAirShare airShare
                             PassSkillSteps = mean e.PassSkillSteps steps
-                            PassMarginCentre = mean e.PassMarginCentre centre
+                            PassMarginStart = mean e.PassMarginStart centre
                             CarryKeepBase = mean e.CarryKeepBase carry[0]
                             CarrySkillWeight = mean e.CarrySkillWeight carry[1]
                             CarryPressurePenalty = mean e.CarryPressurePenalty carry[2]
@@ -862,6 +917,7 @@ module BeliefFit =
                             LossNear = mean e.LossNear hold[0]
                             LossFloor = mean e.LossFloor hold[3]
                             LossRange = halfway (float e.LossRange) hold[1] * 1.0<meter>
+                            LossReach = halfway (float e.LossReach) hold[4] * 1.0<meter>
                             SupportRelief = mean e.SupportRelief hold[2]
                             CrossBaseSuccess = mean e.CrossBaseSuccess crossScale
                             HeaderConversion = mean e.HeaderConversion conversion

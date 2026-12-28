@@ -327,7 +327,13 @@ module SetPieceLawTests =
                       |> List.filter (fun (kind, _, _, _, _) -> kind = SetPieceKind.FreeKick)
                       |> List.map (fun (kind, side, x, y, _) ->
                           let spot = MatchMath.restartSpot kind side (x * 1.0<meter>) (y * 1.0<meter>)
-                          SetPieceTakers.freeKickPlay ctx side kind (Vec2.create (fst spot) (snd spot)))
+
+                          SetPieceTakers.freeKickPlay
+                              ctx
+                              FootballEngine.Domain.AttackingRoutine.Mixed
+                              side
+                              kind
+                              (Vec2.create (fst spot) (snd spot)))
                       |> Set.ofList
 
                   Expect.equal

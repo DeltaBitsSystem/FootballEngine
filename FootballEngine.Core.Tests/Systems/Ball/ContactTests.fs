@@ -83,8 +83,8 @@ module ContactTests =
 
     let private prepareTrap (world: World) =
         let action =
-            ContactActionPlanner.prepare sctx world ClubSide.Home 5 ContactActionKind.ContactTrap None
-            |> Option.defaultWith (fun () -> failtest "receiver fixture must be eligible to prepare")
+            ContactActionPlanner.prepare sctx world ClubSide.Home 5 ContactActionKind.ContactTrap ValueNone
+            |> ValueOption.defaultWith (fun () -> failtest "receiver fixture must be eligible to prepare")
 
         // These solver fixtures start at commitment with an exact effector; preparation timing is tested separately.
         world.State <-
@@ -92,7 +92,7 @@ module ContactTests =
                 Tick = action.CommitAt }
 
         world.Home.Frame.ContactActions[5] <-
-            Some
+            ValueSome
                 { action with
                     Phase = ContactActionPhase.ContactActionCommitted }
 
@@ -479,7 +479,7 @@ module ContactTests =
                                               Vx = -12.0<meterPerSecond> } } }
 
                       let mutable firstContact = None
-                      let mutable preparation = None
+                      let mutable preparation = ValueNone
                       let mutable rng = Rng.ofSeed 91UL
 
                       for tick in 0..5 do
@@ -515,7 +515,7 @@ module ContactTests =
 
                   let action =
                       prepared
-                      |> Option.defaultWith (fun () -> failtest "the pursuing intent must prepare a trap")
+                      |> ValueOption.defaultWith (fun () -> failtest "the pursuing intent must prepare a trap")
 
                   Expect.equal
                       passiveContact.ControlAfter.Kind
@@ -529,7 +529,7 @@ module ContactTests =
 
                   Expect.equal
                       activeContact.Action
-                      (Some action.Id)
+                      (ValueSome action.Id)
                       "the confirmed touch belongs to the actual preparation"
 
                   Expect.isGreaterThanOrEqual activeContact.Tick action.CommitAt "no effective trap before commitment"
@@ -539,12 +539,20 @@ module ContactTests =
                       (action.CommitAt + config.ContactAction.CommittedDuration)
                       "contact is inside the committed window"
 
-                  Expect.isNone
-                      (ContactActionPlanner.prepare system active ClubSide.Home 5 ContactActionKind.ContactTrap None)
+                  Expect.equal
+                      (ContactActionPlanner.prepare
+                          system
+                          active
+                          ClubSide.Home
+                          5
+                          ContactActionKind.ContactTrap
+                          ValueNone)
+                      ValueNone
                       "a completed touch cannot erase its recovery period"
 
-                  Expect.isNone
+                  Expect.equal
                       passive.Home.Frame.ContactActions[5]
+                      ValueNone
                       "collision geometry cannot invent a player's intention")
 
               testCase "physical foot contact precedes possession" (fun _ ->
@@ -875,11 +883,11 @@ module ContactTests =
                                   ClubSide.Home
                                   5
                                   ContactActionKind.ContactTrap
-                                  None
-                              |> Option.defaultWith (fun () -> failtest "receiver must be eligible to prepare")
+                                  ValueNone
+                              |> ValueOption.defaultWith (fun () -> failtest "receiver must be eligible to prepare")
 
                           world.Home.Frame.ContactActions[5] <-
-                              Some
+                              ValueSome
                                   { action with
                                       Phase = ContactActionPhase.ContactActionCommitted }
 
@@ -961,11 +969,17 @@ module ContactTests =
                                               Y = -0.5<meter> } } }
 
                       let action =
-                          ContactActionPlanner.prepare system world ClubSide.Home 5 ContactActionKind.ContactTrap None
-                          |> Option.defaultWith (fun () -> failtest "receiver must be eligible to prepare")
+                          ContactActionPlanner.prepare
+                              system
+                              world
+                              ClubSide.Home
+                              5
+                              ContactActionKind.ContactTrap
+                              ValueNone
+                          |> ValueOption.defaultWith (fun () -> failtest "receiver must be eligible to prepare")
 
                       world.Home.Frame.ContactActions[5] <-
-                          Some
+                          ValueSome
                               { action with
                                   Phase = ContactActionPhase.ContactActionCommitted
                                   // The boot follows the ball, so only a misplaced one is grazed.

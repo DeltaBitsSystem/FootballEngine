@@ -25,9 +25,9 @@ module PlayFilm =
         | IntentCode.Engage -> "E"
         | _ -> ""
 
-    let private actionLabel (act: ContactAction option) =
+    let private actionLabel (act: ContactAction voption) =
         match act with
-        | Some a ->
+        | ValueSome a ->
             match a.Kind with
             | ContactActionKind.ContactStandingTackle -> "TACKLE"
             | ContactActionKind.ContactSlidingTackle -> "SLIDE"
@@ -37,7 +37,7 @@ module PlayFilm =
             | ContactActionKind.ContactStrike -> "STRIKE"
             | ContactActionKind.ContactHeader -> "HEAD"
             | ContactActionKind.ContactContain -> "CONTAIN"
-        | None -> ""
+        | ValueNone -> ""
 
     let private captureFrame (ctx: MatchContext) (world: World) (pendingEvents: ResizeArray<string>) : FrameSnap =
         let tick = int world.State.Tick

@@ -123,8 +123,6 @@ module ManagerSystem =
 
     // ---- The autonomous side: a rival manager with a brain ----
 
-    let private clampF32 (lo: float32) (hi: float32) (v: float32) = max lo (min hi v)
-
     let private canChange (ctx: SystemContext) (team: TeamWorld) =
         team.SubsUsed < ctx.Ctx.SubstitutionRules.MaxSubstitutions
         && team.Substitution.Phase <> SubstitutionPhase.Requested
@@ -313,15 +311,8 @@ module ManagerSystem =
             { Tick = world.State.Tick
               Data = EventData.SubstitutionRequested(lineup.Profiles.[out].Id, lineup.Profiles.[inn].Id) }
 
-    /// Measures every shift from the plan the coach started with, so a chain of shifts never compounds.
-    let private applyMove
-        (ctx: SystemContext)
-        (world: World)
-        (buffer: EventBuffer)
-        (side: ClubSide)
-        (move: ManagerMove)
-        =
-        let cfg = ctx.Ctx.Config.RivalManager
+    /// Puts the plan with the coach's current shift and answer on the pitch and tells the viewer it changed.
+    let private applyPlan (ctx: SystemContext) (world: World) (buffer: EventBuffer) (side: ClubSide) =
         let team = MatchWorld.team world side
         let brain = team.Brain
 
@@ -332,26 +323,27 @@ module ManagerSystem =
                 brain.BasePlan <- ValueSome team.Tactics
                 team.Tactics
 
-        let tactics = ManagerBrain.shifted cfg move.Shift move.Intensity plan
+        let tactics =
+            ManagerBrain.compose ctx.Ctx.Config.RivalManager plan brain.Shift brain.ShiftIntensity brain.Answer
 
         team.Tactics <- tactics
-        // Correcting one thing leaves the side attacking or defending as it was.
-        if not (ManagerBrain.isAdjustment move.Shift) then
-            team.Directive.Kind <- move.Directive
-
-        team.Directive.SinceTick <- world.State.Tick
         team.Directive.Params.LineHeight <- tactics.DefensiveLine
         team.Directive.Params.PressIntensity <- tactics.PressIntensity
         team.Directive.Params.Width <- tactics.Width
 
-        // The viewer only knows what an event tells it: the instruction and the reason travel together.
         buffer.Events.Add
             { Tick = world.State.Tick
               Data = EventData.TeamInstruction side }
 
-        buffer.Events.Add
-            { Tick = world.State.Tick
-              Data = EventData.ManagerShift(side, move.Shift) }
+    let private applyMove
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (move: ManagerMove)
+        =
+        let team = MatchWorld.team world side
+        let brain = team.Brain
 
         brain.Shift <-
             (if move.Shift = ManagerShift.BackToPlan then
@@ -359,7 +351,175 @@ module ManagerSystem =
              else
                  ValueSome move.Shift)
 
+        brain.ShiftIntensity <- move.Intensity
+        team.Directive.Kind <- move.Directive
+        team.Directive.SinceTick <- world.State.Tick
+        applyPlan ctx world buffer side
+
+        // The viewer only knows what an event tells it: the instruction and the reason travel together.
+        buffer.Events.Add
+            { Tick = world.State.Tick
+              Data = EventData.ManagerShift(side, move.Shift) }
+
         brain.EventSinceMove <- false
+
+    /// The wide defender of `side` who gives most away: one reported exhausted before one reported beaten, the most
+    /// beaten first. Only what the match has announced counts, so a coach never knows more than the people watching.
+    let private weakDefender (ctx: SystemContext) (world: World) (side: ClubSide) : WeakDefender voption =
+        let team = MatchWorld.team world side
+        let lineup = MatchWorld.lineup ctx.Ctx side
+        let signal = ctx.Ctx.Config.Intelligence.BeatenSignalTimes
+        let mutable best = ValueNone
+        let mutable bestScore = 0
+
+        for slot in MatchWorld.activeSlots team.Frame do
+            let memory = team.Memory.[slot]
+            let role = lineup.Profiles.[slot].Role
+            let y = team.Shape.TargetsY.[slot]
+
+            if
+                (role = SlotRole.FullBack || role = SlotRole.Defender)
+                && abs (float y) >= float ctx.Ctx.Config.RivalManager.WideDefenderOffset
+                && (memory.CriticalFlagged || memory.TimesBeaten >= signal)
+            then
+                let score = memory.TimesBeaten + (if memory.CriticalFlagged then 1000 else 1)
+
+                if score > bestScore then
+                    bestScore <- score
+
+                    best <-
+                        ValueSome
+                            { Slot = slot
+                              Flank = sign (float y)
+                              Tired = memory.CriticalFlagged }
+
+        best
+
+    /// A fresh runner for the flank he goes after: the quickest forward on the bench for his own most tired one.
+    let private pickRunnerChange (ctx: SystemContext) (world: World) (side: ClubSide) : (int * int) voption =
+        let team = MatchWorld.team world side
+        let lineup = MatchWorld.lineup ctx.Ctx side
+
+        let forward slot =
+            isForwardRole lineup.Profiles.[slot].Role
+
+        let out =
+            MatchWorld.activeSlots team.Frame
+            |> List.ofArray
+            |> List.filter forward
+            |> mostTired team.Frame
+
+        let runner =
+            benchSlots lineup team.Frame
+            |> List.filter forward
+            |> bestOf (fun p -> p.Pace + p.Dribbling) lineup
+
+        match out, runner with
+        | ValueSome o, ValueSome i -> ValueSome(o, i)
+        | _ -> ValueNone
+
+    /// The coach looks at the other side and at his own trouble and answers one thing. True when he also asked for a
+    /// substitution.
+    let private answerOpponent
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (profile: ManagerProfile)
+        (minute: int)
+        (mayChange: bool)
+        : bool =
+        let cfg = ctx.Ctx.Config.RivalManager
+        let opponentSide = MatchWorld.oppOf side
+        let opponent = MatchWorld.team world opponentSide
+        let team = MatchWorld.team world side
+        let brain = team.Brain
+        let line = opponent.Emergent.LineSeen
+
+        if brain.PlannedForLine < 0.0f && minute >= cfg.ReadSettleMinute then
+            brain.PlannedForLine <- line
+
+        let weak = weakDefender ctx world opponentSide
+
+        let read: OpponentRead =
+            { Trouble = team.Emergent.Diagnosis
+              LineMoved =
+                if brain.PlannedForLine < 0.0f || line < 0.0f then
+                    0.0
+                else
+                    float (line - brain.PlannedForLine)
+              Weak = weak
+              MinutesSinceAnswer = minute - brain.AnswerMinute
+              Current = brain.Answer
+              CurrentTarget = brain.AnswerTarget }
+
+        match ManagerBrain.answer cfg profile read with
+        | ValueNone -> false
+        | ValueSome answer ->
+            let target =
+                match answer with
+                | ManagerAnswer.AttackTiredDefender
+                | ManagerAnswer.AttackBeatenDefender -> weak
+                | ManagerAnswer.OverTheTop
+                | ManagerAnswer.StretchDeepBlock ->
+                    brain.PlannedForLine <- line
+                    ValueNone
+                | _ -> ValueNone
+
+            brain.Answer <- ValueSome answer
+            brain.AnswerMinute <- minute
+
+            brain.AnswerTarget <-
+                (match target with
+                 | ValueSome w -> w.Slot
+                 | ValueNone -> -1)
+
+            team.Directive.FocusFlank <-
+                (match target with
+                 | ValueSome w -> w.Flank
+                 | ValueNone -> 0)
+
+            applyPlan ctx world buffer side
+
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data =
+                    EventData.ManagerAnswer(
+                        side,
+                        answer,
+                        (match target with
+                         | ValueSome w -> Some opponent.RosterIds.[w.Slot]
+                         | ValueNone -> None)
+                    ) }
+
+            if
+                target.IsSome
+                && mayChange
+                && minute >= cfg.RunnerMinute
+                && float profile.Boldness >= cfg.AnswerBoldness
+                && canChange ctx team
+            then
+                match pickRunnerChange ctx world side with
+                | ValueSome change ->
+                    requestChange world buffer ctx side change
+                    true
+                | ValueNone -> false
+            else
+                false
+
+    /// The man he went after has left the pitch: there is no longer a reason to send play to that flank. His
+    /// substitution is the event; the plan's dials do not change.
+    let private dropStaleTarget (world: World) (side: ClubSide) =
+        let team = MatchWorld.team world side
+        let target = team.Brain.AnswerTarget
+
+        if
+            target >= 0
+            && not (MatchWorld.isActiveSlot (MatchWorld.team world (MatchWorld.oppOf side)).Frame.Occupancy.[target])
+        then
+            team.Brain.Answer <- ValueNone
+            team.Brain.AnswerTarget <- -1
+            team.Directive.FocusFlank <- 0
 
     let private autonomousStep
         (ctx: SystemContext)
@@ -447,32 +607,9 @@ module ManagerSystem =
                 requested <- true
             | ValueNone -> brain.QueuedChanges <- 0
 
-        match brain.SeenOpponent with
-        | ValueNone -> brain.SeenOpponent <- ValueSome opponent.Tactics
-        | ValueSome seen when isMinuteTick && brain.AnswerMinute < 0 ->
-            if ManagerBrain.opponentChanged cfg seen opponent.Tactics then
-                brain.AnswerMinute <- minute + int (ceil (ManagerBrain.answerDelayMinutes cfg profile))
-        | ValueSome _ -> ()
+        dropStaleTarget world side
 
-        let answerDue =
-            isMinuteTick && brain.AnswerMinute >= 0 && minute >= brain.AnswerMinute
-
-        if pendingDue || intervalDue || answerDue then
-            let opponentChange =
-                match brain.SeenOpponent with
-                | ValueSome seen when answerDue ->
-                    let struct (n1, r1) = Rng.normal 0.0 1.0 rng
-                    let struct (n2, r2) = Rng.normal 0.0 1.0 r1
-                    let struct (n3, r3) = Rng.normal 0.0 1.0 r2
-                    let struct (n4, r4) = Rng.normal 0.0 1.0 r3
-                    rng <- r4
-                    brain.SeenOpponent <- ValueSome opponent.Tactics
-                    brain.AnswerMinute <- -1
-                    // He has been thinking about this one, so it does not wait for the pause between moves.
-                    brain.EventSinceMove <- true
-                    ManagerBrain.readOpponent cfg profile seen opponent.Tactics struct (n1, n2, n3, n4)
-                | _ -> ValueNone
-
+        if pendingDue || intervalDue then
             let struct (noise, next) = Rng.normal 0.0 1.0 rng
             rng <- next
             let diff = world.State.HomeScore - world.State.AwayScore
@@ -492,9 +629,7 @@ module ManagerSystem =
                   MinutesSinceMove = minute - brain.LastMoveMinute
                   EventSinceMove = brain.EventSinceMove
                   OwnRedSinceReview = brain.OwnRedSinceReview
-                  Current = brain.Shift
-                  Diagnosis = team.Emergent.Diagnosis
-                  Opponent = opponentChange }
+                  Current = brain.Shift }
 
             brain.LastReviewMinute <- minute
             brain.PendingReviewMinute <- -1
@@ -515,7 +650,9 @@ module ManagerSystem =
                         requestChange world buffer ctx side change
                         requested <- true
                     | ValueNone -> ()
-            | ValueNone -> ()
+            | ValueNone ->
+                if answerOpponent ctx world buffer side profile minute (not requested) then
+                    requested <- true
 
             // A hothead who is losing at the break cannot wait: he asks for a second change as well.
             if

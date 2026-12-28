@@ -23,8 +23,9 @@ module KeyMoments =
     let goalStopDelaySeconds = 4
 
     /// A tiring player is a signal for the manager, not an emergency; below this the choice of a substitution is open.
-    /// A fresh starter ends a match near 0.74, so this points at who arrived tired or ran more than the rest.
-    let tiredCondition = 0.65
+    /// It is the condition at which the match reports him, so the rival coach never learns it before the manager. A
+    /// fresh starter ends a match near 0.74, so this points at who arrived tired or ran more than the rest.
+    let tiredCondition = BalanceConfig.defaultConfig.Movement.FatigueSignalCondition
 
     /// A whole side tires within a few minutes; one stop per player would turn the last half hour into a list of
     /// interruptions, so the next name waits until the manager has had time to act on the last one.
@@ -173,7 +174,9 @@ module KeyMoments =
         | GoalScored _ -> 0
         | RedCardShown _ -> 1
         | RivalChange _
-        | RivalShift _ -> 2
+        | RivalShift _
+        | RivalAnswer _ -> 2
+        | DefenderBeatenOften _
         | PlayerTiring _ -> 3
 
     let private idOf (PlayerId id) = id
@@ -214,15 +217,18 @@ module KeyMoments =
                | EventData.FullTime
                | EventData.SubstitutionApplied _ -> true
                | EventData.ManagerShift(side, shift) when side <> userSide && shift <> ManagerShift.BackToPlan -> true
+               | EventData.ManagerAnswer(side, _, _) -> side <> userSide
+               | EventData.DefenderBeaten(side, _, _) -> side = userSide
                | _ -> false
 
-    /// The rival shift of this slice for a side, when the coach made a move.
-    let private rivalShiftOf (input: SliceInput) (side: ClubSide) =
+    /// True when the coach of `side` said in this slice what his instruction was for.
+    let private explained (input: SliceInput) (side: ClubSide) =
         input.Events
-        |> Array.tryPick (fun event ->
+        |> Array.exists (fun event ->
             match event.Data with
-            | EventData.ManagerShift(s, shift) when s = side -> Some shift
-            | _ -> None)
+            | EventData.ManagerShift(s, _)
+            | EventData.ManagerAnswer(s, _, _) -> s = side
+            | _ -> false)
 
     let private reasonOf (input: SliceInput) (event: MatchEvent) : (int<subtick> * KeyMomentReason) option =
         let after seconds =
@@ -238,13 +244,18 @@ module KeyMoments =
         // back" is noise, and the instruction change that carries it is dropped below for the same reason.
         | EventData.ManagerShift(_, ManagerShift.BackToPlan) -> None
         | EventData.ManagerShift(side, shift) when side <> input.UserSide -> Some(event.Tick, RivalShift shift)
-        // Every rival move emits a TeamInstruction on the same tick as its ManagerShift; the shift is the stop and
+        | EventData.ManagerAnswer(side, answer, target) when side <> input.UserSide ->
+            Some(event.Tick, RivalAnswer(answer, target |> Option.map input.NameOf |> Option.defaultValue ""))
+        | EventData.DefenderBeaten(side, player, times) when side = input.UserSide ->
+            Some(event.Tick, DefenderBeatenOften(input.NameOf player, times))
+        // Every rival move emits a TeamInstruction on the same tick as its shift or answer; that is the stop and
         // says what he did, so only an instruction change without one (a scripted or legacy change) stops on its own.
         // The user's own changes never reach here because they are the manager's own doing.
         | EventData.TeamInstruction side when side <> input.UserSide ->
-            match rivalShiftOf input side with
-            | Some _ -> None
-            | None -> Some(event.Tick, RivalChange "")
+            if explained input side then
+                None
+            else
+                Some(event.Tick, RivalChange "")
         | _ -> None
 
     /// `All` is the full-match option: it never fast-forwards and never stops, so the manager sees every minute.

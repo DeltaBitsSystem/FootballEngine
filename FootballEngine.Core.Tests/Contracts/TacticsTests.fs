@@ -30,7 +30,10 @@ module TacticsTests =
           Mentality = 0.5f
           PressTriggerZone = 0.5f
           Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
-          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
+          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement
+          SetPieceAttack = FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceAttack
+          SetPieceDefence = FootballEngine.Domain.TacticalInstructions.defaultInstructions.SetPieceDefence
+          Opposition = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Opposition }
 
     let private basePhysical =
         { Acceleration = 10
@@ -615,4 +618,138 @@ module TacticsTests =
                   Expect.equal mid.Label "Balanced" "2 holds the middle third"
                   Expect.equal low.Label "Low" "0 drops into a block"
                   Expect.equal high.InstructionId "PressTriggerZone" "verdict carries its id"
+              }
+
+              test "orders and routines survive the binary record, whichever they are" {
+                  for attack in AttackingRoutine.all do
+                      for defence in DefendingRoutine.all do
+                          let config =
+                              { engineTactics 40.0f 0.5f 0.5f 0.5f 0.5f with
+                                  SetPieceAttack = attack
+                                  SetPieceDefence = defence
+                                  Opposition =
+                                      [ { Rival = PlayerId 7
+                                          Order = OppositionOrder.TightMark }
+                                        { Rival = PlayerId 9
+                                          Order = OppositionOrder.PressHard } ] }
+
+                          use stream = new System.IO.MemoryStream()
+                          use writer = new System.IO.BinaryWriter(stream)
+                          TacticsConfig.write writer config
+                          writer.Flush()
+                          stream.Position <- 0L
+                          use reader = new System.IO.BinaryReader(stream)
+                          Expect.equal (TacticsConfig.read reader) config "read back as written"
+                          Expect.equal stream.Position stream.Length "nothing left over"
+              }
+
+              test "a live command changes its own part of the plan and keeps the rest" {
+                  let plan = engineTactics 40.0f 0.5f 0.5f 0.5f 0.5f
+                  let rival = PlayerId 7
+
+                  let after payload plan =
+                      FootballEngine.LiveMatch.LiveMatchCommand.retune payload plan
+                      |> Option.defaultWith (fun () -> failtest "the command changes the plan")
+
+                  let changed =
+                      plan
+                      |> after (
+                          FootballEngine.LiveMatch.LiveMatchCommandPayload.SetAttackingRoutine AttackingRoutine.Short
+                      )
+                      |> after (
+                          FootballEngine.LiveMatch.LiveMatchCommandPayload.SetDefendingRoutine DefendingRoutine.Zonal
+                      )
+                      |> after (
+                          FootballEngine.LiveMatch.LiveMatchCommandPayload.SetOppositionOrder(
+                              rival,
+                              Some OppositionOrder.TightMark
+                          )
+                      )
+
+                  Expect.equal
+                      changed
+                      { plan with
+                          SetPieceAttack = AttackingRoutine.Short
+                          SetPieceDefence = DefendingRoutine.Zonal
+                          Opposition =
+                              [ { Rival = rival
+                                  Order = OppositionOrder.TightMark } ] }
+                      "each command adds to what the earlier ones left"
+
+                  Expect.equal
+                      (after (FootballEngine.LiveMatch.LiveMatchCommandPayload.SetOppositionOrder(rival, None)) changed)
+                          .Opposition
+                      []
+                      "an order is withdrawn during the match too"
+
+                  Expect.isNone
+                      (FootballEngine.LiveMatch.LiveMatchCommand.retune
+                          FootballEngine.LiveMatch.LiveMatchCommandPayload.PauseMatch
+                          plan)
+                      "pausing is no change of plan"
+              }
+
+              test "one order per opponent, in the same order however they were given" {
+                  let first, second = PlayerId 3, PlayerId 8
+
+                  let give rival order orders =
+                      TacticalInstructions.withOrder rival (Some order) orders
+
+                  let oneWay =
+                      []
+                      |> give first OppositionOrder.TightMark
+                      |> give second OppositionOrder.PressHard
+
+                  let otherWay =
+                      []
+                      |> give second OppositionOrder.PressHard
+                      |> give first OppositionOrder.TightMark
+
+                  Expect.equal oneWay otherWay "equal orders make equal plans"
+
+                  let changed = oneWay |> give first OppositionOrder.PressHard
+                  Expect.hasLength changed 2 "a new order replaces the old one"
+
+                  Expect.equal
+                      (TacticalInstructions.orderAbout first changed)
+                      (Some OppositionOrder.PressHard)
+                      "with the new one"
+
+                  Expect.equal
+                      (changed
+                       |> TacticalInstructions.withOrder first None
+                       |> TacticalInstructions.orderAbout first)
+                      None
+                      "an order can be withdrawn"
+              }
+
+              test "a philosophy leaves set pieces and orders alone, and neither hides a plan from rivals" {
+                  let mine =
+                      { TacticalInstructions.defaultInstructions with
+                          SetPieceAttack = AttackingRoutine.FarPost
+                          SetPieceDefence = DefendingRoutine.Zonal
+                          Opposition =
+                              [ { Rival = PlayerId 4
+                                  Order = OppositionOrder.TightMark } ] }
+
+                  let adopted = Philosophy.adopt Philosophy.Pressing mine
+
+                  Expect.equal
+                      adopted
+                      { Philosophy.instructions Philosophy.Pressing with
+                          SetPieceAttack = mine.SetPieceAttack
+                          SetPieceDefence = mine.SetPieceDefence
+                          Opposition = mine.Opposition }
+                      "open play changes and the rest stays"
+
+                  let signatureOf instructions =
+                      TacticalPlan.signature
+                          { Formation = F442
+                            Philosophy = Philosophy.Pressing
+                            Instructions = instructions }
+
+                  Expect.equal
+                      (signatureOf mine)
+                      (signatureOf TacticalInstructions.defaultInstructions)
+                      "a rival that studied the side still knows it"
               } ]
