@@ -31,9 +31,13 @@ module SceneRoot =
 
 type CameraState =
     {
+        /// Unjittered view-projection used for culling, shadow fitting, overlays and temporal reprojection.
         ViewProjection: Matrix4x4
+        /// Sub-pixel jittered view-projection used by scene rasterization.
+        JitteredViewProjection: Matrix4x4
         Inverse: Matrix4x4
         Position: Vector3
+        Forward: Vector3
         NearPlane: float32
         FarPlane: float32
         FieldOfView: float32

@@ -11,6 +11,8 @@ type StadiumFrameKey =
         Height: int
         SceneWidth: int
         SceneHeight: int
+        Samples: int
+        Temporal: bool
         PitchControl: bool
         /// Off while inspecting assets, where panels would hide the subject.
         Hud: bool
@@ -27,11 +29,12 @@ type StadiumPicture =
 /// What the passes draw with; it lives as long as the viewer.
 type StadiumFrameParts =
     { Scene: SceneResources
+      MsaaResolve: MsaaResolvePass
+      Temporal: TemporalUpscalePass
       Output: HdrOutputPass
       Hud: HudOverlay
       PitchControl: PitchControlPass
-      TargetFormat: TextureFormat
-      Samples: int }
+      TargetFormat: TextureFormat }
 
 /// The frame is this list of passes; new features (night lights, crowd, weather) are new entries here, and Fenix
 /// keeps the order honest about who produces what.
@@ -87,11 +90,25 @@ module StadiumFrame =
 
     let describe (parts: StadiumFrameParts) (key: StadiumFrameKey) =
         let shadows = parts.Scene.Shadows
-        let targets = SceneTargets.create key.SceneWidth key.SceneHeight parts.Samples
+
+        let targets =
+            if key.Temporal then
+                SceneTargets.createWithVelocity key.SceneWidth key.SceneHeight key.Samples
+            else
+                SceneTargets.create key.SceneWidth key.SceneHeight key.Samples
+
         let target = FrameTexture.output parts.TargetFormat key.Width key.Height
         // Redrawn only when a widget changes, so its picture outlives the frame.
         let hud = FrameTexture.Kept parts.Hud.Image
         let field = FrameTexture.Redrawn parts.PitchControl.Field
+
+        let finalHdr, temporalPasses =
+            if key.Temporal then
+                let temporalW = max key.Width key.SceneWidth
+                let temporalH = max key.Height key.SceneHeight
+                parts.Temporal.Resolve(targets.Resolved, targets.Depth, targets.Velocity, temporalW, temporalH)
+            else
+                targets.Resolved, []
 
         FrameGraph.Create
             [ if key.Hud then
@@ -110,10 +127,13 @@ module StadiumFrame =
               |> FramePass.reading parts.Scene.Turf.Received
               |> FramePass.reading (if key.PitchControl then [ field ] else [])
 
-              yield! parts.Output.Prepare(targets.Resolved, targets.Depth)
+              yield! parts.MsaaResolve.Resolve targets
+              yield! temporalPasses
+
+              yield! parts.Output.Prepare(finalHdr, targets.Depth)
 
               parts.Output.Present(
-                  targets.Resolved,
+                  finalHdr,
                   targets.Depth,
                   target,
                   (fun _ pass ->

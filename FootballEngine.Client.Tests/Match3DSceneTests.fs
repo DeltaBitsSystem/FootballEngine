@@ -69,7 +69,9 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
       Inspection = None
       SightObstacles = []
       Aspect = aspect
+      PictureWidth = 1920
       PictureHeight = 1080
+      Jitter = System.Numerics.Vector2.Zero
       TimeSeconds = 12.5
       Frame = frame
       JointPalettes =
@@ -119,11 +121,15 @@ let tests =
               let camera height : CameraState =
                   let position = Vector3(0.0f, 2.0f, 0.0f)
 
-                  { ViewProjection =
+                  let vp =
                       Matrix4x4.CreateLookAt(position, Vector3(0.0f, 2.0f, -10.0f), Vector3.UnitY)
                       * Matrix4x4.CreatePerspectiveFieldOfView(0.5f, 1.7f, 0.1f, 400.0f)
+
+                  { ViewProjection = vp
+                    JitteredViewProjection = vp
                     Inverse = Matrix4x4.Identity
                     Position = position
+                    Forward = -Vector3.UnitZ
                     NearPlane = 0.1f
                     FarPlane = 400.0f
                     FieldOfView = 0.5f
@@ -165,31 +171,40 @@ let tests =
               Expect.equal CameraUniform.boardFascia 532 "boardFascia at byte 2128"
               Expect.equal CameraUniform.contacts 536 "contacts at byte 2144"
               Expect.equal CameraUniform.hair 936 "four boot points for each of 25 actors end at byte 3744"
-              Expect.equal CameraUniform.elementCount 1036 "one hair offset for each of 25 actors ends at byte 4144")
+              Expect.equal CameraUniform.unjitteredViewProjection 1036 "unjitteredViewProjection at byte 4144"
+              Expect.equal CameraUniform.prevViewProjection 1052 "prevViewProjection at byte 4208"
+              Expect.equal CameraUniform.prevRootTransforms 1068 "prevRootTransforms at byte 4272"
+              Expect.equal CameraUniform.elementCount 1516 "28 previous root matrices end at byte 6064")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
+              let unjittered =
+                  Matrix4x4(
+                      1.0f,
+                      2.0f,
+                      3.0f,
+                      4.0f,
+                      5.0f,
+                      6.0f,
+                      7.0f,
+                      8.0f,
+                      9.0f,
+                      10.0f,
+                      11.0f,
+                      12.0f,
+                      13.0f,
+                      14.0f,
+                      15.0f,
+                      16.0f
+                  )
+
+              let jittered = Matrix4x4.CreateScale(4.0f)
+
               let camera: CameraState =
-                  { ViewProjection =
-                      Matrix4x4(
-                          1.0f,
-                          2.0f,
-                          3.0f,
-                          4.0f,
-                          5.0f,
-                          6.0f,
-                          7.0f,
-                          8.0f,
-                          9.0f,
-                          10.0f,
-                          11.0f,
-                          12.0f,
-                          13.0f,
-                          14.0f,
-                          15.0f,
-                          16.0f
-                      )
+                  { ViewProjection = unjittered
+                    JitteredViewProjection = jittered
                     Inverse = Matrix4x4.CreateScale(0.5f)
                     Position = Vector3(1.0f, 2.0f, 3.0f)
+                    Forward = -Vector3.UnitZ
                     NearPlane = 0.1f
                     FarPlane = 4000.0f
                     FieldOfView = 0.5f
@@ -211,10 +226,18 @@ let tests =
                     BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
                     BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
 
+              let prevVp = Matrix4x4.CreateScale(5.0f)
+
+              let prevRoots =
+                  Array.init SceneRoot.count (fun root -> Matrix4x4.CreateTranslation(0.0f, float32 root, 0.0f))
+
               let data = Array.zeroCreate<float32> CameraUniform.elementCount
-              CameraUniform.packCamera data scene
-              Expect.equal data[CameraUniform.viewProjection + 1] 2.0f "row-major M12 after M11"
+              CameraUniform.packCamera data scene prevVp prevRoots
+              Expect.equal data[CameraUniform.viewProjection] 4.0f "viewProjection carries jittered projection"
+              Expect.equal data[CameraUniform.unjitteredViewProjection + 1] 2.0f "row-major M12 after M11"
+              Expect.equal data[CameraUniform.prevViewProjection] 5.0f "prevViewProjection M11"
               Expect.equal data[CameraUniform.rootTransforms + 22 * 16 + 12] 22.0f "ball root translation X"
+              Expect.equal data[CameraUniform.prevRootTransforms + 22 * 16 + 13] 22.0f "previous ball root Y"
               Expect.equal data[CameraUniform.position] 1.0f "camera position X"
               Expect.equal data[CameraUniform.position + 3] 12.5f "wind clock sits in the w of position"
               Expect.equal data[CameraUniform.sunAndEnvironment + 3] 0.5f "environment intensity sits in w"
@@ -230,6 +253,32 @@ let tests =
               Expect.equal data[CameraUniform.inverseViewProjection + 5] 0.5f "inverse matrix M22"
               Expect.equal data[CameraUniform.boardPerimeter + 2] 0.75f "perimeter slide progress"
               Expect.equal data[CameraUniform.boardFascia + 2] 0.5f "fascia slide progress")
+
+          testCase "sub-pixel jitter shifts JitteredViewProjection while leaving ViewProjection unjittered" (fun _ ->
+              let baseInput =
+                  sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall)
+
+              let unjittered = expectBuilt baseInput
+
+              let jittered =
+                  expectBuilt
+                      { baseInput with
+                          Jitter = System.Numerics.Vector2(0.25f, -0.25f) }
+
+              Expect.equal
+                  jittered.Camera.ViewProjection
+                  unjittered.Camera.ViewProjection
+                  "ViewProjection stays unjittered"
+
+              Expect.notEqual
+                  jittered.Camera.JitteredViewProjection
+                  unjittered.Camera.ViewProjection
+                  "jittered projection shifts"
+
+              Expect.equal
+                  unjittered.Camera.JitteredViewProjection
+                  unjittered.Camera.ViewProjection
+                  "zero jitter is identity")
 
           testCase "boots follow the pose and the player, and an empty slot leaves no mark" (fun _ ->
               let sole joint x =
@@ -378,14 +427,14 @@ let tests =
 
               let pack scene =
                   let data = Array.zeroCreate<float32> CameraUniform.elementCount
-                  CameraUniform.packCamera data scene
+                  CameraUniform.packCamera data scene scene.Camera.ViewProjection scene.RootTransforms
                   data
 
               Expect.equal (pack first) (pack second) "packed uniform is stable"
 
               // The renderer reuses one scratch buffer: a pack over stale values must leave nothing of them behind.
               let reused = Array.create CameraUniform.elementCount nanf
-              CameraUniform.packCamera reused first
+              CameraUniform.packCamera reused first first.Camera.ViewProjection first.RootTransforms
               Expect.equal reused (pack first) "packing into a reused buffer overwrites every element"
 
               Expect.equal first.RootTransforms second.RootTransforms "root transforms are stable"

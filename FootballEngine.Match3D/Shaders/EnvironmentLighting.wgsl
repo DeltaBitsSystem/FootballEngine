@@ -109,12 +109,9 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let nv = max(dot(normal, view), 0.001);
     let nh = max(dot(normal, halfVector), 0.0);
     let vh = max(dot(view, halfVector), 0.0);
-    // Unresolved normal variation must broaden the highlight rather than sparkle as the camera moves.
-    let normalDx = dpdx(normal);
-    let normalDy = dpdy(normal);
-    let variance = 0.5 * (dot(normalDx, normalDx) + dot(normalDy, normalDy));
-    let alpha2 = clamp(pow(roughness, 4.0) + min(variance, 0.18), 0.0001, 1.0);
-    let filteredRoughness = sqrt(sqrt(alpha2));
+    // Unresolved normal variation broadens the highlight via Fenix's shared SpecularAa module.
+    let filteredRoughness = specularRoughness(roughness, normal);
+    let alpha2 = clamp(pow(filteredRoughness, 4.0), 0.0001, 1.0);
     let distribution = alpha2 / max(3.14159265359 * pow(nh * nh * (alpha2 - 1.0) + 1.0, 2.0), 0.000001);
     let k = pow(filteredRoughness + 1.0, 2.0) / 8.0;
     let geometry = (nl / max(nl * (1.0 - k) + k, 0.001)) * (nv / (nv * (1.0 - k) + k));

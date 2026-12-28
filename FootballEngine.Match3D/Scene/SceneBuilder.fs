@@ -3,6 +3,7 @@ namespace FootballEngine.Client.Match3D
 open System
 open FootballEngine
 open System.Numerics
+open Fenix.Engine.Core
 open FootballEngine.Client.Views.Components
 
 type SceneError =
@@ -18,7 +19,10 @@ type SceneInput =
         /// What the near stand puts between a high lens and the near touchline.
         SightObstacles: SightObstacle list
         Aspect: float32
+        PictureWidth: int
         PictureHeight: int
+        /// Sub-pixel Halton jitter in screen-down pixels; zero disables jitter.
+        Jitter: System.Numerics.Vector2
         /// The caller chooses the clock: the live viewer passes wall time, the harness passes a pinned value.
         TimeSeconds: float
         Frame: RenderFrame
@@ -219,7 +223,9 @@ module SceneBuilder =
         (inspection: ViewerCameraFrame option)
         (mode: ViewerCamera)
         (aspect: float32)
+        (pictureWidth: int)
         (pictureHeight: int)
+        (jitter: System.Numerics.Vector2)
         (obstacles: SightObstacle list)
         (focus: Vector3)
         : Result<CameraState, SceneError> =
@@ -237,10 +243,14 @@ module SceneBuilder =
             && finite inverse
             && Vector3.DistanceSquared(frame.Position, frame.Target) > 1e-8f
         then
+            let jittered = TemporalJitter.apply viewProjection jitter pictureWidth pictureHeight
+
             let state: CameraState =
                 { ViewProjection = viewProjection
+                  JitteredViewProjection = jittered
                   Inverse = inverse
                   Position = frame.Position
+                  Forward = Vector3.Normalize(frame.Target - frame.Position)
                   NearPlane = frame.NearPlane
                   FarPlane = frame.FarPlane
                   FieldOfView = frame.FieldOfView
@@ -287,7 +297,9 @@ module SceneBuilder =
                         input.Inspection
                         input.CameraMode
                         input.Aspect
+                        input.PictureWidth
                         input.PictureHeight
+                        input.Jitter
                         input.SightObstacles
                         focus
                 with

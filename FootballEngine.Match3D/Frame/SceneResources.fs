@@ -12,6 +12,7 @@ type SceneResourceInputs =
       BoardLayerCount: int
       Shadow: ShadowCoverage
       Samples: uint32
+      HasVelocity: bool
       DepthFormat: TextureFormat }
 
 /// Everything the opaque scene shader binds: one camera/joint uniform set, the material textures, the shared
@@ -274,12 +275,12 @@ type SceneResources
 
         uploadCharacterLevels detail character.NormalRoughness
 
-        // Stop before atlas tiles collapse into one another; mip filtering suppresses distant fabric shimmer.
+        // Stop before atlas tiles collapse into one another; 4x anisotropy keeps kits and faces sharp at TV angles.
         let characterSampler =
             owner.Own(
                 gpu.CreateSampler(
                     "the athlete texture sampler",
-                    samplerSpec AddressMode.ClampToEdge AddressMode.ClampToEdge 1us 8.0f
+                    samplerSpec AddressMode.ClampToEdge AddressMode.ClampToEdge 4us 8.0f
                 )
             )
 
@@ -288,6 +289,7 @@ type SceneResources
             [ "Stadium",
               [ "CameraUniform"
                 "SceneConstants"
+                "SpecularAa"
                 "StadiumScene"
                 "EnvironmentLighting"
                 "ShadowLighting"
@@ -306,6 +308,7 @@ type SceneResources
               |> List.map (fun name -> $"#import {name}")
               |> String.concat "\n"
               "CameraUniform", CameraUniform.wgsl
+              "SpecularAa", Fenix.Engine.Render.WebGPU.SpecularAa.wgsl
               "SceneConstants",
               ShaderLibrary.constants
                   [ "CHARACTER_JOINT_COUNT", UInt(uint32 character.JointCount)
@@ -437,6 +440,26 @@ type SceneResources
                 )
             )
 
+        let opaqueTargets =
+            let color = ColorTargetSpec.opaque Fenix.Engine.Render.WebGPU.SceneTargets.hdrFormat
+
+            if inputs.HasVelocity then
+                [| color
+                   ColorTargetSpec.opaque Fenix.Engine.Render.WebGPU.SceneTargets.velocityFormat |]
+            else
+                [| color |]
+
+        let blendedTargets =
+            let color =
+                ColorTargetSpec.blended Fenix.Engine.Render.WebGPU.SceneTargets.hdrFormat ColorBlend.Premultiplied
+
+            if inputs.HasVelocity then
+                [| color
+                   { ColorTargetSpec.opaque Fenix.Engine.Render.WebGPU.SceneTargets.velocityFormat with
+                       WriteMask = ColorWriteMask.None } |]
+            else
+                [| color |]
+
         let opaqueSpec name fragment =
             RenderPipelineSpec.create
                 name
@@ -445,6 +468,7 @@ type SceneResources
                 "vs"
                 fragment
                 Fenix.Engine.Render.WebGPU.SceneTargets.hdrFormat
+            |> RenderPipelineSpec.withTargets opaqueTargets
             |> RenderPipelineSpec.withVertexBuffers [| GpuVertexLayout.full |]
             |> RenderPipelineSpec.withDepth (
                 DepthStencilSpec.depth inputs.DepthFormat true Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
@@ -466,8 +490,8 @@ type SceneResources
                 "vs"
                 "fsBlended"
                 Fenix.Engine.Render.WebGPU.SceneTargets.hdrFormat
+            |> RenderPipelineSpec.withTargets blendedTargets
             |> RenderPipelineSpec.withVertexBuffers [| GpuVertexLayout.full |]
-            |> RenderPipelineSpec.withBlend ColorBlend.Premultiplied
             |> RenderPipelineSpec.withDepth (
                 DepthStencilSpec.depth inputs.DepthFormat false Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
             )
@@ -476,7 +500,16 @@ type SceneResources
         let blendedPipeline = cache.GetOrAdd(blendedSpec, gpu.CreateRenderPipeline)
 
         let procedural settings =
-            ProceduralScenePass.Create(gpu, cache, shader, pipelineLayout, inputs.DepthFormat, inputs.Samples, settings)
+            ProceduralScenePass.Create(
+                gpu,
+                cache,
+                shader,
+                pipelineLayout,
+                inputs.DepthFormat,
+                inputs.Samples,
+                inputs.HasVelocity,
+                settings
+            )
             |> unwrapResult
 
         let grass = procedural ProceduralScenePassSettings.grass
@@ -547,9 +580,14 @@ type SceneResources
     /// Called when the score, the minute or the goal takeover changes.
     member _.UploadScoreboard(pixels: BoardPixels) = uploadBoard scoreboard pixels
 
-    member _.Upload(scene: FootballEngine.Client.Match3D.SceneFrame) =
+    member _.Upload
+        (
+            scene: FootballEngine.Client.Match3D.SceneFrame,
+            previousViewProjection: Matrix4x4,
+            previousRootTransforms: Matrix4x4[]
+        ) =
         jointBuffer.Write(ReadOnlySpan scene.JointPalettes)
-        CameraUniform.packCamera cameraScratch scene
+        CameraUniform.packCamera cameraScratch scene previousViewProjection previousRootTransforms
         cameraBuffer.Write(ReadOnlySpan cameraScratch)
 
     interface IDisposable with

@@ -7,6 +7,7 @@ open System.IO
 open System.Numerics
 open Fenix.Gpu
 open Fenix.Render
+open Fenix.Engine.Core
 open Fenix.Engine.Render.WebGPU
 open FootballEngine.Client.Views.Components
 open Microsoft.FSharp.NativeInterop
@@ -37,7 +38,6 @@ type WebGpuStadiumRenderer
         ?exposureStops: float32
     ) =
     let startupClock = Diagnostics.Stopwatch.StartNew()
-    let multisampleCount = 4u
     let mutable cameraMode = defaultArg camera ViewerCamera.Broadcast
 
     let mutable assets =
@@ -56,14 +56,29 @@ type WebGpuStadiumRenderer
         // Presets are validated by tests; an invalid one must not cost the player the match view.
         | Error _ -> ViewerQuality.ultra
 
+    let multisampleCount = uint32 quality.Samples
+
     let owner = new GpuOwner()
     let mutable surfaceWidth = 0u
     let mutable surfaceHeight = 0u
     let mutable resources: SceneResources option = None
     let mutable frames: FrameRenderer<StadiumFrameKey, StadiumPicture> option = None
+    let mutable msaaResolve: MsaaResolvePass option = None
+    let mutable temporal: TemporalUpscalePass option = None
     let mutable hdrOutput: HdrOutputPass option = None
     let mutable hud: HudOverlay option = None
     let mutable pitchControl: PitchControlPass option = None
+    let prevRootTransforms = Array.create SceneRoot.count Matrix4x4.Identity
+    let mutable prevViewProjection = Matrix4x4.Identity
+    let mutable prevCameraPosition = Vector3.Zero
+    let mutable prevCameraForward = Vector3.UnitZ
+    let mutable prevMatchTime = Double.NaN
+    let mutable hasPreviousFrame = false
+
+    let mutable drsState =
+        quality.DynamicResolution
+        |> Option.map (fun settings -> DynamicResolution.init settings quality.RenderScale)
+
     let mutable systems: IViewerSystem list = []
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
@@ -342,19 +357,21 @@ type WebGpuStadiumRenderer
         (frame: RenderFrame)
         (palettes: Matrix4x4[])
         (viewing: float)
+        (sceneWidth: int)
+        (sceneHeight: int)
+        (jitter: System.Numerics.Vector2)
         : FootballEngine.Client.Match3D.SceneFrame =
         let struct (perimeter, fascia) =
             BoardSchedule.pack assets.Boards boardGoals.Goals viewing
-
-        let struct (_, pictureHeight) =
-            ViewerQuality.sceneSize quality (int surfaceWidth) (int surfaceHeight)
 
         let input: SceneInput =
             { CameraMode = cameraMode
               Inspection = reviewCamera frame
               SightObstacles = sightObstacles
               Aspect = float32 surfaceWidth / float32 surfaceHeight
-              PictureHeight = pictureHeight
+              PictureWidth = sceneWidth
+              PictureHeight = sceneHeight
+              Jitter = jitter
               TimeSeconds = viewing
               Frame = frame
               JointPalettes = palettes
@@ -422,13 +439,55 @@ type WebGpuStadiumRenderer
             { Eye = Vector3(camera.Position.X, -camera.Position.Z, camera.Position.Y)
               Right = Vector2.Normalize(edge 1.0f - edge -1.0f) }
 
-    let uploadScene (scene: FootballEngine.Client.Match3D.SceneFrame) =
+    let uploadScene
+        (scene: FootballEngine.Client.Match3D.SceneFrame)
+        (matchTime: float)
+        (jitter: System.Numerics.Vector2)
+        (sceneWidth: int)
+        (sceneHeight: int)
+        (width: int)
+        (height: int)
+        =
         // Blade detail is a per-frame decision, so the grass pass follows the same camera that was just packed.
         showGrassDetail <- scene.ShowGrassDetail
         let camera = scene.Camera
         listenFrom camera
         hdrOutput.Value.SetProjection(camera.NearPlane, camera.FarPlane, camera.FieldOfView, camera.Aspect)
-        resources.Value.Upload(scene)
+
+        let isCut =
+            not hasPreviousFrame
+            || Double.IsNaN prevMatchTime
+            || abs (matchTime - prevMatchTime) > 0.5
+            || TemporalJitter.isCameraCut prevCameraPosition camera.Position prevCameraForward camera.Forward 3.0f 0.7f
+
+        if isCut then
+            if quality.TemporalUpscaling then
+                temporal.Value.Reset()
+
+            prevViewProjection <- camera.ViewProjection
+            Array.Copy(scene.RootTransforms, prevRootTransforms, SceneRoot.count)
+
+        resources.Value.Upload(scene, prevViewProjection, prevRootTransforms)
+
+        if quality.TemporalUpscaling then
+            temporal.Value.PrepareFrame(
+                camera.ViewProjection,
+                camera.Inverse,
+                jitter,
+                sceneWidth,
+                sceneHeight,
+                max width sceneWidth,
+                max height sceneHeight,
+                camera.NearPlane,
+                camera.FarPlane
+            )
+
+        prevViewProjection <- camera.ViewProjection
+        prevCameraPosition <- camera.Position
+        prevCameraForward <- camera.Forward
+        prevMatchTime <- matchTime
+        Array.Copy(scene.RootTransforms, prevRootTransforms, SceneRoot.count)
+        hasPreviousFrame <- true
 
         for system in systems do
             system.Update scene
@@ -487,6 +546,9 @@ type WebGpuStadiumRenderer
         if not (TextureFormats.isSrgb targetFormat) then
             invalidArg (nameof targetFormat) "HDR presentation requires an sRGB surface for linear-light HUD blending."
 
+        msaaResolve <- Some(owner.Own(new MsaaResolvePass(gpu)))
+        temporal <- Some(owner.Own(new TemporalUpscalePass(gpu)))
+
         hdrOutput <-
             Some(owner.Own(new HdrOutputPass(gpu, targetFormat, BroadcastOutput.settings assets.Lighting quality)))
 
@@ -500,6 +562,7 @@ type WebGpuStadiumRenderer
               BoardLayerCount = BoardLayers.count assets.Boards
               Shadow = assets.Shadow
               Samples = multisampleCount
+              HasVelocity = quality.TemporalUpscaling
               DepthFormat = depthFormat }
 
         resources <- Some(owner.Own(unwrap (SceneResources.Create(gpu, cache, inputs))))
@@ -511,15 +574,23 @@ type WebGpuStadiumRenderer
         hud <- Some(owner.Own(unwrap (HudOverlay.Create(gpu, cache, targetFormat))))
         unwrap (hud.Value.Resize(width, height))
 
-        pitchControl <- Some(owner.Own(unwrap (PitchControlPass.Create(gpu, cache, depthFormat, multisampleCount))))
+        pitchControl <-
+            Some(
+                owner.Own(
+                    unwrap (
+                        PitchControlPass.Create(gpu, cache, depthFormat, multisampleCount, quality.TemporalUpscaling)
+                    )
+                )
+            )
 
         let parts: StadiumFrameParts =
             { Scene = resources.Value
+              MsaaResolve = msaaResolve.Value
+              Temporal = temporal.Value
               Output = hdrOutput.Value
               Hud = hud.Value
               PitchControl = pitchControl.Value
-              TargetFormat = targetFormat
-              Samples = int multisampleCount }
+              TargetFormat = targetFormat }
 
         frames <- Some(owner.Own(new FrameRenderer<_, _>(gpu, StadiumFrame.describe parts)))
 
@@ -599,12 +670,37 @@ type WebGpuStadiumRenderer
                 ViewerDiagnostics.windPin ()
                 |> Option.defaultWith (fun () -> startupClock.Elapsed.TotalSeconds)
 
+            let pinned =
+                ViewerDiagnostics.cameraPin().IsSome || ViewerDiagnostics.windPin().IsSome
+
+            let frames = frames.Value
+
+            let renderScale =
+                if pinned then
+                    quality.RenderScale
+                else
+                    match quality.DynamicResolution, drsState with
+                    | Some settings, Some state ->
+                        let next = DynamicResolution.step settings frames.GpuMs state
+                        drsState <- Some next
+                        next.Scale
+                    | _ -> quality.RenderScale
+
+            let struct (sceneWidth, sceneHeight) =
+                ViewerQuality.sceneSizeFor renderScale width height
+
+            let jitter =
+                if quality.TemporalUpscaling then
+                    temporal.Value.NextJitter()
+                else
+                    System.Numerics.Vector2.Zero
+
             let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
             updateBoards frame (MatchDress.packed stats.AwayKit.Primary) viewing
             dressAthletes dress frame
             uploadAthletes ()
-            let scene = buildScene frame palettes viewing
-            uploadScene scene
+            let scene = buildScene frame palettes viewing sceneWidth sceneHeight jitter
+            uploadScene scene frame.TimeSeconds jitter sceneWidth sceneHeight width height
 
             let sceneUploadMs =
                 Diagnostics.Stopwatch.GetElapsedTime(sceneStarted).TotalMilliseconds
@@ -624,11 +720,7 @@ type WebGpuStadiumRenderer
             let face = faceOf frame
 
             if showPitchControl then
-                pitchControl.Value.Update(frame, scene.Camera.ViewProjection, stats.HomeColor, stats.AwayColor)
-
-            let struct (sceneWidth, sceneHeight) = ViewerQuality.sceneSize quality width height
-
-            let frames = frames.Value
+                pitchControl.Value.Update(frame, scene.Camera.JitteredViewProjection, stats.HomeColor, stats.AwayColor)
 
             frames.Run(
                 encoder,
@@ -636,6 +728,8 @@ type WebGpuStadiumRenderer
                   Height = height
                   SceneWidth = sceneWidth
                   SceneHeight = sceneHeight
+                  Samples = int multisampleCount
+                  Temporal = quality.TemporalUpscaling
                   PitchControl = showPitchControl
                   Hud = ViewerDiagnostics.cameraPin().IsNone
                   Output = hdrOutput.Value.Shape },

@@ -15,8 +15,8 @@ type StandLevels =
 /// Tens of thousands of people and seats sit in one picture, most of them twenty or thirty pixels tall. Authored levels
 /// switched by distance drew six million triangles a frame there, several to a pixel; these follow the picture.
 module StandDetail =
-    /// How far an edge of the crowd may be off. More than on a player: nobody follows one spectator.
-    let private allowedPixels = 1.0f
+    /// How far an edge of the crowd may be off; tighter than a full pixel so 1080p stands match 1440p clarity.
+    let private allowedPixels = 0.75f
 
     /// From this error on every seated person is the same silhouette, and so is everyone standing.
     let private silhouette = 0.06f

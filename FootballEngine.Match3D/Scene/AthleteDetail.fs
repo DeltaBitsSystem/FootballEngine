@@ -12,8 +12,8 @@ module AthleteDetail =
     let absent = -2
     let private buried = -1000.0f
 
-    /// Coarser surfaces may be off by less than a pixel: a change of level then moves no edge anybody can see.
-    let private allowedPixels = 0.6f
+    /// Coarser surfaces may be off by less than half a pixel so broadcast-distance players stay crisp at 1080p.
+    let private allowedPixels = 0.40f
 
     // Holds a man standing, stretched for a save or lying down, around a point a little below his waist.
     let private bodyCentre = 0.9f

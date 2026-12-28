@@ -110,7 +110,7 @@ type PitchControlPass
     let mutable disposed = false
 
     static member Create
-        (gpu: GpuDevice, cache: RenderPipelineCache, depthFormat: TextureFormat, samples: uint32)
+        (gpu: GpuDevice, cache: RenderPipelineCache, depthFormat: TextureFormat, samples: uint32, hasVelocity: bool)
         : Result<PitchControlPass, GpuError> =
         Gpu.attempt (fun () ->
             let owner = new GpuOwner()
@@ -206,6 +206,17 @@ type PitchControlPass
                 let overlayPipelineLayout =
                     owner.Own(gpu.CreatePipelineLayout("pitch control overlay pipeline layout", [| overlayLayout |]))
 
+                let overlayTargets =
+                    let blended =
+                        ColorTargetSpec.blended SceneTargets.hdrFormat ColorBlend.Premultiplied
+
+                    if hasVelocity then
+                        [| blended
+                           { ColorTargetSpec.opaque SceneTargets.velocityFormat with
+                               WriteMask = ColorWriteMask.None } |]
+                    else
+                        [| blended |]
+
                 let overlaySpec =
                     RenderPipelineSpec.create
                         "pitch control overlay pipeline"
@@ -214,7 +225,7 @@ type PitchControlPass
                         "vs_main"
                         "fs_main"
                         SceneTargets.hdrFormat
-                    |> RenderPipelineSpec.withBlend ColorBlend.Premultiplied
+                    |> RenderPipelineSpec.withTargets overlayTargets
                     |> RenderPipelineSpec.withDepth (
                         DepthStencilSpec.depth depthFormat false Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
                     )

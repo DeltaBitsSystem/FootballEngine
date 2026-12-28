@@ -60,9 +60,26 @@ type ProceduralScenePass private (pipeline: GpuRenderPipeline, settings: Procedu
             layout: GpuPipelineLayout,
             depthFormat: TextureFormat,
             samples: uint32,
+            hasVelocity: bool,
             settings: ProceduralScenePassSettings
         ) : Result<ProceduralScenePass, GpuError> =
         Gpu.attempt (fun () ->
+            let colorTarget =
+                if settings.Blended then
+                    ColorTargetSpec.blended SceneTargets.hdrFormat ColorBlend.Premultiplied
+                else
+                    ColorTargetSpec.opaque SceneTargets.hdrFormat
+
+            let targets =
+                if hasVelocity then
+                    let velocitySkip =
+                        { ColorTargetSpec.opaque SceneTargets.velocityFormat with
+                            WriteMask = ColorWriteMask.None }
+
+                    [| colorTarget; velocitySkip |]
+                else
+                    [| colorTarget |]
+
             let spec =
                 { RenderPipelineSpec.create
                       $"the {settings.VertexEntry} pipeline"
@@ -71,17 +88,13 @@ type ProceduralScenePass private (pipeline: GpuRenderPipeline, settings: Procedu
                       settings.VertexEntry
                       settings.FragmentEntry
                       SceneTargets.hdrFormat with
-                    AlphaToCoverage = settings.AlphaToCoverage }
+                    // WebGPU forbids alpha-to-coverage on single-sampled targets.
+                    AlphaToCoverage = settings.AlphaToCoverage && samples > 1u }
+                |> RenderPipelineSpec.withTargets targets
                 |> RenderPipelineSpec.withDepth (
                     DepthStencilSpec.depth depthFormat settings.WriteDepth settings.DepthCompare
                 )
                 |> RenderPipelineSpec.withSamples (int samples)
-
-            let spec =
-                if settings.Blended then
-                    RenderPipelineSpec.withBlend ColorBlend.Premultiplied spec
-                else
-                    spec
 
             let pipeline = cache.GetOrAdd(spec, gpu.CreateRenderPipeline)
             new ProceduralScenePass(pipeline, settings))

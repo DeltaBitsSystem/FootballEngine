@@ -131,9 +131,10 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
         // The share of the sky's light that scatters comes back red-shifted, so skin in the shade of a blue sky stays
         // warm instead of turning grey.
         radiance = radiance + base * SKIN_WARMTH * ambient * dressHeader(6u).w;
-        // Sweat and oil lie over the skin as a second, tighter highlight.
+        // Sweat and oil lie over the skin as a second, tighter highlight, filtered against distant sparkle.
         let nh = max(dot(normal, normalize(sun + view)), 0.0);
-        let film = SKIN_FILM_ROUGHNESS * SKIN_FILM_ROUGHNESS;
+        let filmRough = specularRoughness(SKIN_FILM_ROUGHNESS, normal);
+        let film = filmRough * filmRough;
         let lobe = film * film / (3.14159265359 * pow(nh * nh * (film * film - 1.0) + 1.0, 2.0));
         let grazing = 0.028 + 0.972 * pow(1.0 - max(dot(view, normalize(sun + view)), 0.0), 5.0);
         radiance = radiance + SKIN_FILM * lobe * grazing * 0.25 * nl * visibility * camera.sunRadiance.rgb;

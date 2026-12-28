@@ -73,6 +73,7 @@ const OFFICIAL_FIRST: u32 = OFFICIAL_FIRST_ROOT;
 const OFFICIAL_COUNT: u32 = OFFICIAL_ROOT_COUNT;
 const OFFICIAL_PALETTE: u32 = OFFICIAL_PALETTE_SLOT;
 const ROOT_COUNT: u32 = SCENE_ROOT_COUNT;
+const DYNAMIC_SENTINEL: f32 = 100.0;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -104,6 +105,9 @@ struct VertexOutput {
     @location(10) bind: vec3<f32>,
     // Athletes: how far the bones under this point have turned from each other, as an axis in the unposed body.
     @location(11) bend: vec3<f32>,
+    // Unjittered current and previous clip positions for dynamic-actor velocity (w = 0 marks static geometry).
+    @location(12) currClip: vec4<f32>,
+    @location(13) prevClip: vec4<f32>,
 }
 
 // Kit pieces are authored glTF y-up; the layout places them in Blender's z-up frame exactly like the look-dev
@@ -185,6 +189,8 @@ fn kitVertex(input: VertexInput, instance: u32) -> VertexOutput {
         output.params.x *= scale.x;
     }
     output.bind = input.position;
+    output.currClip = vec4<f32>(0.0);
+    output.prevClip = vec4<f32>(0.0);
     return output;
 }
 
@@ -241,6 +247,8 @@ fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.run = vec2<f32>(kitInstances[base + 1u].w, f32(person & 15u));
     output.official = instance;
     output.bind = input.position;
+    output.currClip = vec4<f32>(0.0);
+    output.prevClip = vec4<f32>(0.0);
     return output;
 }
 
@@ -330,6 +338,14 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.params = input.joints;
     output.tint = input.color.rgb;
     output.run = vec2<f32>(0.0);
+    if root < ROOT_COUNT && root != 23u {
+        output.currClip = camera.unjitteredViewProjection * world;
+        let prevWorld = camera.prevRootTransforms[root] * localPosition + vec4<f32>(swing, 0.0);
+        output.prevClip = camera.prevViewProjection * prevWorld;
+    } else {
+        output.currClip = vec4<f32>(0.0);
+        output.prevClip = vec4<f32>(0.0);
+    }
     return output;
 }
 
@@ -989,9 +1005,26 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     return vec4<f32>(shadeMaterial(standBase, normal, input.world, standRoughness, 0.0, standAo, sunlightVisibility(input.world, normal), IN_BOWL), input.color.a);
 }
 
+struct OpaqueFragment {
+    @location(0) colour: vec4<f32>,
+    @location(1) velocity: vec2<f32>,
+}
+
 struct SceneFragment {
     @location(0) colour: vec4<f32>,
+    @location(1) velocity: vec2<f32>,
     @builtin(sample_mask) coverage: u32,
+}
+
+fn dynamicVelocity(input: VertexOutput) -> vec2<f32> {
+    if input.currClip.w <= 1e-5 || input.prevClip.w <= 1e-5 {
+        return vec2<f32>(DYNAMIC_SENTINEL, DYNAMIC_SENTINEL);
+    }
+    let currNdc = input.currClip.xy / input.currClip.w;
+    let prevNdc = input.prevClip.xy / input.prevClip.w;
+    let currUv = vec2<f32>(currNdc.x * 0.5 + 0.5, 0.5 - currNdc.y * 0.5);
+    let prevUv = vec2<f32>(prevNdc.x * 0.5 + 0.5, 0.5 - prevNdc.y * 0.5);
+    return prevUv - currUv;
 }
 
 // Hair alpha becomes MSAA coverage inside the opaque pass: strands and a soft hairline keep correct depth without
@@ -1005,8 +1038,8 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
     return ((filled << cell) | (filled >> (4u - cell))) & 15u;
 }
 
-@fragment fn fs(input: VertexOutput) -> @location(0) vec4<f32> {
-    return sceneColour(input);
+@fragment fn fs(input: VertexOutput) -> OpaqueFragment {
+    return OpaqueFragment(sceneColour(input), dynamicVelocity(input));
 }
 
 @fragment fn fsCutout(input: VertexOutput) -> SceneFragment {
@@ -1021,7 +1054,7 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
         let leaves = 0.6 * leafNoise(input.world, LEAF_CLUMP) + 0.4 * leafNoise(input.world, LEAF_FINE);
         coverage = hairCoverage(smoothstep(0.52, 0.62, leaves + 0.40 * facing), input.clipPosition.xy);
     }
-    return SceneFragment(colour, coverage);
+    return SceneFragment(colour, dynamicVelocity(input), coverage);
 }
 
 // Blended kit geometry outputs premultiplied colour so glass keeps its tint while letting the scene through.

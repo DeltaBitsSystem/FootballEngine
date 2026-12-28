@@ -22,7 +22,10 @@ module CameraUniform =
                   "boardPerimeter", Fenix.Gpu.UniformType.Vec4
                   "boardFascia", Fenix.Gpu.UniformType.Vec4
                   "contacts", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, GroundContact.count)
-                  "hair", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, HairSwing.count) ]
+                  "hair", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Vec4, HairSwing.count)
+                  "unjitteredViewProjection", Fenix.Gpu.UniformType.Mat4
+                  "prevViewProjection", Fenix.Gpu.UniformType.Mat4
+                  "prevRootTransforms", Fenix.Gpu.UniformType.ArrayOf(Fenix.Gpu.UniformType.Mat4, SceneRoot.count) ]
         with
         | Ok layout -> layout
         // The description is a constant; an error here is a programming mistake caught by the first test run.
@@ -42,6 +45,9 @@ module CameraUniform =
     let boardFascia = layout.ElementOffset "boardFascia"
     let contacts = layout.ElementOffset "contacts"
     let hair = layout.ElementOffset "hair"
+    let unjitteredViewProjection = layout.ElementOffset "unjitteredViewProjection"
+    let prevViewProjection = layout.ElementOffset "prevViewProjection"
+    let prevRootTransforms = layout.ElementOffset "prevRootTransforms"
     let elementCount = layout.ElementCount
     let private matrixElements = 16
 
@@ -53,8 +59,13 @@ module CameraUniform =
 
     /// The w of `position` carries the wind clock; no shader reads it as a homogeneous coordinate.
     /// Packs into `data` (at least `elementCount` long), which the caller reuses every frame.
-    let packCamera (data: float32[]) (scene: SceneFrame) =
-        Math.writeGpu data viewProjection scene.Camera.ViewProjection
+    let packCamera
+        (data: float32[])
+        (scene: SceneFrame)
+        (previousViewProjection: Matrix4x4)
+        (previousRootTransforms: Matrix4x4[])
+        =
+        Math.writeGpu data viewProjection scene.Camera.JitteredViewProjection
 
         for root = 0 to SceneRoot.count - 1 do
             Math.writeGpu data (rootTransforms + root * matrixElements) scene.RootTransforms[root]
@@ -83,3 +94,9 @@ module CameraUniform =
         for index = 0 to scene.Hair.Length - 1 do
             let offset = scene.Hair[index]
             writeVector data (hair + index * 4) offset.X offset.Y offset.Z offset.W
+
+        Math.writeGpu data unjitteredViewProjection scene.Camera.ViewProjection
+        Math.writeGpu data prevViewProjection previousViewProjection
+
+        for root = 0 to SceneRoot.count - 1 do
+            Math.writeGpu data (prevRootTransforms + root * matrixElements) previousRootTransforms[root]
