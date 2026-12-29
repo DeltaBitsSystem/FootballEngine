@@ -42,6 +42,18 @@ type MotionEvidencePhase =
     | Confirmed = 1
     | Cancelled = 2
 
+/// Anatomical part of the boot (or aerial contact style) that meets the ball. Core selects it from physics, foot side,
+/// facing and velocity change; the viewer shapes the ankle, knee plane, swing profile and body coupling to match.
+type TouchSurface =
+    | Unspecified = 0uy
+    | Inside = 1uy
+    | Instep = 2uy
+    | Outside = 3uy
+    | Sole = 4uy
+    | Heel = 5uy
+    | VolleyInside = 6uy
+    | VolleyInstep = 7uy
+
 /// Occurrence is system time; availability and commitment are published boundary time.
 [<Struct>]
 type MotionEvidence =
@@ -51,6 +63,7 @@ type MotionEvidence =
       Generation: int
       Family: MotionFamily
       Effector: MotionEffector
+      Surface: TouchSurface
       Phase: MotionEvidencePhase
       OccurredAt: int<subtick>
       AvailableAt: int<subtick>
@@ -162,6 +175,9 @@ module MotionContract =
     let private phases =
         definedTable (System.Enum.GetValues<MotionEvidencePhase>() |> Array.map int)
 
+    let private surfaces =
+        definedTable (System.Enum.GetValues<TouchSurface>() |> Array.map int)
+
     let private defined (table: bool[]) (value: int) =
         value >= 0 && value < table.Length && table[value]
 
@@ -194,6 +210,7 @@ module MotionContract =
         && value.Generation >= 0
         && defined families (int value.Family)
         && defined effectors (int value.Effector)
+        && defined surfaces (int value.Surface)
         && defined phases (int value.Phase)
         && value.OccurredAt >= 0<subtick>
         && value.OccurredAt <= value.AvailableAt

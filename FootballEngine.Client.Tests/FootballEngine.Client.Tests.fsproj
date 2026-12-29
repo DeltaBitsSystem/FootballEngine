@@ -35,6 +35,7 @@
     <Compile Include="AthleteDressTests.fs" />
     <Compile Include="AthleteShapeTests.fs" />
     <Compile Include="Animation\FootworkTests.fs" />
+    <Compile Include="Animation\BallInteractionTests.fs" />
     <Compile Include="Animation\MotionRuntimeTests.fs" />
     <Compile Include="Animation\MotionTimelineTests.fs" />
     <Compile Include="Animation\MotionDatabaseTests.fs" />

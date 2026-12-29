@@ -10,7 +10,7 @@ open System.Numerics
 /// Independently indexed sections keep Core unaware of any visual planner payload.
 module MotionTrack =
     let checkpointInterval = 128
-    let private version = 2
+    let private version = 3
 
     let tickDuration (data: byte[]) =
         try
@@ -93,6 +93,7 @@ module MotionTrack =
             writer.Write record.Generation
             writer.Write(int record.Family)
             writer.Write(int record.Effector)
+            writer.Write(byte record.Surface)
             writer.Write(int record.Phase)
             writer.Write(int record.OccurredAt)
             writer.Write(int record.AvailableAt)
@@ -152,6 +153,7 @@ module MotionTrack =
                   Generation = reader.ReadInt32()
                   Family = enum<MotionFamily> (reader.ReadInt32())
                   Effector = enum<MotionEffector> (reader.ReadInt32())
+                  Surface = LanguagePrimitives.EnumOfValue<byte, TouchSurface>(reader.ReadByte())
                   Phase = enum<MotionEvidencePhase> (reader.ReadInt32())
                   OccurredAt = reader.ReadInt32() * 1<subtick>
                   AvailableAt = reader.ReadInt32() * 1<subtick>

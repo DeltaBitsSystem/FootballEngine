@@ -167,9 +167,11 @@ module MotionMatchingTests =
           Actor = actor
           LeftFoot = (foot = 0)
           Family = family
+          Surface = TouchSurface.Unspecified
           Tick = tick
           Point = point
           Centre = point + Vector3(0.1f, 0.03f, 0.0f)
+          Incoming = Vector3.Zero
           Outgoing = Vector3(power, 0.0f, 0.0f) }
 
     let private steady speed =
@@ -953,9 +955,11 @@ module MotionMatchingTests =
                                Actor = actor
                                LeftFoot = false
                                Family = MotionFamily.Dribble
+                               Surface = TouchSurface.Outside
                                Tick = commit
                                Point = ball - Vector3(0.1f, 0.03f, 0.0f)
                                Centre = ball
+                               Incoming = Vector3(3.5f, 0.0f, 0.0f)
                                Outgoing = Vector3(4.0f, 0.0f, 0.0f) } |]
 
                   let source = path.SourceWith touches

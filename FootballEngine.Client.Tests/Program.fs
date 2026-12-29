@@ -43,6 +43,7 @@ let main argv =
               AthleteDressTests.tests
               AthleteShapeTests.tests
               Animation.FootworkTests.tests
+              Animation.BallInteractionTests.tests
               Animation.MotionRuntimeTests.tests
               Animation.MotionTimelineTests.tests
               Animation.MotionDatabaseTests.tests

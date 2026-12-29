@@ -43,6 +43,7 @@ module MotionTimelineTests =
                 MotionEffector.LeftFoot
             else
                 MotionEffector.RightFoot
+          Surface = TouchSurface.Inside
           Phase = phase
           OccurredAt = (available - 1) * 1<subtick>
           AvailableAt = available * 1<subtick>

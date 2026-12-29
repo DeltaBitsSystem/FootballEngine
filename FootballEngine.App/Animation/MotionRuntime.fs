@@ -415,10 +415,15 @@ type MotionRuntime
                       Actor = record.Actor
                       LeftFoot = (record.Effector = MotionEffector.LeftFoot)
                       Family = record.Family
+                      Surface = record.Surface
                       Tick = int record.CommitAt
                       Point =
                         MotionInput.vector (record.ConfirmedPoint |> ValueOption.defaultValue record.PredictedPoint)
                       Centre = MotionInput.vector record.BallCenter
+                      Incoming =
+                        record.IncomingVelocity
+                        |> ValueOption.map MotionInput.vector
+                        |> ValueOption.defaultValue Vector3.Zero
                       Outgoing =
                         record.OutgoingVelocity
                         |> ValueOption.map MotionInput.vector

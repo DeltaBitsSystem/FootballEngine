@@ -2594,6 +2594,7 @@ module ContactDynamics =
               Generation = frame.ContactGeneration[slot]
               Family = MotionFamily.Jump
               Effector = MotionEffector.Body
+              Surface = TouchSurface.Unspecified
               Phase = MotionEvidencePhase.Confirmed
               OccurredAt = tick
               AvailableAt = tick + 1<subtick>
@@ -3017,6 +3018,11 @@ module ContactDynamics =
                     MotionEffector.LeftFoot
                 else
                     MotionEffector.RightFoot
+              Surface =
+                if float world.State.Ball.Position.Z > 0.30 then
+                    TouchSurface.VolleyInside
+                else
+                    TouchSurface.Inside
               Phase = MotionEvidencePhase.Confirmed
               OccurredAt = record.Tick
               AvailableAt = record.Tick + 1<subtick>
@@ -3026,7 +3032,14 @@ module ContactDynamics =
               PredictedPoint = point
               ConfirmedPoint = ValueSome point
               BallCenter = centre
-              IncomingVelocity = ValueNone
+              IncomingVelocity =
+                ValueSome(
+                    System.Numerics.Vector3(
+                        float32 world.State.Ball.Position.Vx,
+                        float32 world.State.Ball.Position.Vy,
+                        float32 world.State.Ball.Position.Vz
+                    )
+                )
               OutgoingVelocity = ValueNone }
         |> ignore
 
@@ -3196,6 +3209,7 @@ module ContactDynamics =
                           Generation = frame.ContactGeneration[slot]
                           Family = if falls then MotionFamily.Fall else MotionFamily.Reaction
                           Effector = MotionEffector.Body
+                          Surface = TouchSurface.Unspecified
                           Phase = MotionEvidencePhase.Confirmed
                           OccurredAt = tick
                           AvailableAt = tick + 1<subtick>
@@ -3475,6 +3489,7 @@ module ContactDynamics =
               Generation = contactGen
               Family = MotionFamily.Landing
               Effector = MotionEffector.Body
+              Surface = TouchSurface.Unspecified
               Phase = MotionEvidencePhase.Confirmed
               OccurredAt = tick
               AvailableAt = tick + 1<subtick>

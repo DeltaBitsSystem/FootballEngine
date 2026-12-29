@@ -15,6 +15,7 @@ module MotionEvidenceTests =
           Generation = 0
           Family = MotionFamily.FootStrike
           Effector = MotionEffector.LeftFoot
+          Surface = TouchSurface.Inside
           Phase = phase
           OccurredAt = tick * 1<subtick>
           AvailableAt = (tick + 1) * 1<subtick>

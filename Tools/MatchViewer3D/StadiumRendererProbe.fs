@@ -368,6 +368,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                                MotionEffector.LeftFoot
                            else
                                MotionEffector.RightFoot
+                         Surface = TouchSurface.Inside
                          Phase =
                            if tick = 112 then
                                MotionEvidencePhase.Prepared

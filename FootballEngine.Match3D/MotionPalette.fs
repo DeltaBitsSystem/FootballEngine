@@ -127,8 +127,16 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
 
     /// Returns false when the source has no plan for the actor at this time.
     member private _.Pose
-        (source: IMotionPlanSource, time: MotionTime, actor, slot: int, root: Vector3, bodyFacing, gesture)
-        =
+        (
+            source: IMotionPlanSource,
+            time: MotionTime,
+            actor,
+            slot: int,
+            root: Vector3,
+            bodyFacing,
+            gesture,
+            ballWorld: Vector3 option
+        ) =
         let slotScratch = scratches.Value
         let mutable plan = emptyPlan
 
@@ -148,7 +156,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                         palettes,
                         offset,
                         gesture,
-                        ?body = bodies[slot]
+                        ?body = bodies[slot],
+                        ?ballWorld = ballWorld
                     )
                 with
                 | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
@@ -167,6 +176,15 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
     member this.Evaluate(source: IMotionPlanSource, frame: RenderFrame, time: MotionTime) =
         let mutable notReady = 0
         let players = frame.Players
+
+        let liveBall =
+            Some(
+                Vector3(
+                    float32 frame.Ball.Position.X,
+                    float32 frame.Ball.Radius + float32 frame.Ball.Height,
+                    -float32 frame.Ball.Position.Y
+                )
+            )
 
         if players.Length > 1 then
             Parallel.For(
@@ -190,7 +208,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                                     slot,
                                     root,
                                     player.BodyFacing,
-                                    playerGesture frame player
+                                    playerGesture frame player,
+                                    liveBall
                                 )
                             )
                         then
@@ -216,7 +235,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                                 slot,
                                 root,
                                 player.BodyFacing,
-                                playerGesture frame player
+                                playerGesture frame player,
+                                liveBall
                             )
                         )
                     then
@@ -245,7 +265,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                 SceneRoot.officialPalette + index,
                 root,
                 official.Facing,
-                gesture
+                gesture,
+                None
             )
             |> ignore
 

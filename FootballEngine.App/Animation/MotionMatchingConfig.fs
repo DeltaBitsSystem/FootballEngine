@@ -25,6 +25,7 @@ type MatchingConfig =
         DwellPhaseGap: float32
         InertialHalfLife: float32
         Footwork: FootworkConfig
+        BallInteraction: BallInteractionConfig
         Posture: PostureConfig
         Carriage: CarriageConfig
         MinPlaybackRate: float32
@@ -226,6 +227,7 @@ module MatchingConfig =
           // ~0.1 s hides a switch inside one footfall without smearing the next one.
           InertialHalfLife = 0.1f
           Footwork = FootworkConfig.defaultConfig
+          BallInteraction = BallInteractionConfig.defaultConfig
           Posture = PostureConfig.defaultConfig
           Carriage = CarriageConfig.defaultConfig
           // Beyond ±25 % a time-warped stride stops reading as the captured gait.
@@ -503,6 +505,7 @@ module MatchingConfig =
                 "matching weights must be finite and non-negative, with at least one family and positive strike limits"
         else
             FootworkConfig.validate config.Footwork
+            |> Result.bind (fun _ -> BallInteractionConfig.validate config.BallInteraction)
             |> Result.bind (fun _ -> PostureConfig.validate config.Posture)
             |> Result.bind (fun _ -> CarriageConfig.validate config.Carriage)
             |> Result.map (fun _ -> config)

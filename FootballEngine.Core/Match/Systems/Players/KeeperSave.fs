@@ -335,6 +335,7 @@ module KeeperSave =
                   Generation = team.Frame.ContactGeneration[slot]
                   Family = MotionFamily.Goalkeeper
                   Effector = MotionEffector.BothHands
+                  Surface = TouchSurface.Unspecified
                   Phase = MotionEvidencePhase.Prepared
                   OccurredAt = tick
                   AvailableAt = tick + 1<subtick>

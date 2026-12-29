@@ -59,7 +59,7 @@ module MotionCheckpointCodec =
         use stream = new MemoryStream()
         use writer = new BinaryWriter(stream)
         writer.Write 0x46454D43
-        writer.Write 6
+        writer.Write 7
         writer.Write checkpoint.Identity.PlannerVersion
         writer.Write checkpoint.Identity.ConfigHash
         writer.Write checkpoint.Identity.RigHash
@@ -101,7 +101,7 @@ module MotionCheckpointCodec =
                 use stream = new MemoryStream(payload, false)
                 use reader = new BinaryReader(stream)
 
-                if reader.ReadInt32() <> 0x46454D43 || reader.ReadInt32() <> 6 then
+                if reader.ReadInt32() <> 0x46454D43 || reader.ReadInt32() <> 7 then
                     Error "checkpoint format is incompatible"
                 else
                     let identity =

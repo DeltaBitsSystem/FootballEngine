@@ -95,6 +95,11 @@ module ContactActionPlanner =
               Generation = action.Generation
               Family = motionFamily action.Kind
               Effector = motionEffector action.Foot action.Kind
+              Surface =
+                if action.Kind = ContactActionKind.ContactTrap then
+                    TouchSurface.Inside
+                else
+                    TouchSurface.Unspecified
               Phase = phase
               OccurredAt = world.State.Tick
               AvailableAt = world.State.Tick + 1<subtick>
@@ -192,6 +197,11 @@ module ContactActionPlanner =
                   Generation = action.Generation
                   Family = motionFamily action.Kind
                   Effector = motionEffector action.Foot action.Kind
+                  Surface =
+                    if action.Kind = ContactActionKind.ContactTrap then
+                        TouchSurface.Inside
+                    else
+                        TouchSurface.Unspecified
                   Phase = MotionEvidencePhase.Prepared
                   OccurredAt = tick
                   AvailableAt = tick + 1<subtick>

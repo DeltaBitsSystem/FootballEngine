@@ -46,6 +46,7 @@ module ThrowInArmTests =
           Generation = 1
           Family = MotionFamily.ThrowIn
           Effector = MotionEffector.BothHands
+          Surface = TouchSurface.Unspecified
           Phase = phase
           OccurredAt = availableAt
           AvailableAt = availableAt

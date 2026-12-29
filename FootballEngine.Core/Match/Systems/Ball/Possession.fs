@@ -188,10 +188,22 @@ module BallPossession =
 
                     struct (rolling.X, rolling.Y, rolling.Vx, rolling.Vy)
 
-                // At the next touch the ball must sit at boot reach ahead of where the carrier will be, as a real
-                // touch meets it; a ball aimed further ahead is out of the swinging leg's reach at contact.
-                let targetX = float frame.PosX[slot] + vx * interval + cos facing * lead
-                let targetY = float frame.PosY[slot] + vy * interval + sin facing * lead
+                // At the next touch the ball sits ahead of the carrier along the touching foot's natural lateral lane
+                // (not dead-center between the shins) once moving, so running dribbles read cleanly off the boot.
+                let moveSpeed = sqrt (vx * vx + vy * vy)
+                let footLane = if nextFoot = ContactFoot.Left then 1.0 else -1.0
+                let laneOffset = 0.085 * min 1.0 (moveSpeed / 1.8) * footLane
+
+                let targetX =
+                    float frame.PosX[slot] + vx * interval + cos facing * lead
+                    - sin facing * laneOffset
+
+                let targetY =
+                    float frame.PosY[slot]
+                    + vy * interval
+                    + sin facing * lead
+                    + cos facing * laneOffset
+
                 let mutable desiredX = (targetX - float ball.Position.X) / interval
                 let mutable desiredY = (targetY - float ball.Position.Y) / interval
 
@@ -222,6 +234,21 @@ module BallPossession =
                     else
                         FootTouchKind.Carry
 
+                let prevVx, prevVy = float ball.Position.Vx, float ball.Position.Vy
+
+                let carrySurface =
+                    if firstTouch then
+                        BallFootContact.chooseReceiveSurface
+                            touchFoot
+                            facing
+                            (float ball.Position.Z)
+                            prevVx
+                            prevVy
+                            nextX
+                            nextY
+                    else
+                        BallFootContact.chooseCarrySurface touchFoot facing prevVx prevVy nextX nextY
+
                 BallFootContact.recordTouch
                     ctx
                     world
@@ -230,8 +257,8 @@ module BallPossession =
                     slot
                     touchFoot
                     kind
-                    (nextX - float ball.Position.Vx)
-                    (nextY - float ball.Position.Vy)
+                    (nextX - prevVx)
+                    (nextY - prevVy)
                     (float ball.Position.Vz)
                 // A finite touch changes momentum once; the position and spin subsequently evolve in BallDynamics.
                 let currentBall = world.State.Ball
@@ -240,6 +267,25 @@ module BallPossession =
                     { currentBall.Position with
                         Vx = nextX * 1.0<meterPerSecond>
                         Vy = nextY * 1.0<meterPerSecond> }
+
+                // Impart coherent rolling and subtle surface-matched cut spin immediately off the boot.
+                let radius = max 0.05 (float currentBall.Radius)
+                let rollWx = -nextY / radius
+                let rollWy = nextX / radius
+
+                let cutSideSpin =
+                    let dvx, dvy = nextX - prevVx, nextY - prevVy
+                    let deltaSpeed = sqrt (dvx * dvx + dvy * dvy)
+
+                    match carrySurface with
+                    | TouchSurface.Outside -> -StrikeTechnique.footSign touchFoot * 1.6 * deltaSpeed
+                    | TouchSurface.Inside -> StrikeTechnique.footSign touchFoot * 1.2 * deltaSpeed
+                    | _ -> 0.0
+
+                currentBall.Spin <-
+                    { X = (0.35 * float currentBall.Spin.X + 0.65 * rollWx) * 1.0<radianPerSecond>
+                      Y = (0.35 * float currentBall.Spin.Y + 0.65 * rollWy) * 1.0<radianPerSecond>
+                      Z = (0.50 * float currentBall.Spin.Z + 0.50 * cutSideSpin) * 1.0<radianPerSecond> }
 
                 currentBall.GKHoldSince <- None
                 currentBall.StationarySince <- None
@@ -256,22 +302,33 @@ module BallPossession =
                     else
                         nextTicks * 1<subtick>
 
-                let struct (ballX, ballY, nextX, nextY) = rolled nextX nextY
+                let struct (ballX, ballY, nextVx, nextVy) = rolled nextX nextY
+
+                let nextSurface =
+                    BallFootContact.chooseCarrySurface nextFoot facing nextVx nextVy nextVx nextVy
+
+                let nextStrikeSurface =
+                    match nextSurface with
+                    | TouchSurface.Instep
+                    | TouchSurface.VolleyInstep -> StrikeSurface.Instep
+                    | TouchSurface.Outside -> StrikeSurface.Outside
+                    | _ -> StrikeSurface.Inside
 
                 BallFootContact.announceTouch
                     world
                     { Actor = pid
                       Foot = nextFoot
                       Kind = FootTouchKind.Carry
-                      Surface = StrikeSurface.Inside
+                      Surface = nextStrikeSurface
                       StartedAt = max (tick + 1<subtick>) (contact - lead)
                       ContactAt = contact
                       EndsAt = contact + cfg.CarryTouchInterval
-                      Point = BallFootContact.rearPoint cfg ballX ballY nextX nextY
+                      Point = BallFootContact.rearPoint cfg ballX ballY nextVx nextVy
                       BallCenter =
                         { X = ballX * 1.0<meter>
                           Y = ballY * 1.0<meter>
                           Z = cfg.Radius } }
+                    nextSurface
 
     let step: SystemStep =
         fun ctx rng world buffer ->

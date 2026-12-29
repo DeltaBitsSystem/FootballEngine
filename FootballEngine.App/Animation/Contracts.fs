@@ -137,9 +137,12 @@ type BallTouch =
         Actor: PlayerId
         LeftFoot: bool
         Family: MotionFamily
+        Surface: TouchSurface
         Tick: int
         Point: Vector3
         Centre: Vector3
+        /// Velocity (m/s) the ball arrives at the foot with.
+        Incoming: Vector3
         /// Velocity (m/s) the ball leaves the foot with.
         Outgoing: Vector3
     }
@@ -149,9 +152,11 @@ type BallTouch =
           Actor = PlayerId 0
           LeftFoot = false
           Family = MotionFamily.FootStrike
+          Surface = TouchSurface.Unspecified
           Tick = System.Int32.MinValue / 2
           Point = Vector3.Zero
           Centre = Vector3.Zero
+          Incoming = Vector3.Zero
           Outgoing = Vector3.Zero }
 
 type IMotionPlanSource =

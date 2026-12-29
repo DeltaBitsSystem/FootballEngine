@@ -19,7 +19,117 @@ module BallFootContact =
 
         generation
 
-    let private publish (world: World) taskId phase (motion: FootMotion) (hands: bool) predicted incoming outgoing =
+    /// Chooses the anatomical boot surface for a dribble carry touch from player facing, foot side and ball velocities.
+    let chooseCarrySurface
+        (foot: ContactFoot)
+        (facing: float)
+        (inVx: float)
+        (inVy: float)
+        (outVx: float)
+        (outVy: float)
+        : TouchSurface =
+        let outSpeed = sqrt (outVx * outVx + outVy * outVy)
+        let inSpeed = sqrt (inVx * inVx + inVy * inVy)
+
+        if outSpeed < 1e-6 then
+            if inSpeed > 1.8 then
+                TouchSurface.Sole
+            else
+                TouchSurface.Inside
+        else
+            let fwd = cos facing * outVx + sin facing * outVy
+            let left = -sin facing * outVx + cos facing * outVy
+            // Positive when pushing toward the touching foot's outer edge (right for right foot, left for left foot).
+            let outward = -StrikeTechnique.footSign foot * atan2 left fwd
+
+            if fwd < -0.35 * outSpeed || (inSpeed > 2.2 && outSpeed < 1.1) then
+                TouchSurface.Sole
+            elif outward < -0.22 then
+                TouchSurface.Inside
+            elif outSpeed >= 5.2 && abs outward <= 0.14 then
+                TouchSurface.Instep
+            elif outSpeed >= 2.8 || outward > 0.14 then
+                TouchSurface.Outside
+            else
+                TouchSurface.Inside
+
+    /// Chooses the anatomical boot surface for a reception/first touch from ball height, facing and touch redirection.
+    let chooseReceiveSurface
+        (foot: ContactFoot)
+        (facing: float)
+        (ballZ: float)
+        (inVx: float)
+        (inVy: float)
+        (outVx: float)
+        (outVy: float)
+        : TouchSurface =
+        if ballZ > 0.30 then
+            TouchSurface.VolleyInside
+        else
+            let inSpeed = sqrt (inVx * inVx + inVy * inVy)
+            let outSpeed = sqrt (outVx * outVx + outVy * outVy)
+
+            if inSpeed > 1.8 && outSpeed < 0.75 then
+                TouchSurface.Sole
+            elif outSpeed > 1.2 then
+                let fwd = cos facing * outVx + sin facing * outVy
+                let left = -sin facing * outVx + cos facing * outVy
+                let outward = -StrikeTechnique.footSign foot * atan2 left fwd
+
+                if outward > 0.30 then
+                    TouchSurface.Outside
+                else
+                    TouchSurface.Inside
+            else
+                TouchSurface.Inside
+
+    let private surfaceOf (motion: FootMotion) (hands: bool) (overrideSurface: TouchSurface) =
+        match motion.Kind with
+        | FootTouchKind.Kick(StrikeKind.Restart SetPieceKind.ThrowIn)
+        | FootTouchKind.Kick StrikeKind.Header -> TouchSurface.Unspecified
+        | FootTouchKind.Kick _ when hands -> TouchSurface.Unspecified
+        | _ when overrideSurface <> TouchSurface.Unspecified -> overrideSurface
+        | FootTouchKind.Kick _ ->
+            let aerial = float motion.BallCenter.Z > 0.30
+
+            match motion.Surface with
+            | StrikeSurface.Instep ->
+                if aerial then
+                    TouchSurface.VolleyInstep
+                else
+                    TouchSurface.Instep
+            | StrikeSurface.Outside ->
+                if aerial then
+                    TouchSurface.VolleyInside
+                else
+                    TouchSurface.Outside
+            | StrikeSurface.Inside ->
+                if aerial then
+                    TouchSurface.VolleyInside
+                else
+                    TouchSurface.Inside
+        | FootTouchKind.Receive ->
+            if float motion.BallCenter.Z > 0.30 then
+                TouchSurface.VolleyInside
+            else
+                TouchSurface.Inside
+        | FootTouchKind.Carry ->
+            match motion.Surface with
+            | StrikeSurface.Instep -> TouchSurface.Instep
+            | StrikeSurface.Outside -> TouchSurface.Outside
+            | StrikeSurface.Inside -> TouchSurface.Inside
+
+    let private publish
+        (world: World)
+        taskId
+        phase
+        (motion: FootMotion)
+        (hands: bool)
+        (surface: TouchSurface)
+        predicted
+        incoming
+        outgoing
+        =
         let generation =
             generationOf world.Home.Participation motion.Actor
             + generationOf world.Away.Participation motion.Actor
@@ -49,6 +159,7 @@ module BallFootContact =
               Generation = generation
               Family = family
               Effector = effector
+              Surface = surfaceOf motion hands surface
               Phase = phase
               OccurredAt = world.State.Tick
               AvailableAt = world.State.Tick + 1<subtick>
@@ -161,6 +272,7 @@ module BallFootContact =
                 MotionEvidencePhase.Cancelled
                 announced.Motion
                 false
+                TouchSurface.Unspecified
                 (vector announced.Motion.Point)
                 ValueNone
                 ValueNone
@@ -169,10 +281,12 @@ module BallFootContact =
         | ValueNone -> ()
 
     /// Publishes the next carry touch ahead of time; `point` is where the boot meets the ball's rear surface.
-    let announceTouch (world: World) (motion: FootMotion) =
+    let announceTouch (world: World) (motion: FootMotion) (surface: TouchSurface) =
         withdrawTouch world
         let taskId = world.Motion.NextSequence
-        publish world taskId MotionEvidencePhase.Prepared motion false (vector motion.Point) ValueNone ValueNone
+
+        publish world taskId MotionEvidencePhase.Prepared motion false surface (vector motion.Point) ValueNone ValueNone
+
         world.State.Ball.AnnouncedTouch <- ValueSome { TaskId = taskId; Motion = motion }
 
     /// Contact point on the ball's rear surface for a ball centred at (x, y) leaving along (vx, vy).
@@ -298,6 +412,7 @@ module BallFootContact =
                         MotionEvidencePhase.Prepared
                         motion
                         hands
+                        TouchSurface.Unspecified
                         (vector motion.Point)
                         ValueNone
                         (intended pending.Impulse)
@@ -375,6 +490,7 @@ module BallFootContact =
                     MotionEvidencePhase.Prepared
                     motion
                     pending.Hands
+                    TouchSurface.Unspecified
                     (vector motion.Point)
                     ValueNone
                     (intended pending.Impulse)
@@ -442,6 +558,7 @@ module BallFootContact =
                     MotionEvidencePhase.Prepared
                     motion
                     pending.Hands
+                    TouchSurface.Unspecified
                     (vector motion.Point)
                     ValueNone
                     (intended pending.Impulse)
@@ -497,6 +614,7 @@ module BallFootContact =
                     MotionEvidencePhase.Prepared
                     motion
                     pending.Hands
+                    TouchSurface.Unspecified
                     (vector motion.Point)
                     ValueNone
                     (intended pending.Impulse)
@@ -537,13 +655,31 @@ module BallFootContact =
         =
         let actor = (MatchWorld.profileOf ctx.Ctx side slot).Id
         let cfg = ctx.Ctx.Config.Ball
+        let facing = float (MatchWorld.team world side).Frame.BodyFacing[slot]
+        let inVx = float world.State.Ball.Position.Vx
+        let inVy = float world.State.Ball.Position.Vy
+        let outVx = inVx + vx
+        let outVy = inVy + vy
+
+        let touchSurface =
+            match kind with
+            | FootTouchKind.Carry -> chooseCarrySurface touchFoot facing inVx inVy outVx outVy
+            | FootTouchKind.Receive ->
+                chooseReceiveSurface touchFoot facing (float world.State.Ball.Position.Z) inVx inVy outVx outVy
+            | _ -> TouchSurface.Inside
+
+        let strikeSurface =
+            match touchSurface with
+            | TouchSurface.Instep
+            | TouchSurface.VolleyInstep -> StrikeSurface.Instep
+            | TouchSurface.Outside -> StrikeSurface.Outside
+            | _ -> StrikeSurface.Inside
 
         let motion =
             { Actor = actor
               Foot = touchFoot
               Kind = kind
-              // Carrying and cushioning are side-foot touches.
-              Surface = StrikeSurface.Inside
+              Surface = strikeSurface
               StartedAt = world.State.Tick
               ContactAt = world.State.Tick + 1<subtick>
               EndsAt = world.State.Tick + cfg.CarryTouchInterval + 1<subtick>
@@ -605,6 +741,7 @@ module BallFootContact =
             MotionEvidencePhase.Confirmed
             motion
             false
+            touchSurface
             (vector motion.Point)
             (ValueSome incoming)
             (ValueSome outgoing)
@@ -765,6 +902,7 @@ module BallFootContact =
                         MotionEvidencePhase.Cancelled
                         motion
                         pending.Hands
+                        TouchSurface.Unspecified
                         (vector motion.Point)
                         ValueNone
                         ValueNone
@@ -882,6 +1020,7 @@ module BallFootContact =
                         MotionEvidencePhase.Confirmed
                         motion
                         pending.Hands
+                        TouchSurface.Unspecified
                         predicted
                         (ValueSome incoming)
                         (ValueSome(ballVelocity world.State.Ball))

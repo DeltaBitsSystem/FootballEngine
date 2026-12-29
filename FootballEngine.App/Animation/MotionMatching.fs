@@ -1372,15 +1372,23 @@ type MotionMatcher
 
                             left
 
+                    let surface = BallInteraction.resolveSurface ball root.Yaw
+                    let touchDir = BallInteraction.touchDirection ball root.Yaw
+
                     let sole =
-                        FootReach.sole
+                        BallInteraction.bootSoleTarget
+                            config.BallInteraction
+                            surface
+                            ball.LeftFoot
+                            stature
                             config.BootLength
                             config.BootHalfWidth
                             config.BootContactHeight
-                            stature
+                            root.Yaw
                             (root.Yaw + yaw)
                             (contactPoint ball)
                             ball.Centre
+                            touchDir
 
                     let leg = leg foot
                     let hipLocal = scratch.GoalWorld[leg.Upper].Translation
@@ -1532,11 +1540,11 @@ type MotionMatcher
 
                 let struct (local, yaw) = soleOf world foot stature standing halfWidth stagger
 
-                // Off the grass in time to swing at the ball, and until it has played it.
+                // Off the grass in time to swing at the ball, and through the peak of its follow-through or cushion.
                 let toBall = float32 (chain.Balls[foot].Tick - tick) * animation.TickSeconds
 
                 let swinging =
-                    toBall <= config.TouchSwingSeconds && toBall >= -2.0f * animation.TickSeconds
+                    toBall <= config.TouchSwingSeconds && toBall >= -3.0f * animation.TickSeconds
 
                 let hip = world[leg.Upper].Translation
                 let knee = world[leg.Lower].Translation
@@ -1786,7 +1794,8 @@ type MotionMatcher
             palette: Matrix4x4[],
             offset: int,
             ?gesture: BodyGesture,
-            ?body: RigBody
+            ?body: RigBody,
+            ?ballWorld: Vector3
         ) : MatchedPose voption =
         let actor = plan.Root.Actor
         let stature = plan.Root.Morphology.Height / 1.8f
@@ -1845,6 +1854,52 @@ type MotionMatcher
                 (1.0f - airInit)
                 (MotionBiomechanics.between animation.TickSeconds main.PostureBefore main.Posture time.Fraction)
                 mainLocal
+
+            // Whole-body synergy for dribbling, cuts, receptions and volleys when no authored full-body action owns the pose.
+            let authoredAction = main.Action >= 0
+
+            let touchInfo foot =
+                let b = main.Balls[foot]
+                let tau = (now - float32 b.Tick) * animation.TickSeconds
+                let surface = BallInteraction.resolveSurface b facing
+                let dir = BallInteraction.touchDirection b facing
+
+                let struct (phaseWorld, phaseWeight) =
+                    BallInteraction.phaseKinematics config.BallInteraction b surface tau stature dir
+
+                struct (b, tau, surface, dir, phaseWorld, phaseWeight)
+
+            let struct (leftBall, leftTau, leftSurface, leftTouchDir, leftPhaseWorld, leftPhaseW) =
+                touchInfo 0
+
+            let struct (rightBall, rightTau, rightSurface, rightTouchDir, rightPhaseWorld, rightPhaseW) =
+                touchInfo 1
+
+            if not authoredAction && airInit < 0.99f then
+                let couplingShare = (1.0f - airInit) * (1.0f - rested)
+
+                if leftPhaseW >= rightPhaseW && leftPhaseW > 1e-4f then
+                    BallInteraction.applyBodyCoupling
+                        config.BallInteraction
+                        rig
+                        leftBall
+                        leftSurface
+                        leftTau
+                        rootPosition
+                        facing
+                        couplingShare
+                        mainLocal
+                elif rightPhaseW > 1e-4f then
+                    BallInteraction.applyBodyCoupling
+                        config.BallInteraction
+                        rig
+                        rightBall
+                        rightSurface
+                        rightTau
+                        rootPosition
+                        facing
+                        couplingShare
+                        mainLocal
 
             BodyFall.applyAirborne rig height mainLocal
 
@@ -2095,8 +2150,26 @@ type MotionMatcher
                         Vector3(kneeward.X, kneeward.Y, max 0.0f kneeward.Z)
                         + Vector3.UnitZ * (0.05f * stature) }
 
-            let leftTarget = target 0
-            let rightTarget = target 1
+            let touchLocalOffset (ball: BallTouch) tau (phaseWorld: Vector3) (ground: float32) (task: float32) =
+                let subTick =
+                    BallInteraction.subTickBallDelta config.BallInteraction ball tau (Option.toValueOption ballWorld)
+                    * task
+
+                let swingWorld =
+                    if authoredAction then
+                        Vector3.Zero
+                    else
+                        let free = 1.0f - ground
+                        Vector3(phaseWorld.X * free, phaseWorld.Y, phaseWorld.Z * free)
+
+                Vector3.Transform(swingWorld + subTick, Matrix4x4.CreateRotationY -facing)
+
+            let leftTarget =
+                target 0 + touchLocalOffset leftBall leftTau leftPhaseWorld leftGround leftTask
+
+            let rightTarget =
+                target 1
+                + touchLocalOffset rightBall rightTau rightPhaseWorld rightGround rightTask
 
             // The fall takes the feet off IK: each target is pulled to the foot's own pose before the solve.
             let fallenFoot foot =
@@ -2123,17 +2196,56 @@ type MotionMatcher
             let rightTarget =
                 BodyFall.slideFoot animation now plan.Body facing rig world 1 rightTarget
 
+            let orientWeightFor (surface: TouchSurface) (phaseW: float32) (task: float32) =
+                if authoredAction then
+                    // Authored kick/receive clips already shape Inside/Instep ankles; only refine Outside/Sole/Heel.
+                    match surface with
+                    | TouchSurface.Outside
+                    | TouchSurface.Sole
+                    | TouchSurface.Heel -> 0.85f * max phaseW task
+                    | _ -> 0.0f
+                else
+                    max phaseW task
+
+            let leftOrientW = orientWeightFor leftSurface leftPhaseW leftTask * (1.0f - air)
+            let rightOrientW = orientWeightFor rightSurface rightPhaseW rightTask * (1.0f - air)
+
+            // Guard swinging boots against clipping inside the rendered ball sphere (zero effect on planted feet).
+            let leftTarget, rightTarget =
+                match ballWorld with
+                | Some bw when air < 0.5f ->
+                    let ballLocal = MotionInput.localPoint rootPosition facing bw
+
+                    let finalBootAxis (surface: TouchSurface) left (touchDirWorld: Vector3) (w: float32) n f =
+                        if w > 1e-4f then
+                            let dirLocal = Vector3.Transform(touchDirWorld, Matrix4x4.CreateRotationY -facing)
+                            BallInteraction.orientBoot config.BallInteraction surface left dirLocal n f w
+                        else
+                            struct (n, f)
+
+                    let struct (ln, lf) =
+                        finalBootAxis leftSurface true leftTouchDir leftOrientW leftNormal leftForward
+
+                    let struct (rn, rf) =
+                        finalBootAxis rightSurface false rightTouchDir rightOrientW rightNormal rightForward
+
+                    BallInteraction.preventBallPenetration leftSurface stature leftGround leftTarget lf ln ballLocal,
+                    BallInteraction.preventBallPenetration rightSurface stature rightGround rightTarget rf rn ballLocal
+                | _ -> leftTarget, rightTarget
+
             let leftLeg =
                 let leg = solverLeg 0
+                let pole = BodyFall.slidePole animation now plan.Body rig world 0 leg.Pole
 
                 { leg with
-                    Pole = BodyFall.slidePole animation now plan.Body rig world 0 leg.Pole }
+                    Pole = pole + BallInteraction.kneePoleOffset leftSurface true stature leftOrientW }
 
             let rightLeg =
                 let leg = solverLeg 1
+                let pole = BodyFall.slidePole animation now plan.Body rig world 1 leg.Pole
 
                 { leg with
-                    Pole = BodyFall.slidePole animation now plan.Body rig world 1 leg.Pole }
+                    Pole = pole + BallInteraction.kneePoleOffset rightSurface false stature rightOrientW }
 
             let soft held =
                 Single.Lerp(
@@ -2278,6 +2390,9 @@ type MotionMatcher
                 ground
                 flatten
                 (task: float32)
+                (surface: TouchSurface)
+                (touchDirWorld: Vector3)
+                (orientWeight: float32)
                 (normal: Vector3)
                 (forward: Vector3)
                 =
@@ -2423,6 +2538,22 @@ type MotionMatcher
 
                         struct (up, Vector3.Normalize(ahead - up * Vector3.Dot(ahead, up)))
 
+                // Present the exact anatomical boot surface (Inside, Instep, Outside, Sole, Volley) before limitAnkle clamps it.
+                let struct (normal, forward) =
+                    if orientWeight > 1e-4f then
+                        let dirLocal = Vector3.Transform(touchDirWorld, Matrix4x4.CreateRotationY -facing)
+
+                        BallInteraction.orientBoot
+                            config.BallInteraction
+                            surface
+                            (effector = MotionEffector.LeftFoot)
+                            dirLocal
+                            normal
+                            forward
+                            orientWeight
+                    else
+                        struct (normal, forward)
+
                 ConstraintSolve.orient rig world leg normal forward
 
                 // Each round holds the foot the limit left in the world while the leg is solved for it, which lands
@@ -2490,6 +2621,9 @@ type MotionMatcher
                     leftGround
                     leftFlatten
                     leftTask
+                    leftSurface
+                    leftTouchDir
+                    leftOrientW
                     leftNormal
                     leftForward
 
@@ -2504,6 +2638,9 @@ type MotionMatcher
                     rightGround
                     rightFlatten
                     rightTask
+                    rightSurface
+                    rightTouchDir
+                    rightOrientW
                     rightNormal
                     rightForward
 
