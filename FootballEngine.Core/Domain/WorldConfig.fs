@@ -219,9 +219,9 @@ module WorldPulseConfig =
           GiantReputationGap = 1500
           // A bigger club sounds the user out after a season he finished this many places above the club's expected
           // rank, or one with a promotion or a trophy.
-          ApproachRankBeat = 3
-          // The suitor stands at least this far above the user's club, so the approach is a step up and not sideways.
-          ApproachReputationGap = 800
+          ApproachRankBeat = 2
+          // The suitor stands at least this far above the user's club, so overperforming managers get real approaches.
+          ApproachReputationGap = 500
           ApproachDays = 21 }
 
     let validate (config: WorldPulseConfig) : string list =
@@ -857,9 +857,9 @@ module MarketConfig =
           // Only the three best of a club in the user's league, or of a rival top club, make a story when they are outbid.
           OutbidNewsRank = 3
           // A position whose best available player trails the mean of the club's best eleven by more than this is a
-          // weak link in the XI. At 12 almost no club had a need once the academies filled the squads; at 8 so many had
-          // one that a top club bought more than four players a season (`market 10`).
-          QualityGapBelowXi = 10
+          // weak link in the XI. With veteran decline starting at 31, 11 keeps top-club paid signings steady inside
+          // 1..4 a season over ten years while still targeting real holes in the XI (`market 10`).
+          QualityGapBelowXi = 11
           // A quality signing must beat the club's current best at the position by this much, or it changes nothing.
           QualityUpgradeGap = 10
           // Two quality needs a window is what a club's scouting can chase; more would dilute every approach.
@@ -2609,8 +2609,8 @@ module PopulationConfig =
           RenewPotentialMaxAge = 23
           // Younger players take longer deals, which keeps the best prospects from reaching the market in their prime.
           RenewYearsByAge = [ 24, 4; 29, 3; 32, 2 ]
-          // A renewal pays 10% over the old wage, the usual premium a player expects to stay put.
-          RenewRaise = 1.1
+          // A modest 6% renewal raise stops compounding multi-decade wage inflation while rewarding loyalty.
+          RenewRaise = 1.06
           // Every club takes in a few prospects a season, which keeps squads from ageing faster than they are replaced.
           YouthIntakeBase = 3
           // A club with the full reputation of 10000 gets four more, so big academies produce more players than small ones.

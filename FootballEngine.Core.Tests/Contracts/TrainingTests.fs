@@ -641,17 +641,47 @@ module TrainingTests =
 
                       float falls.Length / 4000.0
 
+                  let firstYear = chance baseTraining.DeclineStartAge
+                  let fiveYearsOn = chance (baseTraining.DeclineStartAge + 5)
+
                   Expect.floatClose
                       { absolute = 0.015; relative = 0.0 }
-                      (chance baseTraining.DeclineStartAge)
-                      0.06
+                      firstYear
+                      baseTraining.DeclineChance
                       "the first year"
 
                   Expect.floatClose
-                      { absolute = 0.02; relative = 0.0 }
-                      (chance (baseTraining.DeclineStartAge + 5))
-                      0.16
+                      { absolute = 0.025; relative = 0.0 }
+                      fiveYearsOn
+                      (baseTraining.DeclineChance + 5.0 * baseTraining.DeclineChancePerYear)
                       "five years on"
+
+                  Expect.isGreaterThan fiveYearsOn firstYear "decline accelerates with age"
+              }
+
+              test "goalkeepers decline more slowly than outfield veterans" {
+                  let rate pos =
+                      let falls =
+                          [ 1..2000 ]
+                          |> List.filter (fun id ->
+                              let p = contracted id pos (baseTraining.DeclineStartAge + 4) Perform 100 90 70 70
+
+                              let trained =
+                                  FootballEngine.RNG.withSeed (uint64 id) (fun () ->
+                                      TrainingPhaseEngine.trainPlayer
+                                          { quiet with
+                                              DeclineChance = baseTraining.DeclineChance
+                                              DeclineChancePerYear = baseTraining.DeclineChancePerYear }
+                                          date
+                                          None
+                                          false
+                                          p)
+
+                              trained.CurrentSkill < p.CurrentSkill)
+
+                      float falls.Length / 2000.0
+
+                  Expect.isLessThan (rate GK) (rate ST) "veteran keepers decline slower than outfielders"
               }
 
               test "decline never drops attributes below 1" {

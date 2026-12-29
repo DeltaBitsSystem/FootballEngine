@@ -198,6 +198,13 @@ module FixtureGen =
             |> Seq.takeWhile (fun day -> day < seasonEnd)
             |> Seq.filter playable
 
+        let sameDayFree (clubs: ClubId list) (day: DateTime) =
+            clubs
+            |> List.forall (fun club ->
+                match Map.tryFind club busy with
+                | None -> true
+                | Some days -> not (Set.contains day days))
+
         let free = isFree busy clubs
 
         match Seq.tryFind free midweekSlots with
@@ -209,30 +216,33 @@ module FixtureGen =
                 match Seq.tryFind free remaining with
                 | Some day -> day
                 | None ->
-                    if firstSlot < seasonEnd && playable firstSlot then
-                        firstSlot
-                    else
-                        // The last playable day can already be taken by one of the clubs, so the latest day that is
-                        // free for both is searched backwards from it, and only a full season keeps the last day.
-                        // The search stops at tomorrow: today's matches are already played, and a round dated in
-                        // the past would never be played at all.
-                        let earliestPossible =
-                            max
-                                (DateTime(ctx.Season, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay))
-                                (ctx.Today.Date.AddDays 1.0)
+                    // Before ever allowing a same-day fixture clash, relax only the +/- 1 day rest buffer
+                    // and search playable days, then any day from lastDay backwards to tomorrow.
+                    let earliestPossible =
+                        max
+                            (DateTime(ctx.Season, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay))
+                            (ctx.Today.Date.AddDays 1.0)
 
-                        let latestFree =
-                            Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays -1.0)) lastDay
-                            |> Seq.takeWhile (fun day -> day >= earliestPossible)
-                            |> Seq.filter playable
-                            |> Seq.tryFind free
+                    let backwards =
+                        Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays -1.0)) lastDay
+                        |> Seq.takeWhile (fun day -> day >= earliestPossible)
 
-                        match latestFree with
+                    match backwards |> Seq.filter playable |> Seq.tryFind free with
+                    | Some day -> day
+                    | None ->
+                        match remaining |> Seq.tryFind (sameDayFree clubs) with
                         | Some day -> day
                         | None ->
-                            match Seq.tryHead (Seq.rev remaining) with
+                            match backwards |> Seq.filter playable |> Seq.tryFind (sameDayFree clubs) with
                             | Some day -> day
-                            | None -> lastDay
+                            | None ->
+                                match backwards |> Seq.tryFind (sameDayFree clubs) with
+                                | Some day -> day
+                                | None ->
+                                    if firstSlot < seasonEnd && playable firstSlot then
+                                        firstSlot
+                                    else
+                                        lastDay
 
     let private powerOfTwoAtMost (n: int) : int =
         let rec climb (p: int) = if p * 2 <= n then climb (p * 2) else p
@@ -308,37 +318,63 @@ module FixtureGen =
 
         let pairs = pairUp ctx (drawOrder seed playing)
         let busy = busyDays playing ctx.Busy
-        let firstPick = firstFreeDay ctx busy playing notBefore
 
-        // The first leg counts as busy: at the end of a full season both legs fall back to the same last free day
-        // otherwise, and the tie's two matches clash.
-        let withFirstLegOf =
-            playing
+        let addBusy (day: DateTime) (clubs: ClubId list) (acc: Map<ClubId, Set<DateTime>>) =
+            clubs
             |> List.fold
-                (fun (acc: Map<ClubId, Set<DateTime>>) club ->
-                    acc
-                    |> Map.add club (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add firstPick))
-                busy
+                (fun m club ->
+                    m
+                    |> Map.add club (m |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add day))
+                acc
 
-        let secondPick =
-            match legs with
-            | TwoLegs _ ->
-                Some(firstFreeDay ctx withFirstLegOf playing (firstPick.AddDays(float ctx.Config.TwoLegGapDays)))
-            | SingleLeg _ -> None
+        let sameDayFreeFor (acc: Map<ClubId, Set<DateTime>>) (clubs: ClubId list) (day: DateTime) =
+            clubs
+            |> List.forall (fun club ->
+                match Map.tryFind club acc with
+                | None -> true
+                | Some days -> not (Set.contains day days))
 
-        // The fallback searches backwards from the season end, so the second pick can come before the first; the
-        // earlier day is always the first leg. When the season has no second free day left, only a clash could hold
-        // two legs, so the tie becomes one match, which a knockout without a second leg settles by extra time and
-        // penalties.
-        let date, secondLegDate =
-            match secondPick with
-            | Some second when not (isFree withFirstLegOf playing second) -> firstPick, None
-            | Some second when second < firstPick -> second, Some firstPick
-            | other -> firstPick, other
+        // Prefer one shared matchday for the whole round; if congested, split ties across nearby free days
+        // (like real European Tuesday/Wednesday schedules) so two clubs never clash on the same day.
+        let sharedFirst = firstFreeDay ctx busy playing notBefore
+        let canShareFirst = sameDayFreeFor busy playing sharedFirst
 
-        let fixtures, ties, nextId =
-            (([], [], firstMatchId), List.indexed pairs)
-            ||> List.fold (fun (fixtures, ties, id) (index, (home, away)) ->
+        let fixtures, ties, nextId, _ =
+            (([], [], firstMatchId, busy), List.indexed pairs)
+            ||> List.fold (fun (fixtures, ties, id, busyAcc) (index, (home, away)) ->
+                let tieClubs = [ home; away ]
+
+                let firstPick =
+                    if canShareFirst && sameDayFreeFor busyAcc tieClubs sharedFirst then
+                        sharedFirst
+                    else
+                        firstFreeDay ctx busyAcc tieClubs notBefore
+
+                let busyAfterFirst = addBusy firstPick tieClubs busyAcc
+
+                let secondPick =
+                    match legs with
+                    | TwoLegs _ ->
+                        Some(
+                            firstFreeDay
+                                ctx
+                                busyAfterFirst
+                                tieClubs
+                                (firstPick.AddDays(float ctx.Config.TwoLegGapDays))
+                        )
+                    | SingleLeg _ -> None
+
+                let date, secondLegDate =
+                    match secondPick with
+                    | Some second when not (sameDayFreeFor busyAfterFirst tieClubs second) -> firstPick, None
+                    | Some second when second < firstPick -> second, Some firstPick
+                    | other -> firstPick, other
+
+                let busyNext =
+                    match secondLegDate with
+                    | Some second -> addBusy second tieClubs busyAfterFirst
+                    | None -> busyAfterFirst
+
                 let first = makeFixture id ctx.Cup date (Some round) home away
 
                 let second =
@@ -356,7 +392,7 @@ module FixtureGen =
                       WinnerId = None }
 
                 let created = first :: Option.toList second
-                (List.rev created @ fixtures), tie :: ties, id + created.Length)
+                (List.rev created @ fixtures), tie :: ties, id + created.Length, busyNext)
 
         { Fixtures = List.rev fixtures
           Ties = List.rev ties

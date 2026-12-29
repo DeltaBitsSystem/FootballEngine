@@ -413,8 +413,11 @@ module Pressure =
             let sacked =
                 candidate next (NewsKind.ManagerSacked(clubId, coach.Id, played)) NewsImportance.Headline clubId
 
+            let poachedMovers = departures |> List.map _.Mover |> Set.ofList
+
             let appointed =
                 appointments
+                |> List.filter (fun a -> not (poachedMovers.Contains a.Hired.Id))
                 |> List.map (fun a ->
                     candidate next (NewsKind.ManagerAppointed(a.Seat, a.Hired.Id)) NewsImportance.Notable a.Seat)
 

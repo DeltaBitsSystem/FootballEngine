@@ -586,10 +586,18 @@ module MatchOutcome =
             let loaded (p: Player) =
                 match Map.tryFind p.Id minutes with
                 | Some played ->
+                    let baseCost = matchCost cfg p.Physical.Stamina played
+                    // Goalkeepers cover ~35-40% of outfield running load and stay fresh across busy weeks.
+                    let cost =
+                        if p.Position = GK then
+                            int (Math.Round(float baseCost * 0.38))
+                        else
+                            baseCost
+
                     { p with
                         Fitness =
                             { p.Fitness with
-                                Condition = max 0 (p.Fitness.Condition - matchCost cfg p.Physical.Stamina played)
+                                Condition = max 0 (p.Fitness.Condition - cost)
                                 MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain)
                                 // A full match puts back what a week takes from a man who plays every week.
                                 Rhythm =

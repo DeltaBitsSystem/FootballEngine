@@ -459,9 +459,20 @@ module PlayerStories =
                 let reference =
                     formerClub |> Option.bind clubMedians.TryFind |> Option.defaultValue worldMedian
 
+                let voluntaryRetire =
+                    p.Position <> GK
+                    && age >= config.RetireMinAge + 2
+                    && PulseRandom.roll (PulseRandom.seedFor gs.ExecutionSeed date "retire-veteran" (int p.Id)) < float (
+                                                                                                                      age
+                                                                                                                      - config.RetireMinAge
+                                                                                                                      - 1
+                                                                                                                  )
+                                                                                                                  * 0.12
+
                 if
                     age >= config.RetireHardAge
                     || (age >= config.RetireMinAge && p.CurrentSkill < reference)
+                    || voluntaryRetire
                 then
                     Some(p, age, formerClub)
                 else

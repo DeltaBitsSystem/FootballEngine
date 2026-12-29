@@ -30,7 +30,14 @@ module PeopleMemories =
         gs.PulseQueues.Appearances
         |> List.filter (fun a -> a.Matches = 1)
         |> List.map _.Player
-        |> List.filter (fun pid -> gs.Players |> Map.tryFind pid |> Option.bind Player.clubOf = Some club)
+        |> List.filter (fun pid ->
+            match gs.Players |> Map.tryFind pid with
+            | Some p when Player.clubOf p = Some club ->
+                // Only genuinely young players or homegrown academy graduates treat their first match as a career debut;
+                // established veterans playing their first match of a generated save do not owe their debut to the manager.
+                Player.age date p <= engine.Character.YoungAge
+                || p.History |> List.exists (fun s -> s.Youth && s.Club = club)
+            | _ -> false)
         |> fun players -> ManagerTrust.rememberAll engine.Memory date ManagerMemoryKind.GaveDebut players gs
 
     /// The market settles a player's mood on the day he moves, so what he wanted is read here first. A player who asked

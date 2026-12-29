@@ -392,8 +392,11 @@ module TrainingPhaseEngine =
         if age < cfg.DeclineStartAge then
             p
         else
-            let chance =
+            let rawChance =
                 cfg.DeclineChance + cfg.DeclineChancePerYear * float (age - cfg.DeclineStartAge)
+
+            // Goalkeepers age more gracefully than outfielders.
+            let chance = if p.Position = GK then rawChance * 0.55 else rawChance
 
             if rollProbability () < chance then
                 let worn =

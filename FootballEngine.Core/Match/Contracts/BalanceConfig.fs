@@ -3718,11 +3718,11 @@ module BalanceConfig =
           AgeMultU21 = 1.2
           AgeMultU25 = 1.0
           AgeMultU28 = 0.5
-          // At 31 the hundred best players of the world had lost four points in every hundred after twenty seasons.
-          DeclineStartAge = 32
-          // About three points in the first year and seven by the fifth: a man of 31 is nearly what he was, one of 35 is not.
-          DeclineChance = 0.06
-          DeclineChancePerYear = 0.02
+          // Outfield legs begin fading past 31 so squads stay in prime age balance across 10+ seasons.
+          DeclineStartAge = 31
+          // ~3.6 pts/yr at 31, ~8.3 pts/yr by 34; goalkeepers decline at half pace in TrainingPhaseEngine.
+          DeclineChance = 0.07
+          DeclineChancePerYear = 0.030
           // Growth is a share of the distance left, so it is fast at 17 and slow at 24. With the age multipliers a
           // prospect of 16 who trains and plays normally has covered a third of the way at 19 and more than half at 22.
           // Faster, clubs filled with twenty year olds as good as the men they replaced.

@@ -307,10 +307,39 @@ module CompetitionProgress =
 
             match opening with
             | Some(entrants, slots) when entrants.Length >= 2 ->
+                let seasonEnd =
+                    DateTime(comp.Season + 1, config.SeasonStartMonth, config.SeasonStartDay)
+
+                let lastDay = seasonEnd.AddDays -1.0
+                let roundsLeft = max 1 (int (Math.Ceiling(Math.Log2(float entrants.Length))))
+
+                let legsPerRound =
+                    match FixtureGen.legsOf format with
+                    | TwoLegs _ -> 2
+                    | SingleLeg _ -> 1
+
+                let daysRemaining = max 1 (int (lastDay - date.Date).TotalDays)
+                let neededPerRound = max 2 (legsPerRound * 4)
+
+                let maxGapForSeason =
+                    max 2 ((daysRemaining - (roundsLeft - 1) * neededPerRound) / max 1 roundsLeft)
+
+                let effectiveGap = min config.CupRoundGapDays maxGapForSeason
+
+                let minLead =
+                    if daysRemaining <= roundsLeft * neededPerRound then
+                        2.0
+                    else
+                        3.0
+
                 let earliest =
                     match lastDate comp with
-                    | Some last -> max (last.AddDays(float config.CupRoundGapDays)) (date.AddDays 3.0)
-                    | None -> date.AddDays 3.0
+                    | Some last -> max (last.AddDays(float effectiveGap)) (date.AddDays minLead)
+                    | None -> date.AddDays minLead
+
+                // Cap earliest so remaining rounds (e.g. semi-final + final) fit before season end without clashing on 30 June.
+                let latestStartForRound = lastDay.AddDays(-float((roundsLeft - 1) * neededPerRound))
+                let earliest = min earliest (max (date.AddDays 1.0) latestStartForRound)
 
                 let busy =
                     gs.Competitions
@@ -318,12 +347,18 @@ module CompetitionProgress =
                     |> Seq.collect (fun other -> other.Fixtures |> Map.values)
                     |> List.ofSeq
 
+                // When late in the season, collapse a two-leg tie to a single leg if two legs cannot leave room for remaining rounds.
+                let roundLegs =
+                    match FixtureGen.legsOf format with
+                    | TwoLegs resolution when daysRemaining < roundsLeft * 7 -> SingleLeg resolution
+                    | other -> other
+
                 let stage =
                     FixtureGen.knockoutRound
                         { ctx with
                             GroupSlot = slots
                             Busy = busy }
-                        (FixtureGen.legsOf format)
+                        roundLegs
                         entrants
                         earliest
                         (nextMatchId gs)

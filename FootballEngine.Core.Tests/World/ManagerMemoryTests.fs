@@ -366,10 +366,23 @@ module ManagerMemoryTests =
 
         testList
             "Facts that are remembered"
-            [ testCase "a debut at the user's club is remembered once, and a second match is not a debut"
+            [ testCase "a young debut at the user's club is remembered once, and a veteran or second match is not"
               <| fun _ ->
                   let gs = world ()
                   let players = squad gs
+
+                  let youngId = players[0].Id
+                  let secondId = players[1].Id
+                  let vetId = players[2].Id
+
+                  let gs =
+                      gs
+                      |> withPlayer youngId (fun p -> { p with Birthday = day0.AddYears(-19) })
+                      |> withPlayer secondId (fun p -> { p with Birthday = day0.AddYears(-19) })
+                      |> withPlayer vetId (fun p ->
+                          { p with
+                              Birthday = day0.AddYears(-28)
+                              History = p.History |> List.filter (fun s -> not s.Youth) })
 
                   let played (matches: int) (pid: PlayerId) : PlayerAppearance =
                       { Player = pid
@@ -381,11 +394,12 @@ module ManagerMemoryTests =
                       { gs with
                           PulseQueues =
                               { gs.PulseQueues with
-                                  Appearances = [ played 1 players[0].Id; played 2 players[1].Id ] } }
+                                  Appearances = [ played 1 youngId; played 2 secondId; played 1 vetId ] } }
                       |> PeopleMemories.daily engine [] day0
 
-                  Expect.equal (kindsOf players[0].Id after) [ ManagerMemoryKind.GaveDebut ] "the debutant remembers"
-                  Expect.isEmpty (kindsOf players[1].Id after) "a second match is nothing new"
+                  Expect.equal (kindsOf youngId after) [ ManagerMemoryKind.GaveDebut ] "the young debutant remembers"
+                  Expect.isEmpty (kindsOf secondId after) "a second match is nothing new"
+                  Expect.isEmpty (kindsOf vetId after) "a 28-year-old veteran is not given a career debut"
 
               testCase "a sale is against his will unless he asked for it or the clause was paid"
               <| fun _ ->

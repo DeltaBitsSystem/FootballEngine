@@ -312,9 +312,23 @@ module NationalTeamGen =
 
         let ranking = rankedTeams gs
 
+        let byConfederation = teamsByConfederation gs
+        // Confederations with 3+ teams run their own regional series; smaller ones join a shared international series
+        // when at least 3 national teams exist across the world, avoiding endless 2-team rematches.
+        let regional, small =
+            byConfederation |> List.partition (fun (_, teams) -> teams.Length >= 3)
+
+        let seriesGroups =
+            let smallTeams = small |> List.collect snd
+
+            if smallTeams.Length >= 3 then
+                let anchorConf = small |> List.head |> fst
+                regional @ [ anchorConf, smallTeams |> List.sort ]
+            else
+                byConfederation |> List.filter (fun (_, teams) -> teams.Length >= 2)
+
         let series =
-            teamsByConfederation gs
-            |> List.filter (fun (_, teams) -> teams.Length >= 2)
+            seriesGroups
             |> List.map (fun (confederation, teams) ->
                 let compId =
                     gs.Competitions
