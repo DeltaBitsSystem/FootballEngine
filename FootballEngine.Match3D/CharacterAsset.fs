@@ -648,10 +648,12 @@ module CharacterAsset =
             invalidData "The athlete shapes do not cover the character's vertices."
 
         let surface =
-            AthleteShape.surface
-                (Array.init vertices.Count (fun i -> vertices[i].Position))
-                (Array.init vertices.Count (fun i -> vertices[i].Normal))
-                (indices.ToArray())
+            let pos = Array.init vertices.Count (fun i -> vertices[i].Position)
+            let nrm = Array.init vertices.Count (fun i -> vertices[i].Normal)
+            let jts = Array.init vertices.Count (fun i -> vertices[i].Joints)
+            let wts = Array.init vertices.Count (fun i -> vertices[i].Weights)
+            let anatomy = AthleteAnatomy.buildMap pos nrm jts wts (blocks.ToArray()) rig
+            AthleteShape.surface pos nrm (indices.ToArray()) anatomy
 
         // Instance identity selects transforms, palettes and kit UVs on the GPU, not duplicated geometry.
         { Batches =

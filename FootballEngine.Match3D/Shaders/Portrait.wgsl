@@ -103,8 +103,8 @@ struct PortraitPixel {
             sitting.flush.w, sitting.rules.y, sitting.rules.z);
         base = skinColour(texel, who);
         // Light that enters skin beside the shadow's edge comes out red.
-        wrap = vec3<f32>(0.34, 0.20, 0.14);
-        shine = 0.030;
+        wrap = vec3<f32>(0.36, 0.20, 0.13);
+        shine = 0.022;
     } else if input.surface == ATHLETE_HAIR {
         base = hairOnSkin(texel, sitting.skin.rgb, sitting.hair.rgb);
         shine = 0.022;

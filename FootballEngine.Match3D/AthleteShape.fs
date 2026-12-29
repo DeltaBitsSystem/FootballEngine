@@ -65,6 +65,8 @@ type BodySurface =
         Welds: int[]
         /// The base's smooth normal per weld.
         WeldNormals: Vector3[]
+        /// Precomputed anatomical rig frames and garment bindings for volumetric sculpting and clearance.
+        Anatomy: AnatomyMap
     }
 
 /// A vertex of one athlete's own body as the scene shader reads it.
@@ -85,9 +87,10 @@ module AthleteShape =
     let private grownAge, private youthPerYear = 22, 0.12f
 
     /// Kilograms at 1.80 m past which a professional's extra weight is no longer all muscle, and how much each way of
-    /// being built changes the relief.
+    /// being built changes the relief. With 3D volumetric musculature and real-time pose-space flexion, normal-map
+    /// relief stays natural rather than over-carved.
     let private softFrom, private softSpan = 84.0f, 16.0f
-    let private definedByStrength, private coveredByWeight = 0.3f, 0.35f
+    let private definedByStrength, private coveredByWeight = 0.22f, 0.28f
 
     /// No axis is drawn further than this many times the side it was modelled at: past it flesh folds into itself.
     let private furthest = 1.55f
@@ -307,7 +310,7 @@ module AthleteShape =
 
         sums
 
-    let surface (positions: Vector3[]) (normals: Vector3[]) (triangles: uint32[]) : BodySurface =
+    let surface (positions: Vector3[]) (normals: Vector3[]) (triangles: uint32[]) (anatomy: AnatomyMap) : BodySurface =
         let known = Collections.Generic.Dictionary<struct (Vector3 * Vector3), int>()
 
         let welds =
@@ -328,7 +331,8 @@ module AthleteShape =
           Normals = normals
           Triangles = triangles
           Welds = welds
-          WeldNormals = weldNormals triangles welds known.Count positions }
+          WeldNormals = weldNormals triangles welds known.Count positions
+          Anatomy = anatomy }
 
     /// Octahedral: two 16-bit numbers hold a direction to a hundredth of a degree.
     let packNormal (normal: Vector3) : uint32 =
@@ -413,7 +417,10 @@ module AthleteShape =
         (physique: PlayerPhysique)
         : AthleteBody =
         let weights = weights shapes id physique
+        let jointOffsets = joints shapes weights
         let moved = positions shapes surface weights
+        let soma = AthleteAnatomy.somatotype physique id
+        AthleteAnatomy.sculpt surface.Anatomy soma jointOffsets moved
 
         let normals =
             weldNormals surface.Triangles surface.Welds surface.WeldNormals.Length moved
@@ -424,13 +431,25 @@ module AthleteShape =
 
                 { Position = moved[vertex]
                   Normal = packNormal (turned (surface.Normals[vertex]) (surface.WeldNormals[weld]) (normals[weld])) })
-          Skeleton = RigBody.create rig (joints shapes weights) }
+          Skeleton = RigBody.create rig jointOffsets }
 
     /// The base body, for a slot nobody has filled yet.
     let standard (surface: BodySurface) : AthleteVertex[] =
-        Array.map2
-            (fun position normal ->
-                { Position = position
-                  Normal = packNormal normal })
-            surface.Positions
-            surface.Normals
+        let moved = Array.copy surface.Positions
+
+        let baseline: PlayerPhysique =
+            { HeightCm = 180
+              WeightKg = 75
+              Strength = 12
+              Age = 26 }
+
+        AthleteAnatomy.sculpt surface.Anatomy (AthleteAnatomy.somatotype baseline (PlayerId 0)) Array.empty moved
+
+        let normals =
+            weldNormals surface.Triangles surface.Welds surface.WeldNormals.Length moved
+
+        Array.init moved.Length (fun vertex ->
+            let weld = surface.Welds[vertex]
+
+            { Position = moved[vertex]
+              Normal = packNormal (turned (surface.Normals[vertex]) (surface.WeldNormals[weld]) (normals[weld])) })

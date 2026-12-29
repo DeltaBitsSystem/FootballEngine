@@ -1,9 +1,11 @@
 // How far each colour of light softens the relief, runs past the terminator, and shifts the sky's share.
-const SKIN_SOFTEN: vec3<f32> = vec3<f32>(0.12, 0.04, 0.0);
-const SKIN_WRAP: vec3<f32> = vec3<f32>(0.14, 0.05, 0.03);
-const SKIN_WARMTH: vec3<f32> = vec3<f32>(0.45, 0.0, -0.2);
-const SKIN_FILM: f32 = 0.35;
-const SKIN_FILM_ROUGHNESS: f32 = 0.34;
+const SKIN_SOFTEN: vec3<f32> = vec3<f32>(0.16, 0.05, 0.01);
+const SKIN_WRAP: vec3<f32> = vec3<f32>(0.18, 0.06, 0.03);
+const SKIN_WARMTH: vec3<f32> = vec3<f32>(0.42, 0.0, -0.18);
+// Physically calibrated dual-lobe epidermal oil sheen: restrained so dark and medium skin never read as wet plastic.
+const SKIN_FILM: f32 = 0.11;
+const SKIN_FILM_ROUGHNESS: f32 = 0.42;
+const SKIN_RIM_SCATTER: f32 = 0.045;
 // Skin is a mesh of cells a third of a millimetre apart, far below what the atlas can hold. Close cameras get them from
 // noise fixed to the body; they fade out before a pixel is as wide as a cell.
 const SKIN_CELLS: f32 = 1500.0;
@@ -107,8 +109,9 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
     let visibility = sunlightVisibility(world, geometricNormal);
     let textile = material == ATHLETE_JERSEY || material == ATHLETE_SHORTS || material == ATHLETE_SOCKS;
     // The knit's own variation comes from the atlas, which moves with the cloth. The floor keeps sunlit polyester from
-    // glaring like a coated sheet.
-    let surfaceRoughness = select(roughness, clamp(roughness, 0.64, 0.96), textile);
+    // glaring like a coated sheet, and keeps human skin organic rather than latex-smooth.
+    let skinFloor = select(roughness, max(roughness, 0.48), material == ATHLETE_SKIN);
+    let surfaceRoughness = select(skinFloor, clamp(roughness, 0.64, 0.96), textile);
     var radiance = shadeMaterial(base, normal, world, surfaceRoughness, 0.0, ao, visibility, OPEN_AIR);
     let view = normalize(camera.position.xyz - world);
     let nv = max(dot(normal, view), 0.0);
@@ -131,13 +134,16 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
         // The share of the sky's light that scatters comes back red-shifted, so skin in the shade of a blue sky stays
         // warm instead of turning grey.
         radiance = radiance + base * SKIN_WARMTH * ambient * dressHeader(6u).w;
-        // Sweat and oil lie over the skin as a second, tighter highlight, filtered against distant sparkle.
+        // Sweat and oil lie over the skin as a restrained second micro-lobe, filtered against distant sparkle.
         let nh = max(dot(normal, normalize(sun + view)), 0.0);
         let filmRough = specularRoughness(SKIN_FILM_ROUGHNESS, normal);
         let film = filmRough * filmRough;
         let lobe = film * film / (3.14159265359 * pow(nh * nh * (film * film - 1.0) + 1.0, 2.0));
         let grazing = 0.028 + 0.972 * pow(1.0 - max(dot(view, normalize(sun + view)), 0.0), 5.0);
         radiance = radiance + SKIN_FILM * lobe * grazing * 0.25 * nl * visibility * camera.sunRadiance.rgb;
+        // Subtle grazing subsurface scatter softens silhouettes on ears, deltoids, quads and calves under stadium sun.
+        let rim = pow(1.0 - nv, 3.5) * SKIN_RIM_SCATTER * (0.35 + 0.65 * visibility);
+        radiance = radiance + base * vec3<f32>(1.15, 0.72, 0.52) * rim * (ambient + camera.sunRadiance.rgb * 0.35);
     } else if material == ATHLETE_HAIR {
         // Fibres catch light at grazing angles; the highlight follows the locks in the normal map, so even black hair
         // shows its texture instead of reading as a matte cap.

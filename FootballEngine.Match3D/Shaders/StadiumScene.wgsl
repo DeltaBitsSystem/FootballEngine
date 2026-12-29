@@ -258,6 +258,134 @@ fn octahedral(packed: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(packed - select(vec2<f32>(-fold), vec2<f32>(fold), packed >= vec2<f32>(0.0)), height));
 }
 
+// Shepperd's branch-stable rotation matrix (orthonormal columns c0, c1, c2) to unit quaternion (x, y, z, w).
+fn mat3ToQuat(c0: vec3<f32>, c1: vec3<f32>, c2: vec3<f32>) -> vec4<f32> {
+    let trace = c0.x + c1.y + c2.z;
+    var q: vec4<f32>;
+    if trace > 0.0 {
+        let s = sqrt(trace + 1.0) * 2.0;
+        q = vec4<f32>((c1.z - c2.y) / s, (c2.x - c0.z) / s, (c0.y - c1.x) / s, 0.25 * s);
+    } else if c0.x > c1.y && c0.x > c2.z {
+        let s = sqrt(max(1.0 + c0.x - c1.y - c2.z, 1e-8)) * 2.0;
+        q = vec4<f32>(0.25 * s, (c1.x + c0.y) / s, (c2.x + c0.z) / s, (c1.z - c2.y) / s);
+    } else if c1.y > c2.z {
+        let s = sqrt(max(1.0 + c1.y - c0.x - c2.z, 1e-8)) * 2.0;
+        q = vec4<f32>((c1.x + c0.y) / s, 0.25 * s, (c2.y + c1.z) / s, (c2.x - c0.z) / s);
+    } else {
+        let s = sqrt(max(1.0 + c2.z - c0.x - c1.y, 1e-8)) * 2.0;
+        q = vec4<f32>((c2.x + c0.z) / s, (c2.y + c1.z) / s, 0.25 * s, (c0.y - c1.x) / s);
+    }
+    return normalize(q);
+}
+
+fn quatRotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+struct SkinnedPose {
+    position: vec3<f32>,
+    normal: vec3<f32>,
+}
+
+// Antipodality-corrected Dual-Quaternion Skinning (Kavan et al.) preserving the palette's uniform matrix scale.
+// Eliminates elbow, wrist, shoulder and knee volume collapse ("candy-wrapper" pinching) under twist and bend.
+fn skinAthleteDqs(base: u32, j: vec4<f32>, w: vec4<f32>, pos: vec3<f32>, nrm: vec3<f32>) -> SkinnedPose {
+    var rSum = vec4<f32>(0.0);
+    var dSum = vec4<f32>(0.0);
+    var rRef = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    var hasRef = false;
+    var scaleSum = 0.0;
+    var weightSum = 0.0;
+
+    for (var i = 0u; i < 4u; i++) {
+        let wi = w[i];
+        if wi <= 1e-5 {
+            continue;
+        }
+        let m = joints[base + u32(j[i])];
+        let s = length(m[0].xyz);
+        let invS = 1.0 / max(s, 1e-5);
+        let c0 = m[0].xyz * invS;
+        let c1 = m[1].xyz * invS;
+        let c2 = m[2].xyz * invS;
+        var qr = mat3ToQuat(c0, c1, c2);
+        let t = m[3].xyz;
+        var qd = vec4<f32>(
+            0.5 * (t.x * qr.w + t.y * qr.z - t.z * qr.y),
+            0.5 * (-t.x * qr.z + t.y * qr.w + t.z * qr.x),
+            0.5 * (t.x * qr.y - t.y * qr.x + t.z * qr.w),
+            0.5 * (-t.x * qr.x - t.y * qr.y - t.z * qr.z)
+        );
+        if !hasRef {
+            rRef = qr;
+            hasRef = true;
+        } else if dot(qr, rRef) < 0.0 {
+            qr = -qr;
+            qd = -qd;
+        }
+        rSum += qr * wi;
+        dSum += qd * wi;
+        scaleSum += s * wi;
+        weightSum += wi;
+    }
+
+    let len = max(length(rSum), 1e-6);
+    let r = rSum / len;
+    let d = dSum / len;
+    let avgScale = scaleSum / max(weightSum, 1e-6);
+    let trans = 2.0 * (d.xyz * r.w - r.xyz * d.w + cross(r.xyz, d.xyz));
+    return SkinnedPose(quatRotate(r, pos * avgScale) + trans, normalize(quatRotate(r, nrm)));
+}
+
+// Relative rotation magnitude between a parent and child bone away from bind pose (0 in bind, 0.5 at 90 deg, 1 at 180 deg).
+fn jointBend(base: u32, parentIdx: u32, childIdx: u32) -> f32 {
+    let mp = joints[base + parentIdx];
+    let mc = joints[base + childIdx];
+    let invSp = 1.0 / max(length(mp[0].xyz), 1e-5);
+    let invSc = 1.0 / max(length(mc[0].xyz), 1e-5);
+    let trace = (dot(mp[0].xyz, mc[0].xyz) + dot(mp[1].xyz, mc[1].xyz) + dot(mp[2].xyz, mc[2].xyz)) * invSp * invSc;
+    let cosTheta = clamp(0.5 * (trace - 1.0), -1.0, 1.0);
+    return clamp(0.5 * (1.0 - cosTheta), 0.0, 1.0);
+}
+
+// Real-time Pose-Space Muscle Flexion (0..1) driven by live joint angles: biceps/brachioradialis on elbow bend,
+// hamstrings on knee flexion, quadriceps on loaded extension, and gastrocnemius on ankle plantarflexion.
+fn muscleFlexion(bind: vec3<f32>, base: u32) -> f32 {
+    let leftSide = bind.x >= 0.0;
+    let absX = abs(bind.x);
+    var flex = 0.0;
+
+    // Upper arm biceps & proximal brachioradialis flex when the elbow bends.
+    if absX > 0.175 && bind.y > 1.06 && bind.y < 1.44 {
+        let elbow = select(jointBend(base, JOINT_UPPER_ARM_R, JOINT_FOREARM_R),
+                           jointBend(base, JOINT_UPPER_ARM_L, JOINT_FOREARM_L), leftSide);
+        let bicepsZone = smoothstep(1.20, 1.32, bind.y) * (1.0 - smoothstep(1.37, 1.44, bind.y)) * smoothstep(-0.02, 0.04, bind.z);
+        let foreZone = smoothstep(1.08, 1.17, bind.y) * (1.0 - smoothstep(1.22, 1.28, bind.y));
+        flex = max(flex, smoothstep(0.06, 0.50, elbow) * max(bicepsZone, 0.7 * foreZone));
+    }
+
+    // Thigh quadriceps (loaded/extended) and hamstrings (flexed knee).
+    if bind.y > 0.52 && bind.y < 0.90 && absX < 0.20 {
+        let knee = select(jointBend(base, JOINT_THIGH_R, JOINT_SHIN_R),
+                          jointBend(base, JOINT_THIGH_L, JOINT_SHIN_L), leftSide);
+        let thighBand = smoothstep(0.54, 0.64, bind.y) * (1.0 - smoothstep(0.80, 0.90, bind.y));
+        let quadFront = smoothstep(0.00, 0.06, bind.z) * thighBand;
+        let hamBack = smoothstep(0.01, -0.04, bind.z) * thighBand;
+        let quadLoad = smoothstep(0.02, 0.24, knee) * (1.0 - 0.45 * smoothstep(0.42, 0.85, knee));
+        flex = max(flex, max(quadFront * quadLoad, hamBack * smoothstep(0.10, 0.55, knee)));
+    }
+
+    // Calf gastrocnemius pops during push-off / plantarflexion.
+    if bind.y > 0.22 && bind.y < 0.47 && absX < 0.19 {
+        let ankle = select(jointBend(base, JOINT_SHIN_R, JOINT_FOOT_R),
+                           jointBend(base, JOINT_SHIN_L, JOINT_FOOT_L), leftSide);
+        let calfBand = smoothstep(0.24, 0.34, bind.y) * (1.0 - smoothstep(0.41, 0.47, bind.y)) * smoothstep(0.02, -0.03, bind.z);
+        flex = max(flex, calfBand * smoothstep(0.03, 0.32, ankle));
+    }
+
+    return clamp(flex, 0.0, 1.0);
+}
+
 // The turn of one bone against another, about the unposed body's axes. Its length is twice the angle's sine.
 fn turnBetween(a: mat4x4<f32>, b: mat4x4<f32>) -> vec3<f32> {
     let m = transpose(mat3x3<f32>(a[0].xyz, a[1].xyz, a[2].xyz)) * mat3x3<f32>(b[0].xyz, b[1].xyz, b[2].xyz);
@@ -298,24 +426,41 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
         // Palettes are packed: the officials' follow the players' without the fixed roots between them.
         let palette = select(root, root - OFFICIAL_FIRST + OFFICIAL_PALETTE, root >= OFFICIAL_FIRST);
         let body = athleteBodies[palette * ATHLETE_VERTICES + input.index];
-        localPosition = vec4<f32>(body.position, 1.0);
-        localNormal = vec4<f32>(octahedral(unpack2x16snorm(body.normal)), 0.0);
+        var restPos = body.position;
+        let restNormal = octahedral(unpack2x16snorm(body.normal));
         let base = palette * JOINT_COUNT;
-        let skin = joints[base + u32(input.joints.x)] * input.weights.x
-                 + joints[base + u32(input.joints.y)] * input.weights.y
-                 + joints[base + u32(input.joints.z)] * input.weights.z
-                 + joints[base + u32(input.joints.w)] * input.weights.w;
-        localPosition = skin * localPosition;
-        localNormal = skin * localNormal;
+
+        // Real-time pose-space muscle bulge on exposed skin and sock-wrapped calves (strictly zero under tucked cloth).
+        let cover = coverOf(input, root);
+        let onSock = input.surface == ATHLETE_SOCKS || (input.surface == ATHLETE_TRIM && input.position.y < 0.50);
+        if input.surface == ATHLETE_SKIN || onSock {
+            let flex = muscleFlexion(input.position, base);
+            let defScale = clamp(dressValue(dressSlot(root), 5u).w, 0.5, 1.35);
+            if input.surface == ATHLETE_SKIN {
+                output.bend = vec3<f32>(flex, 0.0, 0.0);
+                restPos += restNormal * (0.0028 * flex * defScale * (1.0 - cover));
+            } else {
+                // Move both walls of the solidified sock and its top stripe outward together along the leg radial.
+                let shinCenter = vec3<f32>(select(-0.103, 0.103, restPos.x >= 0.0), restPos.y, 0.018);
+                let outDir = normalize(restPos - shinCenter);
+                restPos += outDir * (0.0028 * flex * defScale);
+            }
+        }
+
+        if input.surface == ATHLETE_SKIN {
+            // Only skin sinks: the two walls of a cloth face opposite ways and would cross.
+            restPos -= restNormal * (cover * TUCK_SINK);
+        }
+
+        let skinned = skinAthleteDqs(base, input.joints, input.weights, restPos, restNormal);
+        localPosition = vec4<f32>(skinned.position, 1.0);
+        localNormal = vec4<f32>(skinned.normal, 0.0);
+
         if input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS {
             output.bend = bendUnder(input, base);
         }
         if input.surface == ATHLETE_HAIR {
             swing = camera.hair[palette].xyz * input.color.z;
-        }
-        if input.surface == ATHLETE_SKIN {
-            // Only skin sinks: the two walls of a cloth face opposite ways and would cross.
-            localPosition = vec4<f32>(localPosition.xyz - normalize(localNormal.xyz) * (coverOf(input, root) * TUCK_SINK), 1.0);
         }
     }
     if root == 24u && input.position.y > 2.0 {
@@ -940,7 +1085,18 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         return vec4<f32>(shadeMatte(dressed.rgb * mix(1.0, ao, 0.35), normal, input.world, ao, sunlightVisibility(input.world, normal)), dressed.a);
     }
     if input.textured != 0u {
-        let texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+        var texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+        let skin = input.textured == 1u && input.surface == ATHLETE_SKIN;
+        let onHead = smoothstep(1.48, 1.56, input.bind.y);
+        let onBody = 1.0 - onHead;
+        if skin && onBody > 0.001 {
+            // The baked skin atlas carries sharp narrow cavity/vein stripes from anatomy.py (hollow/fold/vein) that read
+            // like scars at close range. Filter albedo shade and vein tint toward a broad mip (~2.5 cm) below the neck so
+            // natural sun-tan and macro shading survive while painted scar lines disappear; facial detail stays 100% crisp.
+            let broadTexel = textureSampleLevel(athleteAlbedo, athleteSampler, input.uv, 4.5);
+            texel.r = mix(texel.r, broadTexel.r, 0.88 * onBody);
+            texel.a = mix(texel.a, broadTexel.a, 0.88 * onBody);
+        }
         var albedo: vec4<f32>;
         if input.textured == 2u {
             albedo = crowdDress(texel, input.surface, input.official, input.tint, input.run);
@@ -949,10 +1105,22 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         }
         let detail = textureSampleGrad(athleteDetail, athleteSampler, input.uv, duvdx, duvdy);
         var mapped = detail.rgb * 2.0 - 1.0;
-        let skin = input.textured == 1u && input.surface == ATHLETE_SKIN;
         if skin {
-            // The relief is painted for an average professional; a lean, strong one shows more of it.
-            mapped = vec3<f32>(mapped.xy * dressValue(dressSlot(input.official), 5u).w, mapped.z);
+            // Real athletic musculature is carried by our 3D sculpted mesh, welded smooth normals, and live DQS +
+            // pose-space flexion. Below the neck, filter the baked normal map to a soft dermis-like broad mip and keep
+            // its amplitude gentle so muscles read as smooth organic volume under skin rather than carved scars.
+            let defScale = clamp(dressValue(dressSlot(input.official), 5u).w, 0.65, 1.25);
+            let flex = input.bend.x;
+            if onBody > 0.001 {
+                let softDetail = textureSampleLevel(athleteDetail, athleteSampler, input.uv, 4.0);
+                let softMapped = softDetail.rgb * 2.0 - 1.0;
+                mapped = mix(mapped, softMapped, 0.90 * onBody);
+            }
+            let onArm = smoothstep(0.14, 0.19, abs(input.bind.x)) * smoothstep(0.84, 0.94, input.bind.y) * onBody;
+            let onLeg = 1.0 - smoothstep(0.82, 0.92, input.bind.y);
+            let regional = mix(mix(0.28, 0.24, onLeg), 0.16, onArm);
+            let reliefGain = mix(regional * defScale * (1.0 + 0.22 * flex), 1.0, onHead);
+            mapped = vec3<f32>(mapped.xy * reliefGain, max(mapped.z, 0.5));
         }
         if input.textured == 2u {
             mapped = vec3<f32>(mapped.xy * CROWD_RELIEF, mapped.z);

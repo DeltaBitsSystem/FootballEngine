@@ -13,6 +13,7 @@
         <Compile Include="ViewerMesh.fs"/>
         <Compile Include="PitchMarkings.fs"/>
         <Compile Include="AthleteMaterial.fs"/>
+        <Compile Include="AthleteAnatomy.fs"/>
         <Compile Include="AthleteShape.fs"/>
         <Compile Include="AthleteDress.fs"/>
         <Compile Include="CharacterDetail.fs"/>

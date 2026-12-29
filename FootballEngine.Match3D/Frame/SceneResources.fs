@@ -310,13 +310,28 @@ type SceneResources
               "CameraUniform", CameraUniform.wgsl
               "SpecularAa", Fenix.Engine.Render.WebGPU.SpecularAa.wgsl
               "SceneConstants",
-              ShaderLibrary.constants
-                  [ "CHARACTER_JOINT_COUNT", UInt(uint32 character.JointCount)
-                    "ATHLETE_VERTICES", UInt(uint32 character.Surface.Positions.Length)
-                    "OFFICIAL_FIRST_ROOT", UInt(uint32 SceneRoot.officialFirst)
-                    "OFFICIAL_ROOT_COUNT", UInt(uint32 SceneRoot.officialCount)
-                    "OFFICIAL_PALETTE_SLOT", UInt(uint32 SceneRoot.officialPalette)
-                    "SCENE_ROOT_COUNT", UInt(uint32 SceneRoot.count) ]
+              (let jointIndex name =
+                  character.Rig.JointNodes
+                  |> Array.findIndex (fun node -> character.Rig.Names[node] = name)
+                  |> uint32
+
+               ShaderLibrary.constants
+                   [ "CHARACTER_JOINT_COUNT", UInt(uint32 character.JointCount)
+                     "ATHLETE_VERTICES", UInt(uint32 character.Surface.Positions.Length)
+                     "OFFICIAL_FIRST_ROOT", UInt(uint32 SceneRoot.officialFirst)
+                     "OFFICIAL_ROOT_COUNT", UInt(uint32 SceneRoot.officialCount)
+                     "OFFICIAL_PALETTE_SLOT", UInt(uint32 SceneRoot.officialPalette)
+                     "SCENE_ROOT_COUNT", UInt(uint32 SceneRoot.count)
+                     "JOINT_UPPER_ARM_L", UInt(jointIndex "upper_arm.L")
+                     "JOINT_FOREARM_L", UInt(jointIndex "forearm.L")
+                     "JOINT_UPPER_ARM_R", UInt(jointIndex "upper_arm.R")
+                     "JOINT_FOREARM_R", UInt(jointIndex "forearm.R")
+                     "JOINT_THIGH_L", UInt(jointIndex "thigh.L")
+                     "JOINT_SHIN_L", UInt(jointIndex "shin.L")
+                     "JOINT_FOOT_L", UInt(jointIndex "foot.L")
+                     "JOINT_THIGH_R", UInt(jointIndex "thigh.R")
+                     "JOINT_SHIN_R", UInt(jointIndex "shin.R")
+                     "JOINT_FOOT_R", UInt(jointIndex "foot.R") ])
               "AthleteConstants", AthleteMaterial.shaderConstants
               "DressConstants", AthleteDress.shaderConstants
               "PitchConstants", PitchMarkings.shaderConstants

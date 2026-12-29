@@ -451,4 +451,130 @@ let tests =
                   Expect.isGreaterThan
                       (Vector3.Dot(normal, unpack (AthleteShape.packNormal normal)))
                       0.9999996f
-                      $"{normal}" ]
+                      $"{normal}"
+
+          testCase
+              "3D anatomical sculpting gives footballers fuller quads, diamond calves, athletic arms and tailored shorts"
+          <| fun _ ->
+              let asset = character.Value
+              let basePos = asset.Surface.Positions
+              let striker = positions (build 101 (physique 188 90 19 28))
+              let winger = positions (build 102 (physique 168 62 7 23))
+
+              let skinFirst, skinCount = skin.Value
+              let shortsFirst, shortsCount = vertexRange "FE Shorts"
+
+              let selectOnBase verts y0 y1 xMin =
+                  verts
+                  |> Array.filter (fun v ->
+                      let p = basePos[v]
+                      p.Y >= y0 && p.Y <= y1 && p.X >= xMin)
+
+              let meanX indices (pos: Vector3[]) =
+                  indices |> Array.averageBy (fun v -> pos[v].X)
+
+              let skinVerts = [| skinFirst .. skinFirst + skinCount - 1 |]
+              let shortsVerts = [| shortsFirst .. shortsFirst + shortsCount - 1 |]
+
+              // Sculpted outer quad sweep (vastus lateralis) expands on a powerful striker compared to un-sculpted base.
+              let quadIndices = selectOnBase skinVerts 0.68f 0.78f 0.13f
+
+              Expect.isGreaterThan
+                  (meanX quadIndices striker)
+                  (meanX quadIndices basePos + 0.004f)
+                  "powerful striker has fuller outer quadriceps"
+
+              // Tailored shorts reduce lateral ballooning at the hem compared to the un-sculpted MakeHuman shape alone.
+              let wingerWeights =
+                  AthleteShape.weights asset.Shapes (PlayerId 102) (physique 168 62 7 23)
+
+              let wingerRaw = AthleteShape.positions asset.Shapes asset.Surface wingerWeights
+              let hemIndices = selectOnBase shortsVerts 0.64f 0.72f 0.16f
+
+              Expect.isLessThan
+                  (meanX hemIndices winger)
+                  (meanX hemIndices wingerRaw - 0.004f)
+                  "shorts drape closer to the thigh instead of flaring like a box"
+
+          testCase "garments stay outside the sculpted body on all six body archetypes"
+          <| fun _ ->
+              let asset = character.Value
+              let links = asset.Surface.Anatomy.ClearanceLinks
+
+              let archetypes =
+                  [ "small-winger", physique 168 62 7 23
+                    "thin-teenager", physique 184 68 8 19
+                    "midfielder", physique 179 75 12 26
+                    "stocky-veteran", physique 174 80 15 35
+                    "powerful-striker", physique 188 90 19 28
+                    "keeper", physique 193 86 14 29 ]
+
+              for index, (label, p) in List.indexed archetypes do
+                  let id = PlayerId(300 + index)
+
+                  let raw =
+                      AthleteShape.positions asset.Shapes asset.Surface (AthleteShape.weights asset.Shapes id p)
+
+                  let worn = positions (build (300 + index) p)
+
+                  let breaches =
+                      links
+                      |> Array.choose (fun link ->
+                          let gap =
+                              Vector3.Dot(worn[link.GarmentVertex] - worn[link.SkinVertex], link.SkinNormal)
+
+                          if gap < 0.001f then Some(link.Layer, gap) else None)
+
+                  Expect.isEmpty breaches $"{label}: outer garment shell breached by skin ({breaches.Length} vertices)"
+
+                  let maxGarmentDelta =
+                      [| 0 .. worn.Length - 1 |]
+                      |> Array.choose (fun v ->
+                          match asset.Surface.Anatomy.Layers[v] with
+                          | MeshLayer.JerseyLayer
+                          | MeshLayer.ShortsLayer
+                          | MeshLayer.SocksLayer
+                          | MeshLayer.LongSleeveLayer -> Some(Vector3.Distance(worn[v], raw[v]))
+                          | _ -> None)
+                      |> Array.max
+
+                  Expect.isLessThan
+                      maxGarmentDelta
+                      0.025f
+                      $"{label}: no garment vertex jumps wildly from cross-limb clearance (max {maxGarmentDelta:F4} m)"
+
+                  // Verify solidified shorts walls never invert (inner lining must stay behind outer shell).
+                  let shortsVerts =
+                      [| for v = 0 to asset.Surface.Anatomy.Layers.Length - 1 do
+                             if asset.Surface.Anatomy.Layers[v] = MeshLayer.ShortsLayer then
+                                 yield v |]
+
+                  let invertedPairs =
+                      shortsVerts
+                      |> Array.choose (fun v ->
+                          let bp = asset.Surface.Positions[v]
+                          let bn = asset.Surface.Normals[v]
+
+                          if bp.Y < 0.85f && bp.Z < -0.02f && bn.Z < -0.2f then
+                              let mutable best = -1
+                              let mutable bestD = 0.004f
+
+                              for u in shortsVerts do
+                                  if u <> v && Vector3.Dot(bn, asset.Surface.Normals[u]) < -0.4f then
+                                      let d = Vector3.Distance(bp, asset.Surface.Positions[u])
+
+                                      if d < bestD then
+                                          bestD <- d
+                                          best <- u
+
+                              if best >= 0 then
+                                  let gap = Vector3.Dot(worn[v] - worn[best], bn)
+                                  if gap < 0.0002f then Some(v, best, gap) else None
+                              else
+                                  None
+                          else
+                              None)
+
+                  Expect.isEmpty
+                      invertedPairs
+                      $"{label}: solidified shorts inner lining stayed behind outer shell ({invertedPairs.Length} inverted)" ]
