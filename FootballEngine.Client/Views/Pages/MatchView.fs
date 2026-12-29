@@ -2744,11 +2744,22 @@ module MatchView =
         hstack [ widthFill; gap 12f ] [ turningPointCard; edgeCard; impactCard ]
 
     let private postmatch (state: State) (gs: GameState) (matchId: MatchId) (dispatch: Msg -> unit) : Element =
-        let pending =
+        let requestedPending =
             state.Match.PendingResult
             |> Option.filter (fun result -> result.MatchId = matchId)
 
-        let fixture = findFixture gs matchId
+        let requestedFixture = findFixture gs matchId
+
+        // If opened for an unplayed/missing fixture id (e.g. a stale link), fall back to the user's actual last result.
+        let matchId, pending, fixture =
+            match requestedPending, requestedFixture with
+            | Some _, _ -> matchId, requestedPending, requestedFixture
+            | None, Some f when f.Played -> matchId, None, Some f
+            | _ ->
+                match CareerFlow.lastResult gs with
+                | Some(lastId, lastFixture) -> lastId, None, Some lastFixture
+                | None -> matchId, None, requestedFixture
+
         let hasRecording = Map.containsKey matchId state.WorldClock.MatchExecutions
 
         let result =

@@ -441,17 +441,17 @@ module TransfersView =
         let header =
             vstack
                 [ widthFill
-                  gap 14f
-                  padding 20f
-                  paddingBottom 16f
+                  gap 10f
+                  padding 14f
+                  paddingBottom 12f
                   background (fill Palette.bgCard)
                   borderBottom (stroke Palette.border) ]
                 [ hstack
-                      [ widthFill; gap 14f; align Align.Center ]
-                      [ Ui.portrait gs p 84f
+                      [ widthFill; gap 12f; align Align.Center ]
+                      [ Ui.portrait gs p 60f
                         vstack
                             [ flex 1f; gap 4f ]
-                            [ Ui.playerLink p.Name p.Id (Palette.display 16f Palette.textMain) dispatch []
+                            [ Ui.playerLink p.Name p.Id (Palette.display 15f Palette.textMain) dispatch []
                               hstack
                                   [ gap 8f; align Align.Center ]
                                   [ Badge.color posColor ((string p.Position).ToUpperInvariant()) []
@@ -461,7 +461,7 @@ module TransfersView =
                                     | None -> label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ] ] ]
                   autoGrid
                       140f
-                      [ widthFill; gap 12f ]
+                      [ widthFill; gap 10f ]
                       [ for title, value, tone in
                             [ tr TranslationKey.PlayerLevel, PlayerEye.range sight.Skill, Tone.Accent
                               tr TranslationKey.ColumnPotential, PlayerEye.potential sight, Tone.Neutral
@@ -470,7 +470,7 @@ module TransfersView =
                             Stat.view
                                 { Stat.spec title value with
                                     Tone = tone
-                                    ValueSize = Some 17f }
+                                    ValueSize = Some 16f }
                                 [] ]
                   Ui.body 11.5f Palette.textMuted (PlayerEye.source sight) [ textWrap true; widthFill ] ]
 
@@ -546,9 +546,9 @@ module TransfersView =
 
         let body =
             ScrollContainer.create
-                [ widthFill; flex 1f ]
+                [ widthFill; flex 1f; minHeight 0f ]
                 [ vstack
-                      [ widthFill; gap 0f; padding 20f ]
+                      [ widthFill; gap 0f; padding 20f; paddingBottom 28f ]
                       [ primaryStats
                         statGroup (tr TranslationKey.AttrGroupPhysical) (PlayerEye.physical sight) Palette.accent
                         statGroup (tr TranslationKey.AttrGroupMental) (PlayerEye.mental sight) Palette.warning ] ]
@@ -556,13 +556,14 @@ module TransfersView =
         let footer =
             vstack
                 [ widthFill
+                  shrink 0f
                   padding 16f
                   paddingTop 10f
                   background (fill Palette.bgCard)
                   borderTop (stroke Palette.border) ]
                 [ actions ]
 
-        vstack [ widthFill; heightFill ] [ header; body; footer ]
+        vstack [ widthFill; heightFill; minHeight 0f; overflow Overflow.Hidden ] [ header; body; footer ]
 
     let private pager (page: int) (total: int) (dispatch: Msg -> unit) : Element =
         let totalPages = max 1 ((total + pageSize - 1) / pageSize)

@@ -10,6 +10,7 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open FootballEngine.World.Supervisors
 open Fenix.Icons
 
 module SquadView =
@@ -88,16 +89,29 @@ module SquadView =
 
         Ui.progressBar fraction 1f color ([ height 6f ] @ widthProp)
 
-    let private statusBadges (player: Player) : Element list =
+    let private statusBadges (currentDate: DateTime) (player: Player) : Element list =
         match player.Status with
-        | Injured(severity, _) ->
+        | Injured(severity, until) ->
             let color =
                 match severity with
                 | Minor
                 | Moderate -> Palette.warning
                 | _ -> Palette.danger
 
-            [ Badge.color color ((tr TranslationKey.StatusInjured).ToUpperInvariant()) [] ]
+            let days = max 1 (int (ceil (until.Date - currentDate.Date).TotalDays))
+
+            let span =
+                if days >= 14 then
+                    let weeks = max 2 (days / 7)
+
+                    if Localization.active () = Locale.Es then
+                        $"{weeks} sem"
+                    else
+                        $"{weeks}w"
+                else
+                    $"{days}d"
+
+            [ Badge.color color $"{(tr TranslationKey.StatusInjured).ToUpperInvariant()} · {span}" [] ]
         | Suspended days ->
             [ Badge.create
                   Tone.Warning
@@ -161,7 +175,7 @@ module SquadView =
                   [ gap 10f; align Align.Center ]
                   (Ui.portrait gs player 38f
                    :: label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
-                   :: statusBadges player)
+                   :: statusBadges currentDate player)
               cell (string (Player.age currentDate player)) Palette.textSub
               cell $"{player.Mood.Morale}%%" (moraleColor player.Mood.Morale)
               hstack
@@ -181,7 +195,7 @@ module SquadView =
                    |> Option.defaultValue "—")
                   expiryColor
               cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—") Palette.textSub
-              cell (Formatters.money (Player.playerValue player.CurrentSkill)) Palette.textSub
+              cell (Formatters.money (PlayerSight.worth (PlayerEye.reader gs player))) Palette.textSub
               Label.title (string player.CurrentSkill) [ fontSize 21f; foreground Palette.textMain ] ]
 
     let private lineHeader (line: TranslationKey) : Element =
@@ -443,20 +457,33 @@ module SquadView =
         match state.Mode with
         | InGame(gs, _) ->
             let squad = GameState.getSquad gs.UserClubId gs
+
+            let contracted, academy =
+                squad |> List.partition (fun p -> (Player.contractOf p).IsSome)
+
             let sort = state.Squad.SortBy
 
-            let totalValue = squad |> List.sumBy (fun p -> Player.playerValue p.CurrentSkill)
+            let totalValue =
+                contracted |> List.sumBy (fun p -> PlayerSight.worth (PlayerEye.reader gs p))
 
             let totalWages =
-                squad
+                contracted
                 |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
 
             let summary =
-                Localization.resolve
-                    TranslationKey.SquadSummary
-                    [ "count", string squad.Length
-                      "value", $"€{int (totalValue / 1_000_000m<eur>)}M"
-                      "wages", $"€{totalWages / 1_000_000m:N1}M" ]
+                let baseText =
+                    Localization.resolve
+                        TranslationKey.SquadSummary
+                        [ "count", string contracted.Length
+                          "value", $"€{int (totalValue / 1_000_000m<eur>)}M"
+                          "wages", $"€{totalWages / 1_000_000m:N1}M" ]
+
+                if academy.IsEmpty then
+                    baseText
+                elif Localization.active () = Locale.Es then
+                    $"{baseText} · +{academy.Length} juveniles"
+                else
+                    $"{baseText} · +{academy.Length} academy"
 
             let groups = groupedPlayers squad gs.CurrentDate sort
             let clubKit = ClubIdentity.kitOf gs gs.UserClubId

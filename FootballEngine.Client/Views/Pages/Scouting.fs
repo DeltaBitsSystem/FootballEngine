@@ -200,7 +200,7 @@ module ScoutingView =
               Card.create
                   [ widthFill; overflow Overflow.Hidden ]
                   [ ScrollContainer.create
-                        [ widthFill; height 380f ]
+                        [ widthFill; height 260f ]
                         [ vstack
                               [ widthFill ]
                               [ for sight in candidates transfer gs ->

@@ -50,6 +50,89 @@ module Home =
         else
             Button.secondary labelText [ disabledBecause (tr TranslationKey.DisabledTitle) ]
 
+    let private esText (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
+    let private competitionOfFixture (gs: GameState) (fixtureId: MatchId) =
+        gs.Competitions.Values
+        |> Seq.tryFind (fun comp -> comp.Fixtures.ContainsKey fixtureId)
+
+    /// Dynamic matchday stakes badges (rivalry/derby, title clash, six-pointer, knockout, continental night).
+    let private matchStakesBadges (gs: GameState) (fixtureId: MatchId) (fixture: MatchFixture) : Element list =
+        let rival = rivalOf gs fixture
+        let rivalry = WorldEngineConfig.defaults.Rivalry
+        let heat = GameState.rivalryHeat gs.UserClubId rival gs
+
+        [ if heat >= rivalry.ClasicoHeat then
+              yield Badge.color Palette.danger (esText "CLÁSICO" "DERBY") []
+          elif heat >= rivalry.ClasicoHeat * 0.5 then
+              yield Badge.color Palette.warning (esText "RIVALIDAD CALIENTE" "FIERCE RIVALRY") []
+          match competitionOfFixture gs fixtureId with
+          | Some comp ->
+              match comp.Type with
+              | InternationalCup _ ->
+                  yield Badge.color Palette.accent (esText "NOCHE CONTINENTAL" "CONTINENTAL NIGHT") []
+              | NationalCup _
+              | NationsCup _ ->
+                  match fixture.Round with
+                  | Some Final -> yield Badge.color Palette.accent (esText "FINAL" "FINAL") []
+                  | Some(KnockoutRound _) ->
+                      yield Badge.color Palette.accentAlt (esText "ELIMINACIÓN DIRECTA" "KNOCKOUT TIE") []
+                  | _ -> ()
+              | NationalLeague(_, rules) ->
+                  let ranked =
+                      Competition.rankedStandings comp
+                      |> List.mapi (fun idx (cid, _) -> cid, idx + 1)
+                      |> Map.ofList
+
+                  match Map.tryFind gs.UserClubId ranked, Map.tryFind rival ranked with
+                  | Some myRank, Some rivalRank ->
+                      let total = comp.ClubIds.Length
+
+                      let relegationSlots =
+                          rules.Relegation
+                          |> List.sumBy (function
+                              | AutomaticRelegation n
+                              | PlayoffRelegation n -> n)
+
+                      if myRank <= 4 && rivalRank <= 4 then
+                          yield Badge.color Palette.accent (esText "DUELO POR LA PUNTA" "TITLE CLASH") []
+                      elif
+                          relegationSlots > 0
+                          && myRank > total - relegationSlots - 3
+                          && rivalRank > total - relegationSlots - 3
+                      then
+                          yield Badge.color Palette.danger (esText "DUELO POR EL DESCENSO" "SIX-POINTER") []
+                  | _ -> ()
+              | _ -> ()
+          | None -> () ]
+
+    /// Top goalscorer of `clubId` across this season's played matches, to spotlight the rival's main threat.
+    let private topScorerOf (gs: GameState) (clubId: ClubId) : (PlayerId * string * int) option =
+        let squadIds =
+            gs.Clubs
+            |> Map.tryFind clubId
+            |> Option.map (fun c -> Set.ofList c.Squad)
+            |> Option.defaultValue Set.empty
+
+        if squadIds.IsEmpty then
+            None
+        else
+            gs.Competitions.Values
+            |> Seq.filter (fun comp -> comp.Season = gs.Season)
+            |> Seq.collect (fun comp -> comp.Fixtures.Values)
+            |> Seq.filter (fun f -> f.Played && MatchFixture.involves clubId f)
+            |> Seq.collect _.Events
+            |> Seq.choose (fun ev ->
+                match ev.Data with
+                | EventData.Goal(_, Some scorer, _, _) when squadIds.Contains scorer -> Some scorer
+                | _ -> None)
+            |> Seq.countBy id
+            |> Seq.sortByDescending snd
+            |> Seq.tryHead
+            |> Option.bind (fun (pid, goals) ->
+                gs.Players |> Map.tryFind pid |> Option.map (fun p -> pid, p.Name, goals))
+
     /// The match-day hero: the next fixture as a scoreboard line, the lineup status, the actions the day allows and
     /// the rival's read of the user beside them.
     let private careerJourney (state: State) (gs: GameState) (dispatch: Msg -> unit) : Element =
@@ -57,20 +140,38 @@ module Home =
 
         let headline: Element list =
             match next with
-            | Some(_, fixture) ->
+            | Some(fixtureId, fixture) ->
                 let isToday = fixture.ScheduledDate.Date = gs.CurrentDate.Date
                 let isHome = fixture.HomeClubId = gs.UserClubId
+                let rival = rivalOf gs fixture
+                let stakes = matchStakesBadges gs fixtureId fixture
+                let compName = competitionOfFixture gs fixtureId |> Option.map _.Name
 
-                [ if isToday then
-                      Badge.create Tone.Accent ((tr TranslationKey.MatchdayBadge).ToUpperInvariant()) []
-                  else
-                      Badge.create
-                          Tone.Neutral
-                          ((Localization.resolve
-                              TranslationKey.NextMatchBadge
-                              [ "date", longDate fixture.ScheduledDate ])
-                              .ToUpperInvariant())
-                          []
+                let myForm =
+                    gs.Clubs
+                    |> Map.tryFind gs.UserClubId
+                    |> Option.map (fun c -> c.RecentResults |> List.truncate 5)
+                    |> Option.defaultValue []
+
+                let rivalForm =
+                    gs.Clubs
+                    |> Map.tryFind rival
+                    |> Option.map (fun c -> c.RecentResults |> List.truncate 5)
+                    |> Option.defaultValue []
+
+                [ hstack
+                      [ gap 8f; wrap Wrap; align Align.Center ]
+                      [ if isToday then
+                            Badge.create Tone.Accent ((tr TranslationKey.MatchdayBadge).ToUpperInvariant()) []
+                        else
+                            Badge.create
+                                Tone.Neutral
+                                ((Localization.resolve
+                                    TranslationKey.NextMatchBadge
+                                    [ "date", longDate fixture.ScheduledDate ])
+                                    .ToUpperInvariant())
+                                []
+                        yield! stakes ]
                   // One club under the other: side by side, two long names never fit beside the rival coach.
                   vstack [ gap 10f; widthFill ] [ teamLine gs fixture.HomeClubId; teamLine gs fixture.AwayClubId ]
                   Ui.body
@@ -82,8 +183,50 @@ module Home =
                                TranslationKey.VenueHome
                            else
                                TranslationKey.VenueAway
-                       ))
-                      [] ]
+                       )
+                       + (compName |> Option.map (fun n -> $" · {n}") |> Option.defaultValue ""))
+                      []
+                  if not myForm.IsEmpty || not rivalForm.IsEmpty then
+                      hstack
+                          [ gap 16f; wrap Wrap; align Align.Center ]
+                          [ if not myForm.IsEmpty then
+                                yield
+                                    hstack
+                                        [ gap 5f; align Align.Center ]
+                                        [ yield
+                                              Ui.label
+                                                  (Palette.bodyBold 11f Palette.textMuted)
+                                                  (esText "TU RACHA" "YOUR FORM")
+                                                  []
+                                          for outcome in myForm do
+                                              yield Ui.resultChip outcome 20f ]
+                            if not rivalForm.IsEmpty then
+                                yield
+                                    hstack
+                                        [ gap 5f; align Align.Center ]
+                                        [ yield
+                                              Ui.label
+                                                  (Palette.bodyBold 11f Palette.textMuted)
+                                                  (esText "RIVAL" "RIVAL")
+                                                  []
+                                          for outcome in rivalForm do
+                                              yield Ui.resultChip outcome 20f ]
+                            match topScorerOf gs rival with
+                            | Some(pid, name, goals) when goals >= 2 ->
+                                yield
+                                    hstack
+                                        [ gap 6f; align Align.Center ]
+                                        [ Ui.label
+                                              (Palette.bodyBold 11f Palette.warning)
+                                              (esText "PELIGRO:" "THREAT:")
+                                              []
+                                          Ui.playerLink
+                                              $"{name} ({goals}G)"
+                                              pid
+                                              (Palette.bodyBold 12f Palette.textMain)
+                                              dispatch
+                                              [] ]
+                            | _ -> () ] ]
             | None -> [ Ui.body 18f Palette.textMain (tr TranslationKey.NoScheduledFixture) [] ]
 
         let lineup = LineupStatus.lines gs

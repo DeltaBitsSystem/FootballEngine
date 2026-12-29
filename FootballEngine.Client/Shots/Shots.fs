@@ -475,7 +475,9 @@ module Shots =
                     "Demo Manager"
                     opts.SecondaryCountries
             with
-            | Ok gameState -> gameState
+            | Ok gameState ->
+                ManagerCommands.startCareer gameState.UserClubId None gameState
+                |> Result.defaultValue gameState
             | Error error ->
                 let details =
                     error.Diagnostics

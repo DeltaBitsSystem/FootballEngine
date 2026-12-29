@@ -59,18 +59,32 @@ module BoardView =
                     hstack [ alignSelf Align.Center ] [ Badge.color color ((tr verdict).ToUpperInvariant()) [] ] ]
               Ui.progressBar (float32 value) 100f color [ widthFill; height 8f ] ]
 
-    /// Pressure news about the user's club, newest first.
+    /// Pressure news about the user's club, newest first. Only the latest fan-mood and board-unrest updates are kept
+    /// so contradictory or superseded pressure cards never appear side by side.
     let pressureNews (gs: GameState) : NewsItem list =
+        let mutable seenFansMood = false
+        let mutable seenBoardUnrest = false
+
         gs.News
         |> List.filter (fun item ->
             item.Scope = NewsScope.UserClub
             && match item.Kind with
-               | NewsKind.BoardUnrest(club, _)
                | NewsKind.FinancialCrisis club
                | NewsKind.Administration club
                | NewsKind.Takeover club
-               | NewsKind.FansMood(club, _)
                | NewsKind.ManagerSacked(club, _, _) -> club = gs.UserClubId
+               | NewsKind.BoardUnrest(club, _) when club = gs.UserClubId ->
+                   if seenBoardUnrest then
+                       false
+                   else
+                       seenBoardUnrest <- true
+                       true
+               | NewsKind.FansMood(club, _) when club = gs.UserClubId ->
+                   if seenFansMood then
+                       false
+                   else
+                       seenFansMood <- true
+                       true
                | _ -> false)
         |> List.truncate 5
 

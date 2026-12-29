@@ -8,6 +8,7 @@ open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
+open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
@@ -437,6 +438,154 @@ module EntityProfiles =
                 |> List.map snd
                 |> List.sortByDescending (fun s -> s.Points, s.GoalsFor - s.GoalsAgainst, s.GoalsFor)
 
+            // Last-5 league form per club, newest rightmost.
+            let formByClub: Map<ClubId, MatchOutcomeTag list> =
+                comp.Fixtures.Values
+                |> Seq.filter _.Played
+                |> Seq.sortBy (fun f -> f.ScheduledDate, f.Id)
+                |> Seq.collect (fun f ->
+                    let h = f.HomeScore |> Option.defaultValue 0
+                    let a = f.AwayScore |> Option.defaultValue 0
+
+                    let hOut, aOut =
+                        if h > a then MatchOutcomeTag.Won, MatchOutcomeTag.Lost
+                        elif a > h then MatchOutcomeTag.Lost, MatchOutcomeTag.Won
+                        else MatchOutcomeTag.Drawn, MatchOutcomeTag.Drawn
+
+                    [ f.HomeClubId, hOut; f.AwayClubId, aOut ])
+                |> Seq.groupBy fst
+                |> Seq.map (fun (cid, items) ->
+                    let list = items |> Seq.map snd |> List.ofSeq
+
+                    let last5 =
+                        if list.Length > 5 then
+                            list |> List.skip (list.Length - 5)
+                        else
+                            list
+
+                    cid, last5)
+                |> Map.ofSeq
+
+            // Top goalscorers & top assisters across played matches of this competition.
+            let scorers, assisters =
+                let goalEvents =
+                    comp.Fixtures.Values
+                    |> Seq.filter _.Played
+                    |> Seq.collect _.Events
+                    |> Seq.choose (fun ev ->
+                        match ev.Data with
+                        | EventData.Goal(_, scorer, assist, _) -> Some(scorer, assist)
+                        | _ -> None)
+                    |> List.ofSeq
+
+                let rank picks =
+                    picks
+                    |> List.choose id
+                    |> List.countBy id
+                    |> List.sortByDescending snd
+                    |> List.truncate 6
+
+                rank (goalEvents |> List.map fst), rank (goalEvents |> List.map snd)
+
+            // Qualification, promotion, playoff & relegation zone colour for row `pos` (1-based).
+            let zoneColor, zoneLegend =
+                match comp.Type with
+                | NationalLeague(LeagueLevel level, rules) ->
+                    let total = max 1 standings.Length
+
+                    let autoPromo =
+                        rules.Promotion
+                        |> List.sumBy (function
+                            | AutomaticPromotion n -> n
+                            | _ -> 0)
+
+                    let playoffPromo =
+                        rules.Promotion
+                        |> List.sumBy (function
+                            | PlayoffPromotion n -> n
+                            | _ -> 0)
+
+                    let autoRel =
+                        rules.Relegation
+                        |> List.sumBy (function
+                            | AutomaticRelegation n -> n
+                            | _ -> 0)
+
+                    let playoffRel =
+                        rules.Relegation
+                        |> List.sumBy (function
+                            | PlayoffRelegation n -> n
+                            | _ -> 0)
+
+                    let continentalSpots = if level = 0 && total >= 8 then min 4 (total / 4) else 0
+
+                    let colorFor (pos: int) =
+                        if level = 0 && pos = 1 then
+                            Some Palette.accent
+                        elif level = 0 && pos <= continentalSpots then
+                            Some Palette.success
+                        elif level > 0 && pos <= autoPromo then
+                            Some Palette.success
+                        elif level > 0 && pos <= autoPromo + playoffPromo then
+                            Some Palette.accentAlt
+                        elif autoRel > 0 && pos > total - autoRel then
+                            Some Palette.danger
+                        elif playoffRel > 0 && pos > total - autoRel - playoffRel then
+                            Some Palette.warning
+                        else
+                            None
+
+                    let legend =
+                        [ if level = 0 then
+                              yield Palette.accent, tr "Campeón" "Title"
+                          if level = 0 && continentalSpots > 1 then
+                              yield Palette.success, tr "Copas continentales" "Continental"
+                          if autoPromo > 0 then
+                              yield Palette.success, tr "Ascenso directo" "Promotion"
+                          if playoffPromo > 0 then
+                              yield Palette.accentAlt, tr "Reducido / Playoff" "Playoff"
+                          if playoffRel > 0 then
+                              yield Palette.warning, tr "Promoción descenso" "Rel. Playoff"
+                          if autoRel > 0 then
+                              yield Palette.danger, tr "Descenso" "Relegation" ]
+
+                    colorFor, legend
+                | _ -> (fun _ -> None), []
+
+            let leadersCard (title: string) (unitLabel: string) (accent: Color) (rows: (PlayerId * int) list) =
+                Card.create
+                    [ flex 1f; minWidth 280f; padding 16f; gap 6f ]
+                    [ Label.overline title [ foreground accent ]
+                      for idx, (pid, count) in rows |> List.indexed do
+                          let name =
+                              gs.Players
+                              |> Map.tryFind pid
+                              |> Option.map _.Name
+                              |> Option.defaultWith (fun () -> GameState.playerName gs pid |> Option.defaultValue "—")
+
+                          let clubOpt = gs.Players |> Map.tryFind pid |> Option.bind Player.clubOf
+
+                          hstack
+                              [ widthFill
+                                paddingVertical 5f
+                                gap 8f
+                                align Align.Center
+                                borderBottom (stroke Palette.border) ]
+                              [ Ui.label (Palette.bodyBold 11.5f Palette.textMuted) $"{idx + 1}." [ width 22f ]
+                                vstack
+                                    [ flex 1f; gap 1f ]
+                                    [ Ui.playerLink name pid (Palette.bodyBold 12.5f Palette.textMain) dispatch []
+                                      match clubOpt with
+                                      | Some cid ->
+                                          Ui.clubLink
+                                              (Formatters.clubName gs cid)
+                                              cid
+                                              (Palette.body 11f Palette.textMuted)
+                                              dispatch
+                                              []
+                                      | None -> () ]
+                                Badge.color accent $"{count} {unitLabel}" [] ] ]
+
             let recentFixtures =
                 comp.Fixtures
                 |> Map.toList
@@ -462,11 +611,24 @@ module EntityProfiles =
                   if not standings.IsEmpty then
                       Card.create
                           [ widthFill; padding 16f; gap 6f ]
-                          [ Label.overline (tr "Tabla de Posiciones" "Standings") [ foreground Palette.accent ]
+                          [ hstack
+                                [ widthFill; gap 12f; align Align.Center; wrap Wrap ]
+                                [ Label.overline
+                                      (tr "Tabla de Posiciones" "Standings")
+                                      [ foreground Palette.accent; flex 1f ]
+                                  for col, text in zoneLegend do
+                                      hstack
+                                          [ gap 5f; align Align.Center ]
+                                          [ vstack [ width 10f; height 10f; cornerRadius 2f; background (fill col) ] []
+                                            Ui.label (Palette.body 11f Palette.textMuted) text [] ] ]
                             hstack
                                 [ widthFill; paddingVertical 6f; gap 8f; borderBottom (stroke Palette.border) ]
-                                [ Ui.label (Palette.bodyBold 10f Palette.textMuted) "#" [ width 28f ]
+                                [ Ui.label (Palette.bodyBold 10f Palette.textMuted) "#" [ width 34f ]
                                   Ui.label (Palette.bodyBold 10f Palette.textMuted) (tr "CLUB" "CLUB") [ flex 1f ]
+                                  Ui.label
+                                      (Palette.bodyBold 10f Palette.textMuted)
+                                      (tr "RACHA" "FORM")
+                                      [ width 116f; textAlign TextAlign.Center ]
                                   Ui.label
                                       (Palette.bodyBold 10f Palette.textMuted)
                                       (tr "PJ" "P")
@@ -494,6 +656,8 @@ module EntityProfiles =
                             for idx, row in standings |> List.indexed do
                                 let isUser = row.ClubId = gs.UserClubId
                                 let gd = row.GoalsFor - row.GoalsAgainst
+                                let zone = zoneColor (idx + 1)
+                                let form = formByClub |> Map.tryFind row.ClubId |> Option.defaultValue []
 
                                 hstack
                                     [ widthFill
@@ -503,19 +667,33 @@ module EntityProfiles =
                                       background (
                                           fill (
                                               if isUser then
-                                                  Palette.accent.WithOpacity 0.10f
+                                                  Palette.accent.WithOpacity 0.12f
                                               else
                                                   Color.Transparent
                                           )
                                       )
                                       borderBottom (stroke Palette.border) ]
-                                    [ Ui.label (Palette.bodyBold 12f Palette.textMuted) (string (idx + 1)) [ width 28f ]
+                                    [ hstack
+                                          [ width 34f; gap 6f; align Align.Center ]
+                                          [ vstack
+                                                [ width 3f
+                                                  height 18f
+                                                  cornerRadius 2f
+                                                  background (fill (zone |> Option.defaultValue Color.Transparent)) ]
+                                                []
+                                            Ui.label
+                                                (Palette.bodyBold 12f (zone |> Option.defaultValue Palette.textMuted))
+                                                (string (idx + 1))
+                                                [] ]
                                       Ui.clubLink
                                           (Formatters.clubName gs row.ClubId)
                                           row.ClubId
                                           (Palette.bodyBold 12.5f (if isUser then Palette.accent else Palette.textMain))
                                           dispatch
                                           [ flex 1f ]
+                                      hstack
+                                          [ width 116f; gap 4f; align Align.Center; justify Justify.Center ]
+                                          [ for outcome in form -> Ui.resultChip outcome 18f ]
                                       Ui.label
                                           (Palette.body 12f Palette.textSub)
                                           (string row.Played)
@@ -540,6 +718,23 @@ module EntityProfiles =
                                           (Palette.bodyBold 12.5f Palette.textMain)
                                           (string row.Points)
                                           [ width 36f; textAlign TextAlign.Right ] ] ]
+                  if not scorers.IsEmpty || not assisters.IsEmpty then
+                      hstack
+                          [ widthFill; gap Ui.gutter; wrap Wrap ]
+                          [ if not scorers.IsEmpty then
+                                yield
+                                    leadersCard
+                                        (tr "Tabla de Goleadores" "Top Scorers")
+                                        (tr "G" "G")
+                                        Palette.accent
+                                        scorers
+                            if not assisters.IsEmpty then
+                                yield
+                                    leadersCard
+                                        (tr "Máximos Asistidores" "Top Assisters")
+                                        (tr "A" "A")
+                                        Palette.accentAlt
+                                        assisters ]
                   if not comp.KnockoutTies.IsEmpty then
                       Card.create
                           [ widthFill; padding 16f; gap 6f ]
@@ -894,6 +1089,34 @@ module EntityProfiles =
                     Palette.success
                     (PlayerEye.mental sight)
 
+            let exp =
+                gs.PlayerExperiences
+                |> Map.tryFind p.Id
+                |> Option.defaultValue PlayerExperience.empty
+
+            let seasonGoals, seasonAssists =
+                let events =
+                    gs.Competitions.Values
+                    |> Seq.filter (fun c -> c.Season = gs.Season)
+                    |> Seq.collect (fun c -> c.Fixtures.Values)
+                    |> Seq.filter _.Played
+                    |> Seq.collect _.Events
+
+                let mutable g = 0
+                let mutable a = 0
+
+                for ev in events do
+                    match ev.Data with
+                    | EventData.Goal(_, scorer, assist, _) ->
+                        if scorer = Some p.Id then
+                            g <- g + 1
+
+                        if assist = Some p.Id then
+                            a <- a + 1
+                    | _ -> ()
+
+                g, a
+
             Ui.scrollPage
                 [ breadcrumb crumbs p.Name dispatch
                   hstack
@@ -927,7 +1150,7 @@ module EntityProfiles =
                                         Ui.clubLink c.Name c.Id (Palette.bodyBold 12f Palette.textMain) dispatch []
                                     | None -> () ] ] ]
                   Ui.cards
-                      170f
+                      160f
                       [ Stat.tile
                             { Stat.spec
                                   (Localization.resolve TranslationKey.TransferColCaPa [])
@@ -950,6 +1173,16 @@ module EntityProfiles =
                                   (Localization.resolve TranslationKey.PlayerMatchFitness [])
                                   $"{p.Fitness.MatchFitness}%%" with
                                 Tone = Tone.Warning
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Temporada" "Season") $"{seasonGoals}G · {seasonAssists}A" with
+                                Tone = Tone.Info
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Carrera" "Career") $"{exp.TotalMatchesPlayed} PJ · {exp.GoalsScored}G" with
+                                Tone = Tone.Neutral
                                 ValueSize = Some 20f }
                             [] ]
                   if sight.Source <> SightSource.OwnSquad then
