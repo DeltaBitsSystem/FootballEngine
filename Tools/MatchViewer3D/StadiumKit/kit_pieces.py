@@ -552,7 +552,8 @@ def goal_net(lod=0):
     for s in (-1, 1):
         def side_sag(u, v, s=s):
             rail_fillet_y = 0.068 * (1.0 - v) ** 3 * (u ** 10)
-            corner_soft_x = -(0.025 * (v ** 3) * (u ** 5) + 0.042 * (1.0 - v) ** 3 * (u ** 10)) * s
+            # Depth exponent u**3 matches roof_sag(0|1, v) = v**3 along the top-side seam to machine precision.
+            corner_soft_x = -(0.025 * (v ** 3) * (u ** 3) + 0.042 * (1.0 - v) ** 3 * (u ** 10)) * s
             return Vector((s * (0.06 * bell(u) * bell(v ** 0.8) + ripple(u, v, 2.2 + s)) + corner_soft_x,
                            GOAL_CORNER_BOW * bell(v) * u ** 3 + rail_fillet_y, -GOAL_EDGE_SAG * bell(u) * v ** 2))
 

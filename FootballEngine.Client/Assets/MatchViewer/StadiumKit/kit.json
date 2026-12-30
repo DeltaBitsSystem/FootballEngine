@@ -865,12 +865,12 @@
    "screens": [],
    "emitters": [],
    "boundsMin": [
-    -3.7848,
+    -3.7844,
     -2.1313,
     0.045
    ],
    "boundsMax": [
-    3.7862,
+    3.786,
     -0.065,
     2.47
    ],
@@ -1493,7 +1493,7 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "f0eace368b26def22829c5d6daefb06640b0cc0e894750fe17aec8ea48404d51",
+  "stadium-kit.glb": "79b0154cea8d6dfe46448ec12076e154776ce351ccbc91e67adbe9e3f717a644",
   "Textures/concrete_albedo.png": "6d7c92f78e528374a022c21d1f45852d7bad4c63341097da640bfa5401998824",
   "Textures/concrete_normal.png": "2bab721c50e0f2f790605da4c1d7435cc3b9def6a28d91dab4790b7dd47b44d7",
   "Textures/concrete_orm.png": "4f0bc1f6b76e8563f7f1335d508a8dcbaf6e6822f0b10b6f44f18459999c18cd",
