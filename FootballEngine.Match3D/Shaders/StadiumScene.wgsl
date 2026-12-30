@@ -774,11 +774,22 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         shadingNormal = relieved(normal, relief, dpdxWorld, dpdyWorld, duvdx, duvdy);
         if input.params.w > 0.5 {
             // The net texture is a coverage mask in red; mips average it, so distant mesh fades instead of aliasing.
-            alpha = albedo.r;
-            base = tint * 0.9;
-            // A cord is round, not a sheet: some of it faces the sun whichever way its panel hangs, and white nylon
-            // passes part of that light on. Lit as a sheet, every panel turned from the sun went grey.
-            shadingNormal = normalize(shadingNormal + camera.sunAndEnvironment.xyz * NET_CORD_ROUND);
+            let eyeDistNet = length(toEye);
+            // Beyond ~24 m soften net alpha contrast into a translucent broadcast haze (ART_DIRECTION: reads as a mass > 20 m).
+            let broadcastSoft = mix(1.0, 0.54, smoothstep(22.0, 56.0, eyeDistNet));
+            alpha = albedo.r * broadcastSoft;
+            // Emphasize close-up 3-ply twisted braid & 14.5 mm knot-dome relief so strands never read as flat white lines.
+            let closeNet = 1.0 - smoothstep(4.5, 14.0, eyeDistNet);
+            let braidDetail = normalize(vec3<f32>(relief.xy * mix(1.0, 1.85, closeNet), max(relief.z, 0.15)));
+            shadingNormal = relieved(normal, braidDetail, dpdxWorld, dpdyWorld, duvdx, duvdy);
+            let knotAo = mix(orm.r, pow(clamp(orm.r, 0.05, 1.0), 1.85), closeNet);
+            base = tint * mix(0.92, 0.72 + 0.28 * knotAo, closeNet);
+            // Strong cylindrical strand modeling up close (low sun-flattening), blending to bright haze at broadcast range.
+            shadingNormal = normalize(shadingNormal + camera.sunAndEnvironment.xyz * mix(NET_CORD_ROUND, 0.18, closeNet));
+            let viewDirNet = normalize(toEye);
+            let netRim = pow(1.0 - max(dot(shadingNormal, viewDirNet), 0.0), 2.2);
+            let netSun = sunlightVisibility(input.world, normal);
+            emitted += base * netRim * (camera.sunRadiance.rgb * netSun * 0.18 + environmentLight(shadingNormal, 4) * camera.sunAndEnvironment.w * 0.18) * broadcastSoft;
         } else {
             base = albedo.rgb * select(tint, sunFaded(tint), input.params.z > 0.5);
         }
@@ -790,10 +801,30 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
             let macroWear = materialNoise(input.world.xz * 0.13 + vec2<f32>(input.world.y * 0.17, -input.world.y * 0.11));
             let mesoWear = materialNoise(input.world.xz * 0.62 + vec2<f32>(-input.world.y * 0.45, input.world.y * 0.38));
             let weather = macroWear * 0.65 + mesoWear * 0.35;
-            base *= 0.91 + 0.15 * weather;
-            roughness = clamp(roughness + (0.5 - weather) * 0.14, 0.08, 0.98);
+            // Keep powder-coated architectural steel (layer 1: goalposts, dugout frames, LED cabinets) clean and
+            // refined without cloudy dark blotches; subtle stamped louver/rib shading on dark cabinets up close.
+            let isPaintedSteel = layer == 1;
+            let isSeatPlastic = layer == 3;
+            let wearAmp = select(0.15, 0.055, isPaintedSteel);
+            let wearBase = select(0.91, 0.97, isPaintedSteel);
+            base *= wearBase + wearAmp * weather;
+            roughness = clamp(roughness + (0.5 - weather) * select(0.14, 0.07, isPaintedSteel), 0.08, 0.98);
+            if isSeatPlastic {
+                // Molded dugout/stadium upholstery & polymer sheen so bolsters separate cleanly from dark steel beams.
+                roughness = clamp(roughness * 0.86, 0.28, 0.48);
+                base *= 1.08;
+            } else if isPaintedSteel && base.r < 0.14 && input.world.y < 1.25 {
+                // Subtle stamped ventilation ribs & fastener micro-relief on dark charcoal LED cabinet backs up close.
+                let foot = max(length(dpdxWorld), length(dpdyWorld));
+                let panelFade = 1.0 - smoothstep(0.002, 0.007, foot);
+                let louver = sin(input.world.y * 140.0) * smoothstep(0.28, 0.32, input.world.y) * (1.0 - smoothstep(0.56, 0.60, input.world.y));
+                let ribX = sin((input.world.x + input.world.z) * 18.0);
+                let cabRelief = normalize(vec3<f32>(ribX * 0.05 * panelFade, louver * 0.14 * panelFade, 1.0));
+                shadingNormal = relieved(shadingNormal, cabRelief, dpdxWorld, dpdyWorld, duvdx, duvdy);
+                roughness = clamp(roughness - 0.05 * abs(louver) * panelFade, 0.22, 0.65);
+            }
             // Subtle splash and dust darkening right where walls and barriers meet the pitch apron.
-            let baseGrime = mix(0.86, 1.0, smoothstep(0.0, 1.1, input.world.y));
+            let baseGrime = mix(select(0.86, 0.94, isPaintedSteel), 1.0, smoothstep(0.0, select(1.1, 0.45, isPaintedSteel), input.world.y));
             ao *= baseGrime;
         }
     } else if input.surface == CROWD_SURFACE {
@@ -891,17 +922,21 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
                     ao *= mix(0.72, 1.0, smoothstep(0.0, 0.018, input.world.y));
                 }
             }
-            // Translucent dugout polycarbonate & glass: crisp Fresnel sky/stadium reflection so panels read as physical acrylic.
+            // Translucent dugout polycarbonate & glass: crisp mip-0 Fresnel sky/stadium reflection + sun highlight
+            // divided by alpha (since straight-alpha blending multiplies srcColor by alpha) so clear glazing visibly
+            // reflects the sky dome and curves even inside stadium shade.
             if alpha < 0.92 {
                 let viewDir = normalize(toEye);
                 let nvGlass = max(dot(normal, viewDir), 0.0);
-                let fresnel = 0.04 + 0.96 * pow(1.0 - nvGlass, 4.0);
+                let fresnel = 0.14 + 0.86 * pow(1.0 - nvGlass, 2.8);
                 let refl = reflect(-viewDir, normal);
-                let skyRefl = environmentLight(refl, 1) * camera.sunAndEnvironment.w;
+                let skyRefl = environmentLight(refl, 0) * camera.sunAndEnvironment.w;
                 let sunHalf = normalize(camera.sunAndEnvironment.xyz + viewDir);
-                let sunSpec = pow(max(dot(normal, sunHalf), 0.0), 96.0) * camera.sunRadiance.rgb * sunlightVisibility(input.world, normal) * 0.45;
-                emitted += fresnel * (skyRefl * 0.85 + sunSpec);
-                alpha = clamp(alpha + fresnel * 0.38, 0.0, 0.92);
+                let sunSpec = pow(max(dot(normal, sunHalf), 0.0), 48.0) * camera.sunRadiance.rgb * sunlightVisibility(input.world, normal) * 1.10;
+                roughness = 0.06;
+                let outAlpha = clamp(alpha + fresnel * 0.42, 0.22, 0.92);
+                emitted += fresnel * (skyRefl * 1.65 + sunSpec) / max(outAlpha, 0.28);
+                alpha = outAlpha;
             }
         }
     } else if input.surface == FACADE {

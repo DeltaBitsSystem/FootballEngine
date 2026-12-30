@@ -116,14 +116,13 @@ def concrete(nt, bsdf, tile):
 
 
 def painted_steel(nt, bsdf, tile):
-    # Powder coat: flat albedo inside the art-direction range; maintenance variation lives in roughness only, and the
-    # orange peel stays below one pixel at eye level instead of reading as grain.
+    # Silky satin architectural powder coat: fine sub-pixel orange peel (no stucco noise on white goalposts).
     v = _coord(nt, tile)
-    peel = _noise(nt, v, 220.0, 2, 0.5)
-    wear = _noise(nt, v, 2.5, 6, 0.6)
+    peel = _noise(nt, v, 340.0, 2, 0.45)
+    wear = _noise(nt, v, 2.5, 5, 0.55)
     bsdf.inputs["Base Color"].default_value = (0.78, 0.78, 0.78, 1)
-    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", wear, 0.08), 0.38), bsdf.inputs["Roughness"])
-    nt.links.new(_bump(nt, peel, 0.1, 0.004), bsdf.inputs["Normal"])
+    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", wear, 0.07), 0.34), bsdf.inputs["Roughness"])
+    nt.links.new(_bump(nt, peel, 0.035, 0.0015), bsdf.inputs["Normal"])
 
 
 def galvanized(nt, bsdf, tile):
@@ -205,48 +204,61 @@ def net_mask(nt, bsdf, tile):
 
 
 NET_CELL = 0.12  # stadium nets: 120 mm square mesh
-NET_CORD = 0.005  # 5 mm braided cord, the heavy match grade that reads white from the stands
-NET_KNOT = 0.0125  # knot diameter where cords cross
+NET_CORD = 0.0056  # 5.6 mm braided match-grade polypropylene cord (legible 3-ply braid at 1-4 m)
+NET_KNOT = 0.0145  # 14.5 mm diamond-tucked knot domes at intersections
 
 
 def net_mask_maps(res, tile):
     """Knotted square net as coverage, normal and AO, computed per pixel rather than baked from nodes.
 
-    A thresholded node mask gave hard-edged flat ribbons; here the cord is a round, twisted strand with an
-    anti-aliased edge (coverage in red, read by the runtime as alpha), a cylinder normal and a knot dome at each
-    crossing, so it reads as cord at eye level and its mips average to a soft haze at distance.
+    A thresholded node mask gave hard-edged flat ribbons; here each cord has subtle organic hand-knotted
+    micro-wobble (breaking rigid laser-wire straightness while staying 100% periodic across the tile),
+    strong 3-ply twisted braid helical relief, cylindrical strand normals, and diamond-tucked knot domes.
     """
     m = (np.arange(res) + 0.5) / res * tile
     x, y = np.meshgrid(m, m)
     px = tile / res
-    dx = np.abs(np.mod(x, NET_CELL) - NET_CELL / 2)
-    dy = np.abs(np.mod(y, NET_CELL) - NET_CELL / 2)
-    r = NET_CORD / 2
+    # Periodic organic hand-tensioned cord micro-wobble (±0.85 mm) seamlessly wrapping at tile boundaries.
+    wob_x = 0.00085 * np.sin(2 * np.pi * y / tile * 2.0 + 0.7 * np.sin(2 * np.pi * x / tile))
+    wob_y = 0.00085 * np.sin(2 * np.pi * x / tile * 2.0 + 0.9 * np.cos(2 * np.pi * y / tile))
+    xw = x + wob_x
+    yw = y + wob_y
+    ox = np.mod(xw, NET_CELL) - NET_CELL / 2
+    oy = np.mod(yw, NET_CELL) - NET_CELL / 2
+    dx = np.abs(ox)
+    dy = np.abs(oy)
+    # Three-ply twisted braid swells slightly along its 8.5 mm pitch for organic fibrous edges up close.
+    ply_v = np.cos(2 * np.pi * (y / 0.0085 + ox / NET_CORD * 1.6))
+    ply_h = np.cos(2 * np.pi * (x / 0.0085 + oy / NET_CORD * 1.6))
+    r_v = (NET_CORD / 2) * (1.0 + 0.08 * ply_v)
+    r_h = (NET_CORD / 2) * (1.0 + 0.08 * ply_h)
 
     def cover(d, radius):
         return np.clip((radius - d) / px + 0.5, 0.0, 1.0)
 
-    cx, cy = cover(dx, r), cover(dy, r)
-    # Three-ply twist: a helix every 9 mm along the cord shades the strand like real braid.
-    twist_v = 0.5 + 0.5 * np.cos(2 * np.pi * (y / 0.009 + dx / NET_CORD * 1.5))
-    twist_h = 0.5 + 0.5 * np.cos(2 * np.pi * (x / 0.009 + dy / NET_CORD * 1.5))
-    knot_d = np.hypot(dx, dy)
+    cx, cy = cover(dx, r_v), cover(dy, r_h)
+    # Diamond-tucked braided knot dome (slight L1/L2 blend reads as real tied polypropylene knot, not a circle dot).
+    knot_d = 0.82 * np.hypot(dx, dy) + 0.22 * (dx + dy)
     knot_r = NET_KNOT / 2
     ck = cover(knot_d, knot_r)
     coverage = np.maximum(np.maximum(cx, cy), ck)
-    nx = np.where(dx < r, np.sign(np.mod(x, NET_CELL) - NET_CELL / 2) * np.clip(dx / r, 0, 1), 0.0)
-    ny = np.where(dy < r, np.sign(np.mod(y, NET_CELL) - NET_CELL / 2) * np.clip(dy / r, 0, 1), 0.0)
-    kx = (np.mod(x, NET_CELL) - NET_CELL / 2) / knot_r
-    ky = (np.mod(y, NET_CELL) - NET_CELL / 2) / knot_r
+    # Cylindrical strand normals + helical 3-ply braid twist perturbation.
+    nx = np.where(dx < r_v, np.sign(ox) * np.clip(dx / np.maximum(r_v, 1e-5), 0, 1), 0.0)
+    ny = np.where(dy < r_h, np.sign(oy) * np.clip(dy / np.maximum(r_h, 1e-5), 0, 1), 0.0)
+    twist_nx = np.where(cx >= cy, 0.22 * np.sin(2 * np.pi * (y / 0.0085 + ox / NET_CORD * 1.6)), 0.0)
+    twist_ny = np.where(cy > cx, 0.22 * np.sin(2 * np.pi * (x / 0.0085 + oy / NET_CORD * 1.6)), 0.0)
+    kx = ox / knot_r
+    ky = oy / knot_r
     in_knot = ck > 0.5
-    nx = np.where(in_knot, np.clip(kx, -1, 1) * 0.8, np.where(cx >= cy, nx, 0.0))
-    ny = np.where(in_knot, np.clip(ky, -1, 1) * 0.8, np.where(cy > cx, ny, 0.0))
+    nx = np.where(in_knot, np.clip(kx, -1, 1) * 0.82, np.where(cx >= cy, np.clip(nx + twist_nx, -0.95, 0.95), 0.0))
+    ny = np.where(in_knot, np.clip(ky, -1, 1) * 0.82, np.where(cy > cx, np.clip(ny + twist_ny, -0.95, 0.95), 0.0))
     nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0.05, 1))
     normal = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5, np.ones_like(nx)], -1)
-    twist = np.where(cx >= cy, twist_v, twist_h)
-    ao = np.clip(0.72 + 0.28 * np.maximum(nz, 0) - 0.12 * twist * (1 - in_knot), 0, 1)
+    twist = np.where(cx >= cy, 0.5 + 0.5 * ply_v, 0.5 + 0.5 * ply_h)
+    # Pinch shadow right where each cord enters the knot collar + crisp helical groove AO along the 3-ply braid.
+    knot_pinch = np.exp(-((knot_d - knot_r * 1.15) / 0.0032) ** 2) * (1.0 - ck) * np.maximum(cx, cy)
+    ao = np.clip(0.70 + 0.30 * np.maximum(nz, 0) - 0.18 * twist * (1 - in_knot) - 0.22 * knot_pinch, 0.28, 1.0)
     albedo = np.stack([coverage, coverage, coverage, np.ones_like(coverage)], -1)
-    # Image rows run bottom-up in Blender's pixel buffer; the pattern is symmetric so no flip is needed.
     return albedo, normal, ao
 
 

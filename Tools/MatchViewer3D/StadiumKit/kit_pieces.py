@@ -177,25 +177,36 @@ def adboard(lod=0):
                                                 ((0.5, 1.1, 0.2, 0.62), "shadow_gap", 0.0),
                                                 ((0.514, 1.086, 0.214, 0.606), DARK, 0.004)):
             b.quad([(x1, y - out, z0), (x0, y - out, z0), (x0, y - out, z1), (x1, y - out, z1)], material)
-        _fitting(b, (1.015, y - 0.026, 0.355), (1.05, y - 0.004, 0.465), "galvanized", {(1, 1)})
+        _fitting(b, (1.022, y - 0.018, 0.365), (1.046, y - 0.004, 0.455), "galvanized", {(1, 1)})
+        # Compact service-door hinge knuckles along the left edge so the door reads as real hinged hardware.
+        for zh in (0.28, 0.54):
+            b.quad([(0.514, y - 0.010, zh - 0.018), (0.498, y - 0.010, zh - 0.018),
+                    (0.498, y - 0.010, zh + 0.018), (0.514, y - 0.010, zh + 0.018)], "galvanized")
     if lod < 2:
         # Soft pad: a foam bolster wider than the cabinet so a sliding player meets foam, not the bezel edge.
-        profile = rounded_rect_profile(0.13, 0.06, 0.025, 2 if lod == 0 else 0)
+        profile = rounded_rect_profile(0.13, 0.06, 0.025, 1 if lod == 0 else 0)
         b.sweep([(0.0, -CABINET_DEPTH / 2 + 0.005, top + 0.03), (CABINET_W, -CABINET_DEPTH / 2 + 0.005, top + 0.03)],
                 profile, "rubber_floor", normal=(0, 0, 1), tile=0.5)
     # Positive about +X takes the top away from the pitch, so the screen faces the sky and the stands' cameras.
     lean = Matrix.Rotation(math.radians(CABINET_LEAN_DEG), 4, "X")
     bmesh.ops.transform(b.bm, matrix=Matrix.Translation((0, 0, CABINET_FOOT_Z)) @ lean, verts=b.bm.verts[:])
     if lod < 2:
-        # Rear bracket: a square tube from the cabinet back to a foot plate on the ground behind it.
+        # Folding A-frame rear support bracket: angled square tube + horizontal lower tie-bar + upper mounting clevis.
         back = lean @ Vector((0, -CABINET_DEPTH, top * 0.85))
-        leg = rounded_rect_profile(0.04, 0.04, 0.004, 1 if lod == 0 else 0)
+        back_low = lean @ Vector((0, -CABINET_DEPTH, 0.06))
+        leg = rounded_rect_profile(0.04, 0.04, 0.004, 0)
+        tie = rounded_rect_profile(0.032, 0.026, 0.003, 0)
         for x in (0.25, CABINET_W - 0.25):
             # Both ends are buried, in the case and in the foot, so the tube needs no caps.
             hip = Vector((x, back.y + 0.04, back.z + CABINET_FOOT_Z))
             foot = Vector((x, -0.6, 0.012))
             b.sweep([tuple(hip), tuple(foot)], leg, DARK, normal=(1, 0, 0), tile=0.5, caps=False)
             if lod == 0:
+                # Horizontal lower A-frame tie-bar tying the rear foot firmly back to the cabinet base.
+                b.sweep([(x, back_low.y + 0.02, 0.026), (x, -0.58, 0.024)], tie, DARK, normal=(0, 0, 1), tile=0.5, caps=False)
+                # Upper mounting bracket clevis anchoring the angled strut to the rear panel (omit buried back & bottom faces -> exact 150 tris).
+                _fitting(b, (x - 0.038, back.y - 0.042, back.z + CABINET_FOOT_Z - 0.055),
+                         (x + 0.038, back.y + 0.015, back.z + CABINET_FOOT_Z + 0.045), DARK, {(1, 1), (2, 0), (2, 1)})
                 _fitting(b, (x - 0.06, -0.7, 0.0), (x + 0.06, -0.5, 0.012), "rubber_floor", {(2, 0)})
     return b
 
@@ -397,20 +408,58 @@ def goal(lod=0):
         ch_y = -GOAL_DEPTH / 2 - 0.003
         b.sweep([(-xc, ch_y, 0.06), (-xc, ch_y, zc - 0.02), (xc, ch_y, zc - 0.02), (xc, ch_y, 0.06)], channel, DARK,
                 normal=(0, 1, 0))
+        # Lock clip hooks strictly to 240 mm multiples (every 2nd 120 mm net mesh intersection) starting at GOAL_NET_LOW.
         for x in (-xc, xc):
-            for k in range(1, 9):
-                b.box((x, ch_y - 0.008, 0.28 * k), (0.014, 0.018, 0.022), DARK)
-        for k in range(-9, 10):
-            b.box((k * 0.36, ch_y - 0.008, zc - 0.015), (0.022, 0.018, 0.014), DARK)
+            for k in range(1, 10):
+                b.box((x, ch_y - 0.008, GOAL_NET_LOW + 0.24 * k), (0.014, 0.018, 0.020), DARK)
+        for k in range(-15, 16, 2):
+            b.box((k * 0.24, ch_y - 0.008, zc - 0.015), (0.020, 0.018, 0.014), DARK)
         for s in (-1, 1):
-            # Ground sockets end level with the turf, so only a dark rim shows round the foot.
-            b.sweep([(s * xc, 0, -0.03), (s * xc, 0, 0.005)], ellipse_profile(GOAL_FACE + 0.014, GOAL_DEPTH + 0.014, 24),
+            # Exact elliptical 45-degree mitred weld seam bead hugging the 360-degree post-crossbar intersection:
+            # strictly convex positive bead (+0.0002..+0.0020) so it never cuts inside the cylinder or forms a V-pinch.
+            wr = GOAL_FACE / 2
+            n_w = 24
+            mat_w = b._mat_index(WHITE)
+            w_norm = Vector((-s, 0.0, 1.0)).normalized()
+            w_rings = []
+            for d_off, r_off in ((-0.0055, 0.0002), (0.0, 0.0020), (0.0055, 0.0002)):
+                rr = wr + r_off
+                ring = []
+                for i in range(n_w):
+                    ang = 2.0 * math.pi * i / n_w
+                    pt = Vector((s * xc + s * rr * math.cos(ang), rr * math.sin(ang), zc + rr * math.cos(ang))) + w_norm * d_off
+                    ring.append(b.bm.verts.new(pt))
+                w_rings.append(ring)
+            for rk in range(len(w_rings) - 1):
+                for i in range(n_w):
+                    j = (i + 1) % n_w
+                    f = b.bm.faces.new((w_rings[rk][i], w_rings[rk][j], w_rings[rk + 1][j], w_rings[rk + 1][i]))
+                    f.material_index = mat_w
+                    f.smooth = True
+            # Visible welded ground-rail sleeve collar & hinge bracket where the 50 mm rail joins each post foot.
+            b.tube((s * GOAL_NET_HALF, -GOAL_DEPTH / 2 + 0.006, GOAL_RAIL_R),
+                   (s * GOAL_NET_HALF, -GOAL_DEPTH / 2 - 0.056, GOAL_RAIL_R),
+                   GOAL_RAIL_R + 0.011, WHITE, sides=14, caps=True)
+            b.tube((s * GOAL_NET_HALF, -GOAL_DEPTH / 2 - 0.052, GOAL_RAIL_R),
+                   (s * GOAL_NET_HALF, -GOAL_DEPTH / 2 - 0.064, GOAL_RAIL_R),
+                   GOAL_RAIL_R + 0.005, DARK, sides=12, caps=True)
+            # Net hem attachment clips locked to exact 120 mm net cord intersections along each side ground rail.
+            net_front = -GOAL_DEPTH / 2 - 0.005
+            for k_clip in (3, 8, 13):
+                ry = net_front - 0.12 * k_clip
+                b.box((s * GOAL_NET_HALF, ry, GOAL_RAIL_R + 0.016), (0.030, 0.018, 0.022), DARK)
+            # Ground sockets end level with the turf, with a crisp chamfered dark steel socket cup round the foot.
+            b.sweep([(s * xc, 0, -0.03), (s * xc, 0, 0.009)], ellipse_profile(GOAL_FACE + 0.018, GOAL_DEPTH + 0.018, 24),
                     DARK, normal=(0, 1, 0))
-            b.tube((s * px, py, -0.03), (s * px, py, 0.012), GOAL_POLE_R + 0.016, DARK, sides=16)
-            # Domed cap, clamp band and the cleat the cord is made fast to at hand height.
+            b.tube((s * px, py, -0.03), (s * px, py, 0.016), GOAL_POLE_R + 0.018, DARK, sides=16)
+            # Domed cap, clamp band, tension-cord eyelet ring, and hand-height cleat on each free-standing net pole.
             b.tube((s * px, py, GOAL_POLE_HEIGHT), (s * px, py, GOAL_POLE_HEIGHT + 0.018), GOAL_POLE_R * 0.72, DARK, sides=16)
-            b.tube((s * px, py, GOAL_POLE_HEIGHT - 0.125), (s * px, py, GOAL_POLE_HEIGHT - 0.075), GOAL_POLE_R + 0.005,
+            b.tube((s * px, py, GOAL_POLE_HEIGHT - 0.128), (s * px, py, GOAL_POLE_HEIGHT - 0.072), GOAL_POLE_R + 0.008,
                    DARK, sides=16)
+            # Protruding forged eyelet lug where the white top tension cord hooks onto the pole clamp.
+            b.tube((s * (px - GOAL_POLE_R - 0.002), py + GOAL_POLE_R * 0.4, GOAL_POLE_HEIGHT - 0.10),
+                   (s * (px - GOAL_POLE_R - 0.026), py + GOAL_POLE_R + 0.014, GOAL_POLE_HEIGHT - 0.10),
+                   0.011, DARK, sides=10, caps=True)
             b.box((s * (px - GOAL_POLE_R - 0.012), py, 1.25), (0.024, 0.022, 0.12), DARK)
             b.tube((s * (px - GOAL_POLE_R - 0.004), py + 0.012, 1.25), (s * (px - GOAL_POLE_R - 0.004), py + 0.012, GOAL_POLE_HEIGHT - 0.10),
                    GOAL_CORD_R * 0.8, WHITE, sides=5, caps=False)
@@ -418,8 +467,15 @@ def goal(lod=0):
 
 
 def _net_panel(b, corner, du, dv, nu, nv, sag, uv_size):
-    """A net panel spanned by du, dv from corner, displaced by sag(u, v) -> vector; UVs in metres / tile."""
+    """A net panel spanned by du, dv from corner, displaced by sag(u, v) -> vector; UVs snap cleanly to whole 120 mm
+    cells (centered on border cords at 0.125 + 0.25*k) so perimeter ropes never sprout dangling cut-wire stubs."""
     corner, du, dv = Vector(corner), Vector(du), Vector(dv)
+    cell_uv = 0.12 / uv_size  # 0.25 UV units per 120 mm net square
+    u_cells = max(1, round(du.length / 0.12))
+    v_cells = max(1, round(dv.length / 0.12))
+    u_span = u_cells * cell_uv
+    v_span = v_cells * cell_uv
+    uv_off = 0.5 * cell_uv  # places a knot/cord squarely on u=0, u=1, v=0, v=1 borders
     rows = []
     for j in range(nv + 1):
         v = j / nv
@@ -427,7 +483,7 @@ def _net_panel(b, corner, du, dv, nu, nv, sag, uv_size):
         for i in range(nu + 1):
             u = i / nu
             p = corner + du * u + dv * v + sag(u, v)
-            row.append((b.bm.verts.new(p), (u * du.length / uv_size, v * dv.length / uv_size)))
+            row.append((b.bm.verts.new(p), (uv_off + u * u_span, uv_off + v * v_span)))
         rows.append(row)
     idx = b._mat_index("net")
     for j in range(nv):
@@ -450,7 +506,8 @@ def goal_net(lod=0):
     xi = GOAL_NET_HALF
     step = (0.12, 0.3, 0.6)[lod]
     top, low = GOAL_NET_TOP, GOAL_NET_LOW
-    front = -GOAL_DEPTH / 2 - 0.01
+    # Pull front edge cleanly into the rear dark clip channel behind the posts/crossbar (no corner air gap).
+    front = -GOAL_DEPTH / 2 - 0.005
     depth = -GOAL_NET_DEPTH - front
     height = top - low
     # Panels that share an edge share its divisions, so the runtime welds them into one cloth.
@@ -463,21 +520,30 @@ def goal_net(lod=0):
         return 0.012 * bell(u) * bell(v) * (math.sin(7.3 * u + 2.1 * v + seed) + 0.6 * math.sin(3.1 * v - 4.7 * u + 2 * seed))
 
     def roof_sag(u, v):
-        return Vector((0, 0, line_drop(u) * v - (GOAL_EDGE_SAG + 0.05 * bell(u) ** 0.7) * bell(v) + ripple(u, v, 0.4)))
+        # Gently soften rear top corners inward slightly so vertical seams drape smoothly into the tension cords.
+        corner_soft = -0.025 * (v ** 3) * (abs(2 * u - 1) ** 5)
+        return Vector((corner_soft * (1 if u > 0.5 else -1), 0,
+                       line_drop(u) * v - (GOAL_EDGE_SAG + 0.05 * bell(u) ** 0.7) * bell(v) + ripple(u, v, 0.4)))
 
     _net_panel(b, (-xi, front, top), (2 * xi, 0, 0), (0, depth, 0), across, along, roof_sag, tile)
 
     def back_sag(u, v):
         # The cloth is cut longer than the drop: its weight gathers low down and pushes the back outwards.
+        # Bottom rear corners fillet smoothly onto the 0.10 m bend radius of the ground rail (zero corner air gap).
         w = bell(u) ** 0.5 * math.sin(math.pi * v ** 0.75) ** 0.9
         bow = GOAL_CORNER_BOW * bell(v) * abs(2 * u - 1) ** 6
-        return Vector((0, bow - 0.13 * w + ripple(u, v, 1.3), line_drop(u) * v - 0.05 * w))
+        edge_factor = abs(2 * u - 1) ** 14
+        rail_fillet_y = 0.068 * (1.0 - v) ** 3 * edge_factor
+        corner_soft_x = -(0.025 * (v ** 3) * (abs(2 * u - 1) ** 5) + 0.042 * (1.0 - v) ** 3 * edge_factor) * (1 if u > 0.5 else -1)
+        return Vector((corner_soft_x, bow + rail_fillet_y - 0.13 * w + ripple(u, v, 1.3), line_drop(u) * v - 0.05 * w))
 
     _net_panel(b, (-xi, -GOAL_NET_DEPTH, low), (2 * xi, 0, 0), (0, 0, height), across, up, back_sag, tile)
     for s in (-1, 1):
         def side_sag(u, v, s=s):
-            return Vector((s * (0.06 * bell(u) * bell(v ** 0.8) + ripple(u, v, 2.2 + s)),
-                           GOAL_CORNER_BOW * bell(v) * u ** 3, -GOAL_EDGE_SAG * bell(u) * v ** 2))
+            rail_fillet_y = 0.068 * (1.0 - v) ** 3 * (u ** 10)
+            corner_soft_x = -(0.025 * (v ** 3) * (u ** 5) + 0.042 * (1.0 - v) ** 3 * (u ** 10)) * s
+            return Vector((s * (0.06 * bell(u) * bell(v ** 0.8) + ripple(u, v, 2.2 + s)) + corner_soft_x,
+                           GOAL_CORNER_BOW * bell(v) * u ** 3 + rail_fillet_y, -GOAL_EDGE_SAG * bell(u) * v ** 2))
 
         _net_panel(b, (s * xi, front, low), (0, depth, 0), (0, 0, height), along, up, side_sag, tile)
     return b
@@ -564,21 +630,29 @@ def corner_flag(lod=0):
     return b
 
 
-# Dugout bucket, from the front lip to the head roll: y, z, raised side, half-width factor, fall of the corners
-# (which rounds lip and shoulders), padding depth.
-DUGOUT_SHELL = ((0.25, 0.41, 0.00, 0.92, 0.012, 1.0), (0.18, 0.44, 0.03, 1.0, 0.0, 1.0),
-                (-0.09, 0.43, 0.06, 1.0, 0.0, 1.0), (-0.17, 0.52, 0.09, 0.97, 0.0, 1.0),
-                (-0.22, 0.88, 0.07, 0.95, 0.02, 1.0), (-0.185, 1.03, 0.02, 0.82, 0.03, 2.2),
-                (-0.235, 1.16, 0.01, 0.74, 0.07, 1.6))
-DUGOUT_PAD = 0.035
+# Dugout bucket, from the rolled thigh lip to the rounded sport headrest: y, z, raised side bolster, half-width factor,
+# corner rounding fall, cushion padding depth. Smoothly contoured so seats never look hexagonal or paper-thin.
+DUGOUT_SHELL = (
+    (0.255, 0.405, 0.00, 0.92, 0.014, 1.15),
+    (0.220, 0.445, 0.02, 0.98, 0.006, 1.25),
+    (0.145, 0.448, 0.04, 1.00, 0.000, 1.15),
+    (-0.085, 0.432, 0.065, 1.00, 0.000, 1.05),
+    (-0.168, 0.525, 0.092, 0.97, 0.000, 1.05),
+    (-0.218, 0.865, 0.072, 0.94, 0.018, 1.05),
+    (-0.192, 1.005, 0.030, 0.84, 0.025, 1.90),
+    (-0.205, 1.110, 0.014, 0.74, 0.042, 1.85),
+    (-0.232, 1.168, 0.004, 0.58, 0.055, 1.45),
+)
+DUGOUT_PAD = 0.048
 
 
 def _bucket(b, x, y, half, lod):
-    """One moulded shell: sides curl out of the same surface, so there are no loose bolsters to read as planks."""
+    """One moulded sport-bucket shell: rolled thigh bolster, sculpted side bolsters, smoothly rounded club headrest."""
     import bmesh
 
-    stations = ((-1.0, -0.8, -0.35, 0.35, 0.8, 1.0), (-1.0, -0.6, 0.6, 1.0), (-1.0, 1.0))[lod]
-    section = DUGOUT_SHELL if lod == 0 else tuple(DUGOUT_SHELL[k] for k in (0, 2, 3, 5, 6))
+    # 7 cross-stations on LOD0 round the headrest arch & seat bolsters smoothly without boxy polygonal chords.
+    stations = ((-1.0, -0.84, -0.52, 0.0, 0.52, 0.84, 1.0), (-1.0, -0.6, 0.6, 1.0), (-1.0, 1.0))[lod]
+    section = tuple(DUGOUT_SHELL[k] for k in (0, 1, 3, 4, 5, 6, 7, 8)) if lod == 0 else tuple(DUGOUT_SHELL[k] for k in (0, 3, 4, 6, 8))
     body = b._mat_index("seat_plastic:charcoal")
     roll = b._mat_index("seat_plastic:club")
 
@@ -590,11 +664,13 @@ def _bucket(b, x, y, half, lod):
             upright = min(max((pz - 0.43) / 0.2, 0.0), 1.0)
             row = []
             for t in stations:
+                # Smooth cosine arch across the upper headrest & bolster curve so there is zero flat middle panel.
                 bend = t * t if lod < 2 else 0.0
+                crown_lift = (0.012 * (1.0 - t * t)) if (lod == 0 and pz > 0.95) else 0.0
                 lift, depth = curl * bend, inset * pad
                 row.append(b.bm.verts.new((x + t * half * width,
                                            y + py + lift * upright - depth * (0.3 + 0.7 * upright),
-                                           pz + lift * (1.0 - upright) - fall * bend - depth * (1.0 - 0.7 * upright))))
+                                           pz + lift * (1.0 - upright) + crown_lift - fall * bend - depth * (1.0 - 0.7 * upright))))
             rows.append(row)
         return rows
 
@@ -607,19 +683,44 @@ def _bucket(b, x, y, half, lod):
         return f
 
     faces = []
-    sheets = [surface(0.0)] + ([surface(DUGOUT_PAD)] if lod == 0 else [])
-    for rows in sheets:
-        for j in range(len(rows) - 1):
-            # The club colour is stitched into the head roll, where a lens across the pitch still finds it.
-            material = roll if j == len(rows) - 2 else body
-            for i in range(len(stations) - 1):
-                faces.append(face((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]), material))
+    front = surface(0.0)
+    for j in range(len(front) - 1):
+        # Match the exact ~80% charcoal / ~20% club headrest split across LOD0, LOD1, and LOD2 (zero LOD color pop!).
+        is_head_roll = (j >= len(front) - 3) if lod == 0 else (j == len(front) - 2)
+        material = roll if is_head_roll else body
+        for i in range(len(stations) - 1):
+            faces.append(face((front[j][i], front[j][i + 1], front[j + 1][i + 1], front[j + 1][i]), material))
     if lod == 0:
-        rings = [r[0] + [row[-1] for row in r[1:]] + r[-1][-2::-1] + [row[0] for row in r[-2:0:-1]] for r in sheets]
-        outer, inner = rings
-        for k in range(len(outer)):
-            n = (k + 1) % len(outer)
-            faces.append(face((outer[k], inner[k], inner[n], outer[n]), body))
+        # Clean closed rear backing shell using only outer-edge columns so hidden back quads stay light & manifold.
+        back_stations = (-1.0, 1.0)
+        back = []
+        for py, pz, curl, width, fall, pad in section:
+            upright = min(max((pz - 0.43) / 0.2, 0.0), 1.0)
+            row = []
+            for t in back_stations:
+                lift, depth = curl, DUGOUT_PAD * pad
+                row.append(b.bm.verts.new((x + t * half * width,
+                                           y + py + lift * upright - depth * (0.3 + 0.7 * upright),
+                                           pz + lift * (1.0 - upright) - fall - depth * (1.0 - 0.7 * upright))))
+            back.append(row)
+        for j in range(len(back) - 1):
+            faces.append(face((back[j][1], back[j][0], back[j + 1][0], back[j + 1][1]), body))
+            faces.append(face((front[j][0], back[j][0], back[j + 1][0], front[j + 1][0]), body))
+            faces.append(face((back[j][1], front[j][len(stations) - 1], front[j + 1][len(stations) - 1], back[j + 1][1]), body))
+        # Close top head-roll cap and bottom front-lip cap cleanly and watertight across 7 stations.
+        b_top_l, b_top_r = back[-1][0], back[-1][1]
+        b_bot_l, b_bot_r = back[0][0], back[0][1]
+        mid_i = len(stations) // 2
+        for i in range(len(stations) - 1):
+            if i < mid_i - 1:
+                faces.append(face((front[-1][i], front[-1][i + 1], b_top_l), body))
+                faces.append(face((front[0][i + 1], front[0][i], b_bot_l), body))
+            elif i == mid_i - 1:
+                faces.append(face((front[-1][i], front[-1][i + 1], b_top_r, b_top_l), body))
+                faces.append(face((front[0][i + 1], front[0][i], b_bot_l, b_bot_r), body))
+            else:
+                faces.append(face((front[-1][i], front[-1][i + 1], b_top_r), body))
+                faces.append(face((front[0][i + 1], front[0][i], b_bot_r), body))
     bmesh.ops.recalc_face_normals(b.bm, faces=faces)
 
 
@@ -627,9 +728,12 @@ def dugout(lod=0, length=7.0, seats=12):
     """Team shelter, open to the pitch (+Y): framed rear wall bending over into the canopy, bucket seats on a beam."""
     b = MeshBuilder("dugout")
     back, front, eaves, crown = -1.7, 0.1, 1.45, 2.25
+    # Concrete plinth curb + inset non-slip dark rubber walkway decking at EVERY LOD (eliminates LOD2 white floor pop!).
     b.box((length / 2, -0.9, 0.05), (length + 0.2, 2.0, 0.1), "concrete", tile=2.0)
-    segs = (8, 4, 3)[lod]
-    # Upright behind the seats, level over the touchline side: the curve leaves the wall and arrives flat.
+    b.quad([(0.06, -1.76, 0.102), (length - 0.06, -1.76, 0.102),
+            (length - 0.06, -0.04, 0.102), (0.06, -0.04, 0.102)], "rubber_floor", tile=0.75)
+    segs = (10, 6, 4)[lod]
+    # Upright behind the seats, level over the touchline side: smooth 10-segment curve eliminates canopy kinks.
     section = [(back, 0.1)]
     for i in range(segs + 1):
         a = math.pi * 0.5 * i / segs
@@ -641,7 +745,7 @@ def dugout(lod=0, length=7.0, seats=12):
     member = rounded_rect_profile(0.06, 0.07, 0.008, 0)
     for i in range(frames):
         x = length * i / (frames - 1)
-        # Arches die inside the front beam, so their end caps cannot show through its face.
+        # Arches terminate cleanly inside the flush front fascia drip rail.
         b.sweep([(x, min(y, front - 0.01), z) for y, z in section], member, DARK, normal=(1, 0, 0), tile=0.5)
     # Side screens stop short of the front so players can step out sideways past them.
     screen_front = -0.62
@@ -651,26 +755,49 @@ def dugout(lod=0, length=7.0, seats=12):
     edge += [(screen_front, screen_top), (screen_front, 0.1)]
     for x in (0.0, length):
         b.quad([(x, y, z) for y, z in edge], "polycarbonate", double=True, tile=1.0)
-    # The kick panel is what hides ankles and cables from the stand behind.
+    # The kick panel hides ankles and cables; top horizontal transom rail frames the rear polycarbonate glazing cleanly.
     b.box((length / 2, back + 0.045, 0.33), (length - 0.02, 0.03, 0.44), DARK, tile=0.5)
     if lod < 2:
-        b.box((length / 2, front - 0.005, crown - 0.015), (length + 0.07, 0.05, 0.14), DARK, tile=0.5)
-        b.box((length / 2, -0.66, 0.144), (length - 0.5, 0.26, 0.09), "rubber_floor", tile=1.0)
+        _fitting(b, (0.03, back + 0.01, 0.535), (length - 0.03, back + 0.07, 0.575), DARK, {(0, 0), (0, 1)})
+    # Sleek front canopy drip fascia flush with outer end frames (no overhanging plank, present at EVERY LOD so glass
+    # never floats without a structural edge member).
+    b.box((length / 2, front - 0.01, crown - 0.002), (length + 0.06, 0.045, 0.072), DARK, tile=0.5)
+    # Front vertical side-screen posts present at EVERY LOD so polycarbonate side edges never float unframed.
+    for side in (0.0, length):
+        b.box((side, screen_front, (0.095 + screen_top) / 2), (0.05, 0.05, screen_top - 0.095), DARK, tile=0.5)
+    if lod < 2:
+        # Elevated tubular steel foot rail terminating cleanly INTO the two outer pedestal risers (zero overhanging ends!).
+        b.tube((0.39, -0.68, 0.195), (length - 0.39, -0.68, 0.195), 0.022, DARK, sides=8 if lod == 0 else 6, caps=False)
     if lod == 0:
         for side in (0.0, length):
-            b.box((side, screen_front, (0.095 + screen_top) / 2), (0.05, 0.05, screen_top - 0.095), DARK, tile=0.5)
+            # Side-screen bottom glazing channel + flush concrete-curb anchor plate (cleanly inside curb, never straddling).
+            _fitting(b, (side - 0.0275, back, 0.10), (side + 0.0275, screen_front, 0.125), DARK, {(2, 0)})
+            _fitting(b, (side - 0.048, screen_front - 0.048, 0.10), (side + 0.048, screen_front + 0.048, 0.116), DARK, {(2, 0)})
+        # Mid-canopy longitudinal steel glazing purlin tying all 4 curved arches structurally (flush with outer frames).
+        mid_y, mid_z = section[len(section) // 2]
+        _fitting(b, (0.03, mid_y - 0.020, mid_z - 0.020), (length - 0.03, mid_y + 0.020, mid_z + 0.020), DARK, {(0, 0), (0, 1)})
+        # Bolted steel anchor base plates under all 4 rear frame uprights.
+        for i in range(frames):
+            x = length * i / (frames - 1)
+            _fitting(b, (x - 0.055, back - 0.055, 0.10), (x + 0.055, back + 0.055, 0.116), DARK, {(2, 0)})
     b.box((length / 2, -1.2, 0.38), (length - 0.3, 0.12, 0.08), DARK, tile=0.5)
     if lod < 2:
         for i in range(4):
             x = 0.4 + (length - 0.8) * i / 3
             b.box((x, -1.2, 0.22), (0.08, 0.16, 0.25), DARK, tile=0.5)
             if lod == 0:
-                # Brackets carry the pans forward of the beam; without them the shells balance on a rail.
-                b.box((x, -1.16, 0.4), (0.05, 0.28, 0.03), DARK, tile=0.5)
+                # Angled riser bracket + saddle clamp connecting each pedestal cleanly to the tubular foot rail.
+                b.sweep([(x, -1.14, 0.14), (x, -0.68, 0.175)], rounded_rect_profile(0.036, 0.026, 0.003, 0),
+                        DARK, normal=(1, 0, 0), tile=0.5, caps=False)
+                _fitting(b, (x - 0.07, -1.30, 0.10), (x + 0.07, -1.10, 0.116), DARK, {(2, 0)})
     count = 1 if lod == 2 else seats
     pitch = (length - 0.2) / count
     for i in range(count):
-        _bucket(b, 0.1 + pitch * (i + 0.5), -1.2, (pitch - 0.07) / 2, lod)
+        sx = 0.1 + pitch * (i + 0.5)
+        if lod == 0:
+            # Dedicated compact steel under-seat mounting bracket connecting each bucket pan onto the beam.
+            _fitting(b, (sx - 0.035, -1.26, 0.398), (sx + 0.035, -1.06, 0.433), DARK, {(2, 0), (2, 1)})
+        _bucket(b, sx, -1.2, (pitch - 0.07) / 2, lod)
     return b
 
 
