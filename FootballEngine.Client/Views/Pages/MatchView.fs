@@ -131,7 +131,7 @@ module MatchView =
             (label (Palette.bodyBold 12f Palette.accent) title [] :: children)
 
     /// Kit colours arrive packed 0xFFRRGGBB; zero means the club has none and the fallback stands in.
-    /// A dark kit is lifted halfway to white, or a black bar would vanish on the night panels.
+    /// On dark themes, very dark kits lift toward white; on light themes, very bright/white kits darken toward slate.
     let private kitColor (packed: uint32) (fallback: Color) : Color =
         if packed = 0u then
             fallback
@@ -140,15 +140,20 @@ module MatchView =
             let r, g, b = channel 16, channel 8, channel 0
             let luminance = (0.2126 * float r + 0.7152 * float g + 0.0722 * float b) / 255.0
 
-            let lift (value: byte) =
-                if luminance < 0.25 then
-                    byte ((int value + 255) / 2)
+            let adapt (value: byte) =
+                if Palette.isDark () then
+                    if luminance < 0.25 then
+                        byte ((int value + 255) / 2)
+                    else
+                        value
+                else if luminance > 0.76 then
+                    byte (int value * 45 / 100)
                 else
                     value
 
-            { R = lift r
-              G = lift g
-              B = lift b
+            { R = adapt r
+              G = adapt g
+              B = adapt b
               A = 255uy }
 
     // ── Live match helpers ──────────────────────────────────────────
@@ -1719,17 +1724,17 @@ module MatchView =
               ScrollContainer.create [ widthFill; heightFill; gap 10f ] (controls @ rows) ]
 
     let private momentColor (kind: ReplayMomentKind) : Color =
-        // Same palette as the match timeline: goals green, cards yellow and red, set pieces warm.
+        // Semantic palette tokens so match timeline markers stay readable on both dark and light themes.
         match kind with
-        | ReplayMomentKind.Goal -> Palette.color "#008000"
-        | ReplayMomentKind.Save -> Palette.color "#00FFFF"
+        | ReplayMomentKind.Goal -> Palette.success
+        | ReplayMomentKind.Save -> Palette.accentAlt
         | ReplayMomentKind.Woodwork
-        | ReplayMomentKind.Penalty -> Palette.color "#A9A9A9"
-        | ReplayMomentKind.FreeKick -> Palette.color "#ADD8E6"
-        | ReplayMomentKind.Corner -> Palette.color "#FFA500"
-        | ReplayMomentKind.YellowCard -> Palette.color "#FFFF00"
-        | ReplayMomentKind.RedCard -> Palette.color "#FF0000"
-        | ReplayMomentKind.Substitution -> Palette.color "#0000FF"
+        | ReplayMomentKind.Penalty -> Palette.textMuted
+        | ReplayMomentKind.FreeKick -> Palette.accentAlt
+        | ReplayMomentKind.Corner -> Palette.hot
+        | ReplayMomentKind.YellowCard -> Palette.warning
+        | ReplayMomentKind.RedCard -> Palette.danger
+        | ReplayMomentKind.Substitution -> Palette.accent
 
     /// Recording bar: the playhead, one marker per moment, and seeks by bar, marker or moment step.
     let private replayTimeline

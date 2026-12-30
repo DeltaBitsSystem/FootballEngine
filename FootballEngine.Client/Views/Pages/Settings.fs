@@ -39,41 +39,241 @@ module SettingsView =
     let private section (icon: IconKind) (title: string) (trailing: Element list) (rows: Element list) : Element =
         Panel.withHeader (Panel.header (Some(UiIcons.glyph icon)) title trailing) [] rows
 
+    let private es' (es: string) (en: string) =
+        if Localization.active () = Locale.Es then es else en
+
     // ---- Appearance ----
 
-    // Each stays readable on the night greys and distinct from the green, amber and red the pages use as states.
+    // Curated custom accent overrides; the OKLCH engine clamps lightness per active theme so contrast stays >= AA.
     let private accents =
-        [ "#E2B448"; "#5B9EE8"; "#4FC3C7"; "#B48CF2"; "#F08BB4"; "#E8E3D8" ]
+        [ "#E2B448"; "#38BDF8"; "#4FC3C7"; "#5DBB78"; "#B48CF2"; "#E85662" ]
 
-    let private accentPicker (selected: string) (onPick: string -> unit) : Element =
+    let private themeMeta (preset: ThemePreset) =
+        match preset with
+        | ThemePreset.StadiumNight ->
+            "Stadium Night", es' "Obsidiana y oro clásico" "Obsidian slate & gold", es' "Oscuro" "Dark"
+        | ThemePreset.TacticalSlate ->
+            "Tactical Slate", es' "Pizarra analítica cian" "Analytical indigo & cyan", es' "Oscuro" "Dark"
+        | ThemePreset.FloodlitPitch ->
+            "Floodlit Pitch", es' "Césped bajo reflectores" "Turf dark & lime-gold", es' "Oscuro" "Dark"
+        | ThemePreset.MatchdayPaper ->
+            "Matchday Paper", es' "Editorial marfil y azul" "Editorial ivory & navy", es' "Claro" "Light"
+        | ThemePreset.StudioLight ->
+            "Studio Light", es' "Estudio claro esmeralda" "Clean alabaster & emerald", es' "Claro" "Light"
+        | ThemePreset.ClubAdaptive ->
+            es' "Colores del club" "Club Adaptive",
+            es' "Se adapta a la camiseta actual" "Adapts to your club kit",
+            es' "Dinámico" "Dynamic"
+
+    let private themeCard
+        (preset: ThemePreset)
+        (isSelected: bool)
+        (clubVariant: ThemePolarity)
+        (clubPrimary: string option)
+        (onPick: unit -> unit)
+        : Element =
+        let pal = Theme.basePaletteFor preset clubVariant clubPrimary
+        let title, subtitle, polarityLabel = themeMeta preset
+        let bgMain = Palette.color pal.BgMain
+        let bgSidebar = Palette.color pal.BgSidebar
+        let bgCard = Palette.color pal.BgCard
+        let borderCol = Palette.color pal.Border
+        let accentCol = Palette.color pal.Accent
+        let textCol = Palette.color pal.TextMain
+        let mutedCol = Palette.color pal.TextMuted
+
+        let preview =
+            hstack
+                [ widthFill
+                  height 58f
+                  cornerRadius 6f
+                  overflow Overflow.Hidden
+                  background (fill bgMain)
+                  border (stroke borderCol) ]
+                [ // Mini sidebar
+                  vstack
+                      [ width 36f
+                        heightFill
+                        padding 6f
+                        gap 5f
+                        background (fill bgSidebar)
+                        borderRight (stroke borderCol) ]
+                      [ hstack
+                            [ widthFill; height 8f; align Align.Center; gap 3f ]
+                            [ hstack [ width 3f; height 8f; cornerRadius 1.5f; background (fill accentCol) ] []
+                              hstack [ flex 1f; height 4f; cornerRadius 2f; background (fill textCol) ] [] ]
+                        hstack
+                            [ widthFill
+                              height 4f
+                              cornerRadius 2f
+                              background (fill (mutedCol.WithOpacity 0.45f)) ]
+                            []
+                        hstack
+                            [ width 16f
+                              height 4f
+                              cornerRadius 2f
+                              background (fill (mutedCol.WithOpacity 0.35f)) ]
+                            [] ]
+                  // Mini main canvas
+                  vstack
+                      [ flex 1f; heightFill; padding 7f; gap 5f ]
+                      [ hstack
+                            [ widthFill; height 12f; align Align.Center; gap 5f ]
+                            [ hstack [ flex 1f; height 5f; cornerRadius 2.5f; background (fill textCol) ] []
+                              hstack [ width 22f; height 8f; cornerRadius 3f; background (fill accentCol) ] [] ]
+                        hstack
+                            [ widthFill; flex 1f; gap 5f ]
+                            [ vstack
+                                  [ flex 1f
+                                    heightFill
+                                    padding 5f
+                                    gap 3f
+                                    cornerRadius 4f
+                                    background (fill bgCard)
+                                    border (stroke borderCol) ]
+                                  [ hstack [ width 24f; height 3.5f; cornerRadius 1.5f; background (fill accentCol) ] []
+                                    hstack
+                                        [ widthFill
+                                          height 3.5f
+                                          cornerRadius 1.5f
+                                          background (fill (mutedCol.WithOpacity 0.55f)) ]
+                                        [] ]
+                              vstack
+                                  [ flex 1f
+                                    heightFill
+                                    padding 5f
+                                    gap 3f
+                                    cornerRadius 4f
+                                    background (fill bgCard)
+                                    border (stroke borderCol) ]
+                                  [ hstack
+                                        [ width 20f
+                                          height 3.5f
+                                          cornerRadius 1.5f
+                                          background (fill (textCol.WithOpacity 0.75f)) ]
+                                        []
+                                    hstack
+                                        [ widthFill
+                                          height 3.5f
+                                          cornerRadius 1.5f
+                                          background (fill (mutedCol.WithOpacity 0.45f)) ]
+                                        [] ] ] ] ]
+
+        vstack
+            [ flex 1f
+              minWidth 175f
+              padding 10f
+              gap 8f
+              cornerRadius 8f
+              background (
+                  fill (
+                      if isSelected then
+                          Palette.accent.WithOpacity(if Palette.isDark () then 0.12f else 0.08f)
+                      else
+                          Palette.bgSubtle
+                  )
+              )
+              border
+                  { Width = if isSelected then 2f else 1f
+                    Color = if isSelected then Palette.accent else Palette.border }
+              cursor Fenix.Platform.Cursor.Hand
+              key ("settings.theme." + string preset)
+              onClick onPick ]
+            [ preview
+              vstack
+                  [ widthFill; gap 2f ]
+                  [ hstack
+                        [ widthFill; align Align.Center; gap 6f ]
+                        [ label
+                              (Palette.bodyBold 12.5f (if isSelected then Palette.accent else Palette.textMain))
+                              title
+                              [ flex 1f; textMaxLines 1 ]
+                          hstack
+                              [ paddingHorizontal 6f
+                                paddingVertical 2f
+                                cornerRadius 4f
+                                background (fill Palette.bgElevated) ]
+                              [ label (Palette.bodyBold 9.5f Palette.textMuted) polarityLabel [] ] ]
+                    label (Palette.body 11f Palette.textMuted) subtitle [ textMaxLines 1 ] ] ]
+
+    let private segmented (idPrefix: string) (items: (string * 'a) list) (selected: 'a) (onPick: 'a -> unit) : Element =
         hstack
-            [ gap 10f; align Align.Center ]
-            [ for accent in accents ->
-                  let isSelected =
-                      System.String.Equals(accent, selected, System.StringComparison.OrdinalIgnoreCase)
+            [ gap 4f
+              padding 3f
+              cornerRadius 7f
+              background (fill Palette.bgSubtle)
+              border (stroke Palette.border) ]
+            [ for textLabel, value in items ->
+                  let active = value = selected
 
                   hstack
-                      [ width 30f
-                        height 30f
-                        cornerRadius 15f
-                        padding 4f
-                        border
-                            { Width = 2f
-                              Color = if isSelected then Palette.textMain else Color.Transparent }
+                      [ paddingHorizontal 12f
+                        paddingVertical 6f
+                        cornerRadius 5f
+                        background (fill (if active then Palette.accent else Color.Transparent))
                         cursor Fenix.Platform.Cursor.Hand
-                        key ("settings.accent." + accent)
-                        onClick (fun () -> onPick accent) ]
-                      [ hstack
-                            [ widthFill
-                              heightFill
-                              cornerRadius 11f
-                              background (fill (Palette.color accent)) ]
-                            [] ] ]
+                        key (idPrefix + "." + string value)
+                        onClick (fun () -> onPick value) ]
+                      [ label (Palette.bodyBold 12f (if active then Palette.onAccent else Palette.textSub)) textLabel [] ] ]
+
+    let private accentPicker (selected: string option) (onPick: string option -> unit) : Element =
+        hstack
+            [ gap 8f; align Align.Center ]
+            [ yield
+                  hstack
+                      [ paddingHorizontal 10f
+                        paddingVertical 6f
+                        cornerRadius 6f
+                        background (fill (if selected.IsNone then Palette.accent else Palette.bgSubtle))
+                        border (stroke (if selected.IsNone then Palette.accent else Palette.border))
+                        cursor Fenix.Platform.Cursor.Hand
+                        key "settings.accent.default"
+                        onClick (fun () -> onPick None) ]
+                      [ label
+                            (Palette.bodyBold
+                                11.5f
+                                (if selected.IsNone then
+                                     Palette.onAccent
+                                 else
+                                     Palette.textSub))
+                            (es' "Del tema" "Theme")
+                            [] ]
+              for accent in accents do
+                  let isSelected =
+                      selected
+                      |> Option.exists (fun s ->
+                          System.String.Equals(accent, s, System.StringComparison.OrdinalIgnoreCase))
+
+                  yield
+                      hstack
+                          [ width 28f
+                            height 28f
+                            cornerRadius 14f
+                            padding 3f
+                            border
+                                { Width = 2f
+                                  Color = if isSelected then Palette.textMain else Color.Transparent }
+                            cursor Fenix.Platform.Cursor.Hand
+                            key ("settings.accent." + accent)
+                            onClick (fun () -> onPick (Some accent)) ]
+                          [ hstack
+                                [ widthFill
+                                  heightFill
+                                  cornerRadius 11f
+                                  background (fill (Palette.color accent)) ]
+                                [] ] ]
 
     let private languageNames = [ "Español", "es"; "English", "en" ]
 
-    let private appearance (settings: GlobalSettings) (dispatch: Msg -> unit) : Element =
-        let look = settings.Appearance
+    let private appearance (state: State) (dispatch: Msg -> unit) : Element =
+        let look = state.Settings.Appearance
+
+        let clubPrimary =
+            match state.Mode with
+            | InGame(gs, _) ->
+                let kit = ClubIdentity.kitOf gs gs.UserClubId
+                Some kit.Primary
+            | _ -> None
 
         let update change =
             dispatch (
@@ -84,11 +284,73 @@ module SettingsView =
                 )
             )
 
+        let themeRow presets =
+            hstack
+                [ widthFill; gap 10f ]
+                [ for preset in presets ->
+                      themeCard preset (look.Theme = preset) look.ClubAdaptiveVariant clubPrimary (fun () ->
+                          update (fun current -> { current with Theme = preset })) ]
+
+        let gallery =
+            vstack
+                [ widthFill
+                  paddingHorizontal 18f
+                  paddingVertical 16f
+                  gap 10f
+                  borderBottom (stroke Palette.border) ]
+                [ hstack
+                      [ widthFill; align Align.Center; gap 10f ]
+                      [ vstack
+                            [ flex 1f; gap 3f ]
+                            [ label (Palette.bodyBold 14f Palette.textMain) (es' "Tema visual" "Visual theme") []
+                              label
+                                  (Palette.body 12f Palette.textMuted)
+                                  (es'
+                                      "Seis paletas calibradas en OKLCH: tres oscuras, dos claras y una que sigue a tu club."
+                                      "Six OKLCH-calibrated palettes: three dark, two light, and one adapting to your club.")
+                                  [ textWrap true ] ] ]
+                  themeRow
+                      [ ThemePreset.StadiumNight
+                        ThemePreset.TacticalSlate
+                        ThemePreset.FloodlitPitch ]
+                  themeRow [ ThemePreset.MatchdayPaper; ThemePreset.StudioLight; ThemePreset.ClubAdaptive ] ]
+
         section
             IconKind.Palette
             (tr TranslationKey.SettingsAppearance)
             []
-            [ row
+            [ gallery
+              if look.Theme = ThemePreset.ClubAdaptive then
+                  row
+                      (es' "Polaridad del club" "Club theme polarity")
+                      (es'
+                          "Elegí si el tema adaptado a tu club usa superficies oscuras o claras."
+                          "Choose whether your club-adapted theme uses dark or light surfaces.")
+                      (segmented
+                          "settings.clubPolarity"
+                          [ es' "Oscuro" "Dark", ThemePolarity.Dark
+                            es' "Claro" "Light", ThemePolarity.Light ]
+                          look.ClubAdaptiveVariant
+                          (fun polarity ->
+                              update (fun current ->
+                                  { current with
+                                      ClubAdaptiveVariant = polarity })))
+              row
+                  (es' "Densidad de interfaz" "Interface density")
+                  (es'
+                      "Cómoda para lectura relajada; Compacta para ver más filas en plantilla, scouting y tablas."
+                      "Comfortable for relaxed reading; Compact to fit more rows in squads, scouting, and tables.")
+                  (segmented
+                      "settings.density"
+                      [ es' "Cómoda" "Comfortable", UiDensity.Comfortable
+                        es' "Compacta" "Compact", UiDensity.Compact ]
+                      look.Density
+                      (fun density -> update (fun current -> { current with Density = density })))
+              row
+                  (tr TranslationKey.SettingsAccentColor)
+                  (tr TranslationKey.SettingsAccentHint)
+                  (accentPicker look.Accent (fun accent -> update (fun current -> { current with Accent = accent })))
+              row
                   (tr TranslationKey.SettingsLanguage)
                   (tr TranslationKey.SettingsLanguageHint)
                   (choice "language" languageNames look.Language (fun code ->
@@ -102,10 +364,6 @@ module SettingsView =
                        |> List.map (fun scale -> $"{int (round (scale * 100.0))} %%", scale))
                       look.UiScale
                       (fun scale -> update (fun current -> { current with UiScale = scale })))
-              row
-                  (tr TranslationKey.SettingsAccentColor)
-                  (tr TranslationKey.SettingsAccentHint)
-                  (accentPicker look.Accent (fun accent -> update (fun current -> { current with Accent = accent })))
               row
                   (tr TranslationKey.SettingsHighContrast)
                   (tr TranslationKey.SettingsHighContrastHint)
@@ -244,23 +502,25 @@ module SettingsView =
 
     // ---- Lessons and keyboard ----
 
-    let private es' (es: string) (en: string) =
-        if Localization.active () = Locale.Es then es else en
-
     let private help (settings: GlobalSettings) (dispatch: Msg -> unit) : Element =
+        let chordText (chord: KeyChord) =
+            if chord = Navigation.Shortcuts.shortcutsHelp then
+                "Shift+?"
+            else
+                KeyChord.text chord
+
         let keys (title: string) (chords: KeyChord list) =
             hstack
                 [ widthFill
                   gap 12f
                   paddingHorizontal 18f
-                  paddingVertical 9f
+                  paddingVertical 8f
                   align Align.Center
                   borderBottom (stroke Palette.border) ]
                 [ label (Palette.body 13f Palette.textSub) title [ flex 1f; textMaxLines 1 ]
-                  label
-                      (Palette.bodyBold 12.5f Palette.textMain)
-                      (chords |> List.map KeyChord.text |> String.concat "   ")
-                      [ shrink 0f ] ]
+                  hstack
+                      [ gap 5f; shrink 0f; align Align.Center ]
+                      [ for chord in chords -> Ui.keycap (chordText chord) ] ]
 
         let pageName page =
             Navigation.menuSections
@@ -280,9 +540,17 @@ module SettingsView =
                       "A few lines the first time a page asks you to decide. Turning them off and on again starts them over.")
                   (Toggle.create settings.Lessons.Enabled "" [ key "settings.lessons" ] (fun on ->
                       dispatch (SettingsMsg(UpdateGlobal(Lessons.turn on)))))
+              keys
+                  (es' "Paleta de comandos y búsqueda" "Command palette & search")
+                  [ Navigation.Shortcuts.commandPalette; Navigation.Shortcuts.search ]
               keys (es' "Seguir" "Continue") [ Navigation.Shortcuts.next ]
               keys (tr TranslationKey.ManualSave) [ Navigation.Shortcuts.save ]
-              keys (es' "Buscar" "Search") [ Navigation.Shortcuts.search ]
+              keys (es' "Plegar barra lateral" "Toggle sidebar") [ Navigation.Shortcuts.toggleSidebar ]
+              keys (es' "Ayuda de atajos" "Keyboard shortcuts help") [ Navigation.Shortcuts.shortcutsHelp ]
+              keys
+                  (es' "Mover selección en listas" "Move list selection")
+                  [ Navigation.Shortcuts.listUp; Navigation.Shortcuts.listDown ]
+              keys (es' "Cambiar pestaña" "Switch tabs") [ Navigation.Shortcuts.prevTab; Navigation.Shortcuts.nextTab ]
               keys
                   (es' "Atrás y adelante" "Back and forward")
                   [ Navigation.Shortcuts.back; Navigation.Shortcuts.forward ]
@@ -428,7 +696,7 @@ module SettingsView =
                   []
               Ui.columns
                   460f
-                  [ [ appearance state.Settings dispatch
+                  [ [ appearance state dispatch
                       matchView state.Settings dispatch
                       sound state.Settings dispatch
                       yield! career state dispatch ]

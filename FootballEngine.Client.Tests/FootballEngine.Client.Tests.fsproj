@@ -29,6 +29,8 @@
     <Compile Include="ScoutingAssignmentsTests.fs" />
     <Compile Include="KeyMomentsTests.fs" />
     <Compile Include="NavigationTests.fs" />
+    <Compile Include="ThemeTests.fs" />
+    <Compile Include="CommandPaletteTests.fs" />
     <Compile Include="SetPieceClipCatalogueTests.fs" />
     <Compile Include="RivalCoachPresenterTests.fs" />
     <Compile Include="CharacterAnimationTests.fs" />

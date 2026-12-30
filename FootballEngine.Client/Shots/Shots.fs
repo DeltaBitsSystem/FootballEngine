@@ -107,6 +107,16 @@ module Shots =
             VideoSetPieces: bool
             /// Kebab-case kind names restricting `VideoSetPieces`; empty records every kind.
             VideoSetPiecesKinds: string list
+            /// Optional theme override for visual review across all 6 OKLCH palettes.
+            ShotsTheme: (ThemePreset * ThemePolarity option) option
+            /// Optional UI density override (`comfortable` or `compact`).
+            ShotsDensity: UiDensity option
+            /// Optional Command Palette open with initial query for visual review.
+            ShotsPaletteQuery: string option
+            /// Open the Shortcuts Help modal for visual review.
+            ShotsShortcutsHelp: bool
+            /// Start with the sidebar collapsed into its 64px icon rail.
+            ShotsSidebarCollapsed: bool
             Args: string[]
         }
 
@@ -418,6 +428,40 @@ module Shots =
                         ViewerCamera.all
                         |> Array.tryFind (fun camera ->
                             String.Equals(string camera, value, StringComparison.OrdinalIgnoreCase)))
+                  ShotsTheme =
+                    getValue "--shots-theme"
+                    |> Option.bind (fun value ->
+                        match value.Trim().ToLowerInvariant() with
+                        | "stadiumnight"
+                        | "night" -> Some(ThemePreset.StadiumNight, None)
+                        | "tacticalslate"
+                        | "slate" -> Some(ThemePreset.TacticalSlate, None)
+                        | "floodlitpitch"
+                        | "pitch" -> Some(ThemePreset.FloodlitPitch, None)
+                        | "matchdaypaper"
+                        | "paper" -> Some(ThemePreset.MatchdayPaper, None)
+                        | "studiolight"
+                        | "studio" -> Some(ThemePreset.StudioLight, None)
+                        | "clubadaptive"
+                        | "club"
+                        | "club-dark" -> Some(ThemePreset.ClubAdaptive, Some ThemePolarity.Dark)
+                        | "clubadaptive-light"
+                        | "club-light" -> Some(ThemePreset.ClubAdaptive, Some ThemePolarity.Light)
+                        | _ -> None)
+                  ShotsDensity =
+                    getValue "--shots-density"
+                    |> Option.bind (fun value ->
+                        match value.Trim().ToLowerInvariant() with
+                        | "compact" -> Some UiDensity.Compact
+                        | "comfortable" -> Some UiDensity.Comfortable
+                        | _ -> None)
+                  ShotsPaletteQuery =
+                    if args |> Array.contains "--shots-palette" then
+                        Some(getValue "--shots-palette-query" |> Option.defaultValue "")
+                    else
+                        None
+                  ShotsShortcutsHelp = args |> Array.contains "--shots-shortcuts"
+                  ShotsSidebarCollapsed = args |> Array.contains "--shots-sidebar-collapsed"
                   Args = args }
 
     // The async Load races the screenshot timer; pre-populating keeps Transfers deterministic and spinner-free.
@@ -640,15 +684,41 @@ module Shots =
                       History = [] }
                 Training = { SelectedPlayer = demoPupil |> Option.map _.Id }
                 Settings =
-                    (match opts.ViewerQualityTier with
-                     | Some tier ->
-                         FootballEngine.Client.Match3D.ViewerQualitySelection.select tier
+                    (let s1 =
+                        match opts.ViewerQualityTier with
+                        | Some tier ->
+                            FootballEngine.Client.Match3D.ViewerQualitySelection.select tier
 
-                         { globalSettings with
-                             MatchView =
-                                 { globalSettings.MatchView with
-                                     ViewerQuality = tier } }
-                     | None -> globalSettings)
+                            { globalSettings with
+                                MatchView =
+                                    { globalSettings.MatchView with
+                                        ViewerQuality = tier } }
+                        | None -> globalSettings
+
+                     let app1 =
+                         match opts.ShotsTheme with
+                         | Some(preset, Some polarity) ->
+                             { s1.Appearance with
+                                 Theme = preset
+                                 ClubAdaptiveVariant = polarity }
+                         | Some(preset, None) -> { s1.Appearance with Theme = preset }
+                         | None -> s1.Appearance
+
+                     let app2 =
+                         match opts.ShotsDensity with
+                         | Some density -> { app1 with Density = density }
+                         | None -> app1
+
+                     { s1 with Appearance = app2 })
+                CommandPalette =
+                    match opts.ShotsPaletteQuery with
+                    | Some query ->
+                        { AppTypes.initCommandPaletteState with
+                            IsOpen = true
+                            Query = query }
+                    | None -> AppTypes.initCommandPaletteState
+                ShortcutsHelpOpen = opts.ShotsShortcutsHelp
+                SidebarCollapsed = opts.ShotsSidebarCollapsed
                 SaveSettings = SaveSettings.defaults
                 ResolvedData = Some resolved }
 

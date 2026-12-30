@@ -92,6 +92,7 @@
         <Compile Include="AppState\Slices\MatchSlice.fs"/>
         <Compile Include="AppState\Slices\ScoutingSlice.fs"/>
         <Compile Include="AppState\CareerFlow.fs"/>
+        <Compile Include="Presentation\CommandPalette.fs"/>
         <Compile Include="AppState\UpdateSetup.fs"/>
         <Compile Include="AppState\UpdateSim.fs"/>
         <Compile Include="AppState\UpdateTransfer.fs"/>

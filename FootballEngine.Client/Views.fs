@@ -83,7 +83,7 @@ module AppViews =
     /// The Elmish view. `Palette.sync` makes appearance changes from Settings reach every
     /// screen on the next model, without rebuilding the modules.
     let mainView (state: State) (dispatch: Msg -> unit) : Element =
-        Palette.sync ()
+        Palette.syncFor state
 
         let fullscreen =
             match state.Mode, state.Navigation.Current with

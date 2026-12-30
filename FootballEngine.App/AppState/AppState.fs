@@ -1386,7 +1386,213 @@ module AppState =
             closeMatchRuntimeWhenLeaving state.Navigation.Current forwarded.Navigation.Current forwarded,
             pauseMatchWhenLeaving state.Navigation.Current forwarded.Navigation.Current state
 
-        | SearchGlobal query -> { state with GlobalSearchQuery = query }, Cmd.none
+        | CommandPaletteMsg paletteMsg ->
+            let recordRecent (id: string) (recent: string list) =
+                id :: (recent |> List.filter ((<>) id)) |> List.truncate 6
+
+            let executeAction (id: string) (action: CommandAction) =
+                let closed =
+                    { state with
+                        CommandPalette =
+                            { state.CommandPalette with
+                                IsOpen = false
+                                Query = ""
+                                SelectedIndex = 0
+                                RecentIds = recordRecent id state.CommandPalette.RecentIds } }
+
+                let cmd =
+                    match action with
+                    | CommandNavigate route -> Cmd.ofMsg (Navigate route)
+                    | CommandAdvance ->
+                        match CareerFlow.continuation closed with
+                        | CareerFlow.AdvanceDay _ -> Cmd.ofMsg (SimMsg AdvanceToNextEvent)
+                        | _ -> Cmd.ofMsg (SimMsg ContinueCareer)
+                    | CommandSave -> Cmd.ofMsg (PersistenceMsg SaveCurrent)
+                    | CommandSetTheme preset ->
+                        Cmd.ofMsg (
+                            SettingsMsg(
+                                UpdateGlobal(fun s ->
+                                    { s with
+                                        Appearance = { s.Appearance with Theme = preset } })
+                            )
+                        )
+                    | CommandSetClubPolarity polarity ->
+                        Cmd.ofMsg (
+                            SettingsMsg(
+                                UpdateGlobal(fun s ->
+                                    { s with
+                                        Appearance =
+                                            { s.Appearance with
+                                                Theme = ThemePreset.ClubAdaptive
+                                                ClubAdaptiveVariant = polarity } })
+                            )
+                        )
+                    | CommandSetDensity density ->
+                        Cmd.ofMsg (
+                            SettingsMsg(
+                                UpdateGlobal(fun s ->
+                                    { s with
+                                        Appearance = { s.Appearance with Density = density } })
+                            )
+                        )
+                    | CommandToggleHighContrast ->
+                        Cmd.ofMsg (
+                            SettingsMsg(
+                                UpdateGlobal(fun s ->
+                                    { s with
+                                        Appearance =
+                                            { s.Appearance with
+                                                HighContrast = not s.Appearance.HighContrast } })
+                            )
+                        )
+                    | CommandToggleSidebar -> Cmd.ofMsg ToggleSidebar
+                    | CommandSetLanguage code ->
+                        Cmd.ofMsg (
+                            SettingsMsg(
+                                UpdateGlobal(fun s ->
+                                    { s with
+                                        Appearance = { s.Appearance with Language = code } })
+                            )
+                        )
+                    | CommandOpenShortcutsHelp -> Cmd.ofMsg ToggleShortcutsHelp
+
+                closed, cmd
+
+            match paletteMsg with
+            | OpenPalette ->
+                { state with
+                    ShortcutsHelpOpen = false
+                    CommandPalette =
+                        { state.CommandPalette with
+                            IsOpen = true
+                            Query = ""
+                            SelectedIndex = 0 } },
+                Cmd.none
+            | ClosePalette ->
+                { state with
+                    CommandPalette =
+                        { state.CommandPalette with
+                            IsOpen = false
+                            Query = ""
+                            SelectedIndex = 0 } },
+                Cmd.none
+            | SetQuery query ->
+                { state with
+                    CommandPalette =
+                        { state.CommandPalette with
+                            Query = query
+                            SelectedIndex = 0 } },
+                Cmd.none
+            | MoveSelection delta ->
+                let count = (CommandPalette.search state).Length
+
+                let nextIndex =
+                    if count = 0 then
+                        0
+                    else
+                        (state.CommandPalette.SelectedIndex + delta + count) % count
+
+                { state with
+                    CommandPalette =
+                        { state.CommandPalette with
+                            SelectedIndex = nextIndex } },
+                Cmd.none
+            | ExecuteSelected ->
+                let items = CommandPalette.search state
+
+                match
+                    items
+                    |> List.tryItem state.CommandPalette.SelectedIndex
+                    |> Option.orElse (List.tryHead items)
+                with
+                | Some item -> executeAction item.Id item.Action
+                | None ->
+                    { state with
+                        CommandPalette =
+                            { state.CommandPalette with
+                                IsOpen = false } },
+                    Cmd.none
+            | Execute(id, action) -> executeAction id action
+
+        | ToggleShortcutsHelp ->
+            { state with
+                CommandPalette =
+                    { state.CommandPalette with
+                        IsOpen = false }
+                ShortcutsHelpOpen = not state.ShortcutsHelpOpen },
+            Cmd.none
+
+        | ToggleSidebar ->
+            { state with
+                SidebarCollapsed = not state.SidebarCollapsed },
+            Cmd.none
+
+        | CycleThemePreset ->
+            let nextPreset = ThemePreset.next state.Settings.Appearance.Theme
+
+            let next =
+                { state.Settings with
+                    Appearance =
+                        { state.Settings.Appearance with
+                            Theme = nextPreset } }
+
+            applyPreferences next
+            { state with Settings = next }, savePreferencesCmd next
+
+        | ToggleUiDensity ->
+            let nextDensity =
+                if state.Settings.Appearance.Density = UiDensity.Compact then
+                    UiDensity.Comfortable
+                else
+                    UiDensity.Compact
+
+            let next =
+                { state.Settings with
+                    Appearance =
+                        { state.Settings.Appearance with
+                            Density = nextDensity } }
+
+            applyPreferences next
+            { state with Settings = next }, savePreferencesCmd next
+
+        | HandleEscape ->
+            if state.CommandPalette.IsOpen then
+                { state with
+                    CommandPalette =
+                        { state.CommandPalette with
+                            IsOpen = false
+                            Query = ""
+                            SelectedIndex = 0 } },
+                Cmd.none
+            elif state.ShortcutsHelpOpen then
+                { state with ShortcutsHelpOpen = false }, Cmd.none
+            else
+                match state.Navigation.Current with
+                | Route.Squad _ when state.Squad.SelectedPlayer.IsSome ->
+                    { state with
+                        Squad =
+                            { state.Squad with
+                                SelectedPlayer = None } },
+                    Cmd.none
+                | Route.Inbox _ when state.Inbox.SelectedMessageId.IsSome ->
+                    { state with
+                        Inbox =
+                            { state.Inbox with
+                                SelectedMessageId = None } },
+                    Cmd.none
+                | Route.Training _ when state.Training.SelectedPlayer.IsSome ->
+                    { state with
+                        Training =
+                            { state.Training with
+                                SelectedPlayer = None } },
+                    Cmd.none
+                | Route.Transfers _ when state.Transfer.SelectedPlayerId.IsSome ->
+                    { state with
+                        Transfer =
+                            { state.Transfer with
+                                SelectedPlayerId = None } },
+                    Cmd.none
+                | _ -> state, Cmd.none
 
         | ChangeLeague leagueId ->
             { state with

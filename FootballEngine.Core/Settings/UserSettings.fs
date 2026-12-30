@@ -57,10 +57,57 @@ module Difficulty =
 
     let all = [ Difficulty.Relaxed; Difficulty.Standard; Difficulty.Demanding ]
 
+/// The six curated theme families, plus dynamic Club-Adaptive OKLCH theming.
+[<RequireQualifiedAccess>]
+type ThemePreset =
+    | StadiumNight
+    | TacticalSlate
+    | FloodlitPitch
+    | MatchdayPaper
+    | StudioLight
+    | ClubAdaptive
+
+module ThemePreset =
+
+    let all =
+        [ ThemePreset.StadiumNight
+          ThemePreset.TacticalSlate
+          ThemePreset.FloodlitPitch
+          ThemePreset.MatchdayPaper
+          ThemePreset.StudioLight
+          ThemePreset.ClubAdaptive ]
+
+    let next (preset: ThemePreset) =
+        let idx = all |> List.tryFindIndex ((=) preset) |> Option.defaultValue 0
+        all[(idx + 1) % all.Length]
+
+/// Polarity used by ClubAdaptive (the other five presets have an intrinsic Dark or Light polarity).
+[<RequireQualifiedAccess>]
+type ThemePolarity =
+    | Dark
+    | Light
+
+module ThemePolarity =
+
+    let all = [ ThemePolarity.Dark; ThemePolarity.Light ]
+
+/// Orthogonal interface density: Comfortable for relaxed reading, Compact for data-dense scouting and squads.
+[<RequireQualifiedAccess>]
+type UiDensity =
+    | Comfortable
+    | Compact
+
+module UiDensity =
+
+    let all = [ UiDensity.Comfortable; UiDensity.Compact ]
+
 type AppearanceSettings =
     {
-        /// "#RRGGBB".
-        Accent: string
+        Theme: ThemePreset
+        ClubAdaptiveVariant: ThemePolarity
+        Density: UiDensity
+        /// Optional "#RRGGBB" override. When None, the active theme preset supplies its own signature accent.
+        Accent: string option
         /// Size of the whole interface; 1 is the designed size.
         UiScale: float
         /// Language code, as Localization names it.
@@ -120,7 +167,10 @@ module AppearanceSettings =
         && value |> Seq.skip 1 |> Seq.forall Char.IsAsciiHexDigit
 
     let defaults: AppearanceSettings =
-        { Accent = "#E2B448"
+        { Theme = ThemePreset.StadiumNight
+          ClubAdaptiveVariant = ThemePolarity.Dark
+          Density = UiDensity.Comfortable
+          Accent = None
           UiScale = 1.0
           Language = "es"
           HighContrast = false }
@@ -156,7 +206,14 @@ module GlobalSettings =
             )
 
         let root = JsonObject()
-        root["accent"] <- JsonValue.Create settings.Appearance.Accent
+        root["theme"] <- JsonValue.Create(string settings.Appearance.Theme)
+        root["clubAdaptiveVariant"] <- JsonValue.Create(string settings.Appearance.ClubAdaptiveVariant)
+        root["density"] <- JsonValue.Create(string settings.Appearance.Density)
+
+        match settings.Appearance.Accent with
+        | Some accent -> root["accent"] <- JsonValue.Create accent
+        | None -> ()
+
         root["uiScale"] <- JsonValue.Create settings.Appearance.UiScale
         root["language"] <- JsonValue.Create settings.Appearance.Language
         root["highContrast"] <- JsonValue.Create settings.Appearance.HighContrast
@@ -213,10 +270,11 @@ module GlobalSettings =
 
                 Ok
                     { Appearance =
-                        { Accent =
-                            text "accent"
-                            |> Option.filter AppearanceSettings.isAccent
-                            |> Option.defaultValue defaults.Appearance.Accent
+                        { Theme = oneOf "theme" ThemePreset.all defaults.Appearance.Theme
+                          ClubAdaptiveVariant =
+                            oneOf "clubAdaptiveVariant" ThemePolarity.all defaults.Appearance.ClubAdaptiveVariant
+                          Density = oneOf "density" UiDensity.all defaults.Appearance.Density
+                          Accent = text "accent" |> Option.filter AppearanceSettings.isAccent
                           UiScale = numberOf "uiScale" AppearanceSettings.uiScales defaults.Appearance.UiScale
                           Language = text "language" |> Option.defaultValue defaults.Appearance.Language
                           HighContrast =

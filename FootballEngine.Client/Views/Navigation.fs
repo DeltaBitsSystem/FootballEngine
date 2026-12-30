@@ -79,9 +79,25 @@ module Navigation =
     module Shortcuts =
         let next = KeyChord.ctrl Fenix.Platform.Enter
         let save = KeyChord.ctrl Fenix.Platform.KeyS
+        let commandPalette = KeyChord.ctrl Fenix.Platform.KeyK
         let search = KeyChord.ctrl Fenix.Platform.KeyF
+        let toggleSidebar = KeyChord.ctrl Fenix.Platform.KeyB
+
+        let shortcutsHelp =
+            { KeyChord.plain Fenix.Platform.Slash with
+                Shift = true }
+
+        let escape = KeyChord.plain Fenix.Platform.Escape
         let back = KeyChord.alt Fenix.Platform.ArrowLeft
         let forward = KeyChord.alt Fenix.Platform.ArrowRight
+
+        /// List & tab navigation keys (plain keys automatically yield when a text field is focused).
+        let listDown = KeyChord.plain Fenix.Platform.KeyJ
+        let listUp = KeyChord.plain Fenix.Platform.KeyK
+        let listArrowDown = KeyChord.plain Fenix.Platform.ArrowDown
+        let listArrowUp = KeyChord.plain Fenix.Platform.ArrowUp
+        let prevTab = KeyChord.plain Fenix.Platform.LeftBracket
+        let nextTab = KeyChord.plain Fenix.Platform.RightBracket
 
         /// Only the match takes a plain key: nothing is written there, and pausing cannot wait for two.
         let pauseMatch = KeyChord.plain Fenix.Platform.Space

@@ -126,22 +126,25 @@ module TransfersView =
         let contract = Player.contractOf p
 
         let cell (text: string) =
-            label (Palette.body 12f Palette.textSub) text [ textMaxLines 1 ]
+            label (Palette.mono 12f Palette.textSub) text [ textMaxLines 1 ]
+
+        let rowH = if Palette.isCompact () then 44f else 56f
+        let portraitSize = if Palette.isCompact () then 34f else 42f
 
         Ui.tableRow
             marketTracks
-            [ height 56f
+            [ height rowH
               cursor Fenix.Platform.Cursor.Hand
               background (
                   fill (
                       if isSelected then
-                          Palette.accent.WithOpacity 0.12f
+                          Palette.accent.WithOpacity(if Palette.isDark () then 0.14f else 0.10f)
                       else
                           Color.Transparent
                   )
               )
               onClick onSelect ]
-            [ Ui.portrait gs p 42f
+            [ Ui.portrait gs p portraitSize
               vstack
                   [ gap 2f ]
                   [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1 ]
@@ -150,7 +153,7 @@ module TransfersView =
               cell (string (Player.age gs.CurrentDate p))
               vstack
                   [ gap 4f ]
-                  [ label (Palette.bodyBold 13f Palette.textMain) (PlayerEye.range sight.Skill) [ textMaxLines 1 ]
+                  [ label (Palette.monoBold 12.5f Palette.textMain) (PlayerEye.range sight.Skill) [ textMaxLines 1 ]
                     Ui.rangeBar
                         sight.Skill
                         Player.maxSkill
@@ -582,7 +585,7 @@ module TransfersView =
                 [ iconButton IconKind.ChevronLeft 16f Palette.textMuted (tr TranslationKey.Back) (fun () ->
                       if page > 0 then
                           dispatch (TransferMsg(PageChange(page - 1))))
-                  label (Palette.body 12f Palette.textMuted) $"{page + 1} / {totalPages}" []
+                  label (Palette.mono 12f Palette.textMuted) $"{page + 1} / {totalPages}" []
                   iconButton IconKind.ChevronRight 16f Palette.textMuted (tr TranslationKey.Forward) (fun () ->
                       if page < totalPages - 1 then
                           dispatch (TransferMsg(PageChange(page + 1)))) ]
@@ -1027,9 +1030,24 @@ module TransfersView =
                         ts.PendingOffer
                         dispatch
 
+        let stepPlayer (delta: int) =
+            if not pagedPlayers.IsEmpty then
+                let idx =
+                    effectiveSelectedId
+                    |> Option.bind (fun id -> pagedPlayers |> List.tryFindIndex (fun p -> p.Player.Id = id))
+                    |> Option.defaultValue 0
+
+                let nextIdx = max 0 (min (pagedPlayers.Length - 1) (idx + delta))
+                dispatch (TransferMsg(PlayerSelect pagedPlayers[nextIdx].Player.Id))
+
         hstack
             [ widthFill; flex 1f ]
-            [ vstack
+            [ Ui.keyboardListBindings
+                  (fun () -> stepPlayer -1)
+                  (fun () -> stepPlayer 1)
+                  (effectiveSelectedId
+                   |> Option.map (fun pid () -> dispatch (Navigate(Route.Player pid))))
+              vstack
                   [ flex 1f; heightFill; borderRight (stroke Palette.border) ]
                   [ listHeader (); list; pager ts.Page ts.FilteredPlayers.Length dispatch ]
               vstack [ width 340f; heightFill; background (fill Palette.bgCard) ] [ detail ] ]
@@ -1095,9 +1113,18 @@ module TransfersView =
                 | OutgoingOffers -> outgoingNegotiationsView ts.ActiveNegotiationId gs dispatch
                 | TransferHistory -> historyView gs dispatch
 
+            let allTabs =
+                [ MarketSearch; MyWatchlist; IncomingOffers; OutgoingOffers; TransferHistory ]
+
+            let stepTab (delta: int) =
+                let idx = allTabs |> List.tryFindIndex ((=) ts.ActiveTab) |> Option.defaultValue 0
+                let next = allTabs[(idx + delta + allTabs.Length) % allTabs.Length]
+                dispatch (TransferMsg(TabChange next))
+
             vstack
                 [ widthFill; heightFill; background (fill Palette.bgMain) ]
-                [ vstack [ widthFill; paddingHorizontal 24f; paddingTop 20f ] [ header ]
+                [ Ui.keyboardTabBindings (fun () -> stepTab -1) (fun () -> stepTab 1)
+                  vstack [ widthFill; paddingHorizontal 24f; paddingTop 20f ] [ header ]
                   match DeadlineDay.card state gs dispatch with
                   | Some card -> vstack [ widthFill; paddingHorizontal 24f; paddingBottom 12f ] [ card ]
                   | None -> ()

@@ -132,16 +132,18 @@ module InboxView =
         let color = categoryColor message.Category
         let unread = not message.IsRead
 
+        let rowPad = if Palette.isCompact () then 8f else 12f
+
         hstack
             [ widthFill
-              padding 12f
+              padding rowPad
               gap 10f
               cornerRadius 8f
               align Align.Start
               background (
                   fill (
                       if selected then
-                          color.WithOpacity 0.12f
+                          color.WithOpacity(if Palette.isDark () then 0.14f else 0.10f)
                       else
                           Color.Transparent
                   )
@@ -172,7 +174,7 @@ module InboxView =
                           if unread then
                               hstack [ width 7f; height 7f; cornerRadius 4f; shrink 0f; background (fill color) ] []
                           label
-                              (Palette.body 10.5f Palette.textDim)
+                              (Palette.mono 10.5f Palette.textDim)
                               (Formatters.relativeDate message.Date currentDate)
                               [ shrink 0f ] ]
                     hstack
@@ -315,8 +317,19 @@ module InboxView =
                           | Some message -> detail gs message dispatch
                           | None -> noSelection ]
 
+            let stepMessage (delta: int) =
+                if not messages.IsEmpty then
+                    let idx =
+                        selectedId
+                        |> Option.bind (fun id -> messages |> List.tryFindIndex (fun m -> m.Id = id))
+                        |> Option.defaultValue 0
+
+                    let nextIdx = max 0 (min (messages.Length - 1) (idx + delta))
+                    dispatch (InboxMsg(InboxMsg.SelectMessage messages[nextIdx].Id))
+
             Ui.fixedPage
-                [ PageHeader.create (Localization.resolve TranslationKey.InboxTitle []) unreadContext [] []
+                [ Ui.keyboardListBindings (fun () -> stepMessage -1) (fun () -> stepMessage 1) None
+                  PageHeader.create (Localization.resolve TranslationKey.InboxTitle []) unreadContext [] []
                   hstack
                       [ gap 8f; wrap Wrap; paddingBottom 4f ]
                       [ Button.toggle

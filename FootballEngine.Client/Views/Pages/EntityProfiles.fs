@@ -571,7 +571,7 @@ module EntityProfiles =
                                 gap 8f
                                 align Align.Center
                                 borderBottom (stroke Palette.border) ]
-                              [ Ui.label (Palette.bodyBold 11.5f Palette.textMuted) $"{idx + 1}." [ width 22f ]
+                              [ Ui.label (Palette.monoBold 11.5f Palette.textMuted) $"{idx + 1}." [ width 24f ]
                                 vstack
                                     [ flex 1f; gap 1f ]
                                     [ Ui.playerLink name pid (Palette.bodyBold 12.5f Palette.textMain) dispatch []
@@ -659,15 +659,17 @@ module EntityProfiles =
                                 let zone = zoneColor (idx + 1)
                                 let form = formByClub |> Map.tryFind row.ClubId |> Option.defaultValue []
 
+                                let rowPadV = if Palette.isCompact () then 4f else 6f
+
                                 hstack
                                     [ widthFill
-                                      paddingVertical 6f
+                                      paddingVertical rowPadV
                                       gap 8f
                                       align Align.Center
                                       background (
                                           fill (
                                               if isUser then
-                                                  Palette.accent.WithOpacity 0.12f
+                                                  Palette.accent.WithOpacity(if Palette.isDark () then 0.14f else 0.10f)
                                               else
                                                   Color.Transparent
                                           )
@@ -682,7 +684,7 @@ module EntityProfiles =
                                                   background (fill (zone |> Option.defaultValue Color.Transparent)) ]
                                                 []
                                             Ui.label
-                                                (Palette.bodyBold 12f (zone |> Option.defaultValue Palette.textMuted))
+                                                (Palette.monoBold 12f (zone |> Option.defaultValue Palette.textMuted))
                                                 (string (idx + 1))
                                                 [] ]
                                       Ui.clubLink
@@ -695,27 +697,27 @@ module EntityProfiles =
                                           [ width 116f; gap 4f; align Align.Center; justify Justify.Center ]
                                           [ for outcome in form -> Ui.resultChip outcome 18f ]
                                       Ui.label
-                                          (Palette.body 12f Palette.textSub)
+                                          (Palette.mono 12f Palette.textSub)
                                           (string row.Played)
                                           [ width 30f; textAlign TextAlign.Right ]
                                       Ui.label
-                                          (Palette.body 12f Palette.textSub)
+                                          (Palette.mono 12f Palette.textSub)
                                           (string row.Won)
                                           [ width 28f; textAlign TextAlign.Right ]
                                       Ui.label
-                                          (Palette.body 12f Palette.textSub)
+                                          (Palette.mono 12f Palette.textSub)
                                           (string row.Drawn)
                                           [ width 28f; textAlign TextAlign.Right ]
                                       Ui.label
-                                          (Palette.body 12f Palette.textSub)
+                                          (Palette.mono 12f Palette.textSub)
                                           (string row.Lost)
                                           [ width 28f; textAlign TextAlign.Right ]
                                       Ui.label
-                                          (Palette.body 12f Palette.textSub)
+                                          (Palette.mono 12f Palette.textSub)
                                           (if gd > 0 then $"+{gd}" else string gd)
                                           [ width 36f; textAlign TextAlign.Right ]
                                       Ui.label
-                                          (Palette.bodyBold 12.5f Palette.textMain)
+                                          (Palette.monoBold 12.5f Palette.textMain)
                                           (string row.Points)
                                           [ width 36f; textAlign TextAlign.Right ] ] ]
                   if not scorers.IsEmpty || not assisters.IsEmpty then

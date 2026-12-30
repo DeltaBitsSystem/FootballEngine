@@ -326,8 +326,8 @@ let main args =
         |> App.create "Football Engine"
         |> App.withSize 1600f 1000f
         |> withWindowIcon
-        |> App.withTheme (fun _ ->
-            Palette.sync ()
+        |> App.withTheme (fun state ->
+            Palette.syncFor state
             Palette.theme ())
         |> App.withScale (fun state -> float32 state.Settings.Appearance.UiScale)
         |> App.withPresentation presentation

@@ -155,7 +155,16 @@ module SquadView =
         let currentDate = gs.CurrentDate
 
         let cell (text: string) (color: Color) =
-            label (Palette.body 13f color) text [ textMaxLines 1 ]
+            label (Palette.mono 12.5f color) text [ textMaxLines 1 ]
+
+        let rowH = if Palette.isCompact () then 38f else 48f
+        let portraitSize = if Palette.isCompact () then 30f else 38f
+
+        let selectedBg =
+            if selected then
+                Palette.accent.WithOpacity(if Palette.isDark () then 0.14f else 0.10f)
+            else
+                Color.Transparent
 
         // A deal inside its last year is the one a manager has to act on.
         let expiryColor =
@@ -165,16 +174,16 @@ module SquadView =
 
         Ui.tableRow
             squadTracks
-            [ height 48f
-              background (fill (if selected then Palette.bgCardHover else Color.Transparent))
+            [ height rowH
+              background (fill selectedBg)
               borderBottom (stroke (if dragged then Palette.accentAlt else Palette.border))
               cursor Fenix.Platform.Cursor.Hand
               onClick onSelect ]
             [ hstack [] [ Ui.positionBadge player.Position ]
               hstack
                   [ gap 10f; align Align.Center ]
-                  (Ui.portrait gs player 38f
-                   :: label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
+                  (Ui.portrait gs player portraitSize
+                   :: label (Palette.bodyBold 13.5f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
                    :: statusBadges currentDate player)
               cell (string (Player.age currentDate player)) Palette.textSub
               cell $"{player.Mood.Morale}%%" (moraleColor player.Mood.Morale)
@@ -186,9 +195,9 @@ module SquadView =
                         (Palette.condition player.Fitness.Condition)
                         [ flex 1f; height 6f ]
                     label
-                        (Palette.body 11.5f Palette.textMuted)
+                        (Palette.mono 11.5f Palette.textMuted)
                         $"{player.Fitness.Condition}%%"
-                        [ width 36f; shrink 0f ] ]
+                        [ width 38f; shrink 0f; textAlign TextAlign.Right ] ]
               cell
                   (contract
                    |> Option.map (_.ExpiryYear >> ContractEnd.year >> string)
@@ -196,7 +205,7 @@ module SquadView =
                   expiryColor
               cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—") Palette.textSub
               cell (Formatters.money (PlayerSight.worth (PlayerEye.reader gs player))) Palette.textSub
-              Label.title (string player.CurrentSkill) [ fontSize 21f; foreground Palette.textMain ] ]
+              label (Palette.monoBold 15f Palette.textMain) (string player.CurrentSkill) [ textMaxLines 1 ] ]
 
     let private lineHeader (line: TranslationKey) : Element =
         hstack
@@ -520,8 +529,25 @@ module SquadView =
 
                     header @ playerRows)
 
+            let orderedPlayers = groups |> List.collect snd
+
+            let stepSelection (delta: int) =
+                if not orderedPlayers.IsEmpty then
+                    let idx =
+                        selectedId
+                        |> Option.bind (fun id -> orderedPlayers |> List.tryFindIndex (fun p -> p.Id = id))
+                        |> Option.defaultValue 0
+
+                    let nextIdx = max 0 (min (orderedPlayers.Length - 1) (idx + delta))
+                    dispatch (SquadMsg(SquadMsg.SelectPlayer orderedPlayers[nextIdx].Id))
+
             Ui.scrollPage
-                [ PageHeader.create
+                [ Ui.keyboardListBindings
+                      (fun () -> stepSelection -1)
+                      (fun () -> stepSelection 1)
+                      (selectedId
+                       |> Option.map (fun pid () -> dispatch (Navigate(Routing.Route.Player pid))))
+                  PageHeader.create
                       (tr TranslationKey.SquadTitle)
                       (Some summary)
                       [ sortButton SortField.ByPosition TranslationKey.SortByLine
@@ -531,7 +557,7 @@ module SquadView =
                         sortButton SortField.ByName TranslationKey.SortByName ]
                       []
                   hstack
-                      [ gap Ui.gutter; align Align.Start; widthFill ]
+                      [ gap (Ui.sectionGap ()); align Align.Start; widthFill ]
                       [ Card.create [ flex 1f; minWidth 0f; overflow Overflow.Hidden ] (squadHeader () :: rows)
                         detailPanel selected gs clubKit dispatch ] ]
         | _ -> vstack [] []

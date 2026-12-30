@@ -234,6 +234,26 @@ module AppMsgs =
         | ChangeDifficulty of Difficulty
         | ResetSettings
 
+    type CommandAction =
+        | CommandNavigate of Route
+        | CommandAdvance
+        | CommandSave
+        | CommandSetTheme of ThemePreset
+        | CommandSetClubPolarity of ThemePolarity
+        | CommandSetDensity of UiDensity
+        | CommandToggleHighContrast
+        | CommandToggleSidebar
+        | CommandSetLanguage of string
+        | CommandOpenShortcutsHelp
+
+    type CommandPaletteMsg =
+        | OpenPalette
+        | ClosePalette
+        | SetQuery of string
+        | MoveSelection of delta: int
+        | ExecuteSelected
+        | Execute of id: string * action: CommandAction
+
     type Msg =
         | SetupMsg of SetupMsg
         | PersistenceMsg of PersistenceMsg
@@ -253,7 +273,12 @@ module AppMsgs =
         | Navigate of Route
         | GoBack
         | GoForward
-        | SearchGlobal of string
+        | CommandPaletteMsg of CommandPaletteMsg
+        | ToggleShortcutsHelp
+        | ToggleSidebar
+        | CycleThemePreset
+        | ToggleUiDensity
+        | HandleEscape
         | ChangeLeague of CompetitionId
         | NoOp
         | FacesDrawn

@@ -138,7 +138,10 @@ let tests =
           test "every preference survives a write and a read" {
               let chosen: GlobalSettings =
                   { Appearance =
-                      { Accent = "#5B9EE8"
+                      { Theme = ThemePreset.MatchdayPaper
+                        ClubAdaptiveVariant = ThemePolarity.Light
+                        Density = UiDensity.Compact
+                        Accent = Some "#5B9EE8"
                         UiScale = 1.25
                         Language = "en"
                         HighContrast = true }

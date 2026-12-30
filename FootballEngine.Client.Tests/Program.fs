@@ -37,6 +37,8 @@ let main argv =
               LiveMatchTests.tests
               KeyMomentsTests.tests
               NavigationTests.tests
+              ThemeTests.tests
+              CommandPaletteTests.tests
               SetPieceClipCatalogueTests.tests
               RivalCoachPresenterTests.tests
               CharacterAnimationTests.tests

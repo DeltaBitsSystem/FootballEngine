@@ -483,6 +483,130 @@ module Ui =
                           None
                       )) ]
 
+    /// Subtle monospace keycap badge for keyboard-first affordances (e.g. `Ctrl+K`, `Esc`, `Alt+3`).
+    let keycap (text: string) : Element =
+        hstack
+            [ paddingHorizontal 6f
+              paddingVertical 2f
+              cornerRadius 4f
+              align Align.Center
+              justify Justify.Center
+              background (fill Palette.bgElevated)
+              border (stroke Palette.borderLight)
+              shrink 0f ]
+            [ label (Palette.mono 10.5f Palette.textMuted) text [ textMaxLines 1 ] ]
+
+    /// Tabular KPI metric tile with tonal elevation and JetBrains Mono numeral readout.
+    let metricTile (overlineText: string) (valueText: string) (valueColor: Color) (subText: string option) : Element =
+        let pad = Palette.cardPad ()
+
+        vstack
+            [ flex 1f
+              paddingHorizontal pad
+              paddingVertical (pad - 2f)
+              gap 4f
+              cornerRadius 8f
+              background (fill Palette.bgCard)
+              border (stroke Palette.border) ]
+            [ label (Palette.bodyBold 10.5f Palette.textMuted) (overlineText.ToUpperInvariant()) [ textMaxLines 1 ]
+              label (Palette.monoBold 22f valueColor) valueText [ textMaxLines 1 ]
+              match subText with
+              | Some sub when sub <> "" -> label (Palette.body 11.5f Palette.textDim) sub [ textMaxLines 1 ]
+              | _ -> () ]
+
+    /// Invisible zero-size shortcut anchor for global or page-local keyboard actions.
+    let shortcutAnchor (chord: KeyChord) (action: unit -> unit) : Element =
+        hstack [ width 0f; height 0f; shortcut chord; onClick action ] []
+
+    /// Adds instant ↑/↓ and J/K list navigation (and optional Enter open) to any Master-Detail workspace.
+    /// Plain keys automatically yield whenever any text input has focus.
+    let keyboardListBindings (onUp: unit -> unit) (onDown: unit -> unit) (onOpen: (unit -> unit) option) : Element =
+        hstack
+            [ width 0f; height 0f ]
+            [ shortcutAnchor (KeyChord.plain Fenix.Platform.KeyJ) onDown
+              shortcutAnchor (KeyChord.plain Fenix.Platform.KeyK) onUp
+              shortcutAnchor (KeyChord.plain Fenix.Platform.ArrowDown) onDown
+              shortcutAnchor (KeyChord.plain Fenix.Platform.ArrowUp) onUp
+              match onOpen with
+              | Some openSelected -> shortcutAnchor (KeyChord.plain Fenix.Platform.Enter) openSelected
+              | None -> () ]
+
+    /// Adds `[` / `]` tab cycling to any tabbed workspace.
+    let keyboardTabBindings (onPrev: unit -> unit) (onNext: unit -> unit) : Element =
+        hstack
+            [ width 0f; height 0f ]
+            [ shortcutAnchor (KeyChord.plain Fenix.Platform.LeftBracket) onPrev
+              shortcutAnchor (KeyChord.plain Fenix.Platform.RightBracket) onNext ]
+
+    let navItemCompact
+        (kind: IconKind)
+        (labelText: string)
+        (active: bool)
+        (badgeCount: int option)
+        (collapsed: bool)
+        (action: unit -> unit)
+        : Element =
+        let activeBg =
+            if active then
+                Palette.accent.WithOpacity(if Palette.isDark () then 0.14f else 0.10f)
+            else
+                Color.Transparent
+
+        let rowH = if Palette.isCompact () then 28f else 31f
+
+        if collapsed then
+            hstack
+                [ widthFill
+                  height 34f
+                  paddingLeft 2f
+                  paddingRight 5f
+                  cornerRadius 7f
+                  align Align.Center
+                  tooltip labelText
+                  background (fill activeBg)
+                  cursor Fenix.Platform.Cursor.Hand
+                  onClick action ]
+                [ hstack
+                      [ width 3f
+                        height 18f
+                        cornerRadius 1.5f
+                        background (fill (if active then Palette.accent else Color.Transparent)) ]
+                      []
+                  hstack
+                      [ flex 1f; heightFill; align Align.Center; justify Justify.Center ]
+                      [ UiIcons.draw kind 18f (if active then Palette.accent else Palette.textMuted) ] ]
+        else
+            let badgeElements =
+                match badgeCount with
+                | Some count when count > 0 -> [ Badge.count count [] ]
+                | _ -> []
+
+            hstack
+                [ widthFill
+                  height rowH
+                  paddingLeft 6f
+                  paddingRight 10f
+                  gap 9f
+                  cornerRadius 7f
+                  align Align.Center
+                  background (fill activeBg)
+                  cursor Fenix.Platform.Cursor.Hand
+                  onClick action ]
+                ([ hstack
+                       [ width 3f
+                         height 16f
+                         cornerRadius 1.5f
+                         background (fill (if active then Palette.accent else Color.Transparent)) ]
+                       []
+                   UiIcons.draw kind 16.5f (if active then Palette.accent else Palette.textMuted)
+                   label
+                       ((if active then Palette.bodyBold else Palette.body)
+                           13f
+                           (if active then Palette.textMain else Palette.textSub))
+                       labelText
+                       [ grow 1f; textMaxLines 1 ] ]
+                 @ badgeElements)
+
     let navItem
         (kind: IconKind)
         (labelText: string)
@@ -490,73 +614,62 @@ module Ui =
         (badgeCount: int option)
         (action: unit -> unit)
         : Element =
-        let badgeElements =
-            match badgeCount with
-            | Some count when count > 0 -> [ Badge.count count [] ]
-            | _ -> []
+        navItemCompact kind labelText active badgeCount false action
 
-        hstack
-            [ widthFill
-              height 28f
-              paddingLeft 10f
-              paddingRight 10f
-              gap 10f
-              cornerRadius 7f
-              align Align.Center
-              background (fill (if active then Palette.bgCardHover else Color.Transparent))
-              cursor Fenix.Platform.Cursor.Hand
-              onClick action ]
-            ([ UiIcons.draw kind 17f (if active then Palette.accent else Palette.textMuted)
-               label
-                   (Palette.body 13f (if active then Palette.textMain else Palette.textSub))
-                   labelText
-                   [ grow 1f; textMaxLines 1 ] ]
-             @ badgeElements)
-
-    /// The one distance between the blocks of a page, so every screen breathes the same.
+    /// Density-aware page rhythm, so every screen breathes cleanly in Comfortable and packs tightly in Compact.
     let gutter = 16f
+    let sectionGap () = Palette.sectionGap ()
 
     let scrollPage (children: Element list) : Element =
+        let pad = if Palette.isCompact () then 18f else 24f
+
         ScrollContainer.create
             [ widthFill; heightFill ]
-            [ vstack [ gap gutter; padding 24f; paddingBottom 34f; widthFill ] children ]
+            [ vstack [ gap (sectionGap ()); padding pad; paddingBottom (pad + 10f); widthFill ] children ]
 
     /// A page whose last block takes the height the others leave, for a list and its detail that scroll apart.
     let fixedPage (children: Element list) : Element =
-        vstack [ gap gutter; padding 24f; widthFill; heightFill ] children
+        let pad = if Palette.isCompact () then 18f else 24f
+        vstack [ gap (sectionGap ()); padding pad; widthFill; heightFill ] children
 
     /// Cards of the same kind: as many per row as fit, always filling the width.
     let cards (minColumn: float32) (children: Element list) : Element =
-        autoGrid minColumn [ widthFill; gap gutter ] children
+        autoGrid minColumn [ widthFill; gap (sectionGap ()) ] children
 
     /// Side by side stacks of panels that drop to one column when `minColumn` no longer fits twice, which is what
     /// a small window or a large interface scale gives.
     let columns (minColumn: float32) (stacks: Element list list) : Element =
+        let g = sectionGap ()
+
         autoGrid
             minColumn
-            [ widthFill; gap gutter; align Align.Start ]
-            [ for stack in stacks |> List.filter (List.isEmpty >> not) -> vstack [ widthFill; gap gutter ] stack ]
+            [ widthFill; gap g; align Align.Start ]
+            [ for stack in stacks |> List.filter (List.isEmpty >> not) -> vstack [ widthFill; gap g ] stack ]
 
     /// One line of a table. Rows and header built from the same `tracks` line up, and proportional tracks spread the
     /// figures over the whole width instead of leaving a void between the name and the numbers.
     let tableRow (tracks: Dim list) (props: Prop list) (cells: Element list) : Element =
+        let padV = if Palette.isCompact () then 6f else 9f
+        let padH = if Palette.isCompact () then 12f else 16f
+
         grid
             tracks
             ([ widthFill
                gap 12f
-               paddingHorizontal 16f
-               paddingVertical 8f
+               paddingHorizontal padH
+               paddingVertical padV
                align Align.Center
-               borderBottom (stroke Palette.border) ]
+               borderBottom (stroke (Palette.border.WithOpacity(if Palette.isDark () then 0.55f else 0.75f))) ]
              @ props)
             cells
 
     let tableHeader (tracks: Dim list) (titles: string list) : Element =
         tableRow
             tracks
-            [ background (fill Palette.bgElevated); paddingVertical 9f ]
+            [ background (fill Palette.bgElevated)
+              paddingVertical (if Palette.isCompact () then 7f else 9f) ]
             [ for title in titles ->
-                  label (Palette.bodyBold 10f Palette.textDim) (title.ToUpperInvariant()) [ textMaxLines 1 ] ]
+                  label (Palette.bodyBold 10f Palette.textMuted) (title.ToUpperInvariant()) [ textMaxLines 1 ] ]
 
     /// A result as a coloured letter, from the point of view of the club it belongs to.
     let resultChip (outcome: MatchOutcomeTag) (size: float32) : Element =

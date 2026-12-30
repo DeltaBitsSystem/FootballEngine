@@ -220,6 +220,12 @@ module AppTypes =
           Back: Route list
           Forward: Route list }
 
+    type CommandPaletteState =
+        { IsOpen: bool
+          Query: string
+          SelectedIndex: int
+          RecentIds: string list }
+
     type AppMode =
         | Initializing
         | NoSave
@@ -258,7 +264,9 @@ module AppTypes =
             ActiveSlot: string option
             PersistenceRequestId: uint64
             SaveStatus: SaveStatus
-            GlobalSearchQuery: string
+            CommandPalette: CommandPaletteState
+            ShortcutsHelpOpen: bool
+            SidebarCollapsed: bool
 
             PrevUserClubSkills: Map<PlayerId, int> option
             PrevUserClubStatus: Map<PlayerId, PlayerStatus> option
@@ -307,6 +315,12 @@ module AppTypes =
           RequiresActionOnly = false
           UnreadOnly = false
           CategoryFilter = AllInboxCategories }
+
+    let initCommandPaletteState: CommandPaletteState =
+        { IsOpen = false
+          Query = ""
+          SelectedIndex = 0
+          RecentIds = [] }
 
     let initialState () : State =
         { Mode = Initializing
@@ -366,7 +380,9 @@ module AppTypes =
           ActiveSlot = None
           PersistenceRequestId = 0UL
           SaveStatus = SaveIdle
-          GlobalSearchQuery = ""
+          CommandPalette = initCommandPaletteState
+          ShortcutsHelpOpen = false
+          SidebarCollapsed = false
           PrevUserClubSkills = None
           PrevUserClubStatus = None
           FacesDrawn = 0 }
