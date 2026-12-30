@@ -18,8 +18,8 @@ module ProceduralScenePassSettings =
     let grass =
         { VertexEntry = "grassVs"
           FragmentEntry = "grassFs"
-          // Six triangular blades of three vertices per cell; the grid must match GRASS_GRID in GrassDetail.wgsl.
-          VertexCount = 18u
+          // Twelve slender blades of three vertices per cell across dual-ring near/mid grids (GrassDetail.wgsl).
+          VertexCount = 36u
           InstanceCount = 224u * 224u
           WriteDepth = true
           DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearer

@@ -18,11 +18,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEED = 9127
 TILE = 1.0
-# 51 x 51 tillers of 26 shoots: a dense, closely mown match surface that hides nearly all of its thatch.
-TUFTS = 51 * 51
-BLADES_PER_TUFT = 26
-TUFT_RADIUS = 0.010
-STRAW = 0.035
+# 58 x 58 tillers of 30 shoots (~100,920 blades/m^2): lush, multi-species stadium perennial ryegrass sward.
+TUFTS = 58 * 58
+BLADES_PER_TUFT = 30
+TUFT_RADIUS = 0.0095
+STRAW = 0.042
 BLADE_HEIGHT = 0.030
 # Longest blade reach over the tile border, with margin.
 BORDER = 0.06
@@ -67,38 +67,25 @@ def field():
     return root, np.stack([-tilt, np.zeros(n), yaw], 1), scale, shade
 
 
-def blade_mesh():
-    """A 30 mm blade: tapered strip with a folded midrib and a gentle bend, base at the origin."""
-    me = bpy.data.meshes.new("blade")
-    verts, faces = [], []
-    seg = 5
-    for i in range(seg + 1):
-        t = i / seg
-        w = 0.0018 * (1 - t ** 2.2) + 0.00015
-        bend = 0.009 * t * t
-        z = BLADE_HEIGHT * t
-        # The fold gives each half its own normal, which is what makes a blade catch light on one side.
-        verts += [(-w, bend, z), (0, bend - 0.25 * w, z), (w, bend, z)]
-    for i in range(seg):
-        a = i * 3
-        faces += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
-    me.from_pydata(verts, [], faces)
-    obj = bpy.data.objects.new("blade", me)
-    bpy.context.scene.collection.objects.link(obj)
-    obj.hide_render = True
+def _blade_material():
     mat = bpy.data.materials.new("blade")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    # Per-blade pigment: old shaded blades, healthy ones, pale young ones, and straw at the very top of the ramp.
+    # Per-blade pigment: deep chlorophyll old blades, rich match ryegrass, fresh lime shoots, dry tips, and straw.
     attr = nt.nodes.new("ShaderNodeAttribute")
     attr.attribute_type = "INSTANCER"
     attr.attribute_name = "shade"
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     e = ramp.color_ramp.elements
-    e[0].position, e[0].color = 0.0, (0.026, 0.056, 0.012, 1)
-    e[1].position, e[1].color = 1.0, (0.230, 0.185, 0.085, 1)
-    for position, colour in ((0.45, (0.058, 0.108, 0.022, 1)), (0.93, (0.120, 0.185, 0.048, 1)), (0.96, (0.170, 0.170, 0.070, 1))):
+    e[0].position, e[0].color = 0.0, (0.022, 0.052, 0.010, 1)
+    e[1].position, e[1].color = 1.0, (0.240, 0.190, 0.082, 1)
+    for position, colour in (
+        (0.32, (0.044, 0.090, 0.017, 1)),
+        (0.62, (0.072, 0.128, 0.027, 1)),
+        (0.91, (0.124, 0.192, 0.046, 1)),
+        (0.955, (0.178, 0.172, 0.066, 1)),
+    ):
         e.new(position).color = colour
     nt.links.new(attr.outputs["Fac"], ramp.inputs["Fac"])
     tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -106,19 +93,55 @@ def blade_mesh():
     nt.links.new(tc.outputs["Object"], sep.inputs[0])
     # The sheath at the foot of a blade is paler and yellower pigment, not shadow.
     sheath = nt.nodes.new("ShaderNodeMapRange")
-    sheath.inputs["From Max"].default_value = 0.012
-    sheath.inputs["To Min"].default_value = 0.45
+    sheath.inputs["From Max"].default_value = 0.011
+    sheath.inputs["To Min"].default_value = 0.48
     sheath.inputs["To Max"].default_value = 0.0
     nt.links.new(sep.outputs["Z"], sheath.inputs["Value"])
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     nt.links.new(sheath.outputs["Result"], mix.inputs[0])
     nt.links.new(ramp.outputs["Color"], mix.inputs[6])
-    mix.inputs[7].default_value = (0.105, 0.120, 0.045, 1)
+    mix.inputs[7].default_value = (0.108, 0.122, 0.044, 1)
     nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.78
-    me.materials.append(mat)
-    return obj
+    bsdf.inputs["Roughness"].default_value = 0.76
+    return mat
+
+
+def blade_collection():
+    """Three distinct ryegrass blade variants: slender young shoot, arched mature folded leaf, and broader mown leaf."""
+    col = bpy.data.collections.new("blades")
+    bpy.context.scene.collection.children.link(col)
+    mat = _blade_material()
+    specs = (
+        # (name, base_w, tip_w, bend, height, fold, twist, mown_tip)
+        ("blade_shoot", 0.00145, 0.00012, 0.0065, BLADE_HEIGHT * 1.06, 0.28, 0.0003, False),
+        ("blade_mature", 0.00185, 0.00018, 0.0110, BLADE_HEIGHT * 1.00, 0.30, -0.0005, False),
+        ("blade_mown", 0.00215, 0.00095, 0.0135, BLADE_HEIGHT * 0.88, 0.24, 0.0006, True),
+    )
+    seg = 6
+    for name, base_w, tip_w, bend_amt, h, fold, twist, mown_tip in specs:
+        me = bpy.data.meshes.new(name)
+        verts, faces = [], []
+        for i in range(seg + 1):
+            t = i / seg
+            taper = (1.0 - 0.55 * t ** 1.4) if mown_tip else (1.0 - t ** 2.1)
+            w = (base_w - tip_w) * taper + tip_w
+            bend = bend_amt * (t ** 2.15)
+            sway = twist * math.sin(t * math.pi)
+            z = h * t * (1.0 - 0.06 * t * t)
+            # Folded V-profile gives each blade half its own normal so sunlight catches individual leaves.
+            verts += [(-w + sway, bend, z), (sway, bend - fold * w, z), (w + sway, bend, z)]
+        for i in range(seg):
+            a = i * 3
+            faces += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
+        me.from_pydata(verts, [], faces)
+        for p in me.polygons:
+            p.use_smooth = True
+        me.materials.append(mat)
+        obj = bpy.data.objects.new(name, me)
+        col.objects.link(obj)
+        obj.hide_render = True
+    return col
 
 
 def soil():
@@ -144,25 +167,29 @@ def soil():
     return obj
 
 
-def blades(blade):
-    """The tile's blades and every copy that reaches over its border, instanced on one point mesh."""
+def blades(blade_col):
+    """The tile's blades and every copy that reaches over its border, instanced across 3 blade variants."""
     root, rotation, scale, shade = field()
-    points, rotations, scales, shades = [], [], [], []
+    rng_var = np.random.default_rng(SEED + 31)
+    # 35% slender young shoots, 40% mature folded ryegrass, 25% freshly mown wider blades.
+    variant = rng_var.choice(3, size=len(root), p=[0.35, 0.40, 0.25]).astype(np.int32)
+    points, rotations, scales, shades, variants = [], [], [], [], []
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             moved = root + np.array([dx, dy]) * TILE
-            # Copies carry the same pose, so a blade that crosses an edge meets its twin.
+            # Copies carry the same pose & variant, so a blade that crosses an edge meets its twin.
             near = np.all(np.abs(moved) < TILE / 2 + BORDER, axis=1)
             points.append(np.column_stack([moved[near], np.zeros(near.sum())]))
             rotations.append(rotation[near]); scales.append(scale[near]); shades.append(shade[near])
+            variants.append(variant[near])
     points, rotations = np.concatenate(points), np.concatenate(rotations)
-    scales, shades = np.concatenate(scales), np.concatenate(shades)
+    scales, shades, variants = np.concatenate(scales), np.concatenate(shades), np.concatenate(variants)
     me = bpy.data.meshes.new("field")
     me.vertices.add(len(points))
     me.vertices.foreach_set("co", points.astype(np.float32).ravel())
     for name, kind, field_name, values in (("pose", "FLOAT_VECTOR", "vector", rotations), ("size", "FLOAT", "value", scales),
-                                           ("tone", "FLOAT", "value", shades)):
-        me.attributes.new(name, kind, "POINT").data.foreach_set(field_name, values.astype(np.float32).ravel())
+                                           ("tone", "FLOAT", "value", shades), ("variant", "INT", "value", variants)):
+        me.attributes.new(name, kind, "POINT").data.foreach_set(field_name, values.ravel())
     obj = bpy.data.objects.new("field", me)
     bpy.context.scene.collection.objects.link(obj)
     gn = bpy.data.node_groups.new("turf", "GeometryNodeTree")
@@ -178,10 +205,13 @@ def blades(blade):
         return node.outputs["Attribute"]
 
     inst = N.new("GeometryNodeInstanceOnPoints")
-    info = N.new("GeometryNodeObjectInfo")
-    info.inputs["Object"].default_value = blade
+    inst.inputs["Pick Instance"].default_value = True
+    info = N.new("GeometryNodeCollectionInfo")
+    info.inputs["Collection"].default_value = blade_col
+    info.inputs["Separate Children"].default_value = True
     L.new(gi.outputs[0], inst.inputs["Points"])
-    L.new(info.outputs["Geometry"], inst.inputs["Instance"])
+    L.new(info.outputs["Instances"], inst.inputs["Instance"])
+    L.new(named("variant", "INT"), inst.inputs["Instance Index"])
     L.new(named("pose", "FLOAT_VECTOR"), inst.inputs["Rotation"])
     L.new(named("size", "FLOAT"), inst.inputs["Scale"])
     store = N.new("GeometryNodeStoreNamedAttribute")
@@ -284,7 +314,7 @@ def main():
     res, samples = args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     soil()
-    blades(blade_mesh())
+    blades(blade_collection())
     render(res, samples)
     print("TURF_BUILT", res)
 

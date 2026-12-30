@@ -22,7 +22,7 @@ const TURF_MAP_HALF = vec2<f32>(TURF_MAP_HALF_LENGTH, TURF_MAP_HALF_WIDTH);
 const TINT_LOW: f32 = 0.85;
 const TINT_RANGE: f32 = 0.30;
 const LEAN_SCALE: f32 = 0.45;
-const WEAR_SCALE: f32 = 2.0;
+const WEAR_SCALE: f32 = 1.0;
 
 // Growth over the ground, without the clumps of the tile, which depend on the distance they are seen from.
 fn turfTint(point: vec2<f32>) -> vec3<f32> {
@@ -49,17 +49,24 @@ fn mowingLean(point: vec2<f32>) -> f32 {
     return lean * (0.90 + 0.10 * pressed) * (0.90 + 0.20 * materialNoise(point * 0.55 + vec2<f32>(3.1, 17.9)));
 }
 
-// Match wear: goalkeeper stance zone, penalty spots, centre spot and linesman touchline tracks.
+// Match wear: goalkeeper stance & diving arc across the 6-yard goalmouth, penalty spots, centre spot and touchline tracks.
 fn turfWear(point: vec2<f32>) -> f32 {
-    let goalDistance = vec2<f32>((abs(point.x) - (PITCH_HALF_LENGTH - 1.4)) / 3.4, point.y / 4.2);
-    let goalWear = exp(-dot(goalDistance, goalDistance) * 1.6);
+    let keeperBox = vec2<f32>((abs(point.x) - (PITCH_HALF_LENGTH - 2.3)) / 3.6, point.y / 4.4);
+    let goalWear = exp(-dot(keeperBox, keeperBox) * 1.25);
+    let goalLineCrease = vec2<f32>((abs(point.x) - (PITCH_HALF_LENGTH - 0.85)) / 1.4, point.y / 3.2);
+    let creaseWear = exp(-dot(goalLineCrease, goalLineCrease) * 1.6);
+    let sixYardEdge = vec2<f32>((abs(point.x) - (PITCH_HALF_LENGTH - 5.4)) / 2.2, point.y / 6.2);
+    let sixYardWear = exp(-dot(sixYardEdge, sixYardEdge) * 1.6);
     let penaltySpotPos = vec2<f32>(PITCH_HALF_LENGTH - PITCH_PENALTY_SPOT_DISTANCE, 0.0);
     let penDelta = vec2<f32>(abs(point.x), point.y) - penaltySpotPos;
-    let penWear = exp(-dot(penDelta, penDelta) / 2.2);
+    let penWear = exp(-dot(penDelta, penDelta) / 2.6);
     let centreWear = exp(-dot(point / vec2<f32>(6.5, 4.8), point / vec2<f32>(6.5, 4.8)));
-    let assistantTrack = exp(-pow((abs(point.y) - (PITCH_HALF_WIDTH + 0.85)) / 0.65, 2.0))
+    let assistantTrack = exp(-pow((abs(point.y) - (PITCH_HALF_WIDTH + 0.85)) / 0.72, 2.0))
         * smoothstep(0.0, 6.0, PITCH_HALF_LENGTH - abs(point.x));
-    return max(max(goalWear * 0.42, penWear * 0.22), max(centreWear * 0.09, assistantTrack * 0.18));
+    return max(
+        max(max(goalWear * 0.64, creaseWear * 0.72), max(sixYardWear * 0.24, penWear * 0.42)),
+        max(centreWear * 0.14, assistantTrack * 0.34)
+    );
 }
 
 fn grownTurf(point: vec2<f32>) -> Turf {

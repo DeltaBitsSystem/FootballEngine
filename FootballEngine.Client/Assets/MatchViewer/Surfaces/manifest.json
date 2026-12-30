@@ -17,44 +17,44 @@
   "provenance": "Original: turf blades modelled and rendered in Blender by author_turf.py; concrete baked from the stadium kit procedural material. No third-party pixels.",
   "sources": [
     {
-      "path": "Tools/MatchViewer3D/Surfaces/turf_albedo.png",
-      "sha256": "4e95e0193f8a7f99ba0c7c03c686476d338a1261509e6ce3021bddb560442de2"
+      "path": "Tools\\MatchViewer3D\\Surfaces\\turf_albedo.png",
+      "sha256": "12d3846e0c13a1111c326e84ea35f341928ab232d55fbe3a6d818612d482b63d"
     },
     {
-      "path": "Tools/MatchViewer3D/Surfaces/turf_normal.png",
-      "sha256": "7e953c98ab0ecdf751cb6a8f578db79ff837fe9023e642e88aeae6c15b73d4d8"
+      "path": "Tools\\MatchViewer3D\\Surfaces\\turf_normal.png",
+      "sha256": "ac78b8057a6fda1cf050308e0df2e55c4afcf18df4d6e8dbe808c470b99e3eab"
     },
     {
-      "path": "Tools/MatchViewer3D/Surfaces/turf_arm.png",
-      "sha256": "769f498eea788c52084401f9c7847bd853eebe256613825ba16c921fe6a2da0a"
+      "path": "Tools\\MatchViewer3D\\Surfaces\\turf_arm.png",
+      "sha256": "4007938a4e7ecbde6248d4c1971c1c4704bb8816c4697aeb577de1fbed1ace20"
     },
     {
-      "path": "FootballEngine.Client/Assets/MatchViewer/StadiumKit/Textures/concrete_albedo.png",
+      "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_albedo.png",
       "sha256": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75"
     },
     {
-      "path": "FootballEngine.Client/Assets/MatchViewer/StadiumKit/Textures/concrete_normal.png",
+      "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_normal.png",
       "sha256": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769"
     },
     {
-      "path": "FootballEngine.Client/Assets/MatchViewer/StadiumKit/Textures/concrete_orm.png",
+      "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_orm.png",
       "sha256": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458"
     }
   ],
   "files": [
     {
       "path": "albedo.bin",
-      "sha256": "547401956594c709185e8822bd50472e42969866716bb614925baece3cf8d968",
+      "sha256": "5e5d41f7cbaa7d37ce500f0200e9b3b530376e918510ca066edb3040d0e6a0b3",
       "bytes": 11184808
     },
     {
       "path": "normal.bin",
-      "sha256": "266da2fa8ca34152783d32931a7b6ddb1a149cd6071fde0fa028a1bb35afea4e",
+      "sha256": "1ef113ff0bcc4cbfea885edc009e1b2effa67c920c490bd6af3fe0991889fcb7",
       "bytes": 11184808
     },
     {
       "path": "arm.bin",
-      "sha256": "9302e17311dcb0dc0bdf25226060cc1328e5d91c61afe7c5b239d514eacb86fb",
+      "sha256": "55c7facb3a97c7bf1b1bf1550ed0ea20ad696ee91dac004d7a536b337bf684ac",
       "bytes": 11184808
     }
   ]

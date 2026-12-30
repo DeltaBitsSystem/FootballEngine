@@ -15,11 +15,11 @@ struct GrassTiles {
 // How sharply one copy takes over from the next. Plain averages of three swards wash out every blade.
 const TILE_SHARPNESS: f32 = 4.0;
 // Depth the relief march gives the sward. Match turf is cut near 25 mm; soles press the top few of them.
-const CANOPY_DEPTH: f32 = 0.022;
-const RELIEF_STEPS: i32 = 8;
-const CANOPY_SHADOW_STEPS: i32 = 4;
-// Relief pays for itself while a pixel is smaller than a tuft; past that the mips already average the parallax out.
-const RELIEF_FADE: vec2<f32> = vec2<f32>(0.012, 0.030);
+const CANOPY_DEPTH: f32 = 0.026;
+const RELIEF_STEPS: i32 = 10;
+const CANOPY_SHADOW_STEPS: i32 = 5;
+// Relief pays for itself while a pixel is smaller than a tuft; extend slightly into mid-ground so turf stays fibrous.
+const RELIEF_FADE: vec2<f32> = vec2<f32>(0.018, 0.052);
 // Mean sunlight the canopy lets through to itself, used where single blades are no longer resolved.
 const CANOPY_SUN: f32 = 0.84;
 
@@ -298,9 +298,10 @@ fn lampsOpen(world: vec3<f32>) -> vec3<f32> {
     return open;
 }
 
-// Wet blades are darker, because water lets light into them, and smooth, because it fills their grain.
-const WET_TURF_DARK: f32 = 0.74;
-const WET_TURF_ROUGHNESS: f32 = 0.62;
+// Wet blades are darker and richer in colour, with a physical satin-wet water film (0.36..0.48 roughness) that catches
+// broad floodlight and sky sheen across damp patches without flat-mirror speckle along mowing stripes.
+const WET_TURF_DARK: f32 = 0.68;
+const WET_TURF_ROUGHNESS: f32 = 0.40;
 
 fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
     let toTile = vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
@@ -346,37 +347,50 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     normal = normalize(normal + vec3<f32>(crossLean * 0.11, 0.0, lean * 0.10));
 
     // Studs open the sward tuft by tuft: wear follows the clumps and shows first where the canopy is low.
-    let wearNoise = 0.25 + 1.0 * turf.scuff + 0.35 * (0.42 - grass.properties.b) * bladeDetail;
-    let wear = clamp(turf.wear * wearNoise, 0.0, 0.55);
-    base = mix(base, vec3<f32>(0.150, 0.118, 0.062), wear);
+    let wearNoise = 0.35 + 1.15 * turf.scuff + 0.38 * (0.48 - grass.properties.b) * bladeDetail;
+    let wear = clamp(turf.wear * wearNoise, 0.0, 0.76);
+    // Warm worn sandy-loam and crushed dry thatch read authentically in goalmouths and around penalty spots.
+    let soilTone = mix(vec3<f32>(0.178, 0.138, 0.072), vec3<f32>(0.258, 0.204, 0.114), turf.scuff);
+    base = mix(base, soilTone, wear);
 
     let paintDistance = pitchPaintDistance(world.xz);
     let filterWidth = paintFilterWidth(world.xz, paintDistance, dx.xz, dy.xz, footprint);
-    // The sprayer's edge lands on separate blades, so up close it is ragged by a blade or two.
+    // The sprayer's edge lands on separate blades, using fine blade-scale jitter up close (no blobby lobes).
+    let lineDetail = 1.0 - smoothstep(0.015, 0.18, footprint);
     var edgeVariation = 0.0;
-    if bladeDetail > 0.0 && abs(paintDistance) < filterWidth + 0.02 {
-        edgeVariation = ((materialNoise(world.xz * 160.0) - 0.5) * 0.012 + (materialNoise(world.xz * 34.0) - 0.5) * 0.010) * bladeDetail;
+    if lineDetail > 0.0 && abs(paintDistance) < filterWidth + 0.025 {
+        edgeVariation = ((materialNoise(world.xz * 220.0) - 0.5) * 0.014 + (materialNoise(world.xz * 85.0) - 0.5) * 0.006) * lineDetail;
     }
     // Integrating the narrow stroke preserves subpixel paint instead of fattening far-away lines.
     let inner = smoothstep(-filterWidth, filterWidth, paintDistance + PITCH_HALF_STROKE + PITCH_HALF_STROKE);
     let outer = smoothstep(-filterWidth, filterWidth, paintDistance + edgeVariation);
     let nearestSpot = vec2<f32>(PITCH_HALF_LENGTH - PITCH_PENALTY_SPOT_DISTANCE, 0.0);
-    let spotDistance = min(length(world.xz), distance(vec2<f32>(abs(world.x), world.z), nearestSpot)) - PITCH_SPOT_RADIUS;
+    let spotDistance = min(length(world.xz), distance(vec2<f32>(abs(world.x), world.z), nearestSpot)) - PITCH_SPOT_RADIUS + edgeVariation * 0.8;
     let spotWidth = max(footprint * 0.65, 0.0005);
     let spotCoverage = 1.0 - smoothstep(-spotWidth, spotWidth, spotDistance);
     let paint = max(clamp(inner - outer, 0.0, 1.0), spotCoverage);
-    // Paint sits on the blades it reached: gaps between tufts stay green, and boots thin it where play is heaviest.
-    let reached = mix(PAINT_GAP_COVER, 1.0, smoothstep(0.08, 0.34, grass.properties.b));
-    let coat = reached * (0.90 + 0.10 * turf.coat) * (1.0 - 0.45 * wear);
-    let pigment = PAINT_PIGMENT * (0.86 + 0.14 * grass.properties.r / 0.53);
+    // Paint sits on upper blades, leaving darker thatch/green crevices between tufts in extreme close-up so
+    // the underlying floor never looks like a solid white plaster slab beneath the 3D blades.
+    let nearZone = 1.0 - smoothstep(0.0025, 0.012, footprint);
+    let tuftPorosity = materialNoise(world.xz * 26.0) * 0.6 + materialNoise(world.xz * 78.0) * 0.4;
+    let creviceFloor = mix(PAINT_GAP_COVER * 0.78, 0.12, nearZone);
+    let reached = mix(creviceFloor, 1.0, smoothstep(0.10, 0.48, grass.properties.b)) * mix(0.84, 1.0, smoothstep(0.25, 0.78, tuftPorosity));
+    let coat = reached * (0.88 + 0.12 * turf.coat) * (1.0 - 0.55 * wear) * mix(1.0, 0.62, nearZone);
+    let wetChalk = mix(1.0, 0.80, camera.weather.z);
+    let pigment = PAINT_PIGMENT * wetChalk * (0.84 + 0.16 * grass.properties.r / 0.53);
     base = mix(base, min(pigment, vec3<f32>(0.80)), paint * coat);
-    // Paint coats blades: it retains the grass normal and local occlusion rather than becoming a floating white ribbon.
-    // Blades leaning away expose their smoother waxy cuticle; worn soil and paint stay matte.
+    // Blades leaning away expose their smoother waxy cuticle; rain darkens turf and softens micro-roughness cleanly.
+    let wetPatch = materialNoise(world.xz * 0.24 + vec2<f32>(4.2, -9.1)) * 0.65 + materialNoise(world.xz * 1.45 - vec2<f32>(3.1, 7.4)) * 0.35;
+    let rainRough = mix(0.56, 0.68, smoothstep(0.22, 0.78, wetPatch));
     let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
-    let roughness = mix(mix(stripeRoughness, 0.92, paint), WET_TURF_ROUGHNESS, camera.weather.z);
-    base *= mix(1.0, WET_TURF_DARK, camera.weather.z);
+    let dryRough = mix(stripeRoughness, 0.92, paint);
+    let wetRough = mix(rainRough, 0.64, paint);
+    let roughness = mix(dryRough, wetRough, camera.weather.z);
+    // Wet blades darken and deepen in saturation; pooled/trampled wet patches darken a touch more.
+    let wetDark = mix(WET_TURF_DARK * 0.92, WET_TURF_DARK * 1.06, wetPatch);
+    base *= mix(1.0, wetDark, camera.weather.z);
     let contact = soleContact(world);
-    let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world) * mix(0.55, 1.0, contact);
+    let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world) * mix(0.38, 1.0, contact);
     // Paint fills the small gaps that would shade a bare sward.
     let visibility = turfVisibility(world, turf.sun) * mix(hit.sun, 1.0, 0.5 * paint) * contact;
     return shadeCanopy(base, normal, world, roughness, ao, visibility, 1.0 - paint);
@@ -387,6 +401,7 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
 // - hotspot: with the sun behind the viewer the blades hide their own shadows and the canopy brightens;
 // - grazing shift: at low angles we see blade sides instead of soil gaps, lighter and a little yellower;
 // - cuticle sheen: the waxy blade surface adds a soft grazing highlight, tinted by the leaf it passes through.
+// - wet rain sheen: during rain, water film reflects sky and stadium floodlights across damp blades.
 // `canopy` fades the effects out under paint, which coats the blades flat.
 fn shadeCanopy(baseIn: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, ao: f32, visibility: f32, canopy: f32) -> vec3<f32> {
     let light = camera.sunAndEnvironment.xyz;
@@ -402,5 +417,31 @@ fn shadeCanopy(baseIn: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let sheen = pow(1.0 - nv, 5.0) * 0.035 * canopy;
     radiance += transmitted + base * sun * max(dot(normal, light), 0.0) * hotspot / 3.14159265359;
     radiance += vec3<f32>(0.90, 1.0, 0.78) * sheen * (sun * 0.25 + camera.sunAndEnvironment.w * 0.2);
+    // Rain water film: unmistakable floodlit broadcast wet sheen with organic damp-patch contrast and specular
+    // glinting toward the stadium towers, without sharp mowing-tile speckle.
+    let wetness = camera.weather.z;
+    if wetness > 0.01 {
+        let dampPatch = materialNoise(world.xz * 0.14 + vec2<f32>(4.2, -9.1)) * 0.60 + materialNoise(world.xz * 0.68 - vec2<f32>(3.1, 7.4)) * 0.40;
+        let wetNormal = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), normal, 0.045));
+        let wetNv = clamp(dot(wetNormal, view), 0.0, 1.0);
+        let fresnel = 0.08 + 0.92 * pow(1.0 - wetNv, 2.6);
+        let refl = reflect(-view, wetNormal);
+        let skySpec = environmentLight(refl, 2) * camera.sunAndEnvironment.w;
+        var floodSpec = vec3<f32>(0.0);
+        if camera.weather.x > 0.01 {
+            var lamps = FAR_LAMPS;
+            let wetExp = mix(6.0, 16.0, smoothstep(0.20, 0.78, 1.0 - dampPatch));
+            for (var i = 0; i < 3; i += 1) {
+                let lDir = normalize(lamps[i]);
+                let hVec = normalize(lDir + view);
+                floodSpec += vec3<f32>(0.84, 0.94, 1.0) * pow(max(dot(wetNormal, hVec), 0.0), wetExp) * 0.28;
+            }
+            let mainHalf = normalize(light + view);
+            floodSpec += vec3<f32>(0.90, 0.96, 1.0) * pow(max(dot(wetNormal, mainHalf), 0.0), wetExp) * 0.34 * visibility;
+            floodSpec *= camera.weather.x;
+        }
+        let puddleMask = mix(0.22, 1.15, smoothstep(0.18, 0.76, 1.0 - dampPatch));
+        radiance += wetness * fresnel * puddleMask * (skySpec * 0.95 + floodSpec * 1.35) * ao;
+    }
     return radiance;
 }
