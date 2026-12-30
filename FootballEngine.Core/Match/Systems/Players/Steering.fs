@@ -337,48 +337,124 @@ module PlayerSteering =
                 plan.Executor = team.RosterIds.[slot]
             | _ -> false
 
-        // Only around a mark the laws leave open: a kick-off holds each side in its half, a penalty and a goal kick
-        // keep players out of the area, and a dropped ball has one player at it.
+        // Organic pre-restart micro-movement across ALL set pieces (never breaking a single law):
+        // - Corner/FreeKick/ThrowIn: dual-harmonic non-periodic tangential jockeying (wall stays tight shoulder-to-shoulder).
+        // - KickOff: subtle own-half & outside-circle-safe micro-shifting so players stay loose instead of statues.
+        // - GoalKick: subtle outside-box-safe micro-shifting for waiting players.
+        // - Penalty: defending keeper performs authentic lateral goal-line mind-games sway while arc players shift subtly.
         let swayDist = float cfg.SetPieceIdleSway
 
-        let swaying =
+        let restartPlanInfo =
             match world.State.Flow with
-            | MatchFlow.Restart { Plan = Some plan; Phase = phase } ->
+            | MatchFlow.Restart { Plan = Some plan; Phase = phase } when
                 (phase = RestartPhase.Positioning || phase = RestartPhase.Authorized)
-                && (match plan.Kind with
-                    | SetPieceKind.ThrowIn
-                    | SetPieceKind.Corner
-                    | SetPieceKind.FreeKick
-                    | SetPieceKind.IndirectFreeKick -> true
-                    | _ -> false)
                 && not restartExecutor
                 && frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun
+                && swayDist > 0.0
                 && (tx - px) * (tx - px) + (ty - py) * (ty - py) < swayDist * swayDist * 4.0
-            | _ -> false
+                ->
+                let pid = team.RosterIds.[slot]
+                let mutable role = RestartRole.Support
+                let mutable i = 0
 
-        // The sway is tangential to the ball, so it can only take a player further from the kick, never closer.
+                while i < plan.Targets.Length do
+                    if plan.Targets[i].Player = pid then
+                        role <- plan.Targets[i].Role
+                        i <- plan.Targets.Length
+                    else
+                        i <- i + 1
+
+                ValueSome(struct (plan, role))
+            | _ -> ValueNone
+
         let tx, ty =
-            if swaying then
-                let ballX = float world.State.Ball.Position.X
-                let ballY = float world.State.Ball.Position.Y
-                let rx = tx - ballX
-                let ry = ty - ballY
-                let r = sqrt (rx * rx + ry * ry)
+            match restartPlanInfo with
+            | ValueNone -> tx, ty
+            | ValueSome(struct (plan, role)) ->
+                let seconds = float tick / float clock.SubTicksPerSecond
+                let seed = float slot * 1.73 + (if side = ClubSide.Home then 0.0 else 0.91)
+                let period = float cfg.SetPieceIdlePeriod
+                let wave1 = sin (2.0 * System.Math.PI * seconds / period + seed)
+                let wave2 = sin (2.0 * System.Math.PI * seconds / (period * 0.618) + seed * 2.1)
+                let wave = 0.68 * wave1 + 0.32 * wave2
 
-                if r > 1.0 then
-                    let seconds = float tick / float clock.SubTicksPerSecond
-
-                    let phase =
-                        2.0 * System.Math.PI * seconds / float cfg.SetPieceIdlePeriod
-                        + float slot * 1.7
-                        + (if side = ClubSide.Home then 0.0 else 0.9)
-
-                    let offset = float cfg.SetPieceIdleSway * sin phase
-                    tx - ry / r * offset, ty + rx / r * offset
-                else
+                match plan.Kind, role with
+                | (SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick), RestartRole.Wall ->
+                    // Defensive wall holds shoulder-to-shoulder discipline rather than drifting apart.
                     tx, ty
-            else
-                tx, ty
+                | SetPieceKind.Penalty, RestartRole.Goalkeeper when side <> plan.Side ->
+                    // Law 14: keeper stays strictly on the goal line while bouncing/swaying laterally for mind games.
+                    let gkSway = 0.45 * sin (2.0 * System.Math.PI * seconds / 2.2 + seed)
+
+                    let clampedY =
+                        MatchMath.clamp
+                            (-float Pitch.GoalHalfWidth + 0.6)
+                            (float Pitch.GoalHalfWidth - 0.6)
+                            (ty + gkSway)
+
+                    tx, clampedY
+                | SetPieceKind.Penalty, _ ->
+                    // Arc players shift subtly sideways along the arc without ever stepping into the box or closer to spot.
+                    let shiftY = swayDist * 0.30 * wave
+                    let candidateY = ty + shiftY
+                    let dxS = tx - float plan.Spot.X
+                    let dyS = candidateY - float plan.Spot.Y
+
+                    let minR =
+                        float ctx.Config.SetPiece.WallDistance
+                        + float ctx.Config.SetPiece.TargetTolerance
+
+                    if
+                        dxS * dxS + dyS * dyS >= minR * minR
+                        && not (Pitch.isInPenaltyArea plan.Side (tx * 1.0<meter>) (candidateY * 1.0<meter>))
+                    then
+                        tx, candidateY
+                    else
+                        tx, ty
+                | SetPieceKind.KickOff, _ ->
+                    // Subtle lateral & own-half safe micro-shift so nobody looks frozen like a statue before the whistle.
+                    let shift = swayDist * 0.35 * wave
+
+                    let candidateY =
+                        MatchMath.clamp (-float Pitch.HalfWidth + 1.0) (float Pitch.HalfWidth - 1.0) (ty + shift)
+
+                    if
+                        side <> plan.Side
+                        && tx * tx + candidateY * candidateY < (SetPieceLayout.CentreCircleRadius
+                                                                + float ctx.Config.SetPiece.SettleTolerance)
+                                                               ** 2.0
+                    then
+                        tx, ty
+                    else
+                        tx, candidateY
+                | SetPieceKind.GoalKick, _ ->
+                    let shift = swayDist * 0.40 * wave
+
+                    let candidateY =
+                        MatchMath.clamp (-float Pitch.HalfWidth + 1.0) (float Pitch.HalfWidth - 1.0) (ty + shift)
+
+                    if
+                        side <> plan.Side
+                        && Pitch.isInPenaltyArea plan.Side (tx * 1.0<meter>) (candidateY * 1.0<meter>)
+                    then
+                        tx, ty
+                    else
+                        tx, candidateY
+                | (SetPieceKind.ThrowIn | SetPieceKind.Corner | SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick),
+                  _ ->
+                    // Tangential dual-harmonic jockeying around the spot: never brings any player closer to the ball.
+                    let ballX = float world.State.Ball.Position.X
+                    let ballY = float world.State.Ball.Position.Y
+                    let rx = tx - ballX
+                    let ry = ty - ballY
+                    let r = sqrt (rx * rx + ry * ry)
+
+                    if r > 1.0 then
+                        let offset = swayDist * wave
+                        tx - ry / r * offset, ty + rx / r * offset
+                    else
+                        tx, ty
+                | _ -> tx, ty
 
         // The man containing the carrier faces the ball while he gives ground: turned to run, he cannot see the touch
         // he is waiting for, nor check the carrier's cut. Out of position he turns and sprints to his spot first:

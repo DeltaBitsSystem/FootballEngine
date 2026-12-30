@@ -911,10 +911,25 @@ type SetPieceConfig =
         CornerPrep: float<second>
         GoalKickPrep: float<second>
         FreeKickPrep: float<second>
+        /// Short midfield/own-half free kicks without a wall resume briskly once opponents are clear.
+        QuickFreeKickPrep: float<second>
         DirectFreeKickPrep: float<second>
         PenaltyPrep: float<second>
         ShootoutKickPrep: float<second>
         DroppedBallPrep: float<second>
+        /// Natural deterministic spread (+/- share) around each kind's prep time so restarts never feel metronomic.
+        PrepVariance: float
+        /// A trailing side late in the match speeds up set-piece preparation by this factor.
+        PrepHurryScale: float
+        /// A leading side late in the match stretches set-piece preparation by this factor.
+        PrepDelayScale: float
+        /// Maximum stagger across attacking box-run starts after authorization so runners do not launch in lockstep.
+        RunnerStaggerMaxSeconds: float<second>
+        /// Fastest and slowest defensive marker reaction lag after their runner starts, scaled by Anticipation/Marking.
+        MarkerReactionMinSeconds: float<second>
+        MarkerReactionMaxSeconds: float<second>
+        /// Organic positional jitter applied before legal guards so players cluster naturally instead of on a ruler grid.
+        LayoutOrganicJitter: float<meter>
         /// The referee stops waiting for the players to settle this long after the preparation time has passed.
         MaxSetupExtraSeconds: float<second>
         /// A restart also waits, up to this much longer, until its law is met where the players stand: own halves and
@@ -2774,13 +2789,16 @@ module BalanceConfig =
     let defaultSetPiece: SetPieceConfig =
         { // Medians measured against broadcast footage: the restart is authorized once this much has passed and the
           // players are set, so a kick-off or throw-in is never taken on an empty pitch.
-          KickOffPrep = 1.0<second>
+          // Natural pre-kickoff beat so players stretch, bounce and settle before the whistle instead of an instant snap.
+          KickOffPrep = 3.2<second>
           ThrowInPrep = 7.0<second>
-          CornerPrep = 16.0<second>
-          GoalKickPrep = 11.0<second>
-          FreeKickPrep = 9.0<second>
+          CornerPrep = 15.5<second>
+          GoalKickPrep = 10.5<second>
+          FreeKickPrep = 9.5<second>
+          // Short own-half/midfield free kicks with no wall resume briskly once opponents clear 9.15 m.
+          QuickFreeKickPrep = 5.4<second>
           // A wall takes a while to form and the referee waits for it.
-          DirectFreeKickPrep = 20.0<second>
+          DirectFreeKickPrep = 20.5<second>
           // The keeper and the taker walk to their places before the kick; the spot is set after the arc clears.
           // Measured on the calibration corpus: at 18 s the median penalty was struck at 19.5 s, under the 25 s floor of
           // the plan's timing table; at 25 s it is 26.5 s and the penalty bench is unchanged.
@@ -2788,6 +2806,18 @@ module BalanceConfig =
           // A shootout taker walks from the centre circle and places the ball; no wall or arc has to form.
           ShootoutKickPrep = 8.0<second>
           DroppedBallPrep = 3.0<second>
+          // Natural human spread (+/- 18%) prevents identical metronomic setup times across repeated restarts.
+          PrepVariance = 0.18
+          // Match urgency: chasing sides hurry restarts late, leading sides manage the clock.
+          PrepHurryScale = 0.76
+          PrepDelayScale = 1.22
+          // Attackers stagger their box-run bursts over 0..0.40 s during the taker's approach rather than marching as one.
+          RunnerStaggerMaxSeconds = 0.40<second>
+          // Markers react 0.08..0.26 s after their runner moves, inversely scaled by anticipation and marking.
+          MarkerReactionMinSeconds = 0.08<second>
+          MarkerReactionMaxSeconds = 0.26<second>
+          // Subtle half-metre organic jitter breaks up artificial ruler-straight lines while respecting every law.
+          LayoutOrganicJitter = 0.45<meter>
           // Law 8.2 and the referee's patience: a restart is not held more than this past its preparation time.
           // Measured on the calibration corpus: at 15 s every corner waits the full cap (median 27.2 s = CornerPrep
           // plus the cap), so some corner players never settle within SettleTolerance. At 6 s the corner median is
@@ -2830,9 +2860,8 @@ module BalanceConfig =
           CrossedFreeKickMinLateral = 8.0<meter>
           // One corner in ten is a short option: enough that the short ball is a real threat, not the main play.
           CornerShortChance = 0.1
-          // A step behind the ball, well inside foot reach: a taker waiting a full metre back sat on the edge of
-          // reach, was authorized, and had every strike cancelled for being out of reach.
-          CornerTakerOffset = 0.6<meter>
+          // A real corner kick takes an angled 2.6 m run-up so box runners time their attacks during the approach.
+          CornerTakerOffset = 2.6<meter>
           // A body plus leg meets the ball up to ~1 m away; a teammate left standing on the spot touched the ball
           // first, cancelled the kick and restarted the same free kick hundreds of times.
           BallClearance = 2.0<meter>

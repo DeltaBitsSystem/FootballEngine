@@ -232,6 +232,7 @@ module TestBuilders =
           CommandIssued = false
           ContactObserved = false
           Replanned = false
+          AuthorizedTick = None
           ApproachSince = None }
 
     let makeTeamWorld (lineup: Lineup) : TeamWorld =

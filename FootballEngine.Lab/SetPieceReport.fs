@@ -735,7 +735,8 @@ module SetPieceReport =
                   CommandIssued = false
                   ContactObserved = false
                   Replanned = false
-                  ApproachSince = None }
+                  ApproachSince = None
+                  AuthorizedTick = None }
 
             MatchWorld.placeDeadBall world restart.Spot
 

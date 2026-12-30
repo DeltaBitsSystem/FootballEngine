@@ -212,6 +212,8 @@ type RestartState =
         CommandIssued: bool
         ContactObserved: bool
         Replanned: bool
+        /// When the restart entered Authorized, used for staggered runner bursts and marker reaction delays.
+        AuthorizedTick: int<subtick> option
         /// When the taker first ran at the ball without reaching it; a run-up that never arrives is replanned.
         ApproachSince: int<subtick> option
     }

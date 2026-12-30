@@ -1781,12 +1781,32 @@ module ConfigValidation =
                 "CornerPrep", s.CornerPrep
                 "GoalKickPrep", s.GoalKickPrep
                 "FreeKickPrep", s.FreeKickPrep
+                "QuickFreeKickPrep", s.QuickFreeKickPrep
                 "DirectFreeKickPrep", s.DirectFreeKickPrep
                 "PenaltyPrep", s.PenaltyPrep
                 "ShootoutKickPrep", s.ShootoutKickPrep
                 "DroppedBallPrep", s.DroppedBallPrep ] do
               if value < 0.0<second> || value > 120.0<second> then
                   yield $"SetPiece.{name} must be in [0, 120] s"
+          if s.PrepVariance < 0.0 || s.PrepVariance > 0.5 then
+              yield "SetPiece.PrepVariance must be in [0, 0.5]"
+          if s.PrepHurryScale < 0.4 || s.PrepHurryScale > 1.0 then
+              yield "SetPiece.PrepHurryScale must be in [0.4, 1.0]"
+          if s.PrepDelayScale < 1.0 || s.PrepDelayScale > 1.8 then
+              yield "SetPiece.PrepDelayScale must be in [1.0, 1.8]"
+          if
+              s.RunnerStaggerMaxSeconds < 0.0<second>
+              || s.RunnerStaggerMaxSeconds > 2.0<second>
+          then
+              yield "SetPiece.RunnerStaggerMaxSeconds must be in [0, 2] s"
+          if
+              s.MarkerReactionMinSeconds < 0.0<second>
+              || s.MarkerReactionMaxSeconds < s.MarkerReactionMinSeconds
+              || s.MarkerReactionMaxSeconds > 1.5<second>
+          then
+              yield "SetPiece.MarkerReactionMin/MaxSeconds must be a valid band in [0, 1.5] s"
+          if s.LayoutOrganicJitter < 0.0<meter> || s.LayoutOrganicJitter > 2.0<meter> then
+              yield "SetPiece.LayoutOrganicJitter must be in [0, 2] m"
           if s.MaxSetupExtraSeconds < 0.0<second> || s.MaxSetupExtraSeconds > 60.0<second> then
               yield "SetPiece.MaxSetupExtraSeconds must be in [0, 60] s"
           if s.RestartLawfulMaxWait < 0.0<second> || s.RestartLawfulMaxWait > 60.0<second> then
@@ -1951,8 +1971,8 @@ module ConfigValidation =
               yield "SetPiece.CrossedFreeKickMinLateral must be in [0, 34] m"
           if s.CornerShortChance < 0.0 || s.CornerShortChance > 1.0 then
               yield "SetPiece.CornerShortChance must be in [0, 1]"
-          if s.CornerTakerOffset <= 0.0<meter> || s.CornerTakerOffset > 1.0<meter> then
-              yield "SetPiece.CornerTakerOffset must be in (0, 1] m"
+          if s.CornerTakerOffset <= 0.0<meter> || s.CornerTakerOffset > 5.0<meter> then
+              yield "SetPiece.CornerTakerOffset must be in (0, 5] m"
           if s.BallClearance < 1.0<meter> || s.BallClearance > s.WallDistance then
               yield "SetPiece.BallClearance must be in [1, WallDistance] m"
           if s.TargetTolerance <= 0.0<meter> then

@@ -18,7 +18,19 @@ module RestartController =
     let private subticksOf (ctx: SystemContext) (seconds: float<second>) : int<subtick> =
         int (round (float seconds * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
 
-    /// Law-driven time the referee gives a kind before it may be taken; a direct free kick needs time for a wall.
+    /// Deterministic unit draw in [-1, 1] from a restart's identity and award tick, so setup timing varies
+    /// naturally across restarts without touching the sporting RNG or shifting replays.
+    let private prepJitter (plan: RestartPlan) : float =
+        let (RestartId raw) = plan.Id
+        let mutable z = raw ^^^ (uint64 (int plan.AwardTick) * 0x9E3779B97F4A7C15UL)
+        z <- (z ^^^ (z >>> 30)) * 0xBF58476D1CE4E5B9UL
+        z <- (z ^^^ (z >>> 27)) * 0x94D049BB133111EBUL
+        z <- z ^^^ (z >>> 31)
+        let u = float (z >>> 11) / 9007199254740992.0
+        u * 2.0 - 1.0
+
+    /// Law-driven base time the referee gives a kind before it may be taken; short free kicks resume briskly while
+    /// direct free kicks wait for the wall.
     let preparationOf (cfg: SetPieceConfig) (plan: RestartPlan) : float<second> =
         match plan.Kind, plan.Action with
         | SetPieceKind.Penalty, _ when
@@ -32,10 +44,42 @@ module RestartController =
         | SetPieceKind.Corner, _ -> cfg.CornerPrep
         | SetPieceKind.GoalKick, _ -> cfg.GoalKickPrep
         | SetPieceKind.FreeKick, RestartAction.RestartShot _ -> cfg.DirectFreeKickPrep
+        | (SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick), RestartAction.RestartPass _ -> cfg.QuickFreeKickPrep
         | SetPieceKind.FreeKick, _
         | SetPieceKind.IndirectFreeKick, _ -> cfg.FreeKickPrep
         | SetPieceKind.Penalty, _ -> cfg.PenaltyPrep
         | SetPieceKind.DroppedBall, _ -> cfg.DroppedBallPrep
+
+    /// Effective preparation time for this specific restart: base kind timing modulated by natural human spread and
+    /// match-state urgency (a trailing side hurries late; a leading side manages the clock).
+    let private preparationFor (ctx: SystemContext) (world: World) (plan: RestartPlan) : float =
+        let cfg = ctx.Ctx.Config.SetPiece
+        let roam = ctx.Ctx.Config.StoppageRoam
+        let baseSec = float (preparationOf cfg plan)
+
+        let urgency =
+            match plan.Kind with
+            | SetPieceKind.KickOff
+            | SetPieceKind.Penalty
+            | SetPieceKind.DroppedBall -> 1.0
+            | _ ->
+                let ownGoals, oppGoals =
+                    if plan.Side = ClubSide.Home then
+                        world.State.HomeScore, world.State.AwayScore
+                    else
+                        world.State.AwayScore, world.State.HomeScore
+
+                let minute = PlayClock.toMatchMinute (MatchClock.playClock world.State.Clock)
+
+                if ownGoals < oppGoals && minute >= roam.HurryMinute then
+                    cfg.PrepHurryScale
+                elif ownGoals > oppGoals && minute >= roam.TimeWasteMinute then
+                    cfg.PrepDelayScale
+                else
+                    1.0
+
+        let spread = 1.0 + cfg.PrepVariance * prepJitter plan
+        max 0.5 (baseSec * urgency * spread)
 
     /// The settle watch belongs to the restart being set up and is re-sampled every StallWindowSeconds. It is kept on
     /// World because the controller is the only system that reads or writes it; a new restart starts an empty watch.
@@ -262,7 +306,7 @@ module RestartController =
         : bool =
         let cfg = ctx.Ctx.Config.SetPiece
         let elapsed = secondsOf ctx (world.State.Tick - restart.AwardTick)
-        let preparation = float (preparationOf cfg plan)
+        let preparation = preparationFor ctx world plan
 
         let cap = preparation + float cfg.MaxSetupExtraSeconds
 
@@ -278,7 +322,7 @@ module RestartController =
         let elapsed = secondsOf ctx (world.State.Tick - restart.AwardTick)
 
         elapsed
-        >= float (preparationOf cfg plan)
+        >= preparationFor ctx world plan
            + float cfg.MaxSetupExtraSeconds
            + 2.0 * float cfg.RestartLawfulMaxWait
 
@@ -358,6 +402,7 @@ module RestartController =
                 world
                 { restart with
                     Phase = RestartPhase.Authorized
+                    AuthorizedTick = Some world.State.Tick
                     ApproachSince = None }
 
             buffer.Events.Add
@@ -447,6 +492,7 @@ module RestartController =
                     { restart with
                         Plan = None
                         Phase = RestartPhase.Awarded
+                        AuthorizedTick = None
                         ApproachSince = None }
 
                 buffer.Events.Add
@@ -573,6 +619,7 @@ module RestartController =
                                 { restart with
                                     Phase = RestartPhase.Positioning
                                     CommandIssued = false
+                                    AuthorizedTick = None
                                     ApproachSince = None }
                         | _ -> ()
                 | RestartPhase.Completed, _ ->

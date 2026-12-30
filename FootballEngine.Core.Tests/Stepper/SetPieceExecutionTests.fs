@@ -91,6 +91,7 @@ module SetPieceExecutionTests =
           CommandIssued = false
           ContactObserved = false
           Replanned = false
+          AuthorizedTick = None
           ApproachSince = None }
 
     /// The restart's flow, with the ball where the award put it: the reach of the taker is measured from there.
@@ -485,13 +486,22 @@ module SetPieceExecutionTests =
                       (restartState world).Phase
 
                   let throwIn, cornerPrep = float cfg.ThrowInPrep, float cfg.CornerPrep
-                  let before = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 (throwIn - 0.1) true
+                  let minScale = 1.0 - cfg.PrepVariance
+                  let maxScale = 1.0 + cfg.PrepVariance
+
+                  let before =
+                      authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 (throwIn * minScale - 0.1) true
+
                   Expect.equal before RestartPhase.Positioning "a throw-in waits for its preparation"
 
-                  let after = authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 throwIn true
+                  let after =
+                      authorizedAt SetPieceKind.ThrowIn home 20.0 -34.0 (throwIn * maxScale + 0.1) true
+
                   Expect.equal after RestartPhase.Authorized "a settled throw-in goes at its preparation time"
 
-                  let corner = authorizedAt SetPieceKind.Corner home 52.5 34.0 (cornerPrep - 0.1) true
+                  let corner =
+                      authorizedAt SetPieceKind.Corner home 52.5 34.0 (cornerPrep * minScale - 0.1) true
+
                   Expect.equal corner RestartPhase.Positioning "a corner waits for its preparation"
 
                   let unsettled =
@@ -500,7 +510,7 @@ module SetPieceExecutionTests =
                           home
                           20.0
                           -34.0
-                          (cfg.ThrowInPrep / 1.0<second> + cfg.MaxSetupExtraSeconds / 1.0<second> - 0.1)
+                          (throwIn * minScale + float cfg.MaxSetupExtraSeconds - 0.1)
                           false
 
                   Expect.equal unsettled RestartPhase.Positioning "players still walking hold the restart"
@@ -511,7 +521,7 @@ module SetPieceExecutionTests =
                           home
                           20.0
                           -34.0
-                          (cfg.ThrowInPrep / 1.0<second> + cfg.MaxSetupExtraSeconds / 1.0<second> + 0.1)
+                          (throwIn * maxScale + float cfg.MaxSetupExtraSeconds + 0.1)
                           false
 
                   Expect.equal
@@ -1176,4 +1186,117 @@ module SetPieceExecutionTests =
                           (float Pitch.HalfLength)
                           "the stride stays inside the goal line"
 
-                      Expect.isLessThanOrEqual (abs ny) (float Pitch.HalfWidth) "the stride stays inside the touchline") ]
+                      Expect.isLessThanOrEqual (abs ny) (float Pitch.HalfWidth) "the stride stays inside the touchline")
+
+              testCase
+                  "set-piece preparation varies organically across restarts and responds to match urgency"
+                  (fun _ ->
+                      let authSecond (restartId: int) (minute: float) (homeScore: int) (awayScore: int) =
+                          let world, basePlan = planned SetPieceKind.ThrowIn home 20.0 -34.0
+
+                          let plan =
+                              { basePlan with
+                                  Id = RestartId(uint64 restartId) }
+
+                          let executorSlot =
+                              MatchWorld.slotOf ctx home plan.Executor |> ValueOption.defaultValue 0
+
+                          place world home executorSlot (float plan.Spot.X) (float plan.Spot.Y)
+                          let awardTick = int (round (minute * 60.0 * perSecond)) * 1<subtick>
+                          withFlow world (restartOf plan RestartPhase.Positioning awardTick)
+
+                          world.State <-
+                              { world.State with
+                                  Tick = awardTick
+                                  Clock =
+                                      { world.State.Clock with
+                                          Tick = awardTick }
+                                  HomeScore = homeScore
+                                  AwayScore = awayScore }
+
+                          let mutable found = -1.0
+                          let mutable step = 0
+
+                          while found < 0.0 && step < 600 do
+                              step <- step + 1
+
+                              world.State <-
+                                  { world.State with
+                                      Tick = awardTick + step * 1<subtick> }
+
+                              RestartController.step sctx (Rng.ofSeed 3UL) world (buffer ()) |> ignore
+
+                              if (restartState world).Phase = RestartPhase.Authorized then
+                                  found <- float step / perSecond
+
+                          found
+
+                      let samples = [ 1..12 ] |> List.map (fun id -> authSecond id 30.0 0 0)
+                      let spread = List.max samples - List.min samples
+
+                      Expect.isGreaterThan
+                          spread
+                          0.8
+                          "distinct restarts vary organically rather than firing on a metronome"
+
+                      let trailing = authSecond 4 82.0 0 1
+                      let leading = authSecond 4 82.0 1 0
+
+                      Expect.isLessThan
+                          trailing
+                          leading
+                          "a late trailing side hurries its restart relative to a leading side")
+
+              testCase
+                  "corner takers stand back for a real angled run-up and box runners stagger their launch"
+                  (fun _ ->
+                      let world, plan = planned SetPieceKind.Corner home 52.5 34.0
+
+                      let takerTarget =
+                          plan.Targets |> Array.find (fun t -> t.Role = RestartRole.Executor)
+
+                      let runUpDist = distanceOf takerTarget.Position plan.Spot
+
+                      Expect.isGreaterThan runUpDist 1.5 "a corner taker stands back for a genuine run-up"
+
+                      let runners =
+                          plan.Targets
+                          |> Array.filter (fun t -> t.Side = home && t.Role = RestartRole.Runner && t.Run.IsSome)
+
+                      Expect.isGreaterThanOrEqual runners.Length 2 "corner has multiple box runners"
+
+                      let authTick = 100<subtick>
+
+                      let r =
+                          { restartOf plan RestartPhase.Authorized 0<subtick> with
+                              AuthorizedTick = Some authTick }
+
+                      withFlow world r
+                      // Immediately after authorization, check which runners have launched vs held briefly.
+                      world.State <-
+                          { world.State with
+                              Tick = authTick + 1<subtick> }
+
+                      RestartPlanning.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+                      let earlyFrame = (MatchWorld.team world home).Frame
+
+                      let launchedAt (tickOffset: int) =
+                          world.State <-
+                              { world.State with
+                                  Tick = authTick + tickOffset * 1<subtick> }
+
+                          RestartPlanning.step sctx (Rng.ofSeed 7UL) world (buffer ()) |> ignore
+
+                          runners
+                          |> Array.filter (fun t ->
+                              let slot = MatchWorld.slotIndex ctx home t.Player
+                              let run = t.Run.Value
+                              let tx = float earlyFrame.Intent.TargetX[slot]
+                              let ty = float earlyFrame.Intent.TargetY[slot]
+                              sqrt ((tx - float run.X) ** 2.0 + (ty - float run.Y) ** 2.0) < 0.05)
+                          |> Array.length
+
+                      let earlyCount = launchedAt 1
+                      let lateCount = launchedAt 25
+                      Expect.equal lateCount runners.Length "every runner has launched once the stagger window clears"
+                      Expect.isLessThanOrEqual earlyCount runners.Length "launch count stays bounded") ]

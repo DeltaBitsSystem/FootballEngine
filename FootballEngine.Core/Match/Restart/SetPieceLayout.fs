@@ -26,6 +26,32 @@ module SetPieceLayout =
 
     let distance (a: Vec2) (b: Vec2) = MatchMath.dist a.X a.Y b.X b.Y
 
+    /// Deterministic organic jitter in [-radius, +radius] per axis from restart id and player id, applied before
+    /// every legal guard so players cluster like humans instead of standing on a ruler-straight grid.
+    let private jitterOf (id: RestartId) (PlayerId pid) (salt: uint64) (radius: float) : struct (float * float) =
+        if radius <= 0.0 then
+            struct (0.0, 0.0)
+        else
+            let (RestartId raw) = id
+
+            let mix s =
+                let mutable z =
+                    raw
+                    ^^^ (uint64 (uint32 pid) * 0x9E3779B97F4A7C15UL)
+                    ^^^ (s * 0xC2B2AE3D27D4EB4FUL)
+
+                z <- (z ^^^ (z >>> 30)) * 0xBF58476D1CE4E5B9UL
+                z <- (z ^^^ (z >>> 27)) * 0x94D049BB133111EBUL
+                let u = float ((z ^^^ (z >>> 31)) >>> 11) / 9007199254740992.0
+                (u * 2.0 - 1.0) * radius
+
+            struct (mix salt, mix (salt + 1UL))
+
+    let private jitterPoint (id: RestartId) (player: PlayerId) (salt: uint64) (rx: float) (ry: float) (p: Vec2) : Vec2 =
+        let struct (jx, _) = jitterOf id player salt rx
+        let struct (_, jy) = jitterOf id player (salt + 7UL) ry
+        clampPoint (float p.X + jx) (float p.Y + jy)
+
     /// Pushes a point radially from the spot to the required distance. A touchline clip can put the result back
     /// inside the circle, so the fallback is the nearest of four cardinal points that is still outside it.
     let awayFrom (spot: Vec2) (point: Vec2) (required: float) : Vec2 =
@@ -223,6 +249,7 @@ module SetPieceLayout =
 
     let private throwIn
         (ctx: MatchContext)
+        (id: RestartId)
         (seats: Seat array)
         (side: ClubSide)
         (spot: Vec2)
@@ -299,6 +326,8 @@ module SetPieceLayout =
                 [| 0 .. receivers.Length - 1 |]
                 |> Array.minBy (fun r -> pressure options.[optionOf.[r]], optionOf.[r])
 
+            let receiverMarks = Array.zeroCreate<Vec2> receivers.Length
+
             for r in 0 .. receivers.Length - 1 do
                 let role =
                     if r = passRank then
@@ -306,16 +335,32 @@ module SetPieceLayout =
                     else
                         RestartRole.ShortOption
 
+                let j = float ctx.Config.SetPiece.LayoutOrganicJitter * 0.75
+
+                let markPos =
+                    jitterPoint id receivers.[r].SeatPlayer 11UL j j options.[optionOf.[r]]
+
+                receiverMarks.[r] <- markPos
+
+                // Primary receiver checks toward the thrower; secondary option peels dynamically down-line or infield
+                // so throw-in receivers create genuine off-ball movement instead of standing frozen as decoys.
                 let run =
                     if r = passRank then
-                        ValueSome(towardPoint options.[optionOf.[r]] spot (float cfg.ThrowInCheckRunDistance))
+                        ValueSome(towardPoint markPos spot (float cfg.ThrowInCheckRunDistance))
                     else
-                        ValueNone
+                        let d = MatchMath.goalDirection side
 
-                put marks receivers.[r] (target receivers.[r] role options.[optionOf.[r]] run)
+                        let peel =
+                            clampPoint
+                                (float markPos.X + (if r % 2 = 0 then 2.4 else -1.8) * d)
+                                (float markPos.Y - sy * 1.4)
+
+                        ValueSome peel
+
+                put marks receivers.[r] (target receivers.[r] role markPos run)
 
             for r in 0 .. receivers.Length - 1 do
-                let mark = options.[optionOf.[r]]
+                let mark = receiverMarks.[r]
                 let marker = opponents |> free marks |> byDistance mark |> Array.tryHead
 
                 match marker with
@@ -337,6 +382,7 @@ module SetPieceLayout =
 
     let private kickOff
         (ctx: MatchContext)
+        (id: RestartId)
         (seats: Seat array)
         (side: ClubSide)
         (spot: Vec2)
@@ -346,6 +392,7 @@ module SetPieceLayout =
         let cfg = ctx.Config.SetPiece
         let layout = cfg.Layout
         let d = MatchMath.goalDirection side
+        let jitter = float cfg.LayoutOrganicJitter
         // An opponent counts as set a stride short of his mark, so the mark sits that far outside the circle.
         let circle = CentreCircleRadius + float cfg.SettleTolerance
 
@@ -369,7 +416,14 @@ module SetPieceLayout =
             |> Array.sortBy (fun s -> abs (float s.SeatPos.Y), s.SeatIndex)
             |> Array.tryHead
 
-        let receiverPoint = clampPoint (-(float layout.KickOffReceiverDepth) * d) 0.0
+        let receiverPoint =
+            let basePt = clampPoint (-(float layout.KickOffReceiverDepth) * d) 0.0
+
+            match receiver with
+            | Some r ->
+                let jPt = jitterPoint id r.SeatPlayer 19UL (jitter * 0.5) (jitter * 0.8) basePt
+                intoOwnHalf d (float cfg.BallClearance) (awayFrom spot jPt (float cfg.BallClearance))
+            | None -> basePt
 
         match receiver with
         | Some r -> put marks r (target r RestartRole.Receiver receiverPoint ValueNone)
@@ -377,19 +431,24 @@ module SetPieceLayout =
 
         for seat in seats do
             if ValueOption.isNone marks.[seat.SeatIndex] then
+                let jPos =
+                    if seat.SeatProfile.Role = SlotRole.Goalkeeper then
+                        seat.SeatPos
+                    else
+                        jitterPoint id seat.SeatPlayer 23UL jitter jitter seat.SeatPos
+
                 let position =
                     if seat.SeatSide = side then
                         // The margin keeps own players off the line after rounding; the radius keeps them off the ball.
                         let margin = float layout.KickOffHalfMargin
 
                         let x =
-                            if float seat.SeatPos.X * d > -margin then
+                            if float jPos.X * d > -margin then
                                 -margin * d
                             else
-                                float seat.SeatPos.X
+                                float jPos.X
 
-                        let pushed =
-                            awayFrom spot (clampPoint x (float seat.SeatPos.Y)) (float cfg.BallClearance)
+                        let pushed = awayFrom spot (clampPoint x (float jPos.Y)) (float cfg.BallClearance)
 
                         intoOwnHalf d (float cfg.BallClearance) pushed
                     else
@@ -399,12 +458,12 @@ module SetPieceLayout =
                         let margin = float layout.KickOffHalfMargin
 
                         let x =
-                            if float seat.SeatPos.X * oppDir > -margin then
+                            if float jPos.X * oppDir > -margin then
                                 -margin * oppDir
                             else
-                                float seat.SeatPos.X
+                                float jPos.X
 
-                        let pushed = awayFrom spot (clampPoint x (float seat.SeatPos.Y)) circle
+                        let pushed = awayFrom spot (clampPoint x (float jPos.Y)) circle
                         intoOwnHalf oppDir circle pushed
 
                 put marks seat (target seat RestartRole.Support position ValueNone)
@@ -652,6 +711,7 @@ module SetPieceLayout =
 
     let private penalty
         (ctx: MatchContext)
+        (id: RestartId)
         (seats: Seat array)
         (side: ClubSide)
         (spot: Vec2)
@@ -744,13 +804,18 @@ module SetPieceLayout =
 
         line
         |> Array.iteri (fun i seat ->
-            let y =
+            let baseY =
                 if n <= 1 then
                     0.0
                 else
                     -arcWidth + 2.0 * arcWidth * float i / float (n - 1)
 
-            put marks seat (target seat RestartRole.Support (clampPoint arcX (keepOff y)) ValueNone))
+            // Organic lateral spacing right along the penalty box edge (keeping exact arcX and >= 9.15 m from spot).
+            let struct (_, jy) =
+                jitterOf id seat.SeatPlayer 31UL (float cfg.LayoutOrganicJitter * 0.85)
+
+            let py = keepOff (MatchMath.clamp -arcWidth arcWidth (baseY + jy))
+            put marks seat (target seat RestartRole.Support (clampPoint arcX py) ValueNone))
 
         RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
 
@@ -1099,14 +1164,20 @@ module SetPieceLayout =
         let attack = (MatchWorld.team world side).Tactics.SetPieceAttack
         let defence = (MatchWorld.team world oppSide).Tactics.SetPieceDefence
 
-        put
-            marks
-            taker
-            (target
-                taker
-                RestartRole.Executor
-                (clampPoint (float spot.X - float cfg.CornerTakerOffset * d) (float spot.Y))
-                ValueNone)
+        // Angled run-up from the corner quadrant (inswinger/outswinger geometry inside pitch bounds) so the taker
+        // runs up cleanly while box runners time their staggered attacks into the penalty area.
+        let runUpDist = float cfg.CornerTakerOffset
+        let isRightFoot = taker.SeatProfile.Morphology.PreferredFoot <> ContactFoot.Left
+
+        let angleRad =
+            if (isRightFoot && sY > 0.0) || (not isRightFoot && sY < 0.0) then
+                0.42
+            else
+                0.24
+
+        let takerX = float spot.X - runUpDist * cos angleRad * d
+        let takerY = float spot.Y - sY * runUpDist * sin angleRad
+        put marks taker (target taker RestartRole.Executor (clampPoint takerX takerY) ValueNone)
 
         ownKeeper seats side marks
 
@@ -1117,8 +1188,14 @@ module SetPieceLayout =
             |> rankedBy aerial
             |> Array.truncate (runnerCount l world side)
 
-        let startOf (i: int) =
-            atDepth side (float l.CornerRunnerStartDepth) (spreadAt (float l.RunnerStartSpread) runners.Length i)
+        let jitter = float cfg.LayoutOrganicJitter
+
+        let startOf (i: int) (seat: Seat) =
+            let basePt =
+                atDepth side (float l.CornerRunnerStartDepth) (spreadAt (float l.RunnerStartSpread) runners.Length i)
+
+            let struct (jx, jy) = jitterOf id seat.SeatPlayer 41UL jitter
+            atDepth side (max 9.5 (float l.CornerRunnerStartDepth + jx)) (float basePt.Y + jy)
 
         let zones =
             [| atDepth side (float l.CornerSpotRunDepth) 0.0
@@ -1151,7 +1228,7 @@ module SetPieceLayout =
             else zones[i]
 
         runners
-        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome(zoneOf i))))
+        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i r) (ValueSome(zoneOf i))))
 
         let shortPoint =
             atDepth side (float l.CornerShortDepth) (sY * (float Pitch.HalfWidth - float l.CornerShortInset))
@@ -1186,7 +1263,12 @@ module SetPieceLayout =
         secondBall
         |> Array.iteri (fun i s ->
             let y = spreadAt (float l.CornerSecondBallWidth) secondBall.Length i
-            put marks s (target s RestartRole.Support (atDepth side (float l.CornerSecondBallDepth) y) ValueNone))
+            let struct (jx, jy) = jitterOf id s.SeatPlayer 47UL jitter
+
+            put
+                marks
+                s
+                (target s RestartRole.Support (atDepth side (float l.CornerSecondBallDepth + jx) (y + jy)) ValueNone))
 
         idleOwn side seats marks (fun s ->
             let y =
@@ -1223,8 +1305,9 @@ module SetPieceLayout =
         |> rankedBy aerial
         |> Array.truncate zonalCount
         |> Array.iteri (fun i s ->
-            // The best header takes the near post; the lowest-threat zonal man is the far-post one.
-            let y = -sY * spreadAt zonalWidth zonalCount i
+            // The best header takes the near post; keep exact zonal depth X (verified by layout tests) with organic Y spread.
+            let struct (_, jy) = jitterOf id s.SeatPlayer 53UL (jitter * 0.65)
+            let y = -sY * spreadAt zonalWidth zonalCount i + jy
             let p = atDepth side (float l.CornerZonalDepth) y
             put marks s (target s RestartRole.ZonalDefender (awayFrom spot p required) ValueNone))
 
@@ -1244,7 +1327,7 @@ module SetPieceLayout =
             match opp |> free marks |> outfield |> bestMarker aerial with
             | Some m ->
                 let point =
-                    goalSidePoint (startOf i) (MatchMath.goalX side) (float l.MarkerGoalSideDepth)
+                    goalSidePoint (startOf i r) (MatchMath.goalX side) (float l.MarkerGoalSideDepth)
 
                 put marks m (target m (RestartRole.Marker r.SeatPlayer) point ValueNone)
             | None -> ())
@@ -1763,11 +1846,11 @@ module SetPieceLayout =
 
             let play, clearance =
                 match kind with
-                | SetPieceKind.ThrowIn -> throwIn ctx seats side spot takerSeat marks, ballClearance
-                | SetPieceKind.KickOff -> kickOff ctx seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.ThrowIn -> throwIn ctx id seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.KickOff -> kickOff ctx id seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.GoalKick -> goalKick ctx awardTick seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.Penalty ->
-                    penalty ctx seats side spot takerSeat marks, float cfg.WallDistance + float cfg.TargetTolerance
+                    penalty ctx id seats side spot takerSeat marks, float cfg.WallDistance + float cfg.TargetTolerance
                 | SetPieceKind.Corner -> corner ctx world id awardTick seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.FreeKick
                 | SetPieceKind.IndirectFreeKick ->

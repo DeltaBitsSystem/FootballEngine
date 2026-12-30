@@ -327,6 +327,7 @@ module EventApply =
                           CommandIssued = false
                           ContactObserved = false
                           Replanned = false
+                          AuthorizedTick = None
                           ApproachSince = None } }
 
     let private applyRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
