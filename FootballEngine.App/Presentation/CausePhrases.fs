@@ -73,6 +73,27 @@ module CausePhrases =
                   "player", player who
                   "minute", MatchReport.minuteLabel clock tiredAt
                   "goals", goals conceded ]
+        | MatchCause.SquadFatigue(side, players, firstAt, conceded) ->
+            let names =
+                match players |> List.map player with
+                | [ a; b ] ->
+                    if Localization.active () = Locale.Es then
+                        $"{a} y {b}"
+                    else
+                        $"{a} and {b}"
+                | a :: b :: rest ->
+                    if Localization.active () = Locale.Es then
+                        $"{a}, {b} y {rest.Length} más"
+                    else
+                        $"{a}, {b} and {rest.Length} more"
+                | single -> String.concat ", " single
+
+            tr
+                TranslationKey.CauseSquadFatigue
+                [ "team", team side
+                  "minute", MatchReport.minuteLabel clock firstAt
+                  "players", names
+                  "goals", goals conceded ]
         | MatchCause.BeatenAndKept(side, who, beatenAt, conceded) ->
             tr
                 TranslationKey.CauseBeaten
@@ -122,6 +143,7 @@ module CausePhrases =
 
         match cause with
         | MatchCause.TiredAndKept(side, _, _, _) -> ifSo (side = userSide) TranslationKey.AdviceTired
+        | MatchCause.SquadFatigue(side, _, _, _) -> ifSo (side = userSide) TranslationKey.AdviceSquadFatigue
         | MatchCause.BeatenAndKept(side, _, _, _) -> ifSo (side = userSide) TranslationKey.AdviceBeaten
         | MatchCause.Finishing(side, scored, xG) ->
             ifSo (side = userSide && float scored < xG) TranslationKey.AdviceWasteful

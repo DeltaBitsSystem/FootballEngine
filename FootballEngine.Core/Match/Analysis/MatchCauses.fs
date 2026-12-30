@@ -6,6 +6,8 @@ open FootballEngine
 type MatchCause =
     /// `player` of `side` was reported exhausted at `tiredAt`, stayed on, and `side` then conceded `conceded`.
     | TiredAndKept of side: ClubSide * player: PlayerId * tiredAt: int<subtick> * conceded: int
+    /// Multiple players of `side` hit exhaustion (starting at `firstAt`), stayed on, and `side` then conceded `conceded`.
+    | SquadFatigue of side: ClubSide * players: PlayerId list * firstAt: int<subtick> * conceded: int
     /// `player` of `side` was dribbled past again and again (reported at `beatenAt`), stayed on, and `side` then
     /// conceded `conceded`.
     | BeatenAndKept of side: ClubSide * player: PlayerId * beatenAt: int<subtick> * conceded: int
@@ -124,7 +126,41 @@ module MatchCauses =
         | EventData.ConditionCritical(side, player, _) -> Some(side, player)
         | _ -> None
 
-    let private tired (record: Record) = keptOn record exhausted TiredAndKept
+    let private tired (record: Record) =
+        let exposed =
+            record.Events
+            |> List.choose (fun e -> exhausted e.Data |> Option.map (fun (side, player) -> e.Tick, side, player))
+            |> List.distinctBy (fun (_, _, player) -> player)
+            |> List.choose (fun (since, side, player) ->
+                match conceded record side since (leftAt record player) with
+                | [] -> None
+                | goals -> Some(side, player, since, goals))
+
+        exposed
+        |> List.groupBy (fun (side, _, _, _) -> side)
+        |> List.choose (fun (side, entries) ->
+            match entries with
+            | [] -> None
+            | [ (_, player, since, goals) ] ->
+                Some
+                    { Cause = TiredAndKept(side, player, since, goals.Length)
+                      Weight = contributoryWeight * float goals.Length
+                      At = goals.Head.Tick }
+            | many ->
+                let sorted = many |> List.sortBy (fun (_, _, since, _) -> since)
+                let players = sorted |> List.map (fun (_, p, _, _) -> p)
+                let firstAt = sorted |> List.map (fun (_, _, since, _) -> since) |> List.min
+
+                let uniqueGoals =
+                    sorted
+                    |> List.collect (fun (_, _, _, gs) -> gs)
+                    |> List.distinctBy _.Tick
+                    |> List.sortBy _.Tick
+
+                Some
+                    { Cause = SquadFatigue(side, players, firstAt, uniqueGoals.Length)
+                      Weight = contributoryWeight * float uniqueGoals.Length
+                      At = uniqueGoals.Head.Tick })
 
     let private beaten (record: Record) =
         // Exhaustion is the reason behind being beaten, so a man reported for both is told once, by the reason.
@@ -377,13 +413,25 @@ module MatchCauses =
         |> List.truncate maxCauses
 
 /// What the post-match page shows. Built once at the final whistle from every event, because the stored record
-/// leaves out the touches and restart steps the heat maps, shot origins and set-piece causes are read from.
+/// leaves out the touches and restart steps the heat maps, shot origins, goal chains and team assessments read from.
 type MatchReview =
     { Report: MatchReport
-      Causes: RankedCause list }
+      Causes: RankedCause list
+      Goals: GoalChain list
+      HomeAssessment: TeamAssessment
+      AwayAssessment: TeamAssessment }
 
 module MatchReview =
 
     let build (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : MatchReview =
-        { Report = MatchReport.build sideOf events
-          Causes = MatchCauses.analyse sideOf events }
+        let report = MatchReport.build sideOf events
+        let goals = MatchStory.goalChains sideOf events
+
+        let homeAssessment, awayAssessment =
+            MatchStory.teamAssessments sideOf report goals events
+
+        { Report = report
+          Causes = MatchCauses.analyse sideOf events
+          Goals = goals
+          HomeAssessment = homeAssessment
+          AwayAssessment = awayAssessment }

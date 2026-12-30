@@ -629,6 +629,7 @@ type TranslationKey =
     | CauseNone
     | CauseYourTeam
     | CauseTired
+    | CauseSquadFatigue
     | CauseClinical
     | CauseWasteful
     | CauseWoodwork
@@ -648,6 +649,7 @@ type TranslationKey =
     | AnswerShieldFlank
     | AnswerCommitForward
     | AdviceTired
+    | AdviceSquadFatigue
     | AdviceBeaten
     | AdviceWasteful
     | AdviceSetPieces
@@ -2208,6 +2210,9 @@ module Localization =
           TranslationKey.CauseTired,
           "{team} dejó en cancha a {player}, agotado desde el {minute}, y después recibió {goals}.",
           "{team} kept {player} on, exhausted from {minute}, and conceded {goals} after that."
+          TranslationKey.CauseSquadFatigue,
+          "{team} se desfondó físicamente desde el {minute} ({players} sin piernas) y recibió {goals} en ese tramo.",
+          "{team} ran out of legs from {minute} ({players} exhausted) and conceded {goals} over that spell."
           TranslationKey.CauseClinical,
           "{team} marcó {goals} con apenas {xg} de xG: definió por encima de sus ocasiones.",
           "{team} scored {goals} from only {xg} xG: finishing beyond its chances."
@@ -2251,6 +2256,9 @@ module Localization =
           TranslationKey.AdviceTired,
           "Cámbialo antes: el rival carga el juego sobre quien no puede más.",
           "Change him sooner: a rival sends play at the man who is spent."
+          TranslationKey.AdviceSquadFatigue,
+          "Rota el once o haz los cambios antes: con varios titulares fundidos el equipo pierde las marcas y los cierres.",
+          "Rotate the XI or make changes earlier: once several starters fade, the team loses its marks and recovery runs."
           TranslationKey.AdviceBeaten,
           "Cámbialo antes o baja la línea para darle cobertura.",
           "Change him sooner, or drop the line to give him cover."

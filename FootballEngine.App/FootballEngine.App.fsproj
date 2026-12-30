@@ -62,6 +62,7 @@
         <Compile Include="AppState\MatchRuntime.fs"/>
         <Compile Include="AppState\ModEditorPackage.fs"/>
         <Compile Include="Presentation\CausePhrases.fs"/>
+        <Compile Include="Presentation\MatchStoryPhrases.fs"/>
         <Compile Include="Presentation\Theme.fs"/>
         <Compile Include="Presentation\ClubIdentity.fs"/>
         <Compile Include="Presentation\Formatters.fs"/>

@@ -387,4 +387,197 @@ module MatchCausesTests =
                            match e.Data with
                            | EventData.ConditionCritical _ -> true
                            | _ -> false))
-                      "nobody reaches a signal at 1% condition" ]
+                      "nobody reaches a signal at 1% condition"
+
+              testCase
+                  "multiple exhausted players on the same side consolidate into SquadFatigue instead of duplicate blame"
+              <| fun () ->
+                  let events =
+                      [ at 100 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 55))
+                        at 160 (EventData.ConditionCritical(ClubSide.Home, PlayerId 4, 58))
+                        yield! goal 200 ClubSide.Away 101 0.4
+                        yield! goal 300 ClubSide.Away 102 0.4 ]
+
+                  let found = causes events
+
+                  Expect.isFalse
+                      (found
+                       |> List.exists (function
+                           | TiredAndKept _ -> true
+                           | _ -> false))
+                      "no duplicate single-player TiredAndKept rows"
+
+                  Expect.contains
+                      found
+                      (SquadFatigue(ClubSide.Home, [ PlayerId 3; PlayerId 4 ], 100 * second, 2))
+                      "single consolidated SquadFatigue cause"
+
+              testCase
+                  "GoalChain reconstructs A -> B -> C -> D and only blames an exhausted defender when his lane is attacked"
+              <| fun () ->
+                  // Home defender #3 operates on Home's RightFlank (+Y > 11m), which is Away's LeftFlank (-Y < -11m).
+                  // Away attacks down Away's LeftFlank (which in world coordinates is +Y = +22m for Away? Wait: ownPitch Away negates y,
+                  // so world y = +22m => Home ownPitch y = +22m (RightFlank), Away ownPitch y = -22m (LeftFlank)!).
+                  let events =
+                      [ at
+                            10
+                            (EventData.FootContact(
+                                PlayerId 3,
+                                ContactFoot.Right,
+                                FootTouchKind.Receive,
+                                -30.0<meter>,
+                                22.0<meter>,
+                                0.0<meter>
+                            ))
+                        at 20 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 52))
+                        // Away intercepts in Home's half (world x = -25m => Away ownPitch x = +25m >= 5m => HighTurnover)
+                        at
+                            95
+                            (EventData.FootContact(
+                                PlayerId 108,
+                                ContactFoot.Right,
+                                FootTouchKind.Receive,
+                                -25.0<meter>,
+                                20.0<meter>,
+                                0.0<meter>
+                            ))
+                        at 95 (EventData.Interception(PlayerId 108, PlayerId 6))
+                        at
+                            96
+                            (EventData.DefensiveTransition(
+                                ClubSide.Home,
+                                EventId 1UL,
+                                TransitionChange.ModeSelected(TransitionMode.Retreat, TransitionReason.MissingCover)
+                            ))
+                        at 98 (EventData.CrossAttempt(PlayerId 107, -38.0<meter>, 24.0<meter>))
+                        at
+                            100
+                            (EventData.FootContact(
+                                PlayerId 109,
+                                ContactFoot.Right,
+                                FootTouchKind.Kick StrikeKind.Header,
+                                -44.0<meter>,
+                                2.0<meter>,
+                                1.8<meter>
+                            ))
+                        at
+                            100
+                            (EventData.Shot(
+                                PlayerId 109,
+                                ShotResult.OnTarget false,
+                                0.38,
+                                18.0<meterPerSecond>,
+                                -52.5<meter>,
+                                0.0<meter>
+                            ))
+                        at 100 (EventData.Goal(ClubSide.Away, Some(PlayerId 109), Some(PlayerId 107), 0.38)) ]
+
+                  let chains = MatchStory.goalChains sideOf events
+                  Expect.equal chains.Length 1 "one goal chain"
+                  let c = chains.Head
+                  Expect.equal (c.HomeScoreAfter, c.AwayScoreAfter) (0, 1) "running score"
+
+                  Expect.equal
+                      c.Context
+                      (Some(GoalContext.ExhaustedDefenderExposed(PlayerId 3, 20 * second, PitchLane.RightFlank)))
+                      "A: exhausted defender exposed on his actual flank"
+
+                  Expect.equal
+                      c.Origin
+                      (GoalOrigin.HighTurnover(PlayerId 108, Some(PlayerId 6), PitchLane.LeftFlank))
+                      "B: high turnover origin with winner and victim"
+
+                  Expect.isTrue
+                      (c.Breaks
+                       |> List.exists (function
+                           | GoalBreak.WingDelivery(PlayerId 107, PitchLane.LeftFlank) -> true
+                           | _ -> false))
+                      "C: wing delivery break captured"
+
+                  Expect.equal
+                      c.Finish
+                      (GoalFinish.CleanStrike(
+                          Some(PlayerId 109),
+                          Some(PlayerId 107),
+                          ShotZone.BoxCenter,
+                          0.38,
+                          true,
+                          false
+                      ))
+                      "D: header finish with zone, assist, and xG"
+
+                  // A goal attacked down the opposite flank (world y = -24m => Home's LeftFlank) must NOT blame #3.
+                  let oppositeFlank =
+                      [ at
+                            10
+                            (EventData.FootContact(
+                                PlayerId 3,
+                                ContactFoot.Right,
+                                FootTouchKind.Receive,
+                                -30.0<meter>,
+                                22.0<meter>,
+                                0.0<meter>
+                            ))
+                        at 20 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 52))
+                        at 98 (EventData.CrossAttempt(PlayerId 111, -38.0<meter>, -24.0<meter>))
+                        yield! goal 100 ClubSide.Away 109 0.35 ]
+
+                  let oppChain = (MatchStory.goalChains sideOf oppositeFlank).Head
+
+                  Expect.equal
+                      oppChain.Context
+                      None
+                      "exhausted right-back is not blamed for a goal from the opposite flank"
+
+              testCase "TeamAssessment captures strengths and weaknesses for both teams from match events"
+              <| fun () ->
+                  let events =
+                      [ at 10 (EventData.ConditionCritical(ClubSide.Away, PlayerId 103, 54))
+                        at 20 (EventData.ConditionCritical(ClubSide.Away, PlayerId 104, 57))
+                        at
+                            40
+                            (EventData.DefensiveTransition(
+                                ClubSide.Away,
+                                EventId 1UL,
+                                TransitionChange.Finished TransitionEnd.PressureBeaten
+                            ))
+                        yield! goal 45 ClubSide.Home 9 0.12
+                        at
+                            80
+                            (EventData.DefensiveTransition(
+                                ClubSide.Away,
+                                EventId 2UL,
+                                TransitionChange.Finished TransitionEnd.PressureBeaten
+                            ))
+                        yield! goal 85 ClubSide.Home 10 0.14
+                        yield! goal 120 ClubSide.Home 9 0.15 ]
+
+                  let review = MatchReview.build sideOf events
+
+                  Expect.isTrue
+                      (review.HomeAssessment.Strengths
+                       |> List.exists (function
+                           | TeamStrength.ClinicalFinishing(3, _) -> true
+                           | _ -> false))
+                      "home clinical finishing recognized"
+
+                  Expect.isTrue
+                      (review.HomeAssessment.Strengths
+                       |> List.exists (function
+                           | TeamStrength.LethalTransitions _ -> true
+                           | _ -> false))
+                      "home lethal transitions recognized"
+
+                  Expect.isTrue
+                      (review.AwayAssessment.Weaknesses
+                       |> List.exists (function
+                           | TeamWeakness.PhysicalCollapse(2, _) -> true
+                           | _ -> false))
+                      "away physical collapse recognized"
+
+                  Expect.isTrue
+                      (review.AwayAssessment.Weaknesses
+                       |> List.exists (function
+                           | TeamWeakness.BluntAttack _ -> true
+                           | _ -> false))
+                      "away blunt attack recognized" ]

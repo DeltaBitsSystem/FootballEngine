@@ -2551,6 +2551,188 @@ module MatchView =
                   for cause in causes do
                       yield row cause ]
 
+    let private goalChainsPanel
+        (gs: GameState)
+        (fixture: MatchFixture)
+        (report: MatchReport)
+        (goals: GoalChain list)
+        (hasRecording: bool)
+        (matchId: MatchId)
+        (dispatch: Msg -> unit)
+        : Element =
+        let stageColor =
+            function
+            | GoalStepStage.Context -> Palette.warning
+            | GoalStepStage.Origin -> Palette.accentAlt
+            | GoalStepStage.Break -> Palette.hot
+            | GoalStepStage.Finish -> Palette.success
+
+        let stepRow (isLast: bool) (step: GoalStepView) : Element =
+            let color = stageColor step.Stage
+
+            hstack
+                [ widthFill; gap 10f; align Align.Stretch ]
+                [ vstack
+                      [ width 14f; gap 3f; align Align.Center; shrink 0f; paddingTop 5f ]
+                      [ vstack [ width 8f; height 8f; cornerRadius 4f; shrink 0f; background (fill color) ] []
+                        if not isLast then
+                            vstack [ width 2f; flex 1f; minHeight 10f; background (fill Palette.borderLight) ] [] ]
+                  hstack
+                      [ flex 1f
+                        gap 10f
+                        align Align.Center
+                        paddingBottom (if isLast then 0f else 6f) ]
+                      [ vstack
+                            [ width 92f
+                              paddingHorizontal 8f
+                              paddingVertical 3f
+                              cornerRadius 4f
+                              align Align.Center
+                              shrink 0f
+                              background (fill (color.WithOpacity 0.12f)) ]
+                            [ label (Palette.bodyBold 10f color) step.Label [ textMaxLines 1 ] ]
+                        label (Palette.body 13.5f Palette.textMain) step.Text [ flex 1f; textWrap true ] ] ]
+
+        let goalCard (chain: GoalChain) : Element =
+            let accent = sideColor chain.Side
+
+            let scoringClubId =
+                if chain.Side = ClubSide.Home then
+                    fixture.HomeClubId
+                else
+                    fixture.AwayClubId
+
+            let scoringClub = clubName gs scoringClubId
+
+            let scorerName =
+                chain.Scorer |> Option.map (playerLabel gs) |> Option.defaultValue scoringClub
+
+            let minute = MatchReport.minuteLabel report.Clock chain.At
+            let steps = MatchStoryPhrases.goalSteps gs report.Clock scoringClub chain
+
+            hstack
+                [ widthFill
+                  align Align.Stretch
+                  cornerRadius 8f
+                  background (fill Palette.bgElevated)
+                  border (stroke Palette.border)
+                  overflow Overflow.Hidden ]
+                [ vstack [ width 4f; shrink 0f; background (fill accent) ] []
+                  vstack
+                      [ flex 1f; gap 10f; padding 14f ]
+                      [ hstack
+                            [ widthFill; gap 10f; align Align.Center; wrap Wrap.Wrap ]
+                            [ label (Palette.bodyBold 13f accent) minute []
+                              vstack
+                                  [ paddingHorizontal 8f
+                                    paddingVertical 2f
+                                    cornerRadius 4f
+                                    background (fill Palette.bgCard)
+                                    border (stroke Palette.border) ]
+                                  [ label
+                                        (Palette.bodyBold 12f Palette.textMain)
+                                        $"{chain.HomeScoreAfter} – {chain.AwayScoreAfter}"
+                                        [] ]
+                              label (Palette.bodyBold 14f Palette.textMain) scorerName []
+                              label (Palette.body 12.5f Palette.textMuted) $"· {scoringClub}" []
+                              hstack [ flex 1f ] []
+                              if chain.XG > 0.0 then
+                                  label (Palette.bodyBold 12f Palette.textSub) $"{chain.XG:F2} xG" []
+                              if hasRecording then
+                                  Button.secondary
+                                      (tr TranslationKey.CauseWatch)
+                                      [ onClick (fun () ->
+                                            let lead = 2 * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>
+
+                                            let startTick = max 0<subtick> (min chain.MoveStart chain.At - lead)
+                                            dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, startTick)))) ] ]
+                        vstack
+                            [ widthFill; gap 0f ]
+                            [ let lastIdx = steps.Length - 1
+
+                              for idx, step in List.indexed steps do
+                                  yield stepRow (idx = lastIdx) step ] ] ]
+
+        panelSection
+            (MatchStoryPhrases.goalsSectionTitle ())
+            [ match goals with
+              | [] -> yield text 14f Palette.textSub (MatchStoryPhrases.goalsEmptyText ())
+              | items ->
+                  for chain in items do
+                      yield goalCard chain ]
+
+    let private teamBalancePanel (gs: GameState) (fixture: MatchFixture) (review: MatchReview) : Element =
+        let bulletRow (color: Color) (symbol: string) (line: string) : Element =
+            hstack
+                [ widthFill; gap 8f; align Align.Start ]
+                [ label (Palette.bodyBold 14f color) symbol [ width 14f; shrink 0f ]
+                  label (Palette.body 13.5f Palette.textMain) line [ flex 1f; textWrap true ] ]
+
+        let sideCard (side: ClubSide) (clubId: ClubId) (assessment: TeamAssessment) : Element =
+            let accent = sideColor side
+            let isUser = clubId = gs.UserClubId
+            let title = clubName gs clubId
+
+            vstack
+                [ widthFill
+                  flex 1f
+                  gap 12f
+                  padding 16f
+                  cornerRadius 8f
+                  background (fill Palette.bgElevated)
+                  border (stroke Palette.border) ]
+                [ hstack
+                      [ widthFill; gap 8f; align Align.Center ]
+                      [ vstack [ width 10f; height 10f; cornerRadius 2f; background (fill accent) ] []
+                        label (Palette.bodyBold 15f Palette.textMain) title []
+                        if isUser then
+                            Badge.color Palette.accent (tr TranslationKey.CauseYourTeam) [] ]
+                  vstack
+                      [ widthFill; gap 6f ]
+                      [ yield
+                            label
+                                (Palette.bodyBold 11f Palette.success)
+                                ((MatchStoryPhrases.didWellTitle ()).ToUpperInvariant())
+                                []
+                        match assessment.Strengths with
+                        | [] ->
+                            yield
+                                label
+                                    (Palette.body 13f Palette.textMuted)
+                                    (MatchStoryPhrases.nothingStandout ())
+                                    [ textWrap true ]
+                        | items ->
+                            for item in items do
+                                yield bulletRow Palette.success "+" (MatchStoryPhrases.strengthText item) ]
+                  vstack
+                      [ widthFill; gap 6f; paddingTop 4f ]
+                      [ yield
+                            label
+                                (Palette.bodyBold 11f Palette.danger)
+                                ((MatchStoryPhrases.didPoorlyTitle ()).ToUpperInvariant())
+                                []
+                        match assessment.Weaknesses with
+                        | [] ->
+                            yield
+                                label
+                                    (Palette.body 13f Palette.textMuted)
+                                    (MatchStoryPhrases.nothingStandout ())
+                                    [ textWrap true ]
+                        | items ->
+                            for item in items do
+                                yield
+                                    bulletRow
+                                        Palette.danger
+                                        "−"
+                                        (MatchStoryPhrases.weaknessText gs review.Report.Clock item) ] ]
+
+        panelSection
+            (MatchStoryPhrases.balanceSectionTitle ())
+            [ hstack
+                  [ widthFill; gap 14f; align Align.Stretch ]
+                  [ sideCard ClubSide.Home fixture.HomeClubId review.HomeAssessment
+                    sideCard ClubSide.Away fixture.AwayClubId review.AwayAssessment ] ]
+
     /// Goals per scorer in the order they came, "Name 54', 59'", read from the report so every screen agrees.
     let private scorers (gs: GameState) (report: MatchReport) (side: ClubSide) : string list =
         let name id =
@@ -2842,7 +3024,9 @@ module MatchView =
             match fixture, result with
             | Some fixture, Some(_, Some matchReview) ->
                 [ causalDigest state gs fixture matchReview hasRecording matchId dispatch
-                  causesPanel gs fixture matchReview.Report matchReview.Causes hasRecording matchId dispatch ]
+                  causesPanel gs fixture matchReview.Report matchReview.Causes hasRecording matchId dispatch
+                  goalChainsPanel gs fixture matchReview.Report matchReview.Goals hasRecording matchId dispatch
+                  teamBalancePanel gs fixture matchReview ]
                 @ reportSections gs fixture matchReview.Report
             | _ -> []
 

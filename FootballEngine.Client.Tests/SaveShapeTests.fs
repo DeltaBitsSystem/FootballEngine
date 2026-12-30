@@ -66,7 +66,7 @@ let tests =
         [ testCase "a career's stored shape does not change without a new save schema"
           <| fun _ ->
               // When this fails, raise SaveFormat.CurrentSchema and write both new values here in the same commit.
-              let known = 35, "F8DFCB98911FF844"
+              let known = 36, "1C88FFDC36B503B2"
 
               Expect.equal
                   (SaveFormat.CurrentSchema, codeOf (linesOf typeof<GameState>))

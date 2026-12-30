@@ -52,6 +52,7 @@
     <Compile Include="Domain\ManagerMind.fs"/>
     <Compile Include="Match\Contracts\Clock.fs"/>
     <Compile Include="Match\Analysis\MatchReport.fs"/>
+    <Compile Include="Match\Analysis\MatchStory.fs"/>
     <Compile Include="Match\Analysis\MatchCauses.fs"/>
     <Compile Include="Domain\Match.fs"/>
     <Compile Include="Domain\MatchMetrics.fs"/>
