@@ -16,6 +16,7 @@ module StadiumStructure =
           Trim: KitMaterial
           Plinth: KitMaterial
           Dark: KitMaterial
+          Galvanized: KitMaterial
           Glass: KitMaterial
           Cladding: KitMaterial
           Sheet: KitMaterial
@@ -80,6 +81,7 @@ module StadiumStructure =
           Trim = out.Painted("concrete", Vector3(1.3f, 1.27f, 1.18f))
           Plinth = out.Painted("concrete", Vector3(0.42f, 0.42f, 0.44f))
           Dark = out.Material "painted_steel:charcoal"
+          Galvanized = out.Material "galvanized"
           Glass = out.Material "curtain_glass"
           Cladding = out.Painted("roof_sheet:white", strong)
           // Weathered sheet: a clean white one burns out in the sun and hides its own joints.
@@ -869,7 +871,13 @@ module StadiumStructure =
             for row in 1 .. rows - 1 do
                 let o = front + span * float row / float rows
                 let drop = vertical -0.12
-                mesh.Member(f.Steel, at a o (height o) + drop, at b o (height o) + drop, 0.14f, 0.26f, 0.26f, up, true)
+                let pa = at a o (height o) + drop
+                let pb = at b o (height o) + drop
+                mesh.Member(f.Steel, pa, pb, 0.14f, 0.26f, 0.26f, up, true)
+                let dir = Vector3.Normalize(pb - pa)
+                let cleat = 0.28f
+                mesh.Member(f.Galvanized, pa, pa + dir * cleat, 0.22f, 0.34f, 0.34f, up, true)
+                mesh.Member(f.Galvanized, pb - dir * cleat, pb, 0.22f, 0.34f, 0.34f, up, true)
 
             // Proud of the sheet, so the roof's edge reads as a thickness from the pitch and from the street.
             mesh.Member(

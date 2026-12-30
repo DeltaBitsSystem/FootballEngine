@@ -822,15 +822,58 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
                 let cabRelief = normalize(vec3<f32>(ribX * 0.05 * panelFade, louver * 0.14 * panelFade, 1.0));
                 shadingNormal = relieved(shadingNormal, cabRelief, dpdxWorld, dpdyWorld, duvdx, duvdy);
                 roughness = clamp(roughness - 0.05 * abs(louver) * panelFade, 0.22, 0.65);
+            } else if isPaintedSteel && base.r < 0.14 && input.world.y >= 1.25 && abs(normal.y) < 0.25 {
+                // Recessed architectural double-leaf concourse/vomitory doors: perimeter frame shadow, center stile
+                // meeting groove, and deepened recessed portal AO so doors read as real double-leaf hardware up close.
+                let foot = max(length(dpdxWorld), length(dpdyWorld));
+                let doorFade = 1.0 - smoothstep(0.003, 0.015, foot);
+                let centerGap = exp(-pow((input.uv.x - 0.5) / 0.012, 2.0));
+                let edgeFrame = max(
+                    1.0 - smoothstep(0.025, 0.055, min(input.uv.x, 1.0 - input.uv.x)),
+                    1.0 - smoothstep(0.025, 0.055, 1.0 - input.uv.y)
+                );
+                let portalShadow = mix(0.62, 0.94, smoothstep(0.0, 0.72, input.uv.y));
+                base *= (1.0 - 0.45 * centerGap * doorFade) * (1.0 - 0.22 * edgeFrame * doorFade);
+                ao *= portalShadow * (1.0 - 0.35 * edgeFrame * doorFade);
+                let seamN = normalize(vec3<f32>(-sign(input.uv.x - 0.5) * centerGap * 0.35 * doorFade, edgeFrame * 0.20 * doorFade, 1.0));
+                shadingNormal = relieved(shadingNormal, seamN, dpdxWorld, dpdyWorld, duvdx, duvdy);
+                roughness = clamp(roughness - 0.06 * (1.0 - edgeFrame) * doorFade, 0.26, 0.68);
             }
             // Subtle splash and dust darkening right where walls and barriers meet the pitch apron.
             let baseGrime = mix(select(0.86, 0.94, isPaintedSteel), 1.0, smoothstep(0.0, select(1.1, 0.45, isPaintedSteel), input.world.y));
             ao *= baseGrime;
         }
     } else if input.surface == CROWD_SURFACE {
-        roughness = input.params.x;
-        ao = input.params.y;
-        base = input.color.rgb;
+        // Tactile spectator clothing micro-variation, subtle drape fold modeling, and soft warm skin scatter so
+        // close-up front-row fans read naturally without flat plastic/clay surfaces.
+        let clothMacro = materialNoise(input.world.xz * 3.8 + vec2<f32>(input.world.y * 5.2, 2.7)) - 0.5;
+        let clothFine = materialNoise(input.world.xz * 24.0 + vec2<f32>(input.world.y * 28.0, 6.1)) - 0.5;
+        let crowdFoot = max(length(dpdxWorld), length(dpdyWorld));
+        let fineVis = 1.0 - smoothstep(0.004, 0.018, crowdFoot);
+        let isSkin = input.params.x < 0.60;
+        let foldMod = select(1.0 + clothMacro * 0.14 + clothFine * 0.08 * fineVis, 1.0 + clothMacro * 0.04, isSkin);
+        base = input.color.rgb * foldMod;
+        roughness = select(
+            clamp(max(input.params.x, 0.80) + clothMacro * 0.10 - clothFine * 0.05 * fineVis, 0.72, 0.96),
+            clamp(input.params.x + clothFine * 0.05 * fineVis, 0.46, 0.64),
+            isSkin
+        );
+        // Subtle crevice darkening under arms/chins/knees via upward normal hem AO + vertical seat shadow gradient.
+        let upwardAo = mix(0.80, 1.02, clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));
+        ao = clamp(input.params.y * upwardAo, 0.25, 1.0);
+        let viewDirC = normalize(toEye);
+        let nvCrowd = max(dot(normal, viewDirC), 0.0);
+        if isSkin {
+            // Subtle warm wrap-diffuse skin subsurface scatter lifts shadowed jaw/cheek planes off flat clay grey.
+            let sunC = camera.sunAndEnvironment.xyz;
+            let wrap = clamp((dot(normal, sunC) + 0.45) / 1.45, 0.0, 1.0);
+            let sss = pow(1.0 - nvCrowd, 2.2) * 0.14 + wrap * 0.08;
+            emitted += base * vec3<f32>(1.18, 0.86, 0.72) * sss * (environmentLight(normal, 4) * camera.sunAndEnvironment.w * 0.85);
+        } else {
+            // Soft cotton/jersey grazing rim sheen separates garments cleanly against dark seats.
+            let crowdSheen = pow(1.0 - nvCrowd, 3.2) * 0.12 * fineVis;
+            emitted += base * crowdSheen * (environmentLight(normal, 4) * camera.sunAndEnvironment.w * 0.85);
+        }
     } else if input.surface == 32u {
         // Route both flag_cloth (params.w > 1.5) and club-tinted flag_sleeve (params.w > 0.5 && params.z > 0.5)
         // through the knitted trilobal polyester cloth shader so sleeve and fly read as one continuous sewn fabric.
@@ -937,6 +980,44 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
                 let outAlpha = clamp(alpha + fresnel * 0.42, 0.22, 0.92);
                 emitted += fresnel * (skyRefl * 1.65 + sunSpec) / max(outAlpha, 0.28);
                 alpha = outAlpha;
+            } else if input.params.w < 0.5 && input.params.x < 0.36 && input.params.y < 0.1 && base.b > base.r && base.r < 0.09 {
+                // Stadium hospitality boxes & exterior curtain glazing (curtain_glass): crisp metallic intermediate
+                // mullions, architectural mip-0 Fresnel reflection (sky above, pitch green below), and subtle recessed
+                // warm hospitality suite depth so glazed boxes never read as flat opaque blue panels.
+                let viewDir = normalize(toEye);
+                let nvWin = max(dot(normal, viewDir), 0.0);
+                let glassFresnel = 0.08 + 0.92 * pow(1.0 - nvWin, 3.4);
+                let reflWin = reflect(-viewDir, normal);
+                let skyReflWin = environmentLight(reflWin, 0) * camera.sunAndEnvironment.w;
+                let bowlRefl = mix(vec3<f32>(0.045, 0.075, 0.032) * camera.sunAndEnvironment.w, skyReflWin, smoothstep(-0.10, 0.22, reflWin.y));
+                let isShadedBox = input.params.x > 0.20;
+                // Secondary slim aluminum mullion grid (1.45 m x 2.1 m) inside structural bays
+                let panCoordX = (input.world.x + input.world.z) / 1.45;
+                let panCoordY = input.world.y / 2.10;
+                let panX = fract(panCoordX);
+                let panY = fract(panCoordY);
+                let mullion = step(0.968, panX) + step(panX, 0.032) + step(0.974, panY);
+                if mullion > 0.5 {
+                    base = vec3<f32>(0.055, 0.060, 0.068);
+                    roughness = 0.32;
+                    metallic = 0.85;
+                } else {
+                    // Subtle parallax-recessed interior suite lighting + glass pane reflection variation
+                    let cellId = floor(vec2<f32>(panCoordX, panCoordY));
+                    let paneVar = materialNoise(cellId * 1.73);
+                    let warmSuite = smoothstep(0.50, 0.88, panY) * (0.24 + 0.58 * paneVar) * (1.0 - glassFresnel * 0.55);
+                    let downlight = smoothstep(0.86, 0.95, panY) * (0.5 + 0.5 * sin(panX * 6.2831853)) * (0.35 + 0.65 * paneVar);
+                    let interiorGain = select(0.45 + 1.10 * camera.weather.x, 0.65 + 1.35 * camera.weather.x, isShadedBox);
+                    let interior = vec3<f32>(0.36, 0.29, 0.20) * (warmSuite * 0.45 + downlight * 0.55) * interiorGain;
+                    // Subtle per-pane glass tilt variation breaks up monolithic reflections across adjacent boxes
+                    let tiltN = normalize(normal + vec3<f32>((paneVar - 0.5) * 0.04, 0.0, (0.5 - paneVar) * 0.04));
+                    shadingNormal = tiltN;
+                    base = vec3<f32>(0.018, 0.025, 0.032);
+                    roughness = select(0.05, 0.10, isShadedBox);
+                    metallic = 0.0;
+                    let reflScale = select(1.10, 0.72, isShadedBox);
+                    emitted += glassFresnel * bowlRefl * reflScale + interior;
+                }
             }
         }
     } else if input.surface == FACADE {
@@ -962,7 +1043,23 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         bowl = OPEN_AIR;
     } else if input.surface == KIT_LAMP {
         roughness = input.params.x;
-        emitted = LAMP_GLOW * input.color.rgb * camera.weather.x;
+        // Daytime sports floodlight lenses (bright baseColor) read as faceted metallic silver-glass reflector arrays
+        // catching sky specular glint rather than dead dark boxes; dark concourse corridor openings stay recessed.
+        if input.color.r > 0.30 {
+            let opticCell = abs(sin(input.uv.x * 18.849556) * sin(input.uv.y * 12.566371));
+            let viewDirL = normalize(toEye);
+            let nvL = max(dot(normal, viewDirL), 0.0);
+            let reflL = reflect(-viewDirL, normal);
+            let skyGlint = environmentLight(reflL, 0) * camera.sunAndEnvironment.w;
+            let glassF = 0.22 + 0.78 * pow(1.0 - nvL, 2.5);
+            base = mix(vec3<f32>(0.42, 0.46, 0.50), vec3<f32>(0.74, 0.78, 0.82), opticCell);
+            roughness = mix(0.18, 0.06, opticCell);
+            metallic = 0.78;
+            let dayReflector = (skyGlint * glassF * (0.45 + 0.55 * opticCell) + vec3<f32>(0.18, 0.20, 0.22) * opticCell * camera.sunAndEnvironment.w) * (1.0 - camera.weather.x);
+            emitted = dayReflector + LAMP_GLOW * input.color.rgb * camera.weather.x;
+        } else {
+            emitted = LAMP_GLOW * input.color.rgb * camera.weather.x;
+        }
     } else {
         roughness = input.params.z;
         emitted = ledScreen(input, normal, duvdx, duvdy);
@@ -1222,8 +1319,9 @@ fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f
         return mix(skin * shade, hair, texel.b * dressHeader(5u).w);
     }
     if material == ATHLETE_HAIR {
-        // His hairline thins into the skin; the reduced mesh would end it in a sawtooth.
-        return mix(skin, hairOnSkin(texel, skin, hair), smoothstep(0.1, 0.9, texel.a));
+        // His hairline thins smoothly into the skin so close-up front-row fans avoid harsh aliased hairline steps.
+        let alphaSoft = smoothstep(0.04, 0.96, texel.a);
+        return mix(skin * (0.94 + 0.06 * alphaSoft), hairOnSkin(texel, skin, hair), alphaSoft * alphaSoft * (3.0 - 2.0 * alphaSoft));
     }
     return texel.rgb;
 }
@@ -1289,6 +1387,14 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
             let loops = knit(input.uv, duvdx, duvdy);
             mapped = vec3<f32>(mapped.xy - loops.xy, mapped.z);
             albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * loops.z), albedo.a);
+        } else if cloth && input.textured == 2u {
+            // Subtle woven cotton/jersey textile micro-relief & gentle drape variation on close-up front-row spectators.
+            let loops = knit(input.uv, duvdx, duvdy);
+            let weaveAmp = 0.65;
+            let clothDrape = materialNoise(input.world.xz * 7.5 + vec2<f32>(input.world.y * 9.0, 2.3)) - 0.5;
+            let clothFine = materialNoise(input.world.xz * 32.0 + vec2<f32>(input.world.y * 36.0, 6.7)) - 0.5;
+            mapped = vec3<f32>(mapped.xy - loops.xy * weaveAmp + vec2<f32>(clothDrape, clothFine) * 0.16, mapped.z);
+            albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * 0.65 * loops.z + clothDrape * 0.07), albedo.a);
         }
         var surfaceNormal = relieved(normal, mapped, dpdxWorld, dpdyWorld, duvdx, duvdy);
         if cloth && input.textured == 1u {

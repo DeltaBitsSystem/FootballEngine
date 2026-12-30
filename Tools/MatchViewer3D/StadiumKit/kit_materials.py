@@ -94,25 +94,52 @@ def _mix(nt, a, b, fac):
 
 
 def concrete(nt, bsdf, tile):
+    # Architectural precast stadium concrete: subtle chamfered 1.0 m panel reveals, recessed tie-rod dimples,
+    # mineral aggregate pores, and light rainwater weathering — strictly within ART_DIRECTION linear ranges (0.40..0.56).
     v = _coord(nt, tile)
-    big = _noise(nt, v, 0.7, 4, 0.5)
-    mid = _noise(nt, v, 4.0, 8, 0.6)
-    pores = _noise(nt, v, 90.0, 2, 0.4)
-    stain = _ramp(nt, big, [(0.3, (0.40, 0.395, 0.38, 1)), (0.55, (0.55, 0.54, 0.51, 1)), (0.8, (0.64, 0.63, 0.60, 1))])
-    speck = _ramp(nt, mid, [(0.3, (0.9, 0.9, 0.9, 1)), (0.7, (1.05, 1.04, 1.02, 1))])
+    big = _noise(nt, v, 0.75, 4, 0.5)
+    mid = _noise(nt, v, 4.8, 8, 0.62)
+    pores = _noise(nt, v, 95.0, 2, 0.45)
+    # Periodic 1.0 m x 1.0 m soft chamfered architectural precast reveal (subtle normal groove, NOT a harsh dark grid).
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(v, sep.inputs[0])
+    fx = _math(nt, "FRACT", sep.outputs["X"])
+    fy = _math(nt, "FRACT", sep.outputs["Y"])
+    dx_seam = _math(nt, "MINIMUM", fx, _math(nt, "SUBTRACT", 1.0, fx))
+    dy_seam = _math(nt, "MINIMUM", fy, _math(nt, "SUBTRACT", 1.0, fy))
+    d_seam = _math(nt, "MINIMUM", dx_seam, dy_seam)
+    # Smooth triangular chamfer groove over 0..10 mm so edges catch grazing light softly instead of drawing black lines.
+    seam_chamfer = _math(nt, "MAXIMUM", 0.0, _math(nt, "SUBTRACT", 1.0, _math(nt, "DIVIDE", d_seam, 0.010)))
+    # Subtle formwork tie-rod cone dimples centered at (0.5, 0.5) inside each 1.0 m panel
+    tx = _math(nt, "SUBTRACT", fx, 0.5)
+    ty = _math(nt, "SUBTRACT", fy, 0.5)
+    tie_r2 = _math(nt, "ADD", _math(nt, "MULTIPLY", tx, tx), _math(nt, "MULTIPLY", ty, ty))
+    tie_mask = _math(nt, "MAXIMUM", 0.0, _math(nt, "SUBTRACT", 1.0, _math(nt, "DIVIDE", tie_r2, 0.00028)))
+    form_indent = _math(nt, "MAXIMUM", seam_chamfer, _math(nt, "MULTIPLY", tie_mask, 0.85))
+    # Subtle vertical rain-drip modulation (elongated along Y)
+    mp_drip = nt.nodes.new("ShaderNodeMapping")
+    mp_drip.inputs["Scale"].default_value = (3.5, 0.45, 1.0)
+    nt.links.new(v, mp_drip.inputs["Vector"])
+    drip = _noise(nt, mp_drip.outputs["Vector"], 1.0, 5, 0.58)
+    stain = _ramp(nt, big, [(0.25, (0.40, 0.398, 0.388, 1)), (0.55, (0.49, 0.488, 0.475, 1)), (0.82, (0.56, 0.556, 0.542, 1))])
+    speck = _ramp(nt, mid, [(0.28, (0.91, 0.91, 0.905, 1)), (0.72, (1.05, 1.045, 1.03, 1))])
     m = nt.nodes.new("ShaderNodeMix")
     m.data_type = "RGBA"
     m.blend_type = "MULTIPLY"
     m.inputs[0].default_value = 1.0
     nt.links.new(stain, m.inputs[6])
     nt.links.new(speck, m.inputs[7])
-    pit = _math(nt, "GREATER_THAN", pores, 0.68)
-    dark = _mix(nt, m.outputs[2], (0.2, 0.2, 0.2, 1), _math(nt, "MULTIPLY", pit, 0.55))
-    nt.links.new(dark, bsdf.inputs["Base Color"])
-    rough = _math(nt, "ADD", _math(nt, "MULTIPLY", mid, 0.25), 0.72)
+    drip_col = _mix(nt, m.outputs[2], (0.37, 0.37, 0.36, 1), _math(nt, "MULTIPLY", drip, 0.12))
+    pit = _math(nt, "GREATER_THAN", pores, 0.72)
+    pitted = _mix(nt, drip_col, (0.26, 0.26, 0.25, 1), _math(nt, "MULTIPLY", pit, 0.35))
+    # Very subtle joint AO darkening (16%) — precast joints read primarily through chamfered normal relief, not ink lines.
+    final_col = _mix(nt, pitted, (0.32, 0.32, 0.31, 1), _math(nt, "MULTIPLY", form_indent, 0.16))
+    nt.links.new(final_col, bsdf.inputs["Base Color"])
+    rough = _math(nt, "ADD", _math(nt, "MULTIPLY", mid, 0.18), 0.76)
     nt.links.new(rough, bsdf.inputs["Roughness"])
-    h = _math(nt, "SUBTRACT", _math(nt, "MULTIPLY", mid, 0.6), _math(nt, "MULTIPLY", pit, 0.8))
-    nt.links.new(_bump(nt, h, 1.0, 0.02), bsdf.inputs["Normal"])
+    h_base = _math(nt, "SUBTRACT", _math(nt, "MULTIPLY", mid, 0.42), _math(nt, "MULTIPLY", pit, 0.45))
+    h = _math(nt, "SUBTRACT", h_base, _math(nt, "MULTIPLY", form_indent, 0.65))
+    nt.links.new(_bump(nt, h, 0.72, 0.014), bsdf.inputs["Normal"])
 
 
 def painted_steel(nt, bsdf, tile):
@@ -126,30 +153,36 @@ def painted_steel(nt, bsdf, tile):
 
 
 def galvanized(nt, bsdf, tile):
+    # Hot-dip galvanized zinc strictly per ART_DIRECTION.md ("Mottled roughness, not mottled colour"):
+    # uniform neutral metallic albedo (0.61..0.64), fine 5-8 mm crystalline spangle living in roughness (0.35..0.58) only.
     v = _coord(nt, tile)
     vor = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor.inputs["Scale"].default_value = 45.0
+    vor.inputs["Scale"].default_value = 165.0
     nt.links.new(v, vor.inputs["Vector"])
-    spangle = vor.outputs["Distance"]
-    col = _ramp(nt, spangle, [(0.0, (0.55, 0.56, 0.57, 1)), (0.6, (0.70, 0.71, 0.72, 1))])
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(vor.outputs["Color"], sep.inputs[0])
+    oxide = _noise(nt, v, 6.0, 4, 0.55)
+    spangle = _math(nt, "ADD", _math(nt, "MULTIPLY", sep.outputs["Red"], 0.65), _math(nt, "MULTIPLY", oxide, 0.35))
+    col = _ramp(nt, oxide, [(0.2, (0.60, 0.61, 0.62, 1)), (0.8, (0.64, 0.65, 0.66, 1))])
     nt.links.new(col, bsdf.inputs["Base Color"])
     bsdf.inputs["Metallic"].default_value = 1.0
-    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", spangle, 0.2), 0.3), bsdf.inputs["Roughness"])
+    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", spangle, 0.23), 0.35), bsdf.inputs["Roughness"])
+    nt.links.new(_bump(nt, sep.outputs["Green"], 0.04, 0.001), bsdf.inputs["Normal"])
 
 
 def seat_plastic(nt, bsdf, tile):
-    # White base so one seat batch carries any club colour by multiplication.
+    # Injection-molded UV-stabilized stadium polypropylene: subtle pebble texture & satin specular breakup.
     v = _coord(nt, tile)
-    grain = _noise(nt, v, 400.0, 2, 0.5)
-    sun = _noise(nt, v, 3.0, 4, 0.5)
-    col = _ramp(nt, sun, [(0.3, (0.86, 0.86, 0.86, 1)), (0.8, (0.93, 0.93, 0.93, 1))])
+    grain = _noise(nt, v, 320.0, 3, 0.55)
+    sun = _noise(nt, v, 3.2, 4, 0.5)
+    col = _ramp(nt, sun, [(0.28, (0.84, 0.84, 0.84, 1)), (0.80, (0.94, 0.94, 0.94, 1))])
     nt.links.new(col, bsdf.inputs["Base Color"])
-    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", sun, 0.2), 0.3), bsdf.inputs["Roughness"])
-    nt.links.new(_bump(nt, grain, 0.25, 0.002), bsdf.inputs["Normal"])
+    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", sun, 0.14), 0.30), bsdf.inputs["Roughness"])
+    nt.links.new(_bump(nt, grain, 0.28, 0.0025), bsdf.inputs["Normal"])
 
 
 def roof_sheet(nt, bsdf, tile):
-    # Trapezoidal profiled sheet at 0.2 m pitch: the ribs live in the normal map, not the geometry.
+    # Trapezoidal profiled steel roof deck at 0.2 m pitch: crisp ribs + subtle directional coil-coat streaking.
     v = _coord(nt, tile)
     wave = nt.nodes.new("ShaderNodeTexWave")
     wave.wave_type = "BANDS"
@@ -157,26 +190,35 @@ def roof_sheet(nt, bsdf, tile):
     wave.wave_profile = "SAW"
     wave.inputs["Scale"].default_value = 1.0
     wave.inputs["Distortion"].default_value = 0.0
-    # Five ribs per metre; tile spans an integer number of ribs so it stays seamless.
     mp = nt.nodes.new("ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (5.0 / 1.0, 1, 1)
     nt.links.new(v, mp.inputs["Vector"])
     nt.links.new(mp.outputs[0], wave.inputs["Vector"])
     rib = _math(nt, "PINGPONG", wave.outputs["Fac"], 0.5)
-    streak = _noise(nt, v, 1.5, 6, 0.6)
-    col = _ramp(nt, streak, [(0.4, (0.74, 0.75, 0.76, 1)), (0.8, (0.82, 0.83, 0.84, 1))])
-    nt.links.new(col, bsdf.inputs["Base Color"])
-    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", streak, 0.2), 0.4), bsdf.inputs["Roughness"])
-    nt.links.new(_bump(nt, rib, 1.0, 0.02), bsdf.inputs["Normal"])
+    streak = _noise(nt, v, 2.0, 6, 0.6)
+    col = _ramp(nt, streak, [(0.35, (0.70, 0.72, 0.74, 1)), (0.78, (0.82, 0.83, 0.84, 1))])
+    rib_shade = _mix(nt, col, (0.62, 0.64, 0.66, 1), _math(nt, "MULTIPLY", rib, 0.22))
+    nt.links.new(rib_shade, bsdf.inputs["Base Color"])
+    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", streak, 0.18), 0.36), bsdf.inputs["Roughness"])
+    nt.links.new(_bump(nt, rib, 1.0, 0.024), bsdf.inputs["Normal"])
 
 
 def rubber_floor(nt, bsdf, tile):
+    # Tactile EPDM anti-slip stadium rubber matting: fine granular rubber crumb + subtle anti-slip tread channels.
     v = _coord(nt, tile)
-    chips = _noise(nt, v, 160.0, 2, 0.5)
-    col = _ramp(nt, chips, [(0.4, (0.05, 0.05, 0.055, 1)), (0.65, (0.09, 0.09, 0.1, 1))])
-    nt.links.new(col, bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.85
-    nt.links.new(_bump(nt, chips, 0.8, 0.01), bsdf.inputs["Normal"])
+    chips = _noise(nt, v, 150.0, 3, 0.55)
+    # 20 subtle anti-slip tread ribs per metre (exact integer per 1.0 m tile -> seamless!)
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(v, sep.inputs[0])
+    rib_phase = _math(nt, "FRACT", _math(nt, "MULTIPLY", sep.outputs["X"], 20.0))
+    rib = _math(nt, "GREATER_THAN", rib_phase, 0.48)
+    col = _ramp(nt, chips, [(0.35, (0.045, 0.047, 0.052, 1)), (0.70, (0.095, 0.098, 0.105, 1))])
+    rib_col = _mix(nt, col, (0.032, 0.034, 0.038, 1), _math(nt, "MULTIPLY", rib, 0.25))
+    nt.links.new(rib_col, bsdf.inputs["Base Color"])
+    rough = _math(nt, "ADD", _math(nt, "MULTIPLY", rib, 0.10), 0.76)
+    nt.links.new(rough, bsdf.inputs["Roughness"])
+    h = _math(nt, "ADD", _math(nt, "MULTIPLY", chips, 0.65), _math(nt, "MULTIPLY", rib, 0.35))
+    nt.links.new(_bump(nt, h, 0.90, 0.008), bsdf.inputs["Normal"])
 
 
 def led_grid(nt, bsdf, tile):

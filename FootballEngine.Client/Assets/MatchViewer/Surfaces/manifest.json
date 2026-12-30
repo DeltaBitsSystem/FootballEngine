@@ -30,31 +30,31 @@
     },
     {
       "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_albedo.png",
-      "sha256": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75"
+      "sha256": "6d7c92f78e528374a022c21d1f45852d7bad4c63341097da640bfa5401998824"
     },
     {
       "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_normal.png",
-      "sha256": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769"
+      "sha256": "2bab721c50e0f2f790605da4c1d7435cc3b9def6a28d91dab4790b7dd47b44d7"
     },
     {
       "path": "FootballEngine.Client\\Assets\\MatchViewer\\StadiumKit\\Textures\\concrete_orm.png",
-      "sha256": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458"
+      "sha256": "4f0bc1f6b76e8563f7f1335d508a8dcbaf6e6822f0b10b6f44f18459999c18cd"
     }
   ],
   "files": [
     {
       "path": "albedo.bin",
-      "sha256": "5e5d41f7cbaa7d37ce500f0200e9b3b530376e918510ca066edb3040d0e6a0b3",
+      "sha256": "6217cbf94150d49e30ca1579131946e21a6b5a062aa5732fbc0251fe88fa1e39",
       "bytes": 11184808
     },
     {
       "path": "normal.bin",
-      "sha256": "1ef113ff0bcc4cbfea885edc009e1b2effa67c920c490bd6af3fe0991889fcb7",
+      "sha256": "3f3a6e4fe4fd2e19bec3b8ebed325268855cc4017b866e4a40fedca2756bb292",
       "bytes": 11184808
     },
     {
       "path": "arm.bin",
-      "sha256": "55c7facb3a97c7bf1b1bf1550ed0ea20ad696ee91dac004d7a536b337bf684ac",
+      "sha256": "2a4889b29ed0ac7354155a36a94e58b2d880bcd8385c9c01a2e26361b0496330",
       "bytes": 11184808
     }
   ]

@@ -1,13 +1,13 @@
 [
   {
     "path": "FootballEngine.Client/Assets/MatchViewer/OriginalSky/sky-lighting.exr",
-    "bytes": 20223352,
-    "sha256": "5b34e61cda5b322e9e489b3ba80b566bcc5a111a47b4705c42229fe40a62560b"
+    "bytes": 20634399,
+    "sha256": "85cdd092f245581e28303b345c514e1a5061a3ae9e89b51d62cd6f25d9a99ce0"
   },
   {
     "path": "FootballEngine.Client/Assets/MatchViewer/OriginalSky/sky-visible.exr",
-    "bytes": 20232799,
-    "sha256": "5a6eeedeab2b52b85a760144e5cb138892ff28763cfd2db57b0417cd42c197b3"
+    "bytes": 20636981,
+    "sha256": "517bd02516f4faf41810309ce6b0a7a9edf7392618aa364aa63a4228d8410101"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/README.md",
@@ -16,8 +16,8 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/author_sky.py",
-    "bytes": 11889,
-    "sha256": "71d3aad1659f2de8af6d3a08d44671bafb8184172b25ca3f9e2a5c675e6f5e64"
+    "bytes": 14424,
+    "sha256": "ad3560ce8d0cabe92fbf546b457cb1c2fbf619d83672f64939eb043c8cb1c113"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/blend-inspection.json",
@@ -26,8 +26,8 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/daylight-sky.blend",
-    "bytes": 111995,
-    "sha256": "8b9d64ffad6e00910090200213213b7eec6b9bd9c85b397c1649b5c9248273d0"
+    "bytes": 114659,
+    "sha256": "47dc1ff26f735f27adc68f69a7d5bc6965377814870a88a65c80d280e9140b64"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/preview-settings.json",
@@ -41,8 +41,8 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/settings.json",
-    "bytes": 1651,
-    "sha256": "57462ebc7b666aea53d759d8e0be045bcda5169e539c44452d84ab547d2510f5"
+    "bytes": 1697,
+    "sha256": "289affd0f008df238dfbfe8f228fe3d726b7b8f2bd12c19f5e0818e320ae8bad"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/sky-lighting-draft.png",
@@ -56,8 +56,8 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/sky-lighting-preview.png",
-    "bytes": 2743438,
-    "sha256": "4ee4c221d274b70b099d605017986ed6d77e5f13aacffc9b609a1b1671189ceb"
+    "bytes": 1728917,
+    "sha256": "8d67ac75f8acf8fc62fb9caf1be450281f88daab46fbfdc308b01a5f19a882b5"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/sky-visible-draft.png",
@@ -71,8 +71,8 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/sky-visible-preview.png",
-    "bytes": 2744276,
-    "sha256": "620943515e354621ef1ec6706b01e5e16e9af03af31fe81b2fa6c35ddbf0e167"
+    "bytes": 1729788,
+    "sha256": "f444f01794859f49ddb70c89d6733bff52c8530a76247447a36d0577bfea62a7"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/validation.json",
@@ -81,12 +81,12 @@
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/view-horizon.png",
-    "bytes": 826116,
-    "sha256": "dc6f43fc6b80d55aeac3a640e9299dfccff3c14601948183792981deb8e735aa"
+    "bytes": 500987,
+    "sha256": "5ad7c0955fd8d13a3360697fa23868f55d6a4ae516e9576910f933d9c0dd461b"
   },
   {
     "path": "Tools/MatchViewer3D/OriginalSky/view-sunward.png",
-    "bytes": 826277,
-    "sha256": "f77a13c2f2c6ce6de0d87d519c1bbbf9a0bec5bf6209169fd6c2ec99b6c80e5d"
+    "bytes": 516211,
+    "sha256": "0043afe7dfa707620dbdc236cf24d6d4bdb9af8e6fd190f85c5fe1d404150f6c"
   }
 ]

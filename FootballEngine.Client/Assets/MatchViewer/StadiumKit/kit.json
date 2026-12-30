@@ -220,13 +220,13 @@
     {
      "lod": 0,
      "node": "floodlight_tower.lod0",
-     "triangles": 3560,
+     "triangles": 3848,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "floodlight_tower.lod1",
-     "triangles": 988,
+     "triangles": 1276,
      "fromDistance": 40.0
     },
     {
@@ -550,13 +550,13 @@
     {
      "lod": 0,
      "node": "roof_light_bar.lod0",
-     "triangles": 660,
+     "triangles": 1044,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "roof_light_bar.lod1",
-     "triangles": 156,
+     "triangles": 252,
      "fromDistance": 40.0
     },
     {
@@ -571,96 +571,96 @@
     {
      "position": [
       0.625,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       1.875,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       3.125,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       4.375,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       5.625,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       6.875,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       8.125,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     },
     {
      "position": [
       9.375,
-      0.4893,
+      -0.4893,
       -0.4475
      ],
      "direction": [
-      0.0,
-      0.8192,
+      -0.0,
+      -0.8192,
       -0.5736
      ]
     }
@@ -668,11 +668,11 @@
    "boundsMin": [
     0.0,
     -0.86,
-    -0.6548
+    -0.6687
    ],
    "boundsMax": [
     10.0,
-    0.6302,
+    0.08,
     0.08
    ],
    "materials": [
@@ -1048,7 +1048,7 @@
     {
      "lod": 0,
      "node": "scoreboard.lod0",
-     "triangles": 98,
+     "triangles": 276,
      "fromDistance": 0.0
     },
     {
@@ -1173,7 +1173,7 @@
     {
      "lod": 0,
      "node": "vomitory.lod0",
-     "triangles": 134,
+     "triangles": 148,
      "fromDistance": 0.0
     },
     {
@@ -1493,28 +1493,28 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "e7333045ebd236f9324dc5edc4e9fdb073ce9fbaaccda27876662b208e65b2ec",
-  "Textures/concrete_albedo.png": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75",
-  "Textures/concrete_normal.png": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769",
-  "Textures/concrete_orm.png": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458",
-  "Textures/galvanized_albedo.png": "3e2c5f71f2101b7d009693976a35870fe830ce7907777242fbc690683b93ca57",
-  "Textures/galvanized_normal.png": "73bf0884df54d4d051ad3e82b1e19a0203ed1bf44b41ca7734c5ca11b5bfd2aa",
-  "Textures/galvanized_orm.png": "71d393677dff0142ffba5def45e9232f9c2834a7992688abb8c829b61cab4e61",
+  "stadium-kit.glb": "f0eace368b26def22829c5d6daefb06640b0cc0e894750fe17aec8ea48404d51",
+  "Textures/concrete_albedo.png": "6d7c92f78e528374a022c21d1f45852d7bad4c63341097da640bfa5401998824",
+  "Textures/concrete_normal.png": "2bab721c50e0f2f790605da4c1d7435cc3b9def6a28d91dab4790b7dd47b44d7",
+  "Textures/concrete_orm.png": "4f0bc1f6b76e8563f7f1335d508a8dcbaf6e6822f0b10b6f44f18459999c18cd",
+  "Textures/galvanized_albedo.png": "5f7bf9d414af2566c56b5140720805fda31d9a5637b085a27fce4354a5c23f05",
+  "Textures/galvanized_normal.png": "18aa9309ace92be43d6140130c122fc414e9d8ecbe46135152d03f0efdf27ff4",
+  "Textures/galvanized_orm.png": "8ec5dc6c1dc384063ef708914209fa93333c22f61ec5f4f3552d33ea23943526",
   "Textures/net_mask_albedo.png": "26b59f4a3d9203a1e1dd5ce73ad5ecee47a7c9c2db5750dc051c30533716634d",
   "Textures/net_mask_normal.png": "b89ec1ece0f5450f98b802486b6afa1e950a12997a107adc5050fdbb7d748e10",
   "Textures/net_mask_orm.png": "4df3d4e6181beeb811e9bb7cb577ac76dafac6051a4c31d83879c315c85cd2b2",
   "Textures/painted_steel_albedo.png": "ee23618e1504066e64917bb3dd07caade6d01bf241c8f8fd0db4cca6fff46899",
   "Textures/painted_steel_normal.png": "f589e2eae2fa2c58bbb81e24f9a8474ea66961d22bcda1605ec0be634b2d2228",
   "Textures/painted_steel_orm.png": "937e9461e0a2ed4814db43f5cca0a55fd3d84fd503387eae21a765466d13f403",
-  "Textures/roof_sheet_albedo.png": "f0293219aa718f4d5210fd3350c25e64b047932fcd4061b5b7127296f95b1fbe",
-  "Textures/roof_sheet_normal.png": "a514d57756f8ea2f47a8d5408a4840edea41446c847a27aefcc0fa4b64fa86a2",
-  "Textures/roof_sheet_orm.png": "71ba33abab681f9c9accf8dc1b1a580c5bcb2c770e2585f0bbad5eb4894dac2f",
-  "Textures/rubber_floor_albedo.png": "a5bd045d768db0a035d28cbb32f1c53d6ddf7b7cfc45c908b94523516996c37c",
-  "Textures/rubber_floor_normal.png": "78a3043a760e80fbdead2272fcb8fa5ba8b6712ba1375ffd9f4cc380ca758032",
-  "Textures/rubber_floor_orm.png": "0878a10954bb18333eb59e3c8844d001dea33459aba9d4682150c5e77d7b605c",
-  "Textures/seat_plastic_albedo.png": "8d28fe3484c2e2151960a864cc9991435347bfa468dd09349d2e891f58f847d6",
-  "Textures/seat_plastic_normal.png": "08cc295b2d185c344f26d6284e9fc09987a8d086e9e24cd5ccfba7377073d251",
-  "Textures/seat_plastic_orm.png": "b54314cff8abd52e7a4c5feaa558fbcf41c30cc9f053727ee2841f47c5efcf62"
+  "Textures/roof_sheet_albedo.png": "803b77158770f7896f5424b4cbb8be9d1ba9fb5e07aa716605d1f28e4ce1ef1b",
+  "Textures/roof_sheet_normal.png": "2b6de6417795ca3fd12f4514eb38dd97d98a3a66139eea18d731743f128c363b",
+  "Textures/roof_sheet_orm.png": "ee746b2e67165236f62b27c25f555aa00a7843155beb84658021d4045d72a693",
+  "Textures/rubber_floor_albedo.png": "ac7cf6c11899a369d864097da93618684152b8d686089aa048eb63c44dc61242",
+  "Textures/rubber_floor_normal.png": "a8786f1783fe91a44da041c36f7c1f6517b3943488f4316c20250677d3ec9ac8",
+  "Textures/rubber_floor_orm.png": "6809136d3484d2cb39f277f1f21bb70b4ea8f6f2f632292b7ccdd71a727da2e5",
+  "Textures/seat_plastic_albedo.png": "66f41301aa8795567ea55ab5f2b48f9c715511295365150c0948d3dcbfb38802",
+  "Textures/seat_plastic_normal.png": "2570d98b02a15d1ebcee6c112e46f7b8594357d0f37d1ba32ff8ea1fe3a9bcc8",
+  "Textures/seat_plastic_orm.png": "06c03ae719ecbaf22e9c427da417f1e742b1b7cb975e7ccf9fe4f78dda7cbff1"
  },
  "source": {
   "blend": "stadium-kit.blend",

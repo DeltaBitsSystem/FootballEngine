@@ -1,6 +1,6 @@
 {
   "seed": 31871,
-  "blender": "5.2.2 LTS",
+  "blender": "5.3.1",
   "skyModel": "MULTIPLE_SCATTERING",
   "sunDirectionRuntime": [
     -0.4802882671356201,
@@ -34,7 +34,7 @@
     48000,
     900
   ],
-  "samples": 64,
+  "samples": 40,
   "resolution": [
     2048,
     1024

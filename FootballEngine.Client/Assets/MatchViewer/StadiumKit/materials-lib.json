@@ -23,10 +23,6 @@
   "tileMetres": 1.0,
   "metallic": 0.0
  },
- "led_grid": {
-  "tileMetres": 0.2,
-  "metallic": 0.0
- },
  "net_mask": {
   "tileMetres": 0.48,
   "metallic": 0.0

@@ -152,14 +152,14 @@ def _bezel_screen(b, width, screen_h, rail, depth_back, channel, lod):
     b.screens = [(width, screen_h, channel)]
 
 
-def _fitting(b, lo, hi, material, buried):
+def _fitting(b, lo, hi, material, buried, tile=0.5):
     """A box without the face that rests on what it is fixed to; `buried` is that face as (axis, 0 low or 1 high)."""
     faces = {(0, 0): (0, 4, 6, 2), (0, 1): (1, 3, 7, 5), (1, 0): (0, 1, 5, 4),
              (1, 1): (2, 6, 7, 3), (2, 0): (0, 2, 3, 1), (2, 1): (4, 5, 7, 6)}
     points = [tuple((hi if k >> axis & 1 else lo)[axis] for axis in range(3)) for k in range(8)]
     for face, corners in faces.items():
         if face not in buried:
-            b.quad([points[k] for k in corners], material, tile=0.5)
+            b.quad([points[k] for k in corners], material, tile=tile)
 
 
 def adboard(lod=0):
@@ -228,8 +228,8 @@ def led_ribbon(lod=0, length=10.0, height=0.8):
     return b
 
 
-def _lamp(b, centre, frame, lod):
-    """One sports floodlight: housing, cooling fins and an emissive lens facing the frame's +Y."""
+def _lamp(b, centre, frame, lod, yoke_height=0.0):
+    """One sports floodlight: housing, galvanized mounting yoke, bezel collar, cooling fins, and emissive lens (+Y)."""
     c = Vector(centre)
     # Each lens is also a runtime light: its position and aim go to kit.json as an emitter.
     if not hasattr(b, "emitters"):
@@ -237,13 +237,22 @@ def _lamp(b, centre, frame, lod):
     aim = (frame @ Vector((0, 1, 0))).normalized()
     b.emitters.append({"position": [round(x, 4) for x in c + frame @ Vector((0, 0.17, 0))],
                        "direction": [round(x, 4) for x in aim]})
-    b.box(tuple(c), (0.62, 0.32, 0.52), DARK, tile=0.5, rot=frame)
-    lens = [Vector(p) for p in ((-0.27, 0.165, -0.22), (0.27, 0.165, -0.22), (0.27, 0.165, 0.22), (-0.27, 0.165, 0.22))]
+    b.box(tuple(c), (0.62, 0.30, 0.52), DARK, tile=0.5, rot=frame)
+    # Metallic galvanized bezel hood collar around the front reflector lens so pods read clearly in daytime.
+    if lod <= 1:
+        b.box(tuple(c + frame @ Vector((0, 0.155, 0))), (0.64, 0.03, 0.54), "galvanized", tile=0.5, rot=frame)
+    # Outward +Y winding: cross(+X, -Z) = +Y so lenses face the pitch instead of back-face culling into the box.
+    lens = [Vector(p) for p in ((-0.28, 0.174, 0.23), (0.28, 0.174, 0.23), (0.28, 0.174, -0.23), (-0.28, 0.174, -0.23))]
     b.quad([tuple(c + frame @ p) for p in lens], "lamp_lens", uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
     if lod == 0:
+        if yoke_height > 0.0:
+            # Galvanized U-yoke arms tying the luminaire housing cleanly up into the gantry beam.
+            for sx in (-0.33, 0.33):
+                b.box((c.x + sx, c.y, c.z + yoke_height * 0.5), (0.04, 0.06, yoke_height), "galvanized", tile=0.5)
+            b.box((c.x, c.y + 0.18, c.z + yoke_height), (0.70, 0.40, 0.045), "galvanized", tile=0.5)
         for k in range(5):
             x = -0.24 + k * 0.12
-            b.box(tuple(c + frame @ Vector((x, -0.22, 0.0))), (0.02, 0.12, 0.44), DARK, tile=0.5, rot=frame)
+            b.box(tuple(c + frame @ Vector((x, -0.21, 0.0))), (0.02, 0.12, 0.44), DARK, tile=0.5, rot=frame)
 
 
 def floodlight_tower(lod=0, height=42.0, cols=6, rows=4):
@@ -297,9 +306,11 @@ def roof_light_bar(lod=0, length=10.0, lamps=8):
     b.tube((0, -0.8, 0), (length, -0.8, 0), 0.06, "galvanized", sides=s)
     # Grating is matt and dark from below; a solid galvanised plate mirrors the turf as a green stripe.
     b.box((length / 2, -0.4, -0.05), (length, 0.8, 0.04), DARK, tile=1.0)
-    tilt = Matrix.Rotation(math.radians(-35), 3, "X")
+    # StadiumLayout orients roof_light_bar so local -Y faces the pitch (+Y faces into the stand):
+    # aim lamps 35 deg down towards the pitch (-Y) on the front gantry edge so lenses & bezels face the field.
+    tilt = Matrix.Rotation(math.radians(180), 3, "Z") @ Matrix.Rotation(math.radians(-35), 3, "X")
     for i in range(lamps):
-        _lamp(b, (length * (i + 0.5) / lamps, 0.35, -0.35), tilt, lod)
+        _lamp(b, (length * (i + 0.5) / lamps, -0.35, -0.35), tilt, lod, yoke_height=0.35)
     return b
 
 
@@ -839,7 +850,8 @@ def scoreboard(lod=0, width=16.0, height=7.0):
     b = MeshBuilder("scoreboard")
     frame = 0.3
     screen_h = height - 0.6
-    b.box((0, -0.61, height / 2), (width + 2 * frame, 1.18, height + 0.6), DARK, tile=1.0)
+    # Cabinet extends y = -1.175..-0.025 so rear galvanized ribs at y = -1.20..-1.175 sit cleanly proud (zero z-fighting).
+    b.box((0, -0.60, height / 2), (width + 2 * frame, 1.15, height + 0.6), DARK, tile=1.0)
     z0, z1 = 0.3, 0.3 + screen_h
     # The side bars stop a millimetre short of the outline, or their corners weld to the top and bottom bars'.
     side = frame - 0.001
@@ -847,7 +859,7 @@ def scoreboard(lod=0, width=16.0, height=7.0):
                              (-width / 2 - side / 2, (z0 + z1) / 2, side, screen_h),
                              (width / 2 + side / 2, (z0 + z1) / 2, side, screen_h)):
         if lod == 0:
-            b.box((cx, -0.01, cz), (sx, 0.02, sz), DARK, tile=1.0)
+            b.box((cx, -0.012, cz), (sx, 0.024, sz), DARK, tile=1.0)
         elif lod == 1:
             # Past 40 m only the frame's face shows; past 110 m the dark case round the screen is the frame.
             x0, x1, low, high = cx - sx / 2, cx + sx / 2, cz - sz / 2, cz + sz / 2
@@ -865,6 +877,22 @@ def scoreboard(lod=0, width=16.0, height=7.0):
         # Past the near level a post's ends are out of sight, in the case and the beam.
         _fitting(b, (x - 0.08, -0.69, case_top), (x + 0.08, -0.53, case_top + 0.25), "galvanized",
                  {(2, 0), (2, 1)} if lod else set())
+        if lod == 0:
+            # Bolted hanger base flange plate + V-brace galvanized sway struts bracing the screen cleanly to the spreader beam.
+            _fitting(b, (x - 0.18, -0.78, case_top), (x + 0.18, -0.44, case_top + 0.03), "galvanized", {(2, 0)})
+            b.tube((x, -0.61, case_top + 0.04), (x - 0.85, -0.61, case_top + 0.27), 0.042, "galvanized", sides=6, caps=False)
+            b.tube((x, -0.61, case_top + 0.04), (x + 0.85, -0.61, case_top + 0.27), 0.042, "galvanized", sides=6, caps=False)
+    if lod == 0:
+        # Rear structural steel perimeter frame + vertical/horizontal stiffeners cleanly proud of cabinet rear (-1.20..-1.175).
+        # Perimeter frame ties all vertical and horizontal stiffening ribs structurally to the outer case edges.
+        _fitting(b, (-half + 0.08, -1.20, 0.08), (-half + 0.22, -1.175, case_top - 0.08), "galvanized", {(1, 1)})
+        _fitting(b, (half - 0.22, -1.20, 0.08), (half - 0.08, -1.175, case_top - 0.08), "galvanized", {(1, 1)})
+        _fitting(b, (-half + 0.22, -1.196, 0.08), (half - 0.22, -1.175, 0.22), "galvanized", {(1, 1)})
+        _fitting(b, (-half + 0.22, -1.196, case_top - 0.22), (half - 0.22, -1.175, case_top - 0.08), "galvanized", {(1, 1)})
+        for rx in (-width * 0.42, -width * 0.21, 0.0, width * 0.21, width * 0.42):
+            _fitting(b, (rx - 0.06, -1.20, 0.22), (rx + 0.06, -1.175, case_top - 0.22), "galvanized", {(1, 1)})
+        for rz in (height * 0.30, height * 0.70):
+            _fitting(b, (-half + 0.22, -1.196, rz - 0.06), (half - 0.22, -1.175, rz + 0.06), "galvanized", {(1, 1)})
     return b
 
 
@@ -892,7 +920,7 @@ def facade(lod=0, kind="fins", width=10.0, height=5.0):
 
 
 def vomitory(lod=0, width=2.4, depth=4.0, height=2.1):
-    """Portal cut into a stand: side walls, lintel, end wall with the passage door, guard; origin at the opening floor."""
+    """Portal cut into a stand: side walls, lintel, end wall with framed double-door, baseplated guard; origin at opening floor."""
     b = MeshBuilder("vomitory")
     # The stand's steps run on underneath and cannot be cut, so the passage turns at a wall before the first.
     recess = 0.78
@@ -903,32 +931,63 @@ def vomitory(lod=0, width=2.4, depth=4.0, height=2.1):
         b.quad([(-0.9, 0.01, 0.0), (0.9, 0.01, 0.0), (0.9, 0.01, 1.95), (-0.9, 0.01, 1.95)], DARK)
         return b
     for x in (-width / 2 - 0.15, width / 2 + 0.15):
-        b.box((x, -depth / 2, height / 2), (0.3, depth, height), "concrete", tile=2.0)
+        if lod == 0:
+            # Side walls meet floor (z=0) and coping underside (z=height), so hidden top/bottom caps are omitted.
+            _fitting(b, (x - 0.15, -depth, 0.0), (x + 0.15, 0.0, height), "concrete", {(2, 0), (2, 1)}, tile=2.0)
+        else:
+            b.box((x, -depth / 2, height / 2), (0.3, depth, height), "concrete", tile=2.0)
     # The lintel's coping overhangs the walls a centimetre; flush, their edges weld into edges with four faces.
     b.box((0, -depth / 2, height + cap / 2), (2 * outer + 0.02, depth, cap), "concrete", tile=2.0)
-    if lod == 0:
-        b.box((0, -recess, height / 2), (width, 0.08, height), "concrete", tile=2.0)
-    else:
-        wall = -recess + 0.04
-        b.quad([(-width / 2, wall, 0.0), (width / 2, wall, 0.0), (width / 2, wall, height), (-width / 2, wall, height)],
-               "concrete")
+    wall = -recess + 0.04
+    b.quad([(-width / 2, wall, 0.0), (width / 2, wall, 0.0), (width / 2, wall, height), (-width / 2, wall, height)],
+           "concrete", tile=2.0)
     b.quad([(-width / 2, -recess, 0.04), (width / 2, -recess, 0.04), (width / 2, 0, 0.04), (-width / 2, 0, 0.04)],
            "rubber_floor")
-    door = -recess + 0.046
-    b.quad([(-0.75, door, 0.04), (0.75, door, 0.04), (0.75, door, 1.85), (-0.75, door, 1.85)], DARK)
+    door = -recess + 0.048
     if lod == 0:
+        # Metallic perimeter steel doorframe/jamb (70 mm reveal around left, top, right) + recessed 30 mm center astragal
+        # meeting stile behind paired double-leaf doors so frame and center seam read crisply in Cycles and WebGPU.
+        b.quad([(-0.82, wall + 0.004, 0.04), (0.82, wall + 0.004, 0.04),
+                (0.82, wall + 0.004, 1.92), (-0.82, wall + 0.004, 1.92)], "galvanized")
+        # Paired double-leaf steel concourse doors separated by the 30 mm recessed center meeting stile.
+        b.quad([(-0.75, door, 0.04), (-0.015, door, 0.04), (-0.015, door, 1.85), (-0.75, door, 1.85)], DARK,
+               uv_rect=[(0, 0), (0.49, 0), (0.49, 1), (0, 1)])
+        b.quad([(0.015, door, 0.04), (0.75, door, 0.04), (0.75, door, 1.85), (0.015, door, 1.85)], DARK,
+               uv_rect=[(0.51, 0), (1, 0), (1, 1), (0.51, 1)])
+        # Paired brushed steel kickplates + paired panic push-bars with angled end-mounting brackets per leaf.
+        for lx0, lx1 in ((-0.73, -0.03), (0.03, 0.73)):
+            b.quad([(lx0, door + 0.006, 0.05), (lx1, door + 0.006, 0.05),
+                    (lx1, door + 0.006, 0.27), (lx0, door + 0.006, 0.27)], "galvanized")
+        bar_y = door + 0.046
+        for bx0, bx1 in ((-0.67, -0.065), (0.065, 0.67)):
+            b.quad([(bx0, bar_y, 1.00), (bx1, bar_y, 1.00), (bx1, bar_y, 1.055), (bx0, bar_y, 1.055)], "galvanized")
+            b.quad([(bx0, door + 0.004, 1.055), (bx1, door + 0.004, 1.055),
+                    (bx1, bar_y, 1.055), (bx0, bar_y, 1.055)], "galvanized")
+            # End-mounting return brackets anchoring each panic bar cleanly into its door leaf.
+            b.tri([(bx0, door + 0.002, 0.99), (bx0, bar_y, 1.00), (bx0, bar_y, 1.055)], DARK)
+            b.tri([(bx1, bar_y, 1.00), (bx1, door + 0.002, 0.99), (bx1, bar_y, 1.055)], DARK)
         # The floor stands proud of the gangway: without its nosing the mouth floats over a slit of sunlit concrete.
         b.quad([(-width / 2, 0.0, 0.0), (width / 2, 0.0, 0.0), (width / 2, 0.0, 0.04), (-width / 2, 0.0, 0.04)],
                "galvanized")
-        # A guard on the three open edges: rows behind look down over the lintel.
+        # A guard on the three open edges with tapered galvanized steel baseplate collars anchored onto the coping.
         z, x1 = height + cap, outer - 0.1
         corners = ((-x1, -depth + 0.1), (-x1, -0.1), (x1, -0.1), (x1, -depth + 0.1))
         for x, y in corners:
-            b.tube((x, y, z), (x, y, z + 1.075), 0.024, "galvanized", sides=4, caps=False)
+            b.tube((x, y, z), (x, y, z + 1.075), 0.024, "galvanized", sides=3, caps=False)
+            # Bolted square flange collar tapering from 116 mm base to 52 mm post weld (8 tris per collar, zero holes).
+            r0, r1, h_fl = 0.058, 0.026, 0.024
+            bot = [(x - r0, y - r0, z), (x + r0, y - r0, z), (x + r0, y + r0, z), (x - r0, y + r0, z)]
+            top = [(x - r1, y - r1, z + h_fl), (x + r1, y - r1, z + h_fl),
+                   (x + r1, y + r1, z + h_fl), (x - r1, y + r1, z + h_fl)]
+            for k in range(4):
+                kn = (k + 1) % 4
+                b.quad([bot[k], bot[kn], top[kn], top[k]], "galvanized")
         for rise, radius in ((1.05, 0.024), (0.55, 0.016)):
             for (ax, ay), (bx, by) in zip(corners, corners[1:]):
-                b.tube((ax, ay, z + rise), (bx, by, z + rise), radius, "galvanized", sides=4, caps=False)
+                b.tube((ax, ay, z + rise), (bx, by, z + rise), radius, "galvanized", sides=3, caps=False)
     else:
+        b.quad([(-0.75, door, 0.04), (0.75, door, 0.04), (0.75, door, 1.85), (-0.75, door, 1.85)], DARK,
+               uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
         # The guard over the mouth is the part a lens across the ground still resolves.
         z, x1 = height + cap, outer - 0.1
         for x in (-x1, x1):

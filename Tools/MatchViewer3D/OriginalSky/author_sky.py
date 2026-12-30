@@ -41,13 +41,13 @@ try:
     scene.render.engine = 'CYCLES'
 except TypeError as exc:
     raise RuntimeError(f'Cycles required: {exc}') from exc
-scene.cycles.samples = 16 if args.preview else 64
+scene.cycles.samples = 16 if args.preview else 40
 scene.cycles.seed = SEED
 scene.cycles.use_denoising = True
 scene.cycles.use_adaptive_sampling = True
-scene.cycles.adaptive_threshold = 0.035 if args.preview else 0.012
-scene.cycles.volume_bounces = 2
-scene.cycles.volume_step_rate = 0.75
+scene.cycles.adaptive_threshold = 0.035 if args.preview else 0.018
+scene.cycles.volume_bounces = 3
+scene.cycles.volume_step_rate = 0.90
 scene.cycles.volume_max_steps = 1024
 scene.render.resolution_x = 768 if args.preview else 2048
 scene.render.resolution_y = scene.render.resolution_x // 2
@@ -124,10 +124,10 @@ sun.rotation_euler = (-SUN_B).to_track_quat('-Z', 'Y').to_euler()
 
 # A continuous elevated density field, not sphere piles: coarse coherent weather
 # islands, fractal edge erosion, and an altitude envelope make flat-based cloud banks.
-bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 2850))
+bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 2900))
 cloud = bpy.context.object
-cloud.name = 'VOL-distant-fractal-cloud-layer-2400-to-3300m'
-cloud.scale = (24000, 24000, 450)
+cloud.name = 'VOL-distant-fractal-cloud-layer-2400-to-3400m'
+cloud.scale = (36000, 36000, 520)
 mat = bpy.data.materials.new('MAT-original-cloud-density-seed-31871')
 mat.use_nodes = True
 cloud.data.materials.append(mat)
@@ -154,34 +154,72 @@ def math_node(op, a, b, label, x, y):
 
 
 geom = node('ShaderNodeNewGeometry', 'World-space metres', -1200, 300)
-mapping = node('ShaderNodeVectorMath', 'Weather scale / wind elongation', -1000, 300)
+# Low-frequency macro weather-map mask: separates broad clear azure openings from clustered cumulus cloud banks
+# so the horizon never turns into a repeating cellular row of evenly-spaced popcorn blobs.
+map_weather = node('ShaderNodeVectorMath', 'Macro weather-map clustering', -1000, 580)
+enum_set(map_weather, 'operation', 'MULTIPLY')
+map_weather.inputs[1].default_value = (1 / 9200, 1 / 7400, 1 / 3200)
+l.new(geom.outputs['Position'], map_weather.inputs[0])
+weather = node('ShaderNodeTexNoise', 'Macro sky weather islands', -780, 580)
+enum_set(weather, 'noise_dimensions', '4D')
+weather.inputs['W'].default_value = (SEED + 19) / 1000
+weather.inputs['Scale'].default_value = 1.0
+weather.inputs['Detail'].default_value = 3.0
+weather.inputs['Roughness'].default_value = 0.55
+l.new(map_weather.outputs[0], weather.inputs['Vector'])
+
+# Medium-scale cumulus banks + crisp high-frequency cauliflower rim erosion.
+mapping = node('ShaderNodeVectorMath', 'Cumulus bank scale', -1000, 340)
 enum_set(mapping, 'operation', 'MULTIPLY')
-mapping.inputs[1].default_value = (1 / 1900, 1 / 1400, 1 / 650)
+mapping.inputs[1].default_value = (1 / 2800, 1 / 2100, 1 / 780)
 l.new(geom.outputs['Position'], mapping.inputs[0])
-noise = node('ShaderNodeTexNoise', 'Coherent cloud banks, fixed 4D seed', -780, 350)
+noise = node('ShaderNodeTexNoise', 'Cumulus domes, fixed 4D seed', -780, 340)
 enum_set(noise, 'noise_dimensions', '4D')
 noise.inputs['W'].default_value = SEED / 1000
 noise.inputs['Scale'].default_value = 1.0
-noise.inputs['Detail'].default_value = 5.0
-noise.inputs['Roughness'].default_value = 0.62
-noise.inputs['Distortion'].default_value = 0.22
+noise.inputs['Detail'].default_value = 7.5
+noise.inputs['Roughness'].default_value = 0.66
+noise.inputs['Distortion'].default_value = 0.32
 l.new(mapping.outputs[0], noise.inputs['Vector'])
+
+map_fine = node('ShaderNodeVectorMath', 'Crisp cumulus cauliflower tufts', -1000, 100)
+enum_set(map_fine, 'operation', 'MULTIPLY')
+map_fine.inputs[1].default_value = (1 / 380, 1 / 340, 1 / 260)
+l.new(geom.outputs['Position'], map_fine.inputs[0])
+noise_fine = node('ShaderNodeTexNoise', 'High-frequency billow edge erosion', -780, 100)
+enum_set(noise_fine, 'noise_dimensions', '4D')
+noise_fine.inputs['W'].default_value = (SEED + 73) / 1000
+noise_fine.inputs['Scale'].default_value = 1.0
+noise_fine.inputs['Detail'].default_value = 6.0
+noise_fine.inputs['Roughness'].default_value = 0.70
+l.new(map_fine.outputs[0], noise_fine.inputs['Vector'])
+
 separate = node('ShaderNodeSeparateXYZ', 'Altitude', -1000, -200)
 l.new(geom.outputs['Position'], separate.inputs[0])
-height = math_node('SUBTRACT', separate.outputs['Z'], 2810, 'Layer centre', -780, -180)
-height = math_node('DIVIDE', height, 450, 'Layer half-depth', -600, -180)
+height = math_node('SUBTRACT', separate.outputs['Z'], 2820, 'Layer centre', -780, -180)
+height = math_node('DIVIDE', height, 510, 'Layer half-depth', -600, -180)
 height = math_node('ABSOLUTE', height, 0, 'Altitude distance', -420, -180)
-height = math_node('POWER', height, 2, 'Soft cap / base envelope', -240, -180)
+height = math_node('POWER', height, 2.2, 'Flat base / domed top envelope', -240, -180)
 height = math_node('MULTIPLY', height, 0.30, 'Erode toward boundaries', -60, -180)
-density = math_node('SUBTRACT', noise.outputs['Fac'], height, 'Altitude-eroded fBm', -420, 350)
-density = math_node('SUBTRACT', density, 0.54, 'Broken coverage threshold', -240, 350)
-density = math_node('MAXIMUM', density, 0, 'Clear gaps', -60, 350)
-density = math_node('MULTIPLY', density, 0.055, 'Extinction per metre', 120, 350)
-volume = node('ShaderNodeVolumePrincipled', 'Water droplets / forward scatter', 320, 250)
+# Combine macro weather clustering (0.55 weight) + cumulus banks (0.45 weight) + crisp cauliflower edge erosion.
+macro_mix = math_node('ADD',
+                      math_node('MULTIPLY', weather.outputs['Fac'], 0.52, 'Weather weight', -540, 520),
+                      math_node('MULTIPLY', noise.outputs['Fac'], 0.48, 'Bank weight', -540, 340),
+                      'Clustered cumulus field', -420, 420)
+fine_erode = math_node('MULTIPLY', math_node('SUBTRACT', noise_fine.outputs['Fac'], 0.5, 'Centre fine', -540, 80), 0.22, 'Crisp billow', -360, 80)
+cloud_field = math_node('ADD', macro_mix, fine_erode, 'Multi-scale sculpted cumulus', -320, 350)
+density = math_node('SUBTRACT', cloud_field, height, 'Altitude-eroded cumulus', -220, 350)
+density = math_node('SUBTRACT', density, 0.535, 'Clean sunlit fair-weather coverage', -80, 350)
+density = math_node('MAXIMUM', density, 0, 'Clear blue sky gaps', 60, 350)
+density = math_node('MULTIPLY', density, 0.048, 'Airy white droplet extinction', 200, 350)
+volume = node('ShaderNodeVolumePrincipled', 'Water droplets / luminous multi-scatter', 400, 250)
 l.new(density, volume.inputs['Density'])
-volume.inputs['Color'].default_value = (0.98, 0.99, 1.0, 1)
-volume.inputs['Anisotropy'].default_value = 0.55
-out = node('ShaderNodeOutputMaterial', 'Volume only; no opaque cloud surface', 600, 250)
+volume.inputs['Color'].default_value = (1.0, 1.0, 1.0, 1)
+volume.inputs['Anisotropy'].default_value = 0.72
+# Luminous multi-scattering daylight-white fill prevents muddy charcoal undersides while preserving silver-blue form.
+volume.inputs['Emission Color'].default_value = (0.92, 0.95, 1.0, 1)
+l.new(math_node('MULTIPLY', density, 0.135, 'Luminous multi-scatter daylight fill', 220, 140), volume.inputs['Emission Strength'])
+out = node('ShaderNodeOutputMaterial', 'Volume only; no opaque cloud surface', 660, 250)
 l.new(volume.outputs['Volume'], out.inputs['Volume'])
 
 camera_data = bpy.data.cameras.new('CAM-runtime-Y-up-equirectangular')

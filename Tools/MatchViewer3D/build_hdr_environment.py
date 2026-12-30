@@ -40,7 +40,8 @@ def json_bytes(value):
 
 def verified_source(path,records):
     data=path.read_bytes()
-    entry=next(item for item in records if item['path']==str(path.relative_to(ROOT)))
+    rel=path.relative_to(ROOT).as_posix()
+    entry=next(item for item in records if item['path'].replace('\\','/')==rel)
     if len(data)!=entry['bytes'] or sha(data)!=entry['sha256']:
         raise ValueError(f'Original source integrity failed: {path.name}; reauthor and review its provenance first.')
     return data
@@ -130,9 +131,9 @@ def build(output,samples):
         'source':'FootballEngine original Blender atmosphere and procedural cloud volume',
         'authorship':'first-party-original','authoringFiles':authoring_files,
         'originalSourceHashes':{name:sha(data) for name,data in [('sky-visible.exr',visible_bytes),('sky-lighting.exr',lighting_bytes)]},
-        'authorScript':{'path':str((AUTHOR/'author_sky.py').relative_to(ROOT)),'sha256':sha(author_script)},
-        'authorBlend':{'path':str((AUTHOR/'daylight-sky.blend').relative_to(ROOT)),'sha256':sha(author_blend)},
-        'bakerScripts':[{'path':str(path.relative_to(ROOT)),'sha256':sha(path.read_bytes())}
+        'authorScript':{'path':(AUTHOR/'author_sky.py').relative_to(ROOT).as_posix(),'sha256':sha(author_script)},
+        'authorBlend':{'path':(AUTHOR/'daylight-sky.blend').relative_to(ROOT).as_posix(),'sha256':sha(author_blend)},
+        'bakerScripts':[{'path':path.relative_to(ROOT).as_posix(),'sha256':sha(path.read_bytes())}
                         for path in [Path(__file__).resolve(),Path(__file__).with_name('ibl_prefilter.py').resolve()]],
         'groundHemisphere':{'rgb':[.10,.15,.08],'horizonMultiplier':.65,'nadirMultiplier':1},
         'presentation':presentation,'files':files,

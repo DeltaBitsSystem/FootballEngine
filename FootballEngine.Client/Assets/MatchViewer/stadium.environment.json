@@ -1,13 +1,9 @@
 {
-  "authoringFile": "stadium-original-daylight.blend",
-  "authorship": "first-party-original",
   "environmentDirectory": "Lighting",
   "environmentIntensity": 0.65,
-  "environmentManifestSha256": "48cc77d688fb0b8ed83a01748174b56d2b73307013100ed637aa2ad3b8729c28",
+  "environmentManifestSha256": "c5d3a55b6bf4738b82ce3b1f204e408eb7a78d6ac751b09d17cbffcebb3feb3b",
   "exposureStops": -0.05,
-  "projection": "atan2(runtime.z,runtime.x), acos(runtime.y); Blender axes converted explicitly",
   "schema": 2,
-  "skySource": "FootballEngine original Blender atmosphere and procedural cloud volume",
   "sunDirection": [
     -0.4802882671356201,
     0.7804684042930603,
@@ -17,6 +13,5 @@
     3.2,
     3.091200065612793,
     2.879999923706055
-  ],
-  "world": "FE exported stadium environment"
+  ]
 }

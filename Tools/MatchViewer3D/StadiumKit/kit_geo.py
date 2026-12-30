@@ -24,6 +24,7 @@ class MeshBuilder:
     def _box_uv(self, faces, tile):
         # World-scale box projection: one texture repeat per `tile` metres on every face.
         for f in faces:
+            f.normal_update()
             n = f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
             for loop in f.loops:
@@ -166,6 +167,13 @@ class MeshBuilder:
                 loop[self.uv].uv = uv
             out.append(g)
         return out
+
+    def tri(self, corners, mat, tile=1.0):
+        vs = [self.bm.verts.new(Vector(c)) for c in corners]
+        f = self.bm.faces.new(vs)
+        f.material_index = self._mat_index(mat)
+        self._box_uv([f], tile)
+        return [f]
 
     def grid(self, origin, du, dv, nu, nv, mat, uv_scale=(1.0, 1.0)):
         """Planar grid with UV 0..uv_scale; used where vertices must move at runtime (net, flag)."""
