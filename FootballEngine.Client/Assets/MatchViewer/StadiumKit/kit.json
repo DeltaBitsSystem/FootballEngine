@@ -884,7 +884,7 @@
     {
      "lod": 0,
      "node": "corner_flag.lod0",
-     "triangles": 616,
+     "triangles": 678,
      "fromDistance": 0.0
     },
     {
@@ -903,14 +903,14 @@
    "screens": [],
    "emitters": [],
    "boundsMin": [
-    -0.024,
-    -0.024,
-    -0.01
+    -0.0265,
+    -0.0265,
+    -0.012
    ],
    "boundsMax": [
-    0.024,
-    0.469,
-    1.58
+    0.0265,
+    0.4685,
+    1.583
    ],
    "materials": [
     "flag_cap",
@@ -1493,7 +1493,7 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "aece945ada80c3149ca2774231d9efb5ac0672ae2af87ef4c7a64cd40ddc34f3",
+  "stadium-kit.glb": "c2dc599d96ef86e353ef5f945d3c2be0aea5e2a524ff663349b04c4b8c0c084e",
   "Textures/concrete_albedo.png": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75",
   "Textures/concrete_normal.png": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769",
   "Textures/concrete_orm.png": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458",

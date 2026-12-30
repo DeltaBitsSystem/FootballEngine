@@ -5,17 +5,19 @@
 // sparkles at broadcast distance.
 
 const BALL_RADIUS: f32 = 0.11;
-// A bonded seam: a narrow rounded groove about 2.5 mm wide and 0.9 mm deep, between panels domed by 0.35 mm. A wider,
-// shallower groove read as a raised pale rod under the sun.
-const SEAM_HALF_WIDTH: f32 = 0.0011;
-const SEAM_SHOULDER: f32 = 0.0009;
-const SEAM_DEPTH: f32 = 0.0009;
-const PANEL_CROWN: f32 = 0.00035;
+// A bonded seam: a narrow rounded groove about 2.5 mm wide and 0.95 mm deep, with soft beveled panel edges that catch
+// subtle satin specular highlights opposite the shadowed groove wall.
+const SEAM_HALF_WIDTH: f32 = 0.00105;
+const SEAM_SHOULDER: f32 = 0.00135;
+const SEAM_DEPTH: f32 = 0.00095;
+const PANEL_CROWN: f32 = 0.00042;
 // Printed panels stop just short of the seam, as the print is laid on each panel before bonding.
 const PRINT_GAP: f32 = 0.0022;
-// Embossed grain: dimples about a millimetre across and 40 microns deep.
-const GRAIN_FREQUENCY: f32 = 900.0;
-const GRAIN_DEPTH: f32 = 0.00004;
+// Two-scale embossed TPU micro-pebble grain: tactile 1.3 mm dimples plus fine 0.6 mm leather-grain texture.
+const GRAIN_FREQUENCY: f32 = 720.0;
+const GRAIN_DEPTH: f32 = 0.000078;
+const MICRO_GRAIN_FREQUENCY: f32 = 1650.0;
+const MICRO_GRAIN_DEPTH: f32 = 0.000032;
 // The bow of every seam: a smooth warp of the direction before the panels are split.
 const SEAM_BOW: f32 = 0.11;
 const SEAM_BOW_FREQUENCY: f32 = 3.0;
@@ -26,7 +28,7 @@ const STROKE_TIP: f32 = 0.004;
 // The gold line along the coral stroke, in radians at the stroke's widest; it narrows with the stroke.
 const GOLD_EDGE: f32 = 0.035;
 
-const BALL_WHITE: vec3<f32> = vec3<f32>(0.74, 0.74, 0.72);
+const BALL_WHITE: vec3<f32> = vec3<f32>(0.75, 0.745, 0.725);
 const BALL_NAVY: vec3<f32> = vec3<f32>(0.02, 0.04, 0.11);
 const BALL_CORAL: vec3<f32> = vec3<f32>(0.70, 0.13, 0.07);
 const BALL_GOLD: vec3<f32> = vec3<f32>(0.80, 0.55, 0.10);
@@ -105,13 +107,28 @@ fn shadeMatchBall(uv: vec2<f32>, normal: vec3<f32>, world: vec3<f32>) -> vec3<f3
     let footprint = max(length(dPdx), length(dPdy));
 
     let seam = seamDistance(direction);
-    let groove = 1.0 - smoothstep(SEAM_HALF_WIDTH - SEAM_SHOULDER, SEAM_HALF_WIDTH + SEAM_SHOULDER, seam);
-    let grooveRelief = 1.0 - smoothstep(0.0015, 0.004, footprint);
-    let grainRelief = 1.0 - smoothstep(0.0003, 0.0009, footprint);
-    let grain = ballNoise(direction * BALL_RADIUS * GRAIN_FREQUENCY);
+    // Rounded thermo-bonded seam profile: deep centre channel with smooth beveled panel shoulders.
+    let groove = 1.0 - smoothstep(SEAM_HALF_WIDTH - SEAM_SHOULDER * 0.5, SEAM_HALF_WIDTH + SEAM_SHOULDER, seam);
+    let grooveCore = 1.0 - smoothstep(SEAM_HALF_WIDTH * 0.25, SEAM_HALF_WIDTH * 1.15, seam);
+    let grooveRelief = 1.0 - smoothstep(0.0018, 0.0045, footprint);
+    let grainRelief = 1.0 - smoothstep(0.00045, 0.0014, footprint);
+    let microRelief = 1.0 - smoothstep(0.00022, 0.00075, footprint);
+    // Rounded hexagonal-style dimple cups + fine polyurethane pebble grain.
+    let rawGrain = ballNoise(direction * BALL_RADIUS * GRAIN_FREQUENCY);
+    let dimple = smoothstep(0.22, 0.78, rawGrain);
+    let microGrain = ballNoise(direction * BALL_RADIUS * MICRO_GRAIN_FREQUENCY + vec3<f32>(11.3, 5.7, 19.1));
+
+    // Subtle recessed rubber inflation valve ring centred cleanly inside one panel (only resolved in extreme close-up).
+    let valveDir = normalize(vec3<f32>(0.42, 0.28, -0.86));
+    let valveDist = acos(clamp(dot(direction, valveDir), -1.0, 1.0)) * BALL_RADIUS;
+    let valveHole = 1.0 - smoothstep(0.0012, 0.0022, valveDist);
+    let valveRing = (1.0 - smoothstep(0.0028, 0.0044, valveDist)) * (1.0 - valveHole);
+    let valveRelief = -0.0008 * valveHole - 0.00025 * valveRing;
+
     let height = -SEAM_DEPTH * groove * grooveRelief
-        + PANEL_CROWN * smoothstep(0.002, 0.03, seam)
-        + GRAIN_DEPTH * grain * grainRelief;
+        + PANEL_CROWN * smoothstep(0.0015, 0.028, seam)
+        + (GRAIN_DEPTH * dimple * grainRelief + MICRO_GRAIN_DEPTH * microGrain * microRelief) * (1.0 - 0.85 * groove)
+        + valveRelief * grooveRelief;
 
     // Three strokes on circles tilted so that every view of the ball shows at least one, and a spin moves them.
     let navyA = orbitStroke(direction, normalize(vec3<f32>(0.35, 0.86, -0.37)), 0.18, 0.22, 0.4, 2.9);
@@ -124,14 +141,24 @@ fn shadeMatchBall(uv: vec2<f32>, normal: vec3<f32>, world: vec3<f32>) -> vec3<f3
     // A thin gold line rides the coral stroke's edge.
     let gold = clamp(strokeInk(coral.x - GOLD_EDGE * coral.y, pixelAngle) - strokeInk(coral.x, pixelAngle), 0.0, 1.0) * printed;
 
-    var base = BALL_WHITE;
+    // Very subtle lived-in pitch patina breaks sterile CG uniformity while keeping the ball crisp and clean.
+    let patina = ballNoise(direction * 7.5 + vec3<f32>(3.1, -2.4, 6.8));
+    var base = BALL_WHITE * mix(0.965, 1.015, patina);
     base = mix(base, BALL_GOLD, gold);
     base = mix(base, BALL_CORAL, coralInk);
     base = mix(base, BALL_NAVY, navy);
+    // Faint grass/scuff whisper on unprinted white areas, kept understated so it reads as match-played, not muddy.
+    let scuff = smoothstep(0.66, 0.90, ballNoise(direction * 14.0 + vec3<f32>(9.2, 1.7, -4.3))) * (1.0 - max(max(navy, coralInk), gold));
+    base = mix(base, base * vec3<f32>(0.93, 0.95, 0.89), scuff * 0.30);
+    base = mix(base, vec3<f32>(0.05, 0.05, 0.055), max(valveHole * 0.92, valveRing * 0.35));
+
     let ink = max(max(navy, coralInk), gold);
-    // The groove's own shade: it still reads as a line where its relief has faded.
-    base = base * (1.0 - 0.8 * groove);
-    let roughness = mix(mix(0.38, 0.32, ink), 0.62, groove);
+    // Warm thermo-bonded seam shading: deep inside the groove channel while panel shoulders catch soft highlight.
+    base = base * mix(1.0, 0.34, grooveCore) * mix(1.0, 0.80, groove);
+    let grainRough = (0.5 - dimple) * 0.075 * grainRelief + (0.5 - microGrain) * 0.03 * microRelief;
+    let baseRough = mix(0.36, 0.30, ink) + grainRough + scuff * 0.08;
+    let wetBall = mix(1.0, 0.52, camera.weather.z);
+    let roughness = clamp(mix(baseRough * wetBall, 0.64, grooveCore), 0.16, 0.75);
 
     // Surface gradient bump mapping from screen derivatives of the height.
     let r1 = cross(dPdy, normal);
@@ -139,6 +166,14 @@ fn shadeMatchBall(uv: vec2<f32>, normal: vec3<f32>, world: vec3<f32>) -> vec3<f3
     let det = dot(dPdx, r1);
     let surfaceGradient = sign(det) * (dpdx(height) * r1 + dpdy(height) * r2);
     let bent = normalize(abs(det) * normal - surfaceGradient);
-    let ao = 1.0 - 0.5 * groove;
-    return shadeMaterial(base, bent, world, roughness, 0.0, ao, sunlightVisibility(world, normal), OPEN_AIR);
+    let ao = (1.0 - 0.48 * grooveCore - 0.14 * groove) * (1.0 - 0.45 * valveHole);
+    var lit = shadeMaterial(base, bent, world, roughness, 0.0, ao, sunlightVisibility(world, normal), OPEN_AIR);
+    // Subtle satin polyurethane clearcoat Fresnel sheen elevates close-up and floodlit broadcast specular response.
+    let view = normalize(camera.position.xyz - world);
+    let nv = max(dot(bent, view), 0.0);
+    let coatFresnel = (0.03 + 0.97 * pow(1.0 - nv, 4.5)) * (1.0 - 0.75 * groove);
+    let refl = reflect(-view, bent);
+    let skyCoat = environmentLight(refl, 1) * camera.sunAndEnvironment.w;
+    lit += coatFresnel * skyCoat * mix(0.18, 0.42, camera.weather.z) * ao;
+    return lit;
 }

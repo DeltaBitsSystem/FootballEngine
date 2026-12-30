@@ -137,23 +137,49 @@ fn flagWind(position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, role: f32, pl
     var bent = normal;
     if role > 1.5 {
         let along = uv.x * FLAG_CLOTH_LENGTH;
-        // Held at the sleeve, free at the far edge.
-        let reach = pow(uv.x, 1.3);
-        let k = 6.28318530718 * FLAG_WAVES / FLAG_CLOTH_LENGTH;
-        let a1 = k.x * along - FLAG_WAVE_SPEED.x * time + phase + uv.y * 0.9;
-        let a2 = k.y * along - FLAG_WAVE_SPEED.y * time + 1.9 * phase + uv.y * 2.3;
-        let amplitude = FLAG_WAVE * gust;
-        let wave = amplitude * (sin(a1) + 0.4 * sin(a2));
-        // Slopes of the displacement along the cloth and up it, for the waves' own shading normal.
-        let alongSlope = 1.3 * pow(max(uv.x, 0.001), 0.3) / FLAG_CLOTH_LENGTH * wave
-            + reach * amplitude * (k.x * cos(a1) + 0.4 * k.y * cos(a2));
-        // glTF flips V, so uv.y climbs with the cloth's height.
-        let upSlope = reach * amplitude * (0.9 * cos(a1) + 0.4 * 2.3 * cos(a2)) / FLAG_CLOTH_DROP;
-        moved.x += reach * wave;
-        // The lower free corner sags most; the top edge stays held by the sleeve's tension.
-        moved.y -= FLAG_DROOP * (1.2 - gust) * uv.x * uv.x * (1.0 - 0.6 * uv.y);
+        // Held at the sleeve, free at the far edge; smooth C1 diagonal catenary folds radiating from top hoist
+        // (uv.x=0, uv.y=1) toward bottom fly (uv.x=1, uv.y=0), plus lively out-of-phase edge whip.
+        let reach = pow(uv.x, 1.10);
+        let dReachDu = 1.10 * pow(max(uv.x, 0.001), 0.10);
+        let k = 6.28318530718 * vec2<f32>(1.20, 2.35) / FLAG_CLOTH_LENGTH;
+        let k3 = 6.28318530718 * 3.45 / FLAG_CLOTH_LENGTH;
+        // Diagonal phase coupling tilts waves naturally from the supported top-hoist corner down across the fly.
+        let a1 = k.x * along - FLAG_WAVE_SPEED.x * time + phase - (1.0 - uv.y) * 1.95;
+        let a2 = k.y * along - FLAG_WAVE_SPEED.y * time + 1.9 * phase - (1.0 - uv.y) * 3.10;
+        let a3 = k3 * along - 8.6 * time + 2.7 * phase + uv.y * 2.40;
+        let flyWeight = uv.x * uv.x;
+        let amplitude = FLAG_WAVE * 1.02 * gust;
+        let wave = amplitude * (sin(a1) + 0.42 * sin(a2) + 0.22 * flyWeight * sin(a3));
+        let dWaveDu = amplitude * (k.x * FLAG_CLOTH_LENGTH * cos(a1) + 0.42 * k.y * FLAG_CLOTH_LENGTH * cos(a2)
+            + 0.22 * (2.0 * uv.x * sin(a3) + flyWeight * k3 * FLAG_CLOTH_LENGTH * cos(a3)));
+        let dWaveDv = amplitude * (1.95 * cos(a1) + 0.42 * 3.10 * cos(a2) + 0.22 * 2.40 * flyWeight * cos(a3));
+        let dispX = reach * wave;
+        let dXdu = dReachDu * wave + reach * dWaveDu;
+        let dXdv = reach * dWaveDv;
+        // Soft natural droop + out-of-phase vertical fly-edge curve (never a sheared parallelogram or sharp dagger tip).
+        let droopMag = FLAG_DROOP * 1.15 * (1.15 - 0.55 * gust);
+        let softEdge = 0.72 + 0.28 * sin(uv.y * 3.14159265);
+        let edgeWhipY = 0.016 * flyWeight * sin(a2 + 0.8);
+        let dWhipYdu = 0.016 * (2.0 * uv.x * sin(a2 + 0.8) + flyWeight * k.y * FLAG_CLOTH_LENGTH * cos(a2 + 0.8));
+        let dWhipYdv = 0.016 * flyWeight * 3.10 * cos(a2 + 0.8);
+        let dispY = dispX * 0.20 - droopMag * uv.x * uv.x * softEdge + edgeWhipY;
+        let dYdu = dXdu * 0.20 - droopMag * 2.0 * uv.x * softEdge + dWhipYdu;
+        let dYdv = dXdv * 0.20 - droopMag * uv.x * uv.x * (0.28 * 3.14159265 * cos(uv.y * 3.14159265)) + dWhipYdv;
+        // Organic horizontal curve along the free edge + length-preserving wave pullback so the fly edge curves softly.
+        let flyCurve = 0.022 * flyWeight * sin(uv.y * 3.14159265 + 0.45 * sin(time * 2.3 + phase));
+        let dFlyCurveDu = 0.044 * uv.x * sin(uv.y * 3.14159265 + 0.45 * sin(time * 2.3 + phase));
+        let dFlyCurveDv = 0.022 * flyWeight * 3.14159265 * cos(uv.y * 3.14159265 + 0.45 * sin(time * 2.3 + phase));
+        let dispZ = reach * (wave * wave) * (0.62 / FLAG_CLOTH_LENGTH) + droopMag * 0.28 * uv.x * uv.x + flyCurve;
+        let dZdu = (dReachDu * wave * wave + reach * 2.0 * wave * dWaveDu) * (0.62 / FLAG_CLOTH_LENGTH) + droopMag * 0.56 * uv.x + dFlyCurveDu;
+        let dZdv = (reach * 2.0 * wave * dWaveDv) * (0.62 / FLAG_CLOTH_LENGTH) + dFlyCurveDv;
+        moved.x += dispX;
+        moved.y += dispY;
+        moved.z += dispZ;
+        // True surface tangents in glTF piece space: cloth extends along -Z with uv.x and +Y with uv.y.
+        let tU = vec3<f32>(dXdu, dYdu, -FLAG_CLOTH_LENGTH + dZdu);
+        let tV = vec3<f32>(dXdv, FLAG_CLOTH_DROP + dYdv, dZdv);
         let side = select(-1.0, 1.0, normal.x >= 0.0);
-        bent = normalize(vec3<f32>(1.0, -upSlope, alongSlope)) * side;
+        bent = normalize(cross(tV, tU)) * side;
     }
     return Swayed(moved, bent);
 }
@@ -775,12 +801,109 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         ao = input.params.y;
         base = input.color.rgb;
     } else if input.surface == 32u {
-        let macroWear = materialNoise(input.world.xz * 0.15 + vec2<f32>(input.world.y * 0.19, 4.3));
-        let mesoWear = materialNoise(input.world.xz * 0.72 - vec2<f32>(input.world.y * 0.51, 9.1));
-        let weather = macroWear * 0.65 + mesoWear * 0.35;
-        base *= 0.90 + 0.16 * weather;
-        roughness = clamp(input.params.x + (0.5 - weather) * 0.16, 0.12, 0.98);
-        metallic = input.params.y;
+        // Route both flag_cloth (params.w > 1.5) and club-tinted flag_sleeve (params.w > 0.5 && params.z > 0.5)
+        // through the knitted trilobal polyester cloth shader so sleeve and fly read as one continuous sewn fabric.
+        let isFlagPanel = input.params.w > 1.5;
+        let isFlagSleeve = input.params.w > 0.5 && input.params.w <= 1.5 && input.params.z > 0.5;
+        if isFlagPanel || isFlagSleeve {
+            let footprintUv = max(length(duvdx), length(duvdy));
+            // TAA-safe organic woven polyester micro-texture (zero Nyquist scanline banding or waffle grid).
+            let fineFade = 1.0 - smoothstep(0.008, 0.026, footprintUv);
+            let stitchFade = 1.0 - smoothstep(0.010, 0.030, footprintUv);
+            let grainA = materialNoise(input.uv * vec2<f32>(26.0, 20.0)) - 0.5;
+            let grainB = materialNoise(input.uv * vec2<f32>(58.0, 44.0) + vec2<f32>(3.1, 7.4)) - 0.5;
+            let fabricMicro = (grainA * 0.55 + grainB * 0.45) * fineFade;
+            var hem = 0.0;
+            var stitch = 0.0;
+            var hoistGather = 0.0;
+            var catenaryFold = 0.0;
+            if isFlagPanel {
+                // Crisp double-ply folded perimeter hem (~1.6 cm) + legible twin-needle top-stitch + hoist sleeve gathers.
+                let edgeTop = 1.0 - smoothstep(0.032, 0.048, 1.0 - input.uv.y);
+                let edgeBot = 1.0 - smoothstep(0.032, 0.048, input.uv.y);
+                let edgeFly = 1.0 - smoothstep(0.026, 0.042, 1.0 - input.uv.x);
+                hem = max(max(edgeTop, edgeBot), edgeFly);
+                let sleeveSeam = exp(-pow((input.uv.x - 0.038) / 0.009, 2.0));
+                let gatherEnv = 1.0 - smoothstep(0.0, 0.26, input.uv.x);
+                hoistGather = gatherEnv * (0.5 + 0.5 * sin(input.uv.y * 32.0 + 1.1 * sin(input.uv.x * 16.0)));
+                // Diagonal catenary tension ripples radiating from top-hoist corner (0,1) toward bottom-fly (1,0).
+                let diagCoord = input.uv.x * 5.2 - (1.0 - input.uv.y) * 4.4;
+                let diagEnv = smoothstep(0.0, 0.18, input.uv.x) * (1.0 - 0.4 * input.uv.y);
+                catenaryFold = sin(diagCoord * 3.14159265 + camera.position.w * 2.2) * diagEnv;
+                let stitchLine = (exp(-pow((1.0 - input.uv.y - 0.040) / 0.0052, 2.0))
+                    + exp(-pow((input.uv.y - 0.040) / 0.0052, 2.0))
+                    + exp(-pow((1.0 - input.uv.x - 0.034) / 0.0046, 2.0))) * stitchFade;
+                let stitchDash = 0.35 + 0.65 * sin((input.uv.x + input.uv.y) * 185.0);
+                stitch = clamp(stitchLine * stitchDash + sleeveSeam * 0.90, 0.0, 1.0);
+            } else {
+                // Sewn sleeve wrap along the post: double-ply tension puckering bridging cleanly into the fly.
+                hem = 0.40;
+                hoistGather = 0.5 + 0.5 * sin(input.uv.y * 30.0);
+            }
+            // Crisp tangent-space hem step ridge, stitch groove, hoist-gathering creases, and diagonal tension relief.
+            let hemRidge = (hem * (1.0 - hem) * 4.0) * 0.42;
+            let reliefX = fabricMicro * 0.14 - (stitch * 0.26) + hemRidge + catenaryFold * 0.12;
+            let reliefY = fabricMicro * 0.14 - (stitch * 0.22) + hoistGather * 0.30 - catenaryFold * 0.10;
+            shadingNormal = relieved(normal, normalize(vec3<f32>(reliefX, reliefY, 1.0)), dpdxWorld, dpdyWorld, duvdx, duvdy);
+            // Rich directional fold modeling and crevice AO so folds read clearly in both sun and stand shadow.
+            let viewDir = normalize(toEye);
+            let waveCrest = clamp(dot(normal, normalize(vec3<f32>(0.34, 0.70, 0.62))), -1.0, 1.0);
+            let foldAO = select(0.90 + 0.10 * hoistGather, clamp(0.70 + 0.40 * waveCrest + 0.08 * catenaryFold, 0.52, 1.18), isFlagPanel);
+            let clothNoise = materialNoise(input.uv * vec2<f32>(10.0, 8.0));
+            base = base
+                * (0.94 + 0.10 * clothNoise + 0.045 * fabricMicro)
+                * (1.0 - 0.14 * hem)
+                * (1.0 - 0.18 * stitch)
+                * (1.0 - 0.08 * hoistGather);
+            ao *= clamp(foldAO, 0.52, 1.06) * mix(1.0, 0.85, hem);
+            roughness = clamp(0.58 + 0.10 * (clothNoise - 0.5) + 0.10 * hem - 0.06 * fabricMicro, 0.44, 0.82);
+            metallic = 0.0;
+            // Strong warm backlit single-ply sunlight transmission (contrasting vividly with opaque double-ply hem)
+            // + crisp grazing trilobal polyester sheen along fold crests.
+            let sunDir = camera.sunAndEnvironment.xyz;
+            let sunVis = sunlightVisibility(input.world, normal);
+            let plyTrans = mix(1.0, 0.35, hem);
+            let backScatter = pow(clamp(dot(-viewDir, sunDir), 0.0, 1.0), 1.8) * 0.72 + 0.34 * max(-dot(shadingNormal, sunDir), 0.0) + 0.18 * max(dot(shadingNormal, sunDir), 0.0);
+            emitted += base * camera.sunRadiance.rgb * sunVis * backScatter * plyTrans * 0.54;
+            let nvFlag = max(dot(shadingNormal, viewDir), 0.0);
+            let clothSheen = pow(1.0 - nvFlag, 2.4) * 0.30 * clamp(foldAO, 0.56, 1.15);
+            let skyGlow = environmentLight(shadingNormal, 4) * camera.sunAndEnvironment.w;
+            emitted += mix(base * 1.40, vec3<f32>(1.0, 0.98, 0.88), 0.36) * clothSheen * (camera.sunRadiance.rgb * sunVis * 0.42 + skyGlow * 0.95);
+        } else {
+            let macroWear = materialNoise(input.world.xz * 0.15 + vec2<f32>(input.world.y * 0.19, 4.3));
+            let mesoWear = materialNoise(input.world.xz * 0.72 - vec2<f32>(input.world.y * 0.51, 9.1));
+            let weather = macroWear * 0.65 + mesoWear * 0.35;
+            base *= 0.90 + 0.16 * weather;
+            roughness = clamp(input.params.x + (0.5 - weather) * 0.16, 0.12, 0.98);
+            metallic = input.params.y;
+            // Corner flag hardware finish: satin PVC sheen on white post, molded EPDM satin dome cap, matte rubber socket.
+            if input.params.w > 0.5 && input.params.z < 0.5 {
+                let isWhitePost = base.r > 0.50;
+                if isWhitePost {
+                    roughness = clamp(0.24 + (0.5 - weather) * 0.06, 0.18, 0.34);
+                } else if input.world.y > 0.8 {
+                    // Molded EPDM top safety cap catches a crisp sky dome highlight so it reads cleanly against stands.
+                    base = max(base, vec3<f32>(0.055, 0.058, 0.062));
+                    roughness = 0.42;
+                } else {
+                    let rubGrain = materialNoise(input.world.xz * 95.0 + vec2<f32>(input.world.y * 95.0, 1.7)) - 0.5;
+                    roughness = clamp(0.76 + rubGrain * 0.14, 0.66, 0.90);
+                    ao *= mix(0.72, 1.0, smoothstep(0.0, 0.018, input.world.y));
+                }
+            }
+            // Translucent dugout polycarbonate & glass: crisp Fresnel sky/stadium reflection so panels read as physical acrylic.
+            if alpha < 0.92 {
+                let viewDir = normalize(toEye);
+                let nvGlass = max(dot(normal, viewDir), 0.0);
+                let fresnel = 0.04 + 0.96 * pow(1.0 - nvGlass, 4.0);
+                let refl = reflect(-viewDir, normal);
+                let skyRefl = environmentLight(refl, 1) * camera.sunAndEnvironment.w;
+                let sunHalf = normalize(camera.sunAndEnvironment.xyz + viewDir);
+                let sunSpec = pow(max(dot(normal, sunHalf), 0.0), 96.0) * camera.sunRadiance.rgb * sunlightVisibility(input.world, normal) * 0.45;
+                emitted += fresnel * (skyRefl * 0.85 + sunSpec);
+                alpha = clamp(alpha + fresnel * 0.38, 0.0, 0.92);
+            }
+        }
     } else if input.surface == FACADE {
         let street = facade(input.uv, input.color.rgb, input.params, duvdx, duvdy, input.world);
         base = street.base;

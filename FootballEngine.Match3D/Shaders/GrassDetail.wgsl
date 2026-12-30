@@ -76,8 +76,18 @@ const BLADE_TRANSMIT: f32 = 0.22;
     let underBall = (1.0 - smoothstep(0.038, 0.074, ballDist)) * ballLow;
     let cradleRing = smoothstep(0.058, 0.095, ballDist) * (1.0 - smoothstep(0.115, 0.165, ballDist)) * ballLow;
 
+    // Clear and gently splay blades around the 4 corner flag sockets so grass never clips through the rubber collar.
+    let nearestCorner = vec2<f32>(
+        select(-PITCH_HALF_LENGTH, PITCH_HALF_LENGTH, root.x >= 0.0),
+        select(-PITCH_HALF_WIDTH, PITCH_HALF_WIDTH, root.y >= 0.0),
+    );
+    let fromCorner = root - nearestCorner;
+    let cornerDist = length(fromCorner);
+    let cornerClear = smoothstep(0.028, 0.048, cornerDist);
+    let cornerSplay = (1.0 - smoothstep(0.028, 0.075, cornerDist)) * cornerClear;
+
     let baseH = select(0.018, 0.0155, isHero) + materialHash(seed + vec2<i32>(43, 11)) * select(0.013, 0.0115, isHero);
-    let height = baseH * paintHeight * apronHeight * (1.0 - 0.78 * underBall) * (1.0 + 0.14 * cradleRing);
+    let height = baseH * paintHeight * apronHeight * cornerClear * (1.0 - 0.78 * underBall) * (1.0 + 0.14 * cradleRing);
     // Physically accurate perennial ryegrass ribbon width (2.8..4.0 mm base), ensuring >= 3 px width at macro zoom.
     let width = select(0.0032, 0.0028, isHero) + materialHash(seed + vec2<i32>(3, 23)) * select(0.0014, 0.0012, isHero);
 
@@ -99,7 +109,8 @@ const BLADE_TRANSMIT: f32 = 0.22;
 
     // Arc-length-preserving parabolic arch: t^2 bends the upper segment smoothly outward from an upright lower stem.
     let pushDir = select(vec2<f32>(0.0), normalize(fromBall), ballDist > 0.002);
-    let pushOut = pushDir * (0.0045 * underBall + 0.0030 * cradleRing);
+    let cornerPushDir = select(vec2<f32>(0.0), normalize(fromCorner), cornerDist > 0.002);
+    let pushOut = pushDir * (0.0045 * underBall + 0.0030 * cradleRing) + cornerPushDir * (0.0065 * cornerSplay);
     let splayMag = 0.0045 + 0.0075 * materialHash(seed + vec2<i32>(53, 17));
     let splay = vec2<f32>(cos(angle + 0.7), sin(angle + 0.7)) * splayMag;
     var rawBend = splay + vec2<f32>((gust * 0.8 + flutter) * 0.0035, lean * 0.0070) + pushOut;

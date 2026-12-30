@@ -7,10 +7,10 @@
   "colourA",
   "colourB"
  ],
- "triangles": 132,
+ "triangles": 1408,
  "doubleSided": true,
  "files": {
-  "flag.glb": "166b8a56426cba1d40a316c6725fa1f55ce1b5908ec34d53b8400108cba8a600"
+  "flag.glb": "e939cae184841b1d9e848ade755d9e818b918859550ec6b833da1a472333342a"
  },
  "source": "Tools/MatchViewer3D/Officials/build_flag.py",
  "provenance": "Original FootballEngine content."

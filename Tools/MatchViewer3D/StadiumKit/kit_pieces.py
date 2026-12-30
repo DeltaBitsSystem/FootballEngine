@@ -483,34 +483,84 @@ def goal_net(lod=0):
     return b
 
 
-# Corner flag (Law 1: at least 1.5 m, no point): a flexible post in a turf socket, a rubber cap, and a 45 by 35 cm
-# cloth held on the post by a sleeve. The runtime bends the post and waves the cloth (kit.json "wind" roles).
+# Corner flag (Law 1: at least 1.5 m, no point): a flexible post in a turf spring-socket, a rounded rubber cap, and a
+# 45 by 35 cm woven cloth held on the post by a sleeve. The runtime bends the post and waves the cloth.
 FLAG_HEIGHT = 1.55
 FLAG_POST_RADIUS = 0.015
 FLAG_CLOTH = (0.45, 0.35)
-# Cloth grid per LOD: fine enough near for two travelling waves across its length, a flat card far away.
-FLAG_GRID = ((18, 10), (5, 3), (2, 1))
-FLAG_POST_RINGS = (6, 2, 1)
+# Cloth grid per LOD: fine enough near for two travelling waves across its length while keeping LOD0 < 700 tris.
+FLAG_GRID = ((14, 8), (5, 3), (2, 1))
+FLAG_POST_RINGS = (5, 2, 1)
+
+
+def _lathe(b, profile, material, sides=16, cap_top=False):
+    """Smooth revolved surface around the Z axis from [(z, r), ...]."""
+    mat = b._mat_index(material)
+    rings = []
+    for z, r in profile:
+        ring = [b.bm.verts.new((r * math.cos(2.0 * math.pi * i / sides),
+                                r * math.sin(2.0 * math.pi * i / sides), z)) for i in range(sides)]
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        r0, r1 = rings[k], rings[k + 1]
+        for i in range(sides):
+            j = (i + 1) % sides
+            f = b.bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+            f.material_index = mat
+            f.smooth = True
+    if cap_top:
+        top = rings[-1]
+        center = b.bm.verts.new((0.0, 0.0, profile[-1][0] + 0.002))
+        for i in range(sides):
+            j = (i + 1) % sides
+            f = b.bm.faces.new((top[i], top[j], center))
+            f.material_index = mat
+            f.smooth = True
 
 
 def corner_flag(lod=0):
     b = MeshBuilder("corner_flag")
     sides = _sides(lod, 12, 6, 4)
     length, drop = FLAG_CLOTH
-    # The socket sits flush in the turf and the post rises out of it.
-    b.tube((0, 0, -0.01), (0, 0, 0.03), 0.024, "flag_socket", sides=sides)
+    # Low-profile 20-sided flush turf socket flange with smooth bevel lip gripping the pole (zero stair-steps or faceting).
+    if lod == 0:
+        _lathe(b, [
+            (-0.012, 0.0265),
+            (0.004, 0.0258),
+            (0.012, 0.0225),
+            (0.017, 0.0172),
+            (0.014, FLAG_POST_RADIUS + 0.0005),
+        ], "flag_socket", sides=20)
+    else:
+        b.tube((0, 0, -0.01), (0, 0, 0.018), 0.024, "flag_socket", sides=sides)
     # Stacked rings, so the runtime bend curves the post instead of tilting a rigid rod.
     rings = FLAG_POST_RINGS[lod]
+    base_z = 0.014 if lod == 0 else 0.018
     for k in range(rings):
-        z0 = 0.03 + (FLAG_HEIGHT - 0.03) * k / rings
-        z1 = 0.03 + (FLAG_HEIGHT - 0.03) * (k + 1) / rings
+        z0 = base_z + (FLAG_HEIGHT - base_z) * k / rings
+        z1 = base_z + (FLAG_HEIGHT - base_z) * (k + 1) / rings
         b.tube((0, 0, z0), (0, 0, z1), FLAG_POST_RADIUS, "flag_post", sides=sides, caps=lod > 0 and k == rings - 1)
-    if lod < 2:
-        b.tube((0, 0, FLAG_HEIGHT), (0, 0, FLAG_HEIGHT + 0.03), 0.019, "flag_cap", sides=sides)
+    if lod == 0:
+        # Clean blunt rounded rubber safety cap (wider than sleeve, Law 1 non-pointed top).
+        _lathe(b, [
+            (FLAG_HEIGHT - 0.002, FLAG_POST_RADIUS + 0.0045),
+            (FLAG_HEIGHT + 0.004, 0.0222),
+            (FLAG_HEIGHT + 0.018, 0.0218),
+            (FLAG_HEIGHT + 0.027, 0.0168),
+            (FLAG_HEIGHT + 0.031, 0.0085),
+        ], "flag_cap", sides=14, cap_top=True)
+        # Sewn cloth pole sleeve with clean tucked top and bottom hem collars hugging the post.
+        _lathe(b, [
+            (FLAG_HEIGHT - drop - 0.003, FLAG_POST_RADIUS + 0.0008),
+            (FLAG_HEIGHT - drop + 0.003, FLAG_POST_RADIUS + 0.0042),
+            (FLAG_HEIGHT - 0.002, FLAG_POST_RADIUS + 0.0042),
+        ], "flag_sleeve", sides=12)
+    elif lod == 1:
+        b.tube((0, 0, FLAG_HEIGHT), (0, 0, FLAG_HEIGHT + 0.03), 0.021, "flag_cap", sides=sides)
         b.tube((0, 0, FLAG_HEIGHT - drop), (0, 0, FLAG_HEIGHT), FLAG_POST_RADIUS + 0.004, "flag_sleeve", sides=sides,
                caps=False)
     nu, nv = FLAG_GRID[lod]
-    b.grid((0, FLAG_POST_RADIUS + 0.004, FLAG_HEIGHT), (0.0, length, 0.0), (0, 0, -drop), nu, nv, "flag_cloth")
+    b.grid((0, FLAG_POST_RADIUS + 0.0035, FLAG_HEIGHT), (0.0, length, 0.0), (0, 0, -drop), nu, nv, "flag_cloth")
     return b
 
 
