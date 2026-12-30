@@ -127,12 +127,20 @@ module CausePhrases =
                   "answer", tr (answer change) [ "name", name ]
                   "goals", goals scored ]
         | MatchCause.SubstituteDecided(side, who, scored, assisted) ->
-            tr
-                TranslationKey.CauseSubstitute
-                [ "team", team side
-                  "player", player who
-                  "goals", goals scored
-                  "assists", assists assisted ]
+            let contribution =
+                match scored > 0, assisted > 0 with
+                | true, true ->
+                    if Localization.active () = Locale.Es then
+                        $"{goals scored} y {assists assisted}"
+                    else
+                        $"{goals scored} and {assists assisted}"
+                | true, false -> goals scored
+                | false, _ -> assists assisted
+
+            if Localization.active () = Locale.Es then
+                $"{player who} entró desde el banco y fue decisivo para {team side}: {contribution}."
+            else
+                $"{player who} came off the bench and decided it for {team side}: {contribution}."
         | MatchCause.WingCrosses(side, scored) ->
             tr TranslationKey.CauseWing [ "team", team side; "goals", goals scored ]
 

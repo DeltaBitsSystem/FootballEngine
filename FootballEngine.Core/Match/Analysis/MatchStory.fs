@@ -37,6 +37,9 @@ type GoalOrigin =
     | FastCounter of passes: int * lane: PitchLane
     | CollectiveMove of pattern: AttackPattern * passes: int * lane: PitchLane
     | OpenBuildUp of passes: int * lane: PitchLane
+    | SecondPhaseAfterClearance of clearer: PlayerId option * priorPasses: int * lane: PitchLane
+    | SecondPhaseSetPiece of kind: SetPieceKind
+    | ReboundScramble of lane: PitchLane
     | LooseBall of lane: PitchLane
 
 /// Step C: the concrete breakdown or creative action that opened the goal.
@@ -68,6 +71,8 @@ type GoalFinish =
         isHeader: bool *
         isSub: bool
     | PenaltyStrike of scorer: PlayerId option
+    | CrossIntoNet of scorer: PlayerId option * lane: PitchLane
+    | ScrambleFinish of scorer: PlayerId option * zone: ShotZone * isSub: bool
     | OwnGoalError of defender: PlayerId
 
 /// Full A -> B -> C -> D causal chain of one goal, reconstructed strictly from the match event log.
@@ -193,18 +198,21 @@ module MatchStory =
         | AttackStage.Connected -> 1
         | AttackStage.Exploiting -> 2
 
-    /// Average operating lane of each player in his own side's frame, derived from ball & contact events.
-    let internal playerLanes (sideOf: PlayerId -> ClubSide option) (events: MatchEvent[]) : Map<PlayerId, PitchLane> =
-        let sums = System.Collections.Generic.Dictionary<PlayerId, float * int>()
+    /// Average operating position (ox, lane) of each player in his own side's frame, derived from ball & contact events.
+    let internal playerProfiles
+        (sideOf: PlayerId -> ClubSide option)
+        (events: MatchEvent[])
+        : Map<PlayerId, float * PitchLane> =
+        let sums = System.Collections.Generic.Dictionary<PlayerId, float * float * int>()
 
         let record player (x: float<meter>) (y: float<meter>) =
             match sideOf player with
             | Some side ->
-                let _, oy = ownPitch side x y
+                let ox, oy = ownPitch side x y
 
                 match sums.TryGetValue player with
-                | true, (acc, count) -> sums[player] <- (acc + oy, count + 1)
-                | _ -> sums[player] <- (oy, 1)
+                | true, (accX, accY, count) -> sums[player] <- (accX + ox, accY + oy, count + 1)
+                | _ -> sums[player] <- (ox, oy, 1)
             | None -> ()
 
         for e in events do
@@ -217,8 +225,8 @@ module MatchStory =
 
         sums
         |> Seq.map (fun kv ->
-            let acc, count = kv.Value
-            kv.Key, laneOfY (acc / float count))
+            let accX, accY, count = kv.Value
+            kv.Key, (accX / float count, laneOfY (accY / float count)))
         |> Map.ofSeq
 
     let private leftPitchAt (events: MatchEvent[]) (player: PlayerId) : int<subtick> option =
@@ -237,6 +245,7 @@ module MatchStory =
     let private buildGoalChain
         (sideOf: PlayerId -> ClubSide option)
         (lanes: Map<PlayerId, PitchLane>)
+        (usedBackdrops: System.Collections.Generic.HashSet<string>)
         (events: MatchEvent[])
         (goalIndex: int)
         (homeScoreAfter: int)
@@ -250,19 +259,29 @@ module MatchStory =
             let conceding = other side
             let isOwnGoal = scorer |> Option.exists (fun p -> sideOf p = Some conceding)
 
-            // Find the start of the scoring possession (same boundary rules as GoalCatalog).
+            // Clean move start (resets on opponent kick/clearance) + broader possession start (survives half-clearances/blocks).
             let mutable startIdx = 0
+            let mutable broadStartIdx = 0
+            let mutable lastOppClearer: (int<subtick> * PlayerId) option = None
 
             for i in 0 .. goalIndex - 1 do
                 match events[i].Data with
-                | EventData.Possession(holder, _) when holder <> side -> startIdx <- i + 1
+                | EventData.Possession(holder, _) when holder <> side ->
+                    startIdx <- i + 1
+                    broadStartIdx <- i + 1
                 | EventData.FootContact(player, _, FootTouchKind.Kick _, _, _, _) when not (ours player) ->
                     startIdx <- i + 1
-                | EventData.RestartPlanned plan when plan.Side <> side -> startIdx <- i + 1
-                | EventData.Goal _ -> startIdx <- i + 1
+                    lastOppClearer <- Some(events[i].Tick, player)
+                | EventData.RestartPlanned plan when plan.Side <> side ->
+                    startIdx <- i + 1
+                    broadStartIdx <- i + 1
+                | EventData.Goal _ ->
+                    startIdx <- i + 1
+                    broadStartIdx <- i + 1
                 | _ -> ()
 
             let preWindow = events[startIdx .. goalIndex - 1]
+            let broadWindow = events[broadStartIdx .. goalIndex - 1]
             let priorEvents = events[0 .. goalIndex - 1]
 
             // Map restart plans and attacking routines so set-piece goals name the exact set piece and routine.
@@ -380,7 +399,7 @@ module MatchStory =
                             let ox, oy = spot |> Option.defaultValue (0.0, 0.0)
                             let lane = laneOfY oy
 
-                            if ox >= 5.0 then
+                            if ox >= 16.0 then
                                 GoalOrigin.HighTurnover(winner, loser, lane), tick
                             else
                                 GoalOrigin.Turnover(winner, loser, lane), tick
@@ -489,7 +508,68 @@ module MatchStory =
                         match collectivePattern with
                         | Some pattern -> GoalOrigin.CollectiveMove(pattern, passes.Length, attackLane)
                         | None when passes.Length >= 2 -> GoalOrigin.OpenBuildUp(passes.Length, attackLane)
-                        | None -> GoalOrigin.LooseBall attackLane
+                        | None ->
+                            // Before calling it a generic loose ball, look back into the broader possession window
+                            // (up to 16s) to explain what created the scramble: a set-piece second phase, a prior
+                            // shot/rebound, or an interrupted build-up / failed clearance by a defender.
+                            let secondPhaseFrom = goal.Tick - ticks 16.0
+
+                            let priorSetPiece =
+                                priorEvents
+                                |> Array.tryFindBack (fun e ->
+                                    e.Tick >= goal.Tick - ticks 22.0
+                                    && (match e.Data with
+                                        | EventData.RestartCompleted id ->
+                                            match Map.tryFind id restartPlans with
+                                            | Some plan when plan.Side = side ->
+                                                match plan.Kind with
+                                                | SetPieceKind.Corner
+                                                | SetPieceKind.FreeKick
+                                                | SetPieceKind.IndirectFreeKick -> true
+                                                | _ -> false
+                                            | _ -> false
+                                        | _ -> false))
+                                |> Option.bind (fun e ->
+                                    match e.Data with
+                                    | EventData.RestartCompleted id -> Map.tryFind id restartPlans |> Option.map _.Kind
+                                    | _ -> None)
+
+                            let priorShotOrSave =
+                                priorEvents
+                                |> Array.exists (fun e ->
+                                    e.Tick < goal.Tick
+                                    && e.Tick >= goal.Tick - ticks 6.0
+                                    && (match e.Data with
+                                        | EventData.Shot(sh, _, _, _, _, _) when ours sh -> true
+                                        | EventData.Save(gk, _) when sideOf gk = Some conceding -> true
+                                        | EventData.Woodwork(gs, _, _, _, _) when gs = conceding -> true
+                                        | _ -> false))
+
+                            let broadPasses =
+                                broadWindow
+                                |> Array.filter (fun e ->
+                                    e.Tick >= secondPhaseFrom
+                                    && (match e.Data with
+                                        | EventData.Pass(passer, _, _, _, true, _, _, _, _) -> ours passer
+                                        | _ -> false))
+                                |> Array.length
+
+                            let recentClearer =
+                                lastOppClearer
+                                |> Option.filter (fun (t, p) ->
+                                    t >= goal.Tick - ticks 8.0 && (not isOwnGoal || Some p <> scorer))
+                                |> Option.map snd
+
+                            match priorSetPiece with
+                            | Some spKind -> GoalOrigin.SecondPhaseSetPiece spKind
+                            | None when priorShotOrSave ->
+                                if broadPasses >= 2 then
+                                    GoalOrigin.OpenBuildUp(broadPasses, attackLane)
+                                else
+                                    GoalOrigin.ReboundScramble attackLane
+                            | None when recentClearer.IsSome || broadPasses >= 2 ->
+                                GoalOrigin.SecondPhaseAfterClearance(recentClearer, broadPasses, attackLane)
+                            | None -> GoalOrigin.LooseBall attackLane
                 | otherOrigin -> otherOrigin
 
             // ── Step C: Breaks (up to 2 concrete turning links in chronological order) ──
@@ -587,7 +667,21 @@ module MatchStory =
                     | _ -> None)
                 |> Array.tryLast
 
-            // Keep at most 2 highest-signal breaks in chronological order (prioritize rebound/aerial/wing/pass/dribble/transition).
+            // Keep at most 2 highest-signal breaks in chronological order.
+            // Skip generic ArrivalTooLate if we already have a concrete on-ball break (pass, cross, dribble, aerial, rebound).
+            let hasConcreteBreak =
+                reboundBreak.IsSome
+                || aerialBreak.IsSome
+                || wingBreak.IsSome
+                || passBreak.IsSome
+                || dribbleBreak.IsSome
+
+            let filteredTransitionBreak =
+                match transitionBreak with
+                | Some(_, GoalBreak.TransitionBroken(Some TransitionReason.ArrivalTooLate)) when hasConcreteBreak ->
+                    None
+                | otherBreak -> otherBreak
+
             let scoredBreaks =
                 [ match reboundBreak with
                   | Some(t, b) -> yield (10, t, b)
@@ -604,7 +698,7 @@ module MatchStory =
                   match dribbleBreak with
                   | Some(t, b) -> yield (5, t, b)
                   | None -> ()
-                  match transitionBreak with
+                  match filteredTransitionBreak with
                   | Some(t, b) -> yield (4, t, b)
                   | None -> () ]
                 |> List.sortByDescending (fun (prio, _, _) -> prio)
@@ -632,18 +726,22 @@ module MatchStory =
                 priorEvents
                 |> Array.tryPick (fun e ->
                     match e.Data with
-                    | EventData.RedCardIssued sent when sideOf sent = Some conceding -> Some sent
+                    | EventData.RedCardIssued sent when sideOf sent = Some conceding -> Some(e.Tick, sent)
                     | _ -> None)
 
-            // Latest tactical adjustment by the scoring side before this goal.
+            // Latest meaningful tactical adjustment by the scoring side before this goal (ignore neutral BackToPlan).
             let latestCoachAction =
                 priorEvents
                 |> Array.choose (fun e ->
                     match e.Data with
-                    | EventData.ManagerAnswer(s, answer, target) when s = side -> Some(Choice1Of2(answer, target))
-                    | EventData.ManagerShift(s, shift) when s = side -> Some(Choice2Of2 shift)
+                    | EventData.ManagerAnswer(s, answer, target) when s = side ->
+                        Some(e.Tick, Choice1Of2(answer, target))
+                    | EventData.ManagerShift(s, shift) when s = side && shift <> ManagerShift.BackToPlan ->
+                        Some(e.Tick, Choice2Of2 shift)
                     | _ -> None)
                 |> Array.tryLast
+
+            let coachWindowTicks = ticks (20.0 * 60.0)
 
             let exposedTired =
                 priorEvents
@@ -680,26 +778,39 @@ module MatchStory =
                 | GoalOrigin.SetPiece _ -> true
                 | _ -> false
 
+            // Match-wide backdrops (red card, coach shift/answer) annotate the FIRST goal after they occurred,
+            // instead of copy-pasting the same line verbatim onto 4-6 consecutive goals.
+            let tryOnce (key: string) (value: GoalContext) =
+                if usedBackdrops.Add key then Some value else None
+
             let context =
                 match manDown with
-                | Some sent -> Some(GoalContext.ConcedingManDown sent)
-                | None ->
+                | Some(cardTick, sent) -> tryOnce $"red:{int sent}:{int cardTick}" (GoalContext.ConcedingManDown sent)
+                | None -> None
+                |> Option.orElseWith (fun () ->
                     match latestCoachAction with
-                    | Some(Choice1Of2(answer, target)) when not isSetPieceGoal ->
-                        Some(GoalContext.RivalPlanApplied(answer, target))
-                    | _ ->
-                        match exposedTired with
-                        | Some(def, tiredAt) when not isSetPieceGoal ->
-                            Some(GoalContext.ExhaustedDefenderExposed(def, tiredAt, concedingLane))
-                        | _ ->
-                            match exposedBeaten with
-                            | Some(def, beatenAt) when not isSetPieceGoal ->
-                                Some(GoalContext.BeatenDefenderExposed(def, beatenAt, concedingLane))
-                            | _ ->
-                                match latestCoachAction with
-                                | Some(Choice2Of2 shift) when not isSetPieceGoal ->
-                                    Some(GoalContext.ManagerShiftActive shift)
-                                | _ -> None
+                    | Some(actTick, Choice1Of2(answer, target)) when
+                        not isSetPieceGoal && goal.Tick - actTick <= coachWindowTicks
+                        ->
+                        tryOnce $"ans:{side}:{int actTick}" (GoalContext.RivalPlanApplied(answer, target))
+                    | _ -> None)
+                |> Option.orElseWith (fun () ->
+                    match exposedTired with
+                    | Some(def, tiredAt) when not isSetPieceGoal ->
+                        Some(GoalContext.ExhaustedDefenderExposed(def, tiredAt, concedingLane))
+                    | _ -> None)
+                |> Option.orElseWith (fun () ->
+                    match exposedBeaten with
+                    | Some(def, beatenAt) when not isSetPieceGoal ->
+                        Some(GoalContext.BeatenDefenderExposed(def, beatenAt, concedingLane))
+                    | _ -> None)
+                |> Option.orElseWith (fun () ->
+                    match latestCoachAction with
+                    | Some(actTick, Choice2Of2 shift) when
+                        not isSetPieceGoal && goal.Tick - actTick <= coachWindowTicks
+                        ->
+                        tryOnce $"shift:{side}:{int actTick}" (GoalContext.ManagerShiftActive shift)
+                    | _ -> None)
 
             // ── Step D: Finish details ──
             let finisherMatch =
@@ -761,17 +872,45 @@ module MatchStory =
                         | EventData.SubstitutionApplied(_, incoming) -> incoming = s
                         | _ -> false))
 
+            let isCrossIntoNet =
+                match lastStrike with
+                | Some(StrikeKind.Cross, _, _) -> true
+                | _ -> false
+
             let finish =
                 match scorer with
                 | Some defender when isOwnGoal -> GoalFinish.OwnGoalError defender
                 | _ ->
                     match finalOrigin with
                     | GoalOrigin.SetPiece(SetPieceKind.Penalty, _, _) -> GoalFinish.PenaltyStrike scorer
+                    | _ when isCrossIntoNet -> GoalFinish.CrossIntoNet(scorer, attackLane)
+                    | _ when xG <= 0.005 -> GoalFinish.ScrambleFinish(scorer, zone, isSubScorer)
                     | _ ->
                         if xG <= clinicalStrikeMaxXG then
                             GoalFinish.ClinicalStrike(scorer, resolvedAssist, zone, xG, isHeader, isSubScorer)
                         else
                             GoalFinish.CleanStrike(scorer, resolvedAssist, zone, xG, isHeader, isSubScorer)
+
+            let cleanOrigin, cleanBreaks =
+                let breaksNoCrossDup =
+                    match finish with
+                    | GoalFinish.CrossIntoNet _ ->
+                        scoredBreaks
+                        |> List.filter (function
+                            | GoalBreak.WingDelivery _ -> false
+                            | _ -> true)
+                    | _ -> scoredBreaks
+
+                let hasSpecificRebound =
+                    breaksNoCrossDup
+                    |> List.exists (function
+                        | GoalBreak.KeeperRebound _
+                        | GoalBreak.WoodworkRebound -> true
+                        | _ -> false)
+
+                match finalOrigin with
+                | GoalOrigin.ReboundScramble lane when hasSpecificRebound -> GoalOrigin.LooseBall lane, breaksNoCrossDup
+                | _ -> finalOrigin, breaksNoCrossDup
 
             Some
                 { At = goal.Tick
@@ -783,28 +922,32 @@ module MatchStory =
                   Assist = resolvedAssist
                   XG = xG
                   Context = context
-                  Origin = finalOrigin
-                  Breaks = scoredBreaks
+                  Origin = cleanOrigin
+                  Breaks = cleanBreaks
                   Finish = finish }
         | _ -> None
 
-    /// Builds the full A -> B -> C -> D chain for every goal in the match, in chronological order.
+    /// Builds the causal event chain for every valid (non-VAR-overturned) goal in match order.
     let goalChains (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : GoalChain list =
-        let sorted = events |> List.sortBy _.Tick |> Array.ofList
-        let lanes = playerLanes sideOf sorted
+        let sortedList = events |> List.sortBy _.Tick
+        let overturned = MatchReport.overturnedGoalTicks sortedList
+        let sorted = Array.ofList sortedList
+        let profiles = playerProfiles sideOf sorted
+        let lanes = profiles |> Map.map (fun _ (_, lane) -> lane)
+        let usedBackdrops = System.Collections.Generic.HashSet<string>()
         let mutable homeScore = 0
         let mutable awayScore = 0
         let chains = ResizeArray<GoalChain>()
 
         for i in 0 .. sorted.Length - 1 do
             match sorted[i].Data with
-            | EventData.Goal(side, _, _, _) ->
+            | EventData.Goal(side, _, _, _) when not (overturned.Contains sorted[i].Tick) ->
                 if side = ClubSide.Home then
                     homeScore <- homeScore + 1
                 else
                     awayScore <- awayScore + 1
 
-                match buildGoalChain sideOf lanes sorted i homeScore awayScore with
+                match buildGoalChain sideOf lanes usedBackdrops sorted i homeScore awayScore with
                 | Some chain -> chains.Add chain
                 | None -> ()
             | _ -> ()
@@ -819,6 +962,8 @@ module MatchStory =
         (events: MatchEvent list)
         : TeamAssessment * TeamAssessment =
         let sorted = events |> List.sortBy _.Tick
+        let profiles = playerProfiles sideOf (Array.ofList sorted)
+        let earlyFatigueCutoff = 75 * SimulationClock.minuteSubticks
 
         let assess side =
             let opp = other side
@@ -1007,12 +1152,30 @@ module MatchStory =
             let ourExhausted = exhaustedOf side
             let rivalExhausted = exhaustedOf opp
 
-            // Most beaten defender on this side.
-            let mostBeaten =
+            let hasPhysicalCollapse (list: (PlayerId * int<subtick>) list) =
+                match list with
+                | []
+                | [ _ ] -> None
+                | items ->
+                    let firstAt = items |> List.map snd |> List.min
+
+                    if firstAt <= earlyFatigueCutoff || items.Length >= 4 then
+                        Some(items.Length, firstAt)
+                    else
+                        None
+
+            let ourCollapse = hasPhysicalCollapse ourExhausted
+            let rivalCollapse = hasPhysicalCollapse rivalExhausted
+
+            // Most beaten defensive-half player on this side (never flag a striker pressing upfield).
+            let mostBeatenDefender =
                 sorted
                 |> List.choose (fun e ->
                     match e.Data with
-                    | EventData.DefenderBeaten(bs, p, times) when bs = side -> Some(p, times)
+                    | EventData.DefenderBeaten(bs, p, times) when bs = side ->
+                        match Map.tryFind p profiles with
+                        | Some(avgOx, _) when avgOx <= 4.0 -> Some(p, times)
+                        | _ -> None
                     | _ -> None)
                 |> List.groupBy fst
                 |> List.map (fun (p, rows) -> p, rows |> List.map snd |> List.max)
@@ -1047,12 +1210,19 @@ module MatchStory =
                   if float ownScored - team.XG >= 0.85 && ownScored >= 2 then
                       yield (2.4 + (float ownScored - team.XG), TeamStrength.ClinicalFinishing(ownScored, team.XG))
 
-                  if counterGoalsFor >= 1 || rivalTransitionsBroken >= 6 then
+                  if
+                      counterGoalsFor >= 2
+                      || (counterGoalsFor >= 1 && rivalTransitionsBroken >= 2)
+                      || rivalTransitionsBroken >= 5
+                  then
                       yield
                           (1.8 + float counterGoalsFor * 0.9,
                            TeamStrength.LethalTransitions(counterGoalsFor, rivalTransitionsBroken))
 
-                  if highRegainGoals >= 1 || recoveries >= rivalRecoveries + 15 then
+                  if
+                      highRegainGoals >= 1
+                      || (recoveries >= rivalRecoveries + 20 && recoveries >= 100)
+                  then
                       yield (1.5 + float highRegainGoals * 1.1, TeamStrength.HighPressing(recoveries, highRegainGoals))
 
                   if possPct >= 56 && passAcc >= 80 then
@@ -1061,7 +1231,7 @@ module MatchStory =
                            TeamStrength.PossessionControl(possPct, passAcc, collectiveCompleted))
 
                   match dominantFlank ourCrosses with
-                  | Some(lane, count) when ourCrossGoals >= 1 || count >= 12 ->
+                  | Some(lane, count) when ourCrossGoals >= 1 || count >= 14 ->
                       yield
                           (1.3 + float ourCrossGoals * 1.0 + float count * 0.02,
                            TeamStrength.FlankThreat(lane, count, ourCrossGoals))
@@ -1088,34 +1258,38 @@ module MatchStory =
                           (1.2 + float (aerialPct - 55) * 0.03,
                            TeamStrength.AerialControl(aerialPct, aerialWon, aerialTotal))
 
-                  if ourExhausted.IsEmpty && rivalExhausted.Length >= 2 then
-                      yield (1.25, TeamStrength.PhysicalEndurance rivalExhausted.Length) ]
+                  match ourCollapse, rivalCollapse with
+                  | None, Some(rivalCount, _) when ourExhausted.IsEmpty ->
+                      yield (1.25, TeamStrength.PhysicalEndurance rivalCount)
+                  | _ -> () ]
                 |> List.sortByDescending fst
                 |> List.truncate maxAssessmentItems
                 |> List.map snd
 
             let weaknesses =
-                [ if team.Shots <= 6 || (team.XG < 0.55 && team.Goals <= rival.Goals) then
+                [ if team.XG < 0.65 && (team.Shots <= 8 || team.OnTarget <= 2) then
                       yield
                           (2.1 + max 0.0 (0.8 - team.XG), TeamWeakness.BluntAttack(team.Shots, team.OnTarget, team.XG))
 
-                  if team.XG - float ownScored >= 0.90 then
+                  if team.XG >= 1.35 && team.XG - float ownScored >= 1.0 then
                       yield (2.2 + (team.XG - float ownScored), TeamWeakness.WastefulFinishing(ownScored, team.XG))
 
-                  if counterGoalsAgainst >= 1 || ourTransitionsBroken >= 6 then
+                  if
+                      counterGoalsAgainst >= 2
+                      || (counterGoalsAgainst >= 1 && ourTransitionsBroken >= 2)
+                      || ourTransitionsBroken >= 5
+                  then
                       yield
                           (1.9 + float counterGoalsAgainst * 0.9,
                            TeamWeakness.TransitionVulnerability(ourTransitionsBroken, counterGoalsAgainst))
 
-                  if ourExhausted.Length >= 2 then
-                      let firstAt = ourExhausted |> List.map snd |> List.min
-
-                      yield
-                          (1.8 + float ourExhausted.Length * 0.25,
-                           TeamWeakness.PhysicalCollapse(ourExhausted.Length, firstAt))
+                  match ourCollapse with
+                  | Some(count, firstAt) ->
+                      yield (1.8 + float count * 0.25, TeamWeakness.PhysicalCollapse(count, firstAt))
+                  | None -> ()
 
                   match dominantFlank rivalCrosses with
-                  | Some(lane, count) when rivalCrossGoals >= 1 || count >= 14 ->
+                  | Some(lane, count) when rivalCrossGoals >= 1 || count >= 16 ->
                       yield
                           (1.6 + float rivalCrossGoals * 0.9 + float count * 0.02,
                            TeamWeakness.FlankExposed(flipLane lane, count, rivalCrossGoals))
@@ -1137,8 +1311,8 @@ module MatchStory =
                   if aerialTotal >= 6 && aerialPct <= 38 then
                       yield (1.3, TeamWeakness.AerialWeakness(aerialPct, aerialLost, aerialTotal))
 
-                  match mostBeaten with
-                  | Some(player, times) when times >= 8 ->
+                  match mostBeatenDefender with
+                  | Some(player, times) when times >= 16 || (times >= 8 && rival.Goals >= 2) ->
                       yield (1.45 + float times * 0.03, TeamWeakness.DefenderExposed(player, times))
                   | _ -> () ]
                 |> List.sortByDescending fst

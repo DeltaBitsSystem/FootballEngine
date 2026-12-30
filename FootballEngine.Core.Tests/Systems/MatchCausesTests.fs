@@ -580,4 +580,92 @@ module MatchCausesTests =
                        |> List.exists (function
                            | TeamWeakness.BluntAttack _ -> true
                            | _ -> false))
-                      "away blunt attack recognized" ]
+                      "away blunt attack recognized"
+
+              testCase "VAR overturned goals are excluded from report score, timeline, causes and goal chains"
+              <| fun () ->
+                  let events =
+                      [ yield! goal 40 ClubSide.Home 9 0.45
+                        at 42 (EventData.VARDecision VARResult.GoalOverturned)
+                        yield! goal 80 ClubSide.Home 10 0.50
+                        at 82 (EventData.VARDecision VARResult.GoalStands) ]
+
+                  let review = MatchReview.build sideOf events
+                  Expect.equal review.Report.Home.Goals 1 "only the standing goal counts in report"
+                  Expect.equal review.Goals.Length 1 "only the standing goal gets a GoalChain"
+                  Expect.equal review.Goals.Head.HomeScoreAfter 1 "running score reflects only standing goals"
+                  Expect.equal review.Report.Timeline.Length 1 "timeline excludes overturned goal"
+
+              testCase "second phase after a defender clearance names the clearance instead of generic loose ball"
+              <| fun () ->
+                  let events =
+                      [ at
+                            90
+                            (EventData.Pass(
+                                PlayerId 6,
+                                Some(PlayerId 8),
+                                12.0<meter>,
+                                0.8,
+                                true,
+                                10.0<meter>,
+                                0.0<meter>,
+                                22.0<meter>,
+                                5.0<meter>
+                            ))
+                        at
+                            92
+                            (EventData.Pass(
+                                PlayerId 8,
+                                Some(PlayerId 9),
+                                15.0<meter>,
+                                0.8,
+                                true,
+                                22.0<meter>,
+                                5.0<meter>,
+                                37.0<meter>,
+                                4.0<meter>
+                            ))
+                        at
+                            95
+                            (EventData.FootContact(
+                                PlayerId 104,
+                                ContactFoot.Right,
+                                FootTouchKind.Kick StrikeKind.Clearance,
+                                40.0<meter>,
+                                2.0<meter>,
+                                0.0<meter>
+                            ))
+                        yield! goal 98 ClubSide.Home 9 0.35 ]
+
+                  let chains = MatchStory.goalChains sideOf events
+                  Expect.equal chains.Length 1 "one goal"
+
+                  match chains.Head.Origin with
+                  | GoalOrigin.SecondPhaseAfterClearance(Some(PlayerId 104), 2, _) -> ()
+                  | other -> failtestf "expected SecondPhaseAfterClearance(Some 104, 2, _), got %A" other
+
+              testCase "a striker beaten upfield is not flagged as an exposed defender"
+              <| fun () ->
+                  let events =
+                      [ at
+                            10
+                            (EventData.FootContact(
+                                PlayerId 9,
+                                ContactFoot.Right,
+                                FootTouchKind.Receive,
+                                30.0<meter>,
+                                0.0<meter>,
+                                0.0<meter>
+                            ))
+                        at 60 (EventData.DefenderBeaten(ClubSide.Home, PlayerId 9, 16))
+                        yield! goal 70 ClubSide.Away 101 0.4
+                        yield! goal 80 ClubSide.Away 102 0.4 ]
+
+                  let review = MatchReview.build sideOf events
+
+                  Expect.isFalse
+                      (review.HomeAssessment.Weaknesses
+                       |> List.exists (function
+                           | TeamWeakness.DefenderExposed(PlayerId 9, _) -> true
+                           | _ -> false))
+                      "forward operating at +30m is not flagged as an exposed defender" ]

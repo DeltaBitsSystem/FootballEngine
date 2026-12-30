@@ -2605,7 +2605,10 @@ module MatchView =
             let scoringClub = clubName gs scoringClubId
 
             let scorerName =
-                chain.Scorer |> Option.map (playerLabel gs) |> Option.defaultValue scoringClub
+                match chain.Finish with
+                | GoalFinish.OwnGoalError defender ->
+                    Localization.resolve TranslationKey.OwnGoalBy [ "name", playerLabel gs defender ]
+                | _ -> chain.Scorer |> Option.map (playerLabel gs) |> Option.defaultValue scoringClub
 
             let minute = MatchReport.minuteLabel report.Clock chain.At
             let steps = MatchStoryPhrases.goalSteps gs report.Clock scoringClub chain

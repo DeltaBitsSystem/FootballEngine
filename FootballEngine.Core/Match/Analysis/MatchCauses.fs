@@ -164,6 +164,7 @@ module MatchCauses =
 
     let private beaten (record: Record) =
         // Exhaustion is the reason behind being beaten, so a man reported for both is told once, by the reason.
+        // Consolidate to the single most exposed defender per side so two defenders never duplicate identical rows.
         let spent =
             record.Events |> List.choose (fun e -> exhausted e.Data |> Option.map snd)
 
@@ -173,6 +174,11 @@ module MatchCauses =
             | EventData.DefenderBeaten(side, player, _) when not (List.contains player spent) -> Some(side, player)
             | _ -> None)
             BeatenAndKept
+        |> List.groupBy (fun c ->
+            match c.Cause with
+            | BeatenAndKept(side, _, _, _) -> side
+            | _ -> ClubSide.Home)
+        |> List.choose (fun (_, items) -> items |> List.sortBy (fun c -> -c.Weight, c.At) |> List.tryHead)
 
     let private finishing (record: Record) =
         // The report decides whose shot each one was, so a goal off a defender counts for the side that scored it.
@@ -303,6 +309,7 @@ module MatchCauses =
             record.Events
             |> List.choose (fun e ->
                 match e.Data with
+                | EventData.ManagerShift(_, ManagerShift.BackToPlan) -> None
                 | EventData.ManagerShift(side, shift) ->
                     Some(e.Tick, side, (fun goals -> PlanChange(side, shift, goals)))
                 | EventData.ManagerAnswer(side, answer, target) ->
@@ -383,6 +390,7 @@ module MatchCauses =
     /// The causes of a finished match, strongest first. `sideOf` names the side each player played for.
     let analyse (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : RankedCause list =
         let events = events |> List.sortBy _.Tick
+        let overturned = MatchReport.overturnedGoalTicks events
 
         let record =
             { Events = events
@@ -391,7 +399,7 @@ module MatchCauses =
                 events
                 |> List.choose (fun e ->
                     match e.Data with
-                    | EventData.Goal(side, scorer, assist, _) ->
+                    | EventData.Goal(side, scorer, assist, _) when not (overturned.Contains e.Tick) ->
                         Some
                             { Tick = e.Tick
                               Side = side

@@ -141,19 +141,30 @@ module MatchStoryPhrases =
                 $"{scoringTeam} sumó gente en ataque para cargar el área"
                 $"{scoringTeam} pushed extra numbers into the attack"
 
-    let private shiftText (shift: ManagerShift) =
+    let private shiftText (scoringTeam: string) (shift: ManagerShift) =
         match shift with
         | ManagerShift.ChaseGame ->
-            es' "El equipo adelantó líneas buscando el empate" "Side pushed higher chasing the game"
-        | ManagerShift.AllOut -> es' "Volcado totalmente al ataque en busca del gol" "Went all-out in search of a goal"
+            es' $"{scoringTeam} adelantó líneas buscando el empate" $"{scoringTeam} pushed higher chasing the game"
+        | ManagerShift.AllOut ->
+            es' $"{scoringTeam} se volcó al ataque en busca del gol" $"{scoringTeam} went all-out in search of a goal"
         | ManagerShift.ProtectLead ->
-            es' "Ordenado para cuidar la ventaja y golpear de contra" "Set up to protect the lead and hit on the break"
-        | ManagerShift.WeatherStorm -> es' "Replegado para resistir el empuje rival" "Sat deep to weather the pressure"
+            es'
+                $"{scoringTeam} se ordenó para cuidar la ventaja y golpear de contra"
+                $"{scoringTeam} set up to protect the lead and hit on the break"
+        | ManagerShift.WeatherStorm ->
+            es'
+                $"{scoringTeam} se replegó para resistir el empuje rival"
+                $"{scoringTeam} sat deep to weather the pressure"
         | ManagerShift.TakeInitiative ->
-            es' "Tomó la iniciativa para asumir el protagonismo" "Took the initiative to force the tempo"
+            es'
+                $"{scoringTeam} tomó la iniciativa para asumir el protagonismo"
+                $"{scoringTeam} took the initiative to force the tempo"
         | ManagerShift.BackToPlan ->
-            es' "Volvió a su plan original con mayor control" "Returned to its original plan with composure"
-        | ManagerShift.RedCardReshape -> es' "Reacomodó el dibujo tras la expulsión" "Reshaped after the red card"
+            es'
+                $"{scoringTeam} volvió a su plan original con mayor control"
+                $"{scoringTeam} returned to its original plan with composure"
+        | ManagerShift.RedCardReshape ->
+            es' $"{scoringTeam} reacomodó el dibujo tras la expulsión" $"{scoringTeam} reshaped after the red card"
 
     let private contextStep
         (gs: GameState)
@@ -180,7 +191,7 @@ module MatchStoryPhrases =
                 es'
                     $"{player gs defender} venía siendo superado desde el {minLbl} por {laneText lane}"
                     $"{player gs defender} had been repeatedly beaten since {minLbl} on {laneText lane}"
-            | GoalContext.ManagerShiftActive shift -> shiftText shift
+            | GoalContext.ManagerShiftActive shift -> shiftText scoringTeam shift
 
         { Stage = GoalStepStage.Context
           Label = es' "CONTEXTO" "CONTEXT"
@@ -247,8 +258,36 @@ module MatchStoryPhrases =
                 es'
                     $"Posesión elaborada de {passes} pases progresando por {laneText lane}"
                     $"Open-play build-up of {passes} passes progressing through {laneText lane}"
+            | GoalOrigin.SecondPhaseAfterClearance(clearer, priorPasses, lane) ->
+                match clearer, priorPasses >= 2 with
+                | Some def, true ->
+                    es'
+                        $"Despeje corto de {player gs def} tras una secuencia de {priorPasses} pases; la jugada siguió viva por {laneText lane}"
+                        $"Half-clearance by {player gs def} after a {priorPasses}-pass move kept play alive on {laneText lane}"
+                | Some def, false ->
+                    es'
+                        $"Despeje corto de {player gs def} que dejó la pelota viva por {laneText lane}"
+                        $"Poor clearance by {player gs def} left the ball loose on {laneText lane}"
+                | None, true ->
+                    es'
+                        $"Ataque sostenido ({priorPasses} pases) que continuó vivo tras un rechazo en {laneText lane}"
+                        $"Sustained attack ({priorPasses} passes) kept alive after a deflection on {laneText lane}"
+                | None, false ->
+                    es'
+                        $"Rechazo corto de la defensa que volvió a quedar en {laneText lane}"
+                        $"Short defensive clearance dropped back into {laneText lane}"
+            | GoalOrigin.SecondPhaseSetPiece kind ->
+                let sp = (setPieceText kind).ToLowerInvariant()
+
+                es'
+                    $"Segunda jugada tras {sp} que la defensa no logró despejar"
+                    $"Second phase after a {sp} that the defence failed to clear"
+            | GoalOrigin.ReboundScramble lane ->
+                es'
+                    $"Rebote suelto tras un remate previo por {laneText lane}"
+                    $"Loose rebound from an earlier attempt via {laneText lane}"
             | GoalOrigin.LooseBall lane ->
-                es' $"Segunda jugada capturada en {laneText lane}" $"Loose ball picked up in {laneText lane}"
+                es' $"Balón dividido ganado en {laneText lane}" $"Broken play won in {laneText lane}"
 
         { Stage = GoalStepStage.Origin
           Label = es' "ORIGEN" "ORIGIN"
@@ -346,6 +385,30 @@ module MatchStoryPhrases =
                     |> Option.defaultValue (es' "El ejecutante" "The taker")
 
                 es' $"Ejecución certera de penal de {who}" $"Clinical penalty conversion by {who}"
+            | GoalFinish.CrossIntoNet(scorer, lane) ->
+                let who =
+                    scorer
+                    |> Option.map (player gs)
+                    |> Option.defaultValue (es' "El lanzador" "The crosser")
+
+                es'
+                    $"Centro cerrado de {who} desde {laneText lane} que sorprendió al arquero y se metió"
+                    $"Whipped cross by {who} from {laneText lane} that beat the goalkeeper directly"
+            | GoalFinish.ScrambleFinish(scorer, zone, isSub) ->
+                let who =
+                    scorer
+                    |> Option.map (player gs)
+                    |> Option.defaultValue (es' "El atacante" "The attacker")
+
+                let subTag =
+                    if isSub then
+                        es' " (ingresado desde el banco)" " (off the bench)"
+                    else
+                        ""
+
+                es'
+                    $"{who}{subTag} aprovechó el balón suelto y la empujó desde {zoneText zone}"
+                    $"{who}{subTag} reacted quickest to turn in the loose ball from {zoneText zone}"
             | GoalFinish.OwnGoalError defender ->
                 es'
                     $"Gol en contra de {player gs defender} al intentar despejar"
@@ -435,9 +498,19 @@ module MatchStoryPhrases =
                 $"El arquero sostuvo al equipo: {saves} atajadas (~{prevStr} goles evitados)."
                 $"Goalkeeper stood tall: {saves} saves (~{prevStr} goals prevented)."
         | TeamStrength.BenchImpact(goals, assists) ->
-            es'
-                $"Acertó con los cambios: el banco aportó {goalsWord goals} y {assistsWord assists}."
-                $"Impactful substitutions: the bench produced {goalsWord goals} and {assistsWord assists}."
+            match goals > 0, assists > 0 with
+            | true, true ->
+                es'
+                    $"Acertó con los cambios: el banco aportó {goalsWord goals} y {assistsWord assists}."
+                    $"Impactful substitutions: the bench produced {goalsWord goals} and {assistsWord assists}."
+            | true, false ->
+                es'
+                    $"Acertó con los cambios: el banco aportó {goalsWord goals}."
+                    $"Impactful substitutions: the bench produced {goalsWord goals}."
+            | false, _ ->
+                es'
+                    $"Acertó con los cambios: el banco aportó {assistsWord assists}."
+                    $"Impactful substitutions: the bench produced {assistsWord assists}."
         | TeamStrength.SolidDefence(oppShots, oppXG) ->
             let xgStr = oppXG.ToString("0.00")
 

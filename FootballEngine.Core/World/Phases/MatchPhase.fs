@@ -73,10 +73,13 @@ module MatchOutcome =
                         FoulsCommitted = s.FoulsCommitted + 1 })
                 stats
 
+        let overturned =
+            FootballEngine.Core.Match.MatchReport.overturnedGoalTicks (events |> List.sortBy _.Tick)
+
         (Map.empty, events)
         ||> List.fold (fun stats event ->
             match event.Data with
-            | EventData.Goal(_, scorer, assist, _) ->
+            | EventData.Goal(_, scorer, assist, _) when not (overturned.Contains event.Tick) ->
                 let withGoal = scorer |> Option.fold (fun acc pid -> addGoal pid acc) stats
 
                 assist |> Option.fold (fun acc pid -> addAssist pid acc) withGoal

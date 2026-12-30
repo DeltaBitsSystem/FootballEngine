@@ -250,8 +250,25 @@ module MatchReport =
           Offsides = 0
           Touches = Array.zeroCreate (heatColumns * heatRows) }
 
+    /// Ticks of Goal events that VAR subsequently overturned, so report, causes, stats and goal chains agree with the scoreboard.
+    let overturnedGoalTicks (events: MatchEvent list) : Set<int<subtick>> =
+        let mutable lastGoal: int<subtick> option = None
+        let overturned = ResizeArray<int<subtick>>()
+
+        for e in events do
+            match e.Data with
+            | EventData.Goal _ -> lastGoal <- Some e.Tick
+            | EventData.VARDecision VARResult.GoalOverturned ->
+                lastGoal |> Option.iter overturned.Add
+                lastGoal <- None
+            | EventData.VARDecision VARResult.GoalStands -> lastGoal <- None
+            | _ -> ()
+
+        Set.ofSeq overturned
+
     let build (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : MatchReport =
         let events = events |> List.sortBy _.Tick
+        let overturned = overturnedGoalTicks events
         let mutable home = emptyTeam ()
         let mutable away = emptyTeam ()
         let players = System.Collections.Generic.Dictionary<PlayerId, PlayerLine>()
@@ -291,7 +308,7 @@ module MatchReport =
             events
             |> List.choose (fun e ->
                 match e.Data with
-                | EventData.Goal(side, _, _, _) -> Some(e.Tick, side)
+                | EventData.Goal(side, _, _, _) when not (overturned.Contains e.Tick) -> Some(e.Tick, side)
                 | _ -> None)
             |> Map.ofList
 
@@ -431,7 +448,7 @@ module MatchReport =
                           XG = xG
                           Outcome = outcome }
                 | None -> ()
-            | EventData.Goal(side, scorer, assist, _) ->
+            | EventData.Goal(side, scorer, assist, _) when not (overturned.Contains e.Tick) ->
                 update side (fun t -> { t with Goals = t.Goals + 1 })
 
                 let ownGoal = scorer |> Option.filter (fun p -> sideOf p = Some(other side))
