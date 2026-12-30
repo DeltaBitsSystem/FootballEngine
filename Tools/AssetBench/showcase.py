@@ -116,12 +116,17 @@ def main():
     with open(showcase_path, "w") as handle:
         json.dump(showcase, handle, indent=2)
 
+    dll = os.path.join(args.client, "FootballEngine.Client.dll")
     client = os.path.join(args.client, "FootballEngine.Client")
-    if not os.path.exists(client):
+    if os.name == "nt" and os.path.exists(dll):
+        launcher = ["dotnet", dll]
+    elif os.path.exists(client):
+        launcher = [client]
+    else:
         sys.exit(f"No client at {client}: build it with dotnet build FootballEngine.Client -c Release.")
     width, height = args.size.split("x")
-    command = [client, "--viewer-scenes", out, "--shots-size", args.size, "--match-seed", "7",
-               "--viewer-frames", "30", "--viewer-showcase", showcase_path]
+    command = launcher + ["--viewer-scenes", out, "--shots-size", args.size, "--match-seed", "7",
+                          "--viewer-frames", "30", "--viewer-showcase", showcase_path]
     if shutil.which("gamescope"):
         # A headless compositor keeps captures independent of the desktop and its scaling.
         command = ["gamescope", "--backend", "headless", "-W", width, "-H", height, "-w", width, "-h", height,

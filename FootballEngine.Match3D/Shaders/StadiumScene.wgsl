@@ -65,7 +65,7 @@ const CROWD_FLOOR_LIGHT: f32 = 0.30;
 const CROWD_RELIEF: f32 = 0.3;
 // Metres a pixel covers from which a spectator, by then under sixty pixels tall, is lit as plain cloth.
 const CROWD_MATTE: f32 = 0.02;
-const FOLD_OCCLUSION: f32 = 8.0;
+const FOLD_OCCLUSION: f32 = 10.5;
 const RIB_FADE_START = 0.11;
 const RIB_FADE_END = 0.20;
 const JOINT_COUNT: u32 = CHARACTER_JOINT_COUNT;

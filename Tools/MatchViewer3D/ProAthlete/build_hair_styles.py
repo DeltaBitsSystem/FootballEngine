@@ -296,6 +296,107 @@ def lip_centre():
     return sum(pts, Vector()) / len(pts)
 
 
+def add_beard_cards(bm, style, lip_c, rank_l, card_l, uv_l):
+    """Layered beard hair cards along jaw, chin, cheeks and moustache so full/short beards break their silhouette
+    into real hairs instead of reading as a smooth clay mask."""
+    count = style.get('cardCount', 0)
+    if count <= 0:
+        return {}
+    rng = np.random.default_rng(SEED + style['part'] * 97)
+    start = style['threshold'] + CAT['beard']['shellInset'] + 0.12
+    lips_attr = skin.data.attributes['fe_lips']
+    lip_tree = BVHTree.FromPolygons([skin.matrix_world @ v.co for v in skin.data.vertices],
+                                    [tuple(p.vertices) for p in skin.data.polygons])
+    # Collect candidate shell vertices strictly inside dense beard, clear of lips and rear cheek edges (no cheek barbs).
+    shell_verts = []
+    for v in bm.verts:
+        if v[rank_l] <= start:
+            continue
+        p_w = skin.matrix_world @ v.co
+        az = math.degrees(abs(math.atan2(p_w.x, -(p_w.y - HL['centreY']))))
+        if az > 56.0:
+            continue
+        _, _, fi, _ = lip_tree.find_nearest(p_w)
+        if fi is not None:
+            lip_val = sum(lips_attr.data[i].value for i in skin.data.polygons[fi].vertices) / len(skin.data.polygons[fi].vertices)
+            if lip_val > 0.12:
+                continue
+        shell_verts.append(v)
+    if not shell_verts:
+        return {}
+    pts = np.array([list(v.co) for v in shell_verts], float)
+    nrms = np.array([list(v.normal) for v in shell_verts], float)
+    ranks = np.array([v[rank_l] for v in shell_verts], float)
+    weights = np.clip((ranks - start) / max(1.0 - start, 0.1), 0.15, 1.0)
+    weights /= weights.sum()
+
+    chosen_idx = []
+    chosen_pts = []
+    for _ in range(min(count, len(shell_verts))):
+        cands = rng.choice(len(shell_verts), size=8, p=weights)
+        if chosen_pts:
+            taken = np.array(chosen_pts)
+            best = max(cands, key=lambda idx: float(np.linalg.norm(taken - pts[idx], axis=1).min()))
+        else:
+            best = int(cands[0])
+        chosen_idx.append(int(best))
+        chosen_pts.append(pts[best])
+
+    length_lo, length_hi = style.get('cardLength', [0.005, 0.0095])
+    width_base = style.get('cardWidth', 0.0072)
+    lift_deg = style.get('cardLiftDeg', 7.0)
+    segs = style.get('cardSegments', 2)
+    lip_z = float(lip_c.z)
+
+    locks_normals = {}
+    for idx in chosen_idx:
+        p0 = pts[idx]
+        n0 = G.unit(nrms[idx])
+        r_val = ranks[idx]
+        is_moustache = p0[2] > lip_z + 0.003 and abs(p0[0]) < MOUTH_HALF * 1.15
+        if is_moustache:
+            want = np.array([np.sign(p0[0]) * 0.42 if abs(p0[0]) > 0.003 else 0.0, -0.1, -0.9])
+            L = rng.uniform(length_lo * 0.55, length_hi * 0.62)
+            w = width_base * rng.uniform(0.68, 0.90)
+        else:
+            cheek_scale = 0.65 + 0.40 * smooth(0.35, 0.95, r_val)
+            # Strictly downward along the jaw/chin so no card pokes horizontally outward as a cheek barb.
+            want = np.array([0.0, 0.15, -1.0])
+            L = rng.uniform(length_lo, length_hi) * cheek_scale
+            w = width_base * rng.uniform(0.80, 1.12)
+        tangent = want - n0 * float(want @ n0)
+        if np.linalg.norm(tangent) < 1e-4:
+            tangent = np.array([0.0, 0.0, -1.0])
+        tangent = G.turned(G.unit(tangent), n0, math.radians(rng.normal(0.0, 8.0)))
+        lift = math.radians(lift_deg * rng.uniform(0.5, 1.15))
+        step = L / segs
+        path = [p0 - n0 * 0.0010]
+        outward = [n0]
+        cur = path[0].copy()
+        for k in range(segs):
+            t = (k + 0.5) / segs
+            rise = lift * (1.0 - 0.85 * t)
+            move = G.unit(tangent * math.cos(rise) + n0 * math.sin(rise))
+            cur = cur + move * step
+            path.append(cur.copy())
+            outward.append(n0)
+        v_list, n_list, uv_list, f_list = G.strip(
+            np.array(path), np.array(outward), w, 0.62, math.radians(rng.normal(0.0, 8.0)), rng
+        )
+        made = []
+        for co, n_vec in zip(v_list, n_list):
+            v = bm.verts.new(co)
+            v[rank_l] = max(r_val, 0.85)
+            v[card_l] = 1.0
+            made.append(v)
+            locks_normals[v] = n_vec
+        for quad in f_list:
+            f = bm.faces.new([made[i] for i in quad])
+            for loop, i in zip(f.loops, quad):
+                loop[uv_l].uv = uv_list[i]
+    return locks_normals
+
+
 def build_beard(style, lip_c):
     me = skin.data
     lips = me.attributes['fe_lips']
@@ -303,16 +404,26 @@ def build_beard(style, lip_c):
     bm.from_mesh(me)
     bm.verts.ensure_lookup_table()
     rank = bm.verts.layers.float.new('fe_beard_rank')
+    card = bm.verts.layers.float.new('fe_hair_card')
+    uv = bm.loops.layers.uv.new('Locks')
     for v in bm.verts:
         v[rank] = beard_rank(skin.matrix_world @ v.co, lips.data[v.index].value, lip_c)
+        v[card] = 0.0
     keep = {f for f in bm.faces if any(v[rank] > .01 for v in f.verts)}
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in keep], context='FACES')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.normal_update()
     for v in bm.verts:
-        v.co = v.co + v.normal * max(CAT['outsideLift'], style['thickness'] * smooth(.02, .35, v[rank]))
+        p_w = skin.matrix_world @ v.co
+        # Organic hair-clump micro-variation breaks the smooth rubber-mask offset of the beard undercoat.
+        tuft = noise.noise(p_w * 95.0 + Vector((SEED, style['part'] * 13.0, 0.0))) * 0.28
+        lift = style['thickness'] * (1.0 + tuft) * smooth(.02, .40, v[rank])
+        v.co = v.co + v.normal * max(CAT['outsideLift'], lift)
     bm.normal_update()
+    card_normals = add_beard_cards(bm, style, lip_c, rank, card, uv)
+    normals = [tuple(card_normals.get(v, v.normal)) for v in bm.verts]
     obj = new_object(f"FE Beard {style['id']}", bm, 'FE hair')
+    obj.data.normals_split_custom_set_from_vertices(normals)
     bind(obj)
     return obj
 
@@ -383,7 +494,61 @@ def build_sleeves():
     return obj
 
 
-report = {'parts': [], 'hairline': HL, 'scalpRestored': restore_scalp()}
+def fit_collar_to_neck():
+    """Smooth the crew collar rim curve and tuck the upper inner lining cleanly beneath the outer ribbed band so
+    no dark hollow wedges peek beside slender or thick necks, and no polygonal faceting shows along the neckline."""
+    jersey = bpy.data.objects.get('FE Jersey')
+    if jersey is None:
+        return 0
+    mats = [m.name for m in jersey.data.materials]
+    if 'FE trim' not in mats:
+        return 0
+    trim_idx = mats.index('FE trim')
+    inner = jersey.data.attributes.get('fe_inner')
+    if inner is None:
+        return 0
+    trim_verts = {i for p in jersey.data.polygons if p.material_index == trim_idx for i in p.vertices}
+    # Build same-layer neighbour map on the collar so Laplacian smoothing keeps outer and inner shells clean.
+    adj = {i: set() for i in trim_verts}
+    for p in jersey.data.polygons:
+        if p.material_index != trim_idx:
+            continue
+        vs = list(p.vertices)
+        for a, b in zip(vs, vs[1:] + vs[:1]):
+            if (inner.data[a].value > 0.5) == (inner.data[b].value > 0.5):
+                adj[a].add(b)
+                adj[b].add(a)
+    # 5 gentle passes of tangential curve smoothing remove polygonal kinks along the neckline and clavicle curve.
+    for _ in range(5):
+        new_co = {}
+        for idx, nbrs in adj.items():
+            if len(nbrs) < 2:
+                continue
+            v = jersey.data.vertices[idx]
+            if v.co.z < 1.44:
+                continue
+            avg = sum((jersey.data.vertices[n].co for n in nbrs), Vector()) / len(nbrs)
+            new_co[idx] = v.co.lerp(avg, 0.38)
+        for idx, co in new_co.items():
+            jersey.data.vertices[idx].co = co
+    # Drop the inner collar and upper-shoulder inner lining cleanly below the outer rim so dark back-facing walls
+    # never peek above the neckline on either slender or thick necks.
+    moved = 0
+    for v in jersey.data.vertices:
+        if inner.data[v.index].value <= 0.5:
+            continue
+        if v.co.z > 1.485:
+            w = smooth(1.485, 1.545, v.co.z)
+            # Tuck downward and slightly outward toward the outer collar wall so no dark cavity gap shows beside the neck.
+            v.co.z -= 0.0085 * w
+            if abs(v.co.x) > 0.04:
+                v.co.x *= (1.0 - 0.03 * w)
+            moved += 1
+    jersey.data.update()
+    return moved
+
+
+report = {'parts': [], 'hairline': HL, 'scalpRestored': restore_scalp(), 'collarFitted': fit_collar_to_neck()}
 old = bpy.data.objects.get('FE Hair')
 if old is not None:
     bpy.data.objects.remove(old, do_unlink=True)

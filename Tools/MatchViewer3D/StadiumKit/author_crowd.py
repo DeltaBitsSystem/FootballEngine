@@ -367,6 +367,11 @@ def build(glb_path, person):
     parts.append((HAIR, HAIR, hair))
     if "beard" in person:
         beard, *_ = posed(objects[f"FE Beard {person['beard']}"])
+        buv = beard.loops.layers.uv.active
+        # Spectators render beards solid without cutout, so drop the beard hair cards just like hair locks.
+        bmesh.ops.delete(beard, geom=[f for f in beard.faces if (sum(l[buv].uv.x for l in f.loops) / len(f.loops) * 4) % 1.0 > 0.625],
+                         context="FACES")
+        drop(beard, lambda v: not v.link_faces)
         shave(beard, cover)
         parts.append(("beard", HAIR, beard))
 

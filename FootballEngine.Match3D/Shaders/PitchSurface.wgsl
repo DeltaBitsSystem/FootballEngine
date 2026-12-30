@@ -196,6 +196,40 @@ fn sphereCover(offset: vec3<f32>, radius: f32) -> f32 {
     return clamp(offset.y / sqrt(squared), 0.0, 1.0) * radius * radius / squared;
 }
 
+// Tight ground-contact shadow right beneath grounded boots and the ball, closing the shadow-map bias gap so studs
+// and soles visually seat into the grass even under bright direct sunlight.
+fn soleContact(world: vec3<f32>) -> f32 {
+    var lit = 1.0;
+    for (var actor = 0u; actor < ACTORS; actor += 1u) {
+        let first = camera.contacts[actor * 4u].xyz;
+        let away = first.xz - world.xz;
+        if first.y < -1.0 || dot(away, away) > 0.64 {
+            continue;
+        }
+        for (var side = 0u; side < 2u; side += 1u) {
+            let heel = camera.contacts[actor * 4u + side * 2u].xyz;
+            let toe = camera.contacts[actor * 4u + side * 2u + 1u].xyz;
+            let along = toe - heel;
+            let nearest = heel + along * clamp(dot(world - heel, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+            let h = max(nearest.y - world.y, 0.0);
+            if h < 0.07 {
+                let d = distance(nearest.xz, world.xz);
+                let ground = 1.0 - smoothstep(0.005, 0.065, h);
+                let under = 1.0 - smoothstep(0.032, 0.095, d);
+                lit *= 1.0 - 0.68 * ground * under;
+            }
+        }
+    }
+    let ball = camera.rootTransforms[BALL_ROOT][3].xyz;
+    let ballH = max(ball.y - BALL_RADIUS - world.y, 0.0);
+    if ballH < 0.08 {
+        let d = distance(ball.xz, world.xz);
+        let under = 1.0 - smoothstep(BALL_RADIUS * 0.45, BALL_RADIUS * 1.15, d);
+        lit *= 1.0 - 0.62 * (1.0 - smoothstep(0.0, 0.08, ballH)) * under;
+    }
+    return lit;
+}
+
 // How much of the sky the boots, legs and ball leave open to the grass at `world`.
 fn openToSky(world: vec3<f32>) -> f32 {
     var open = 1.0;
@@ -341,9 +375,10 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
     let roughness = mix(mix(stripeRoughness, 0.92, paint), WET_TURF_ROUGHNESS, camera.weather.z);
     base *= mix(1.0, WET_TURF_DARK, camera.weather.z);
-    let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world);
+    let contact = soleContact(world);
+    let ao = mix(0.42, 1.0, grass.properties.r) * openToSky(world) * mix(0.55, 1.0, contact);
     // Paint fills the small gaps that would shade a bare sward.
-    let visibility = turfVisibility(world, turf.sun) * mix(hit.sun, 1.0, 0.5 * paint);
+    let visibility = turfVisibility(world, turf.sun) * mix(hit.sun, 1.0, 0.5 * paint) * contact;
     return shadeCanopy(base, normal, world, roughness, ao, visibility, 1.0 - paint);
 }
 

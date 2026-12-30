@@ -1,15 +1,15 @@
 // How far each colour of light softens the relief, runs past the terminator, and shifts the sky's share.
-const SKIN_SOFTEN: vec3<f32> = vec3<f32>(0.16, 0.05, 0.01);
-const SKIN_WRAP: vec3<f32> = vec3<f32>(0.18, 0.06, 0.03);
-const SKIN_WARMTH: vec3<f32> = vec3<f32>(0.42, 0.0, -0.18);
-// Physically calibrated dual-lobe epidermal oil sheen: restrained so dark and medium skin never read as wet plastic.
-const SKIN_FILM: f32 = 0.11;
-const SKIN_FILM_ROUGHNESS: f32 = 0.42;
-const SKIN_RIM_SCATTER: f32 = 0.045;
+const SKIN_SOFTEN: vec3<f32> = vec3<f32>(0.22, 0.08, 0.02);
+const SKIN_WRAP: vec3<f32> = vec3<f32>(0.32, 0.11, 0.045);
+const SKIN_WARMTH: vec3<f32> = vec3<f32>(0.55, 0.08, -0.14);
+// Physically calibrated dual-lobe epidermal oil sheen: natural sculptural cheek/brow highlight without plastic glare.
+const SKIN_FILM: f32 = 0.064;
+const SKIN_FILM_ROUGHNESS: f32 = 0.44;
+const SKIN_RIM_SCATTER: f32 = 0.042;
 // Skin is a mesh of cells a third of a millimetre apart, far below what the atlas can hold. Close cameras get them from
 // noise fixed to the body; they fade out before a pixel is as wide as a cell.
-const SKIN_CELLS: f32 = 1500.0;
-const SKIN_CELL_SLOPE: f32 = 0.34;
+const SKIN_CELLS: f32 = 2650.0;
+const SKIN_CELL_SLOPE: f32 = 0.108;
 
 fn cellHash(cell: vec3<i32>) -> f32 {
     var h = u32(cell.x) * 73856093u ^ u32(cell.y) * 19349663u ^ u32(cell.z) * 83492791u;
@@ -54,14 +54,15 @@ fn skinCells(normal: vec3<f32>, bind: vec3<f32>, footprint: f32) -> vec3<f32> {
 
 // A match shirt is an open polyester knit: rows of loops about two millimetres apart, each row half a loop off the last.
 // The atlas cannot hold them, so close cameras draw them from the texture coordinates, which run with the grain.
-const KNIT_LOOPS: f32 = 4200.0;
-const KNIT_SLOPE: f32 = 0.20;
-const KNIT_SHADE: f32 = 0.10;
+const KNIT_LOOPS: f32 = 3200.0;
+const KNIT_SLOPE: f32 = 0.13;
+const KNIT_SHADE: f32 = 0.055;
 
 // Slope of the loops in the texture's axes, then how deep the point lies between them, 0 to 1.
 fn knit(uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>) -> vec3<f32> {
     let footprint = max(length(duvdx), length(duvdy)) * KNIT_LOOPS;
-    let share = 1.0 - smoothstep(0.22, 0.6, footprint);
+    // Fade strictly below the Nyquist band so close-up jerseys show fine mesh without diagonal corduroy moire.
+    let share = 1.0 - smoothstep(0.08, 0.22, footprint);
     if share <= 0.0 {
         return vec3<f32>(0.0);
     }
@@ -107,7 +108,7 @@ fn creases(bind: vec3<f32>, bend: vec3<f32>, footprint: f32) -> vec4<f32> {
 // texelAlpha is the atlas alpha: for eyes, how open the lid leaves the globe.
 fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, world: vec3<f32>, roughness: f32, material: u32, texelAlpha: f32, ao: f32) -> vec3<f32> {
     let visibility = sunlightVisibility(world, geometricNormal);
-    let textile = material == ATHLETE_JERSEY || material == ATHLETE_SHORTS || material == ATHLETE_SOCKS;
+    let textile = material == ATHLETE_JERSEY || material == ATHLETE_SHORTS || material == ATHLETE_SOCKS || material == ATHLETE_TRIM;
     // The knit's own variation comes from the atlas, which moves with the cloth. The floor keeps sunlit polyester from
     // glaring like a coated sheet, and keeps human skin organic rather than latex-smooth.
     let skinFloor = select(roughness, max(roughness, 0.48), material == ATHLETE_SKIN);
@@ -135,32 +136,62 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
         // warm instead of turning grey.
         radiance = radiance + base * SKIN_WARMTH * ambient * dressHeader(6u).w;
         // Sweat and oil lie over the skin as a restrained second micro-lobe, filtered against distant sparkle.
-        let nh = max(dot(normal, normalize(sun + view)), 0.0);
+        // Attenuate on downward-facing surfaces (under-chin) and lower-luminance skin so neither shows waxy hotspots.
+        let skinLum = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let halfVec = normalize(sun + view);
+        let nh = max(dot(normal, halfVec), 0.0);
         let filmRough = specularRoughness(SKIN_FILM_ROUGHNESS, normal);
         let film = filmRough * filmRough;
         let lobe = film * film / (3.14159265359 * pow(nh * nh * (film * film - 1.0) + 1.0, 2.0));
-        let grazing = 0.028 + 0.972 * pow(1.0 - max(dot(view, normalize(sun + view)), 0.0), 5.0);
-        radiance = radiance + SKIN_FILM * lobe * grazing * 0.25 * nl * visibility * camera.sunRadiance.rgb;
+        let grazing = 0.022 + 0.978 * pow(1.0 - max(dot(view, halfVec), 0.0), 5.0);
+        let upward = smoothstep(-0.35, 0.20, normal.y);
+        let filmScale = mix(0.68, 0.85, smoothstep(0.03, 0.25, skinLum)) * upward;
+        radiance = radiance + SKIN_FILM * filmScale * lobe * grazing * 0.24 * nl * visibility * camera.sunRadiance.rgb;
+        // Warm umber bounce + subtle broad grazing plane modeling keeps deep melanin faces sculptural and alive in daylight.
+        let darkFactor = 1.0 - smoothstep(0.02, 0.16, skinLum);
+        let darkLift = darkFactor * 0.34;
+        radiance = radiance + base * vec3<f32>(1.18, 0.96, 0.80) * ambient * darkLift;
+        let darkGrazing = pow(1.0 - nv, 2.6) * darkFactor * 0.055 * upward;
+        radiance = radiance + (base * 1.45 + vec3<f32>(0.035, 0.022, 0.015)) * darkGrazing * (ambient + camera.sunRadiance.rgb * 0.35);
         // Subtle grazing subsurface scatter softens silhouettes on ears, deltoids, quads and calves under stadium sun.
-        let rim = pow(1.0 - nv, 3.5) * SKIN_RIM_SCATTER * (0.35 + 0.65 * visibility);
-        radiance = radiance + base * vec3<f32>(1.15, 0.72, 0.52) * rim * (ambient + camera.sunRadiance.rgb * 0.35);
+        let rim = pow(1.0 - nv, 4.0) * SKIN_RIM_SCATTER * (0.30 + 0.70 * visibility) * upward;
+        radiance = radiance + base * vec3<f32>(1.20, 0.74, 0.52) * rim * (ambient + camera.sunRadiance.rgb * 0.32);
     } else if material == ATHLETE_HAIR {
-        // Fibres catch light at grazing angles; the highlight follows the locks in the normal map, so even black hair
-        // shows its texture instead of reading as a matte cap.
-        // The crown faces the sun and, from a pitch-side camera, always grazes the view: at full strength its sheen
-        // outshone dark hair and read as bare scalp.
-        let crown = mix(1.0, dressHeader(DRESS_HAIR).y, smoothstep(0.4, 0.85, geometricNormal.y));
-        let sheen = pow(1.0 - nv, 3.0) * dressHeader(DRESS_HAIR).x * crown;
-        let tint = mix(vec3<f32>(1.0), base / max(max(base.r, base.g), max(base.b, 0.001)), 0.5);
-        radiance = radiance + tint * sheen * (ambient + camera.sunRadiance.rgb * nl * visibility);
+        // Dual-lobe hair shading: a restrained cuticle highlight following the locks plus a pigment-tinted internal
+        // scatter lobe. Edge-on card silhouettes roll off via smoothstep(0.05, 0.35, nv) so tilted black afro/curly
+        // cards never flash into bright silver-white foil shards.
+        let sun = camera.sunAndEnvironment.xyz;
+        let halfVec = normalize(sun + view);
+        let hairLum = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let crown = mix(1.0, dressHeader(DRESS_HAIR).y, smoothstep(0.45, 0.88, geometricNormal.y));
+        let cardEdge = smoothstep(0.04, 0.32, nv);
+        // Primary R lobe: neutral-warm anisotropic sheen so blonde, brown and black strands read as silky hair, not clay.
+        let primarySpec = pow(max(dot(normal, halfVec), 0.0), 28.0) * mix(0.038, 0.145, smoothstep(0.01, 0.30, hairLum));
+        // Secondary TRT lobe: tinted by the actual hair pigment (never normalized white) for warm depth across curls.
+        let secondaryTint = mix(base * 1.75 + vec3<f32>(0.016, 0.012, 0.009), base * 1.38, smoothstep(0.02, 0.25, hairLum));
+        let sheen = pow(1.0 - nv, 2.8) * cardEdge * dressHeader(DRESS_HAIR).x * crown;
+        radiance = radiance + secondaryTint * sheen * (ambient * 0.85 + camera.sunRadiance.rgb * nl * visibility)
+            + vec3<f32>(1.0, 0.96, 0.90) * primarySpec * nl * visibility * crown * cardEdge * camera.sunRadiance.rgb;
     } else if material == ATHLETE_EYES {
-        // The cornea is a wet clear coat over the painted eye: it mirrors the sky and the sun sharply wherever the lid
-        // leaves the globe open. The smooth globe normal keeps the catch light a clean point instead of a smear.
-        let reflection = reflect(-view, geometricNormal);
-        let coat = 0.02 + 0.98 * pow(1.0 - max(dot(geometricNormal, view), 0.0), 5.0);
+        // The cornea is a wet clear coat (roughness ~0.03) over the painted eye: place a crisp 2-3 px stadium sky
+        // catchlight inside the visible iris reflection cone and avoid crushing it with upper-lid alpha on the open globe.
+        let corneaN = normalize(mix(geometricNormal, normal, 0.15));
+        let reflection = reflect(-view, corneaN);
+        let coat = 0.055 + 0.945 * pow(1.0 - max(dot(corneaN, view), 0.0), 5.0);
         let sky = environmentLight(reflection, 0) * camera.sunAndEnvironment.w;
-        let glint = pow(max(dot(reflection, camera.sunAndEnvironment.xyz), 0.0), 900.0) * 40.0 * visibility;
-        radiance = radiance + texelAlpha * coat * (sky + camera.sunRadiance.rgb * glint);
+        let glint = pow(max(dot(reflection, camera.sunAndEnvironment.xyz), 0.0), 140.0) * 26.0 * visibility;
+        let up = vec3<f32>(0.0, 1.0, 0.0);
+        let side = normalize(cross(up, view) + vec3<f32>(1e-4, 0.0, 0.0));
+        // Primary upper-side sky-dome catchlight (~14 deg off view, right on the open upper-outer iris) + soft bounce.
+        let skyKey = normalize(view * 0.965 + up * 0.195 + side * 0.175);
+        let skyFill = normalize(view * 0.945 - up * 0.240 - side * 0.215);
+        let keyDot = smoothstep(0.962, 0.988, dot(reflection, skyKey)) * 5.2;
+        let keyHalo = smoothstep(0.925, 0.975, dot(reflection, skyKey)) * 0.45;
+        let fillDot = smoothstep(0.948, 0.986, dot(reflection, skyFill)) * 0.65;
+        let skyTint = environmentLight(up, 5) * camera.sunAndEnvironment.w;
+        let openCornea = smoothstep(0.05, 0.35, texelAlpha);
+        let catchlight = (keyDot + keyHalo + fillDot) * (vec3<f32>(0.94, 0.97, 1.0) * 0.80 + skyTint * 0.45);
+        radiance = radiance + openCornea * (coat * (sky * 1.45 + camera.sunRadiance.rgb * glint) + catchlight);
     }
     return radiance;
 }

@@ -36,28 +36,43 @@ fn skinColour(texel: vec4<f32>, who: Complexion) -> vec3<f32> {
     let grown = grownColour(who.skin, who.hair);
     // Hair cut to the skin is seen end on and shows its root, darker than the same hair grown out.
     let root = grown * mix(STUBBLE_ROOT, 1.0, grownOut);
-    return mix(mix(bare, root * mix(0.85, 1.05, shade), beard * who.beardCover), grown, texel.b * who.brow);
+    // Eyebrows retain crisp definition across all complexions: deeper than sun-bleached fair hair and noticeably
+    // darker than deep melanin skin so brows always frame the eyes cleanly.
+    let browLum = dot(grown, SKIN_LUMINANCE);
+    let skinLum = dot(who.skin, SKIN_LUMINANCE);
+    let fairBrow = grown * mix(0.82, 0.46, smoothstep(0.08, 0.32, browLum));
+    let browTint = mix(min(fairBrow, who.skin * 0.40), fairBrow, smoothstep(0.03, 0.16, skinLum));
+    return mix(mix(bare, root * mix(0.85, 1.05, shade), beard * who.beardCover), browTint, texel.b * who.brow);
 }
 
-// A short cut lets the scalp show through: density mixes the hair with the skin beneath it. What shows between hairs
-// lies in their shade, so the scalp left over counts twice; mixed evenly, black hair clipped short looked bald.
+// A short cut lets the scalp show through: density mixes the hair with the skin beneath it. What shows between dark
+// hairs lies in their shade, while fair hair mixes more linearly so blond fades stay warm instead of turning olive.
 fn hairOnSkin(texel: vec4<f32>, skin: vec3<f32>, hair: vec3<f32>) -> vec3<f32> {
-    let bare = 1.0 - texel.g;
+    let bare = clamp(1.0 - texel.g, 0.0, 1.0);
     let strand = mix(hair, grownColour(skin, hair), texel.b);
-    return mix(strand, skin, bare * bare) * texel.r * 2.0;
+    let hairLum = dot(strand, SKIN_LUMINANCE);
+    let exp = mix(1.9, 1.15, smoothstep(0.02, 0.25, hairLum));
+    return mix(strand, skin, pow(bare, exp)) * texel.r * 2.0;
 }
 
 // The atlas paints one brown iris; its redness over blue tells it from the white and the pupil. A man's own colour
-// follows his skin and hair: dark brown for most of the world, down to grey blue only where both are fair.
+// follows his skin and hair: rich dark espresso for most of the world, warm chestnut and hazel for medium tones,
+// and deep slate-blue only where both skin and hair are fair.
 const PAINTED_IRIS: f32 = 0.107;
-const IRIS_DARK = vec3<f32>(0.050, 0.021, 0.009);
-const IRIS_BROWN = vec3<f32>(0.115, 0.055, 0.022);
-const IRIS_FAIR = vec3<f32>(0.115, 0.175, 0.215);
+const IRIS_DARK = vec3<f32>(0.056, 0.026, 0.011);
+const IRIS_BROWN = vec3<f32>(0.125, 0.062, 0.024);
+const IRIS_HAZEL = vec3<f32>(0.105, 0.100, 0.040);
+const IRIS_FAIR = vec3<f32>(0.105, 0.172, 0.220);
 
 fn eyeColour(texel: vec4<f32>, skin: vec3<f32>, hair: vec3<f32>) -> vec3<f32> {
-    let iris = smoothstep(0.40, 0.62, (texel.r - texel.b) / max(texel.r, 0.004));
-    let fairSkin = smoothstep(0.22, 0.48, dot(skin, SKIN_LUMINANCE));
+    let iris = smoothstep(0.38, 0.60, (texel.r - texel.b) / max(texel.r, 0.004));
+    let skinLum = dot(skin, SKIN_LUMINANCE);
+    let fairSkin = smoothstep(0.20, 0.48, skinLum);
     let fairHair = smoothstep(0.03, 0.16, dot(hair, SKIN_LUMINANCE));
-    let own = mix(mix(IRIS_DARK, IRIS_BROWN, fairSkin), IRIS_FAIR, fairSkin * fairHair);
-    return mix(texel.rgb, own * texel.r / PAINTED_IRIS, iris);
+    let warmHair = smoothstep(0.02, 0.10, hair.r - hair.b);
+    let mid = mix(IRIS_BROWN, IRIS_HAZEL, warmHair * 0.65);
+    let own = mix(mix(IRIS_DARK, mid, fairSkin), IRIS_FAIR, fairSkin * fairHair);
+    // Warm orbital shade keeps sclera natural against deep melanin tones so eyes never pop like chalk stickers.
+    let scleraTone = texel.rgb * mix(vec3<f32>(0.64, 0.60, 0.57), vec3<f32>(0.95, 0.94, 0.92), smoothstep(0.025, 0.24, skinLum));
+    return mix(scleraTone, own * texel.r / PAINTED_IRIS, iris);
 }

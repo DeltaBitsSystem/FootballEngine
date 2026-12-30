@@ -179,7 +179,17 @@ for k, part in enumerate(hair):
             u, along = corners[li]
             atlas[li].uv = ((tile % 4 + qu + split + u * (.5 - split)) / 4, 1 - (tile // 4 + qv + along * .5) / 4)
 for k, part in enumerate(p for p in STYLES['parts'] if p['kind'] == 'beard'):
-    layout({by_name[part['object']]: lambda o, f: True}, TILE['beard'], (0, k * .5, 1, k * .5 + .5))
+    o = by_name[part['object']]
+    on_card, corners = LOCKS.get(o.name, (set(), []))
+    split = G.CARD_FROM if on_card else 1.0
+    layout({o: lambda o, f, on_card=on_card: f.index not in on_card}, TILE['beard'], (0, k * .5, split, k * .5 + .5))
+    if on_card:
+        atlas = o.data.uv_layers['Atlas'].data
+        for index in on_card:
+            for li in o.data.polygons[index].loop_indices:
+                u, along = corners[li]
+                atlas[li].uv = ((TILE['beard'] % 4 + split + u * (1.0 - split)) / 4,
+                                1 - (TILE['beard'] // 4 + k * .5 + along * .5) / 4)
 for part in (p for p in STYLES['parts'] if p['kind'] == 'sleeve'):
     layout({by_name[part['object']]: lambda o, f: True}, TILE['sleeve'])
 

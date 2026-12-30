@@ -193,8 +193,12 @@ def relief(part):
 
 
 wander = np.stack([vnoise(p, 48, 51 + i) for i in range(3)], 1) * SK['veinWander']
-with ProcessPoolExecutor(8, mp_context=multiprocessing.get_context('fork')) as pool:
-    parts = list(pool.map(relief, zip(np.array_split(p, 32), np.array_split(wander, 32))))
+chunks = list(zip(np.array_split(p, 32), np.array_split(wander, 32)))
+if 'fork' in multiprocessing.get_all_start_methods():
+    with ProcessPoolExecutor(8, mp_context=multiprocessing.get_context('fork')) as pool:
+        parts = list(pool.map(relief, chunks))
+else:
+    parts = [relief(c) for c in chunks]
 form, blood, fold = (np.concatenate(x).astype(np.float32) for x in zip(*parts))
 print(f'anatomy in {time.time() - started:.1f}s', flush=True)
 # A furrow between muscles sees less of the sky than their crests, which no light in the game can work out from a
@@ -237,12 +241,37 @@ MOUTH_HALF = STYLES['mouthHalfWidth']
 front = p[:, 1] < eyeL[1] + .02
 red = np.zeros(len(p), np.float32)
 for sx in (1, -1):
-    cheek = np.array([sx * (abs(eyeL[0]) + .012), eyeL[1] - .012, eyeL[2] - .032])
-    red += .55 * gauss(p, cheek, .014)
-red += .45 * gauss(p, np.array([0, lip_c[1] - .012, eyeL[2] - .028]), .009)
-red += .5 * attrs['fe_ears'][m]
+    cheek = np.array([sx * (abs(eyeL[0]) + .014), eyeL[1] - .012, eyeL[2] - .034])
+    red += .48 * gauss(p, cheek, .032)
+    # Subtle warm blood around the inner eye corner and nostril wing gives life up close.
+    inner_canthus = np.array([sx * (abs(eyeL[0]) - .015), eyeL[1] - .012, eyeL[2] - .001])
+    red += .42 * gauss(p, inner_canthus, .0045)
+red += .34 * gauss(p, np.array([0, lip_c[1] - .012, eyeL[2] - .028]), .014)
+red += .42 * attrs['fe_ears'][m]
 # The lip mask is narrow and soft-edged: a wide hard mask read as large painted lips at close cameras.
 lw = smooth(LOOK['lipMask'][0], LOOK['lipMask'][1], lips_w)
+# Natural lip anatomy: soft inner mouth parting crease, darkened mouth corners (commissures), and vertical lip lines.
+lip_part = np.exp(-((p[:, 2] - lip_c[2]) / .0024) ** 2) * smooth(MOUTH_HALF + .005, MOUTH_HALF - .004, np.abs(p[:, 0])) * lw
+commissure = np.zeros(len(p), np.float32)
+for sx in (1, -1):
+    commissure += gauss(p, np.array([sx * MOUTH_HALF, lip_c[1], lip_c[2]]), .0045)
+# Subtle under-eye orbital shading, supratarsal upper eyelid crease, lower lid rim, and nasolabial/alar folds give
+# close-up faces genuine anatomical structure instead of smooth recessed slits.
+under_eye = np.zeros(len(p), np.float32)
+lid_crease = np.zeros(len(p), np.float32)
+lower_lid = np.zeros(len(p), np.float32)
+nasolabial = np.zeros(len(p), np.float32)
+for eye, sx in ((eyeL, 1), (eyeR, -1)):
+    dx_e = (p[:, 0] - eye[0]) * sx
+    dz_e = p[:, 2] - eye[2]
+    front_e = smooth(-.15, -.55, n[:, 1])
+    under_eye += np.exp(-((dx_e + .003) / .016) ** 2 - ((dz_e + .0115) / .0045) ** 2) * front_e
+    lid_crease += np.exp(-((dx_e) / .0145) ** 2 - ((dz_e - .0072 - .0018 * np.cos(dx_e * 95)) / .0016) ** 2) * front_e
+    lower_lid += np.exp(-((dx_e) / .013) ** 2 - ((dz_e + .0058) / .0014) ** 2) * front_e
+    # Soft diagonal nasolabial fold running from nostril wing toward outer mouth corner.
+    t_nl = np.clip((lip_c[2] + .026 - p[:, 2]) / .034, 0, 1)
+    x_nl = sx * (.016 + .016 * t_nl)
+    nasolabial += np.exp(-((p[:, 0] - x_nl) / .0042) ** 2) * smooth(0, .25, t_nl) * smooth(1.0, .65, t_nl) * front_e
 # Blood shows through where skin is thin over a joint: knees, elbows and knuckles are redder than the limb around them.
 uneven = .7 + .3 * fbm(p, 40, 2, 7)
 joints = np.zeros(len(p), np.float32)
@@ -251,16 +280,18 @@ for centre in SK['joints'].values():
     if reach.max() < .5:
         raise ValueError(f'A skin joint is off the body: {centre}')
     joints += reach
-mottle = SK['blood'] * (1 + 1.1 * fbm(p, 42, 3, 23) + .5 * fbm(p, 170, 2, 24))
+mottle = SK['blood'] * (1 + .65 * fbm(p, 32, 3, 23) + .3 * fbm(p, 140, 2, 24))
 flush = np.maximum(LOOK['cheekFlush'] * np.clip(red, 0, 1), LOOK['lipFlush'] * lw)
 flush = np.clip(mottle + flush + SK['jointFlush'] * np.clip(joints, 0, 1) * uneven, 0, 1)
 # A vein carries dark blood: over it the skin turns cooler, not redder, and a shade darker.
 flush *= 1 - SK['vein'] * blood
-shade *= (1 - .045 * blood) * (1 - SK['fold'] * fold)
-flush = np.clip(flush + .25 * fold, 0, 1)
-shade *= 1 - LOOK['lipShade'] * lw
-# What the head hides from the sky, painted because no light in the game knows it; blood shows through in the folds.
-closed = 1 - attrs['fe_open'][m]
+shade *= (1 - .04 * blood) * (1 - SK['fold'] * fold)
+flush = np.clip(flush + .22 * fold, 0, 1)
+shade *= (1 - LOOK['lipShade'] * lw) * (1 - .14 * lip_part) * (1 - .11 * np.clip(commissure, 0, 1))
+shade *= (1 - .07 * np.clip(under_eye, 0, 1)) * (1 - .20 * np.clip(lid_crease, 0, 1)) * (1 - .06 * np.clip(nasolabial, 0, 1))
+# What the head hides from the sky, painted because no light in the game knows it; soften on the lip vermilion
+# border so lips never show a dark lip-liner ring inside beard cutouts.
+closed = (1 - attrs['fe_open'][m]) * (1 - .55 * lw)
 shade *= 1 - SK['closed'] * closed
 flush = np.clip(flush + SK['closedFlush'] * closed, 0, 1)
 
@@ -283,24 +314,33 @@ def beard_rank(p, lips):
     return inside * weight * clear
 
 
-# Follicle noise breaks the rank up, so a style's threshold cuts a ragged, hair-like edge instead of a clean line.
-follicle = smooth(.15, .6, vnoise(p, 2600, 5))
+# Follicle noise breaks the rank up at two scales so cheek lines and mouth borders fade organically into individual
+# stubble hairs instead of terminating in a straight bar or stencilled oval cutout.
+follicle = .65 * smooth(.10, .65, vnoise(p, 2600, 5)) + .35 * smooth(-.10, .60, vnoise(p, 950, 19))
 rank = beard_rank(p, lips_w) * (1 - CAT['beard']['follicleDepth'] + CAT['beard']['follicleDepth'] * follicle)
-# Growth thins in patches a few millimetres across where the beard meets the cheek; the dense chin is untouched, so
-# every style's threshold cuts a broken edge that fades instead of a stencilled outline.
-patches = vnoise(p, CAT['beard']['patchFrequency'], 6)
-rank = rank * (.8 + .2 * smooth(-.5, .5, patches + 2.2 * (rank - .35)))
-# Eyebrows are analytic in head space: thick medial head, arched body, tapering lateral tail.
+patches = .6 * vnoise(p, CAT['beard']['patchFrequency'], 6) + .4 * vnoise(p, CAT['beard']['patchFrequency'] * 0.45, 18)
+rank = rank * (.68 + .32 * smooth(-.55, .55, patches + 1.8 * (rank - .42)))
+# Eyebrows are analytic in head space: organic medial head with upward strokes, arched body with angled hairs, tapering tail.
 brow = np.zeros(len(p), np.float32)
 for eye, sx in ((eyeL, 1), (eyeR, -1)):
     d = (p[:, 0] * sx) - abs(eye[0])
     h = p[:, 2] - eye[2]
-    s = np.clip((d + .022) / .052, 0, 1)
-    centre = LOOK['browHeight'] + .004 * np.sin(np.pi * np.clip(s * 1.15, 0, 1)) - .002 * s
-    half = .0052 * (1 - s) + .0022 * s
-    band = smooth(half, half * .45, np.abs(h - centre)) * smooth(-.024, -.019, d) * smooth(.029, .016, d)
-    hairs = smooth(-.1, .5, vnoise(np.stack([d * 1.0, h * 4.0, p[:, 1]], 1), 1400, 11 + (sx > 0)))
-    brow = np.maximum(brow, band * (.75 + .25 * hairs) * (n[:, 1] < -.25))
+    s = np.clip((d + .023) / .054, 0, 1)
+    centre = LOOK['browHeight'] + .0048 * np.sin(np.pi * np.clip(s * 1.12, 0, 1)) - .0022 * s
+    half = .0058 * (1 - s) + .0022 * s
+    # Soft organic medial fade and feathered upper/lower brow boundary so brows never read as painted bars.
+    edge_jitter = vnoise(p, 900, 15 + (sx > 0)) * .0009
+    band = smooth(half + .0008, half * .28, np.abs(h - centre + edge_jitter)) * smooth(-.025, -.016, d) * smooth(.031, .016, d)
+    # Directional brow hairs rotate from nearly vertical at the medial head to swept laterally along the arch and tail.
+    angle = (1 - s) * 1.05 + s * 0.28
+    u_hair = d * np.cos(angle) + h * np.sin(angle)
+    v_hair = -d * np.sin(angle) + h * np.cos(angle)
+    fine_hairs = smooth(-.15, .42, vnoise(np.stack([u_hair * 0.55, v_hair * 5.2, p[:, 1]], 1), 1750, 11 + (sx > 0)))
+    clump_hairs = smooth(-.22, .48, vnoise(np.stack([u_hair * 0.80, v_hair * 3.0, p[:, 1]], 1), 900, 13 + (sx > 0)))
+    hairs = .58 * fine_hairs + .42 * clump_hairs
+    # Core of the brow is denser with crisp directional hair strokes so eyebrows clearly frame the eyes at every skin tone.
+    core_density = smooth(half, half * .18, np.abs(h - centre))
+    brow = np.maximum(brow, np.clip(band * (.58 * core_density + (.72 + .48 * core_density) * hairs), 0, 1) * (n[:, 1] < -.22))
 # Lash line: a millimetre or so of each lid along the open eye, darkest above. Taking all the skin that lies on the globe
 # painted the whole lid, which read as make-up.
 lash = np.zeros(len(p), np.float32)
@@ -340,13 +380,18 @@ channels[m, 1] = rank
 channels[m, 2] = np.maximum(.92 * brow, LOOK['scalpTintStrength'] * scalp)
 channels[m, 3] = flush * (1 - nails)
 tzone = gauss(p, np.array([0, eyeL[1] - .02, eyeL[2] + .03]), .025) + gauss(p, np.array([0, lip_c[1] - .015, eyeL[2] - .025]), .01)
-# Lips are only a little smoother than skin: a glossy lip read as a plastic insert at the face camera.
-rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + SK['roughness'] * fbm(p, 38, 3, 21) - SK['sweat'] * (.6 + .8 * smooth(-.2, .5, fbm(p, 16, 2, 22))), .28, .75)
-# Pores at two scales and fine forehead lines; the face tile's density lets the finer scale survive to the close camera.
-pores = vnoise(p, 1700, 31) * .00011 * (1 - lw) * (1 - nails) + vnoise(p, 420, 32) * .00010 + fbm(p, 120, 2, 34) * .00018
+# Lips carry subtle natural satin moisture contrast vs matte cheek skin while chin/jaw stay rougher.
+under_chin = smooth(lip_c[2] - .015, lip_c[2] - .045, p[:, 2]) * smooth(-.1, -.6, n[:, 2])
+rough[m] = np.clip(.61 - .045 * np.clip(tzone, 0, 1) - .095 * lw + .10 * under_chin - .22 * nails + .06 * rank + SK['roughness'] * fbm(p, 38, 3, 21) - SK['sweat'] * (.5 + .7 * smooth(-.2, .5, fbm(p, 16, 2, 22))), .48, .80)
+# Fine pores, supratarsal eyelid crease, lower lid rim, subtle nasolabial fold, vertical lip creases and crisp brow relief.
+pores = vnoise(p, 2600, 31) * .000048 * (1 - lw) * (1 - nails) + vnoise(p, 720, 32) * .000034
 forehead = smooth(eyeL[2] + .028, eyeL[2] + .04, p[:, 2]) * smooth(eyeL[2] + .075, eyeL[2] + .06, p[:, 2]) * front
-pores += forehead * np.sin(p[:, 2] * 1400 + 2 * vnoise(p, 80, 33)) * .00004
-height[m] = pores + form - SK['foldDepth'] * fold + (.00025 * moles + .00005 * strands) * (1 - nails)
+pores += forehead * np.sin(p[:, 2] * 1400 + 2 * vnoise(p, 80, 33)) * .000024
+# Fine vertical lip micro-wrinkles and inner mouth-parting furrow make lips read as real skin instead of wax.
+lip_lines = np.sin(p[:, 0] * 1650 + 1.8 * vnoise(p, 260, 36)) * .00011 * lw * (1 - lip_part)
+height[m] = (pores + lip_lines - .00026 * lip_part - .00028 * np.clip(lid_crease, 0, 1)
+             + .00010 * np.clip(lower_lid, 0, 1) - .00014 * np.clip(nasolabial, 0, 1)
+             + .00032 * brow + form - SK['foldDepth'] * fold + (.00018 * moles + .000035 * strands) * (1 - nails))
 
 # ---------------------------------------------------------------- eyes
 EYE = CAT['eyes']
@@ -356,25 +401,31 @@ d = p - eye_c; d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-8)
 ang = np.arccos(np.clip(-d[:, 1], -1, 1))
 theta = np.arctan2(d[:, 2], d[:, 0])
 iris_r, pupil_r = EYE['irisRadius'], EYE['pupilRadius']
-sclera = srgb_to_linear(EYE['sclera']) * (1 - .06 * smooth(.9, 1.6, ang))[:, None] + srgb_to_linear((200, 120, 110)) * (.05 * smooth(.9, 1.5, ang))[:, None]
-fibres = .7 + .3 * np.sin(theta * 60 + 3 * vnoise(p, 500, 41)) * (.5 + .5 * vnoise(p, 900, 42))
-iris_col = srgb_to_linear(LOOK['irisTone']) * fibres[:, None] * (1 + .5 * smooth(iris_r * .6, pupil_r, ang))[:, None]
-limbal = smooth(iris_r * .82, iris_r, ang)[:, None]
-iris_col = iris_col * (1 - .6 * limbal)
-iris = smooth(iris_r + .03, iris_r - .01, ang)[:, None]
-pupil = smooth(pupil_r + .02, pupil_r - .01, ang)[:, None]
+# Warm off-white sclera with delicate peripheral redness/caruncle warmth so eyes never glow like paper stickers.
+sclera_edge = smooth(.68, 1.35, ang)[:, None]
+vein_fine = smooth(.45, .92, vnoise(p * np.array([1.0, 2.4, 2.4]), 650, 44))[:, None]
+sclera = (srgb_to_linear(EYE['sclera']) * (1 - .14 * sclera_edge)
+          + srgb_to_linear((195, 108, 98)) * ((.09 * sclera_edge + .04 * vein_fine * sclera_edge)))
+# Detailed iris: radial stroma fibres, warm inner collarette ring, crisp dark limbal ring, and lower-iris light bounce.
+radial = .66 + .34 * np.sin(theta * 54 + 2.8 * vnoise(p, 480, 41)) * (.45 + .55 * vnoise(p, 980, 42))
+collarette = np.exp(-((ang - (pupil_r + (iris_r - pupil_r) * .36)) / .055) ** 2)[:, None]
+lower_bounce = smooth(.15, -.35, d[:, 2])[:, None]
+iris_col = srgb_to_linear(LOOK['irisTone']) * radial[:, None] * (0.92 + .42 * collarette + .38 * lower_bounce)
+limbal = smooth(iris_r * .78, iris_r, ang)[:, None]
+iris_col = iris_col * (1 - .74 * limbal)
+iris = smooth(iris_r + .025, iris_r - .012, ang)[:, None]
+pupil = smooth(pupil_r + .018, pupil_r - .012, ang)[:, None]
 eye = sclera * (1 - iris) + iris_col * iris
-eye = eye * (1 - pupil) + srgb_to_linear((8, 7, 7)) * pupil
-# The upper lid and lashes shade the top of the globe and the corners sit in the socket's shadow; without it the
-# sclera read as a lit white disc, brightest against the darkest skin.
+eye = eye * (1 - pupil) + srgb_to_linear((5, 5, 6)) * pupil
+# The upper lid and lashes cast a soft deep shadow over the top of the globe, and the socket shades the corners.
 up = d[:, 2] - EYE['lidLine']
 lid = smooth(0, EYE['lidSoftness'], up)
 canthus = smooth(*EYE['cornerShade'][:2], np.abs(d[:, 0]))
 occlusion = 1 - EYE['lidShade'] * lid - EYE['cornerShade'][2] * canthus
-channels[m, :3] = eye * np.clip(occlusion, 0, 1)[:, None]
+channels[m, :3] = eye * np.clip(occlusion, 0.12, 1.0)[:, None]
 # The cornea's wet reflection lives where the lid leaves the globe open (AthleteSurface.wgsl).
-channels[m, 3] = 1 - lid
-rough[m] = .12
+channels[m, 3] = np.clip(1 - lid * 0.90, 0, 1)
+rough[m] = .06
 
 
 # ---------------------------------------------------------------- hair and beards
@@ -407,21 +458,30 @@ for part in STYLES['parts']:
     if part['kind'] == 'hair':
         style = hair_styles[part['id']]
         inside = attrs['fe_hair_inside'][m]
+        # Fine organic follicle stippling belongs to clipped cuts (buzz, shaved, faded sides); lock-bearing fronts
+        # use smooth strand feathering so 4x MSAA cutout never draws pepper dots on the forehead under a fringe.
+        follicle_stipple = smooth(-.25, .55, vnoise(p, 4400, 59))
+        has_locks = 'locks' in style
+        micro_edge = fine if has_locks else (.55 * fine + .45 * (follicle_stipple * 2 - 1))
         # The coverage fringe is the hairline: solid inside, breaking into strands across the fringe width, so the
         # scalp shows through the way a real hairline thins out.
-        cover = smooth(-fringe, -.15 * fringe, inside + .5 * fringe * fine)
+        cover = smooth(-fringe * (.65 if has_locks else 1.0), -.05 * fringe, inside + .5 * fringe * micro_edge)
         density = np.full(len(p), style['density'], np.float32)
+        if not has_locks:
+            # Buzz & shaved: individual short hair follicles stippled over scalp instead of a flat painted cap.
+            density = density * (0.72 + 0.28 * follicle_stipple)
         if 'sideFade' in style:
             # A fade: the sides are clipped short, so the skin shows through until the hair grows out above.
             # Only the sides and the nape are clipped: the front keeps its full growth to the hairline.
             azimuth = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - HAIRLINE['centreY']))))
             clipped = smooth(*CAT['fadeFromDeg'], azimuth) * (1 - smooth(*style['sideFade'], inside))
             density = style['density'] + (style['fadeDensity'] - style['density']) * clipped
+            density *= (1.0 - clipped) + clipped * (0.78 + 0.22 * follicle_stipple)
         else:
             clipped = np.zeros(len(p), np.float32)
         # A real hairline thins over a centimetre or two: the scalp tints the first rows, so the edge is not a cap's.
         thin_floor, thin_depth = LOCKS['hairlineThin']
-        density *= thin_floor + (1 - thin_floor) * smooth(-fringe, thin_depth * fringe, inside + .6 * fringe * fine)
+        density *= thin_floor + (1 - thin_floor) * smooth(-fringe * .7, thin_depth * fringe, inside + .5 * fringe * micro_edge)
         # Locks: combed hair groups into strands a few millimetres wide, long along the growth; curls stay round.
         stretch = 1.0 if style.get('curl') else LOCKS['stretch']
         top = smooth(.35, .8, n[:, 2]) * (1 - extra)
@@ -438,13 +498,20 @@ for part in STYLES['parts']:
             height_extra = coils * coil['depth']
     else:
         style = beard_styles[part['id']]
-        rank_b = attrs['fe_beard_rank'][m] * (.75 + .25 * smooth(-.4, .6, fine))
+        # Downward directional coarse beard hair strands break up the undercoat shell so it never reads as smooth felt.
+        beard_strands = vnoise(np.stack([p[:, 0] * 1.15, p[:, 1] * 1.15, p[:, 2] * .16], 1), 3600, 66)
+        beard_fine = vnoise(np.stack([p[:, 0], p[:, 1], p[:, 2] * .22], 1), 6200, 67)
+        rank_b = attrs['fe_beard_rank'][m] * (.68 + .32 * smooth(-.45, .55, beard_strands))
         # The shell starts inside the skin's own beard shadow, so stubble fades out past its edge instead of a rim.
         start = style['threshold'] + CAT['beard']['shellInset']
         cover = smooth(start, start + CAT['beard']['shellEdge'], rank_b)
         # Toward its edge the shell's hair thins over the skin, which the shader mixes in where density falls.
         dense, edge_density = CAT['beard']['shellDensity'], CAT['beard']['shellEdgeDensity']
-        density = edge_density + (dense - edge_density) * smooth(start, start + 2 * CAT['beard']['shellEdge'], rank_b)
+        density = (edge_density + (dense - edge_density) * smooth(start, start + 2.2 * CAT['beard']['shellEdge'], rank_b))
+        density *= .82 + .18 * smooth(-.3, .6, beard_fine)
+        strands = .5 * strands + .5 * beard_strands
+        fine = .4 * fine + .6 * beard_fine
+        locks = fbm(np.stack([p[:, 0], p[:, 1], p[:, 2] * .2], 1), 220, 2, 68)
     # Relief belongs to beards and coils. On a clipped head it read as blotches, and between combed locks, as worms
     # along the parting.
     depth = CAT['clippedRelief'] if part['kind'] == 'hair' and not style.get('curl') else 1
@@ -473,11 +540,30 @@ for k, part in enumerate(q for q in STYLES['parts'] if q['kind'] == 'hair'):
     x0 = tile % 4 * T + k % 2 * half + int(half * G.CARD_FROM)
     y0 = tile // 4 * T + k % 4 // 2 * half
     x1, y1 = (tile % 4 * T + k % 2 * half) + half, y0 + half
-    alpha, tone, relief = G.paint_strips(x1 - x0, y1 - y0, 900 + k, hair_styles[part['id']].get('coil'))
+    style = hair_styles[part['id']]
+    alpha, tone, relief = G.paint_strips(x1 - x0, y1 - y0, 900 + k, style.get('coil'))
     box = np.s_[y0:y1, x0:x1]
     channels[box] = np.stack([np.clip(tone, 0, 2) / 2, np.ones_like(tone), np.zeros_like(tone), alpha], -1)
-    rough[box] = .62
-    height[box] = relief * LOCKS['depth'] * .5
+    rough[box] = CAT['coils']['roughness'] if style.get('curl') else .66
+    height[box] = relief * LOCKS['depth'] * (.72 if style.get('curl') else .55)
+    lock_boxes.append((box, relief))
+
+# Beard hair-tuft strips live in the right part of each beard half-tile (build_uv.py).
+beard_tile = C.ATLAS_TILES.index('beard')
+for k, part in enumerate(q for q in STYLES['parts'] if q['kind'] == 'beard'):
+    style = beard_styles[part['id']]
+    if style.get('cardCount', 0) <= 0:
+        continue
+    half = T // 2
+    x0 = beard_tile % 4 * T + int(T * G.CARD_FROM)
+    x1 = beard_tile % 4 * T + T
+    y0 = beard_tile // 4 * T + k * half
+    y1 = y0 + half
+    alpha, tone, relief = G.paint_strips(x1 - x0, y1 - y0, 1200 + k, beard=True)
+    box = np.s_[y0:y1, x0:x1]
+    channels[box] = np.stack([np.clip(tone, 0, 2) / 2, np.full_like(tone, .94), np.ones_like(tone), alpha], -1)
+    rough[box] = .76
+    height[box] = relief * LOCKS['depth'] * .55
     lock_boxes.append((box, relief))
 
 # ---------------------------------------------------------------- textiles (shade and masks; colour applied per kit)
@@ -598,7 +684,7 @@ stitch = stitch * (1 - cuff) + np.exp(-((ed - LOOK['cuffWidth']) / .0008) ** 2) 
 # Side panels are a ventilation mesh: open cells every six texels (about 9 mm), as cut-and-sewn match shirts use.
 mesh = (np.cos(np.pi * tx / 3) * np.cos(np.pi * ty / 3) + 1) / 2
 pattern[m] = (1 - LOOK['sidePanelShade'] * side - .05 * seam + .015 * fbm(p, 40, 2, 61)
-              + LOOK['knitTone'] * (.5 * pique * (1 - side) - mesh * side + .3 * yarn + .3 * drift))
+              + LOOK['knitTone'] * (.14 * pique * (1 - side) - .45 * mesh * side + .28 * yarn + .65 * drift))
 # The renderer draws the club's crest; its backing holds the cloth flat here. The runtime's axes are Y up, Z forward.
 CREST = CAT['runtime']['shirt']['crest']
 shield = (smooth(1.5, 1, np.abs(p[:, 0] - CREST['centreX']) / CREST['halfWidth'])
@@ -606,13 +692,13 @@ shield = (smooth(1.5, 1, np.abs(p[:, 0] - CREST['centreX']) / CREST['halfWidth']
 accent[m] = cuff
 folds = (np.exp(-((p[:, 2] - 1.0) / .09) ** 2) * fbm(np.stack([p[:, 0] * 3, p[:, 1] * 3, p[:, 2] * .4], 1), 25, 2, 62)
          + np.exp(-((p[:, 2] - 1.3) / .06) ** 2) * side * fbm(p, 30, 2, 63))
-height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists())
+height[m] = (LOOK['knitDepth'] * (.16 * pique * (1 - side) + .35 * yarn + .75 * drift) - LOOK['meshDepth'] * .55 * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists())
              - seam * LOOK['seamDepth'] - stitch * LOOK['stitchDepth'] + cuff * np.sin(p[:, 2] * 3000 + p[:, 1] * 900) * .00006)
 # Folds die out at the taped hem and cuffs, and under the crest, whose backing holds the cloth flat.
 height[m] += drape('jersey', p) * smooth(*LOOK['foldHemFade'], ed) * (1 - .8 * np.clip(shield, 0, 1))
 # Match shirts are a smooth polyester knit with a soft sheen, not matte cotton; the rib cuff is duller.
 rough[m] = (cuff * .75 + (1 - cuff) * (LOOK['jerseyRoughness'] + .06 * side
-                                         + LOOK['knitRoughness'] * (.5 * pique + yarn + drift) + .04 * fbm(p, 25, 2, 64)))
+                                         + LOOK['knitRoughness'] * (.15 * pique + .65 * yarn + drift) + .04 * fbm(p, 25, 2, 64)))
 m = region('shorts'); p = pos[m]
 _sed, _ = edge_distance('FE Shorts', p, attrs['fe_edge_dist'][m] if 'fe_edge_dist' in attrs else np.ones(len(p), np.float32))
 # The leg hem is a turned-up, double-stitched band; its doubled fabric reads a touch darker than the leg.
@@ -626,18 +712,19 @@ hem_stitch = np.exp(-((sed - LOOK['stitchFrom']) / .0007) ** 2) + np.exp(-((sed 
 ty, tx = np.nonzero(m)
 twill = np.sin(2 * np.pi * (tx + ty) / 4)
 drift = fbm(p, 140, 3, 74); drift = (drift - drift.mean()) / (drift.std() + 1e-6)
-pattern[m] = pattern[m] + LOOK['knitTone'] * .6 * twill
-height[m] = (LOOK['twillDepth'] * (twill + .8 * drift) - hem_stitch * .00015
+pattern[m] = pattern[m] + LOOK['knitTone'] * .22 * twill
+height[m] = (LOOK['twillDepth'] * (.25 * twill + .9 * drift) - hem_stitch * .00015
              + fbm(p, 20, 2, 72) * .0008 * (not (C.OUT / 'folds-normal.png').exists()))
 height[m] += drape('shorts', p) * smooth(*LOOK['foldHemFade'], sed)
 # Match shorts are a lighter, shinier woven polyester than the shirt.
-rough[m] = LOOK['shortsRoughness'] + .5 * LOOK['knitRoughness'] * (twill + drift) + .03 * fbm(p, 25, 2, 73)
+rough[m] = LOOK['shortsRoughness'] + .5 * LOOK['knitRoughness'] * (.25 * twill + drift) + .03 * fbm(p, 25, 2, 73)
 m = region('socks'); p = pos[m]
 ang = np.arctan2(p[:, 1], p[:, 0] - np.sign(p[:, 0]) * .1)
-pattern[m] = 1 + .015 * fbm(p, 40, 2, 81)
+rib_sock = np.sin(ang * 84)
+pattern[m] = 1 + .022 * fbm(p, 40, 2, 81) + .018 * rib_sock
 accent[m] = (p[:, 2] > p[:, 2].max() - .03).astype(np.float32) * (p[:, 2] < p[:, 2].max() - .018)
-height[m] = np.sin(ang * 90) * .00012 + drape('socks', p)
-rough[m] = .85
+height[m] = rib_sock * .00024 + drape('socks', p) * 1.45
+rough[m] = .86 + .04 * rib_sock
 
 # Long sleeve: the shirt's knit carried down the arm, so the two read as one garment at every camera.
 m = region('sleeve_long'); p = pos[m]
@@ -645,9 +732,9 @@ ty, tx = np.nonzero(m)
 pique = np.cos(np.pi * tx / 2) * np.cos(np.pi * ty / 2)
 drift = fbm(p, 110, 3, 65); drift = (drift - drift.mean()) / (drift.std() + 1e-6)
 yarn = (np.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1 - .5
-pattern[m] = 1 + .015 * fbm(p, 40, 2, 61) + LOOK['knitTone'] * (.5 * pique + .3 * yarn + .3 * drift)
-height[m] = LOOK['knitDepth'] * (pique + .4 * yarn + .5 * drift)
-rough[m] = LOOK['jerseyRoughness'] + LOOK['knitRoughness'] * (.5 * pique + yarn + drift)
+pattern[m] = 1 + .015 * fbm(p, 40, 2, 61) + LOOK['knitTone'] * (.14 * pique + .28 * yarn + .65 * drift)
+height[m] = LOOK['knitDepth'] * (.16 * pique + .35 * yarn + .75 * drift)
+rough[m] = LOOK['jerseyRoughness'] + LOOK['knitRoughness'] * (.15 * pique + .65 * yarn + drift)
 # A rib cuff in the club's trim at the wrist end of each arm, as on the short sleeve's hem. The arm's axis is the
 # principal direction of the forearm's end on each side: the whole sleeve bends at the elbow, and its direction would
 # cut the cuff askew. The wrist is its far end from the body.
@@ -789,14 +876,16 @@ channels[boot, 0] = np.clip(B_SHADE, 0, 2) / 2
 channels[boot, 1] = B_ACC
 channels[boot, 2] = B_NEU
 rough[boot] = B_R; height[boot] = B_H
-# The trim tile is shared by collar, cuffs, sock tops and boot soles: a knit in the kit's trim colour, or the boot's
-# accent on a sole.
+# The trim tile is shared by collar, cuffs, sock tops and boot soles: a finely ribbed knit in the kit's trim colour,
+# slightly shaded below pure 1.0 so white crew-neck collars keep crisp rib relief instead of blowing out like paper.
 pt = pos[trim_tile]
-channels[trim_tile, 0] = (1 + .03 * fbm(pt, 60, 2, 101)) / 2
+trim_az = np.arctan2(pt[:, 0], -(pt[:, 1] - LOOK['torsoAxisY']))
+collar_rib = np.sin(trim_az * 160.0)
+channels[trim_tile, 0] = (0.94 + .025 * fbm(pt, 60, 2, 101) + .022 * collar_rib) / 2
 channels[trim_tile, 1] = 1
 channels[trim_tile, 2] = region('boots')[trim_tile]
-height[trim_tile] = np.sin(pt[:, 0] * 1800 + pt[:, 1] * 1800) * .00004
-rough[trim_tile] = .85
+height[trim_tile] = collar_rib * .00014 + np.sin(pt[:, 0] * 1800 + pt[:, 1] * 1800) * .00003
+rough[trim_tile] = .84 + .04 * collar_rib
 
 # ---------------------------------------------------------------- dilation and normal derivation
 def dilate(arrays, valid, passes):

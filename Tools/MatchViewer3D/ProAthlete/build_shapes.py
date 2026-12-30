@@ -9,7 +9,7 @@ It also solves the population chart: the axis weights that give a body of a give
 real professional players (physique.py), so the runtime only interpolates.
 """
 import hashlib, importlib.util, json, multiprocessing, os, struct, sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
@@ -106,6 +106,12 @@ def chain(task):
     return out
 
 
+def make_pool(workers):
+    if 'fork' in multiprocessing.get_all_start_methods():
+        return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context('fork'))
+    return ThreadPoolExecutor(workers)
+
+
 def population(space, tape):
     """The solved chart. It takes most of a minute, so it is kept beside the shapes until a body or a target changes."""
     here = Path(__file__).parent
@@ -115,7 +121,7 @@ def population(space, tape):
     if not kept.exists() or json.loads(kept.read_text())['key'] != key:
         middle = len(MASSES) // 2 - 1
         tasks = [(space, tape, u, part) for u in MUSCULARITY for part in (MASSES[middle:], MASSES[middle::-1])]
-        with ProcessPoolExecutor(6, mp_context=multiprocessing.get_context('fork')) as pool:
+        with make_pool(6) as pool:
             rows = [[m, u, w.tolist(), {k: float(v) for k, v in measured.items()}] for part in pool.map(chain, tasks) for m, u, w, measured in part]
         kept.write_text(json.dumps({'key': key, 'rows': rows}))
     chart, tapes = {}, {}
@@ -162,7 +168,7 @@ def main():
     np.add.at(skin_normals, space.triangles, face[:, None])
     skin_normals /= np.maximum(np.linalg.norm(skin_normals, axis=1, keepdims=True), 1e-12)
 
-    fork = lambda: ProcessPoolExecutor(5, mp_context=multiprocessing.get_context('fork'))
+    fork = lambda: make_pool(5)
     layers = sorted({*LAYERS.values(), HAIR_LAYER})
     with fork() as pool:
         solved = pool.map(covering, *zip(*[(skin_offsets, skin_normals, flesh, *layer) for layer in layers]))
@@ -206,12 +212,20 @@ def main():
             d = offsets[:, 2 * a + s]
             moved = np.flatnonzero(np.linalg.norm(d, axis=1) > NOTHING)
             scale = float(np.abs(d).max() / 32767) if len(moved) else 1.0
-            records = np.empty(len(moved), dtype=[('v', '<u2'), ('d', '<i2', 3)])
-            # Each record counts from the one before, so 16 bits reach every vertex of a pack of any size.
-            steps = np.diff(moved, prepend=0)
-            assert not len(steps) or steps.max() < 65536, 'a run of still vertices is longer than 16 bits'
-            records['v'], records['d'] = steps, np.round(d[moved] / scale)
-            entry[side] = {'offset': len(payload), 'count': len(moved), 'scale': scale,
+            # Each record counts from the one before; insert zero-delta bridge steps when a still gap spans >= 65536 verts.
+            rec_list = []
+            prev = 0
+            for v in moved:
+                gap = int(v) - prev
+                while gap >= 65536:
+                    rec_list.append((65535, (0, 0, 0)))
+                    prev += 65535
+                    gap -= 65535
+                q = np.round(d[v] / scale).astype(np.int16)
+                rec_list.append((gap, (int(q[0]), int(q[1]), int(q[2]))))
+                prev = int(v)
+            records = np.array(rec_list, dtype=[('v', '<u2'), ('d', '<i2', 3)]) if rec_list else np.empty(0, dtype=[('v', '<u2'), ('d', '<i2', 3)])
+            entry[side] = {'offset': len(payload), 'count': len(records), 'scale': scale,
                            'joints': np.round(to_gltf(space.joint[a, s][order]), 6).tolist(),
                            'litres': round(slopes[a][s], 4)}
             payload += records.tobytes()

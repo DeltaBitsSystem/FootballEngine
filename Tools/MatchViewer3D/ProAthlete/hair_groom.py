@@ -104,7 +104,11 @@ def lock(head, group, direction, rng):
     segments = group['segments']
     length = rng.uniform(*group['length'])
     step = length / segments
-    lift = math.radians(group['liftDeg'] * rng.uniform(0.7, 1.3))
+    az_root, el_root = angles(direction)
+    # Keep combed temple/side locks close to the skull so stray cards never protrude past the temple silhouette.
+    temple_clamp = 0.30 if (group['comb'] != 'any' and abs(az_root) > 46.0 and el_root < 28.0) else 1.0
+    lift = math.radians(group['liftDeg'] * temple_clamp * rng.uniform(0.7, 1.3))
+    cling_val = max(group.get('cling', 0.0), 0.78) if temple_clamp < 1.0 else group.get('cling', 0.0)
     sway = math.radians(rng.normal(0.0, group['jitterDeg']))
     depth = group.get('root', -0.001)
     point = head.centre + direction * (head.radius(direction) + depth)
@@ -131,7 +135,7 @@ def lock(head, group, direction, rng):
         out, distance = head.split(axis)
         floor = head.radius(out) + depth + rest * min(1.0, 2.0 * t + 0.3)
         # A straight step leaves a round head by its tangent; combed hair clings and a standing lock does not.
-        axis = head.centre + out * (floor + max(0.0, distance - floor) * (1 - group.get('cling', 0.0)))
+        axis = head.centre + out * (floor + max(0.0, distance - floor) * (1 - cling_val))
         point = axis.copy()
         path.append(point)
         outward.append(out)
@@ -156,11 +160,11 @@ def strip(path, outward, width, tip, roll, rng):
         if face @ outward[i] < 0:
             face = -face
         # Locks take most of their light as the mass they belong to: a card lit by its own plane reads as paper.
-        shade = unit(outward[i] * 0.72 + face * 0.38)
+        shade = unit(outward[i] * 0.80 + face * 0.25)
         for side in (-1, 1):
             verts.append(path[i] + across * half * side)
-            # The strip bows, so its edges turn away from the light like the round of a lock.
-            normals.append(unit(shade + across * 0.35 * side))
+            # The strip bows gently, so its edges turn smoothly like a round lock without flashing at grazing angles.
+            normals.append(unit(shade + across * 0.22 * side))
             u = (side + 1) / 2
             uvs.append(((column + (1 - u if flip else u)) / STRIPS, t * PAINTED))
     faces = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(count - 1)]
@@ -222,43 +226,93 @@ def groom(head, groups, inside, seed):
     return np.array(verts), np.array(normals), np.array(uvs), faces, free, swing
 
 
-def paint_strips(width, height, seed, coil=None):
+def paint_strips(width, height, seed, coil=None, beard=False):
     """Coverage, shade and relief of the strips every lock is cut from, root at the top row and tip at the bottom.
 
-    `coil` winds the strands into curls: how many turns they make along the lock and how wide, in strip widths."""
+    `coil` winds the strands into curls: how many turns they make along the lock and how wide, in strip widths.
+    `beard` paints shorter, denser, coarser beard-tuft bristles that break a beard's silhouette organically."""
     rng = np.random.default_rng(seed)
-    alpha = np.zeros((height, width)); shade = np.zeros((height, width)); relief = np.zeros((height, width))
+    alpha = np.zeros((height, width), np.float32)
+    shade = np.zeros((height, width), np.float32)
+    relief = np.zeros((height, width), np.float32)
     column = width / STRIPS
-    rows = (np.arange(height) + 0.5) / height
-    x = np.arange(width) + 0.5
+    rows = (np.arange(height, dtype=np.float32) + 0.5) / height
+    x = np.arange(width, dtype=np.float32) + 0.5
+
     for c in range(STRIPS):
-        strands = 15
+        if beard:
+            strands = 46
+        elif coil:
+            strands = 36
+        else:
+            strands = 42
+
+        # Coiled curls group into 4 tight corkscrew bundles per strip so afro/curly silhouettes break into defined ringlets.
+        coil_bundles = [
+            (rng.uniform(-0.28, 0.28), rng.uniform(0, 2 * np.pi), rng.uniform(0.85, 1.20), rng.uniform(0.76, 1.0))
+            for _ in range(4)
+        ] if coil else []
+
         for order in rng.permutation(strands):
-            # The middle of a lock is its fullest and longest part; the outer strands leave it early.
-            place = (order + rng.uniform(0.2, 0.8)) / strands
-            edge = abs(place - 0.5) * 2
-            ends = PAINTED * (1.0 - 0.42 * edge ** 1.5 - rng.uniform(0.0, 0.16))
-            thick = column * rng.uniform(0.055, 0.1)
-            wander = np.sin(rows * rng.uniform(2, 6) + rng.uniform(0, 6)) * column * 0.035
-            # Strands gather toward the tip, which ends in points and not in a cut edge.
-            centre = column * (c + 0.5 + (place - 0.5) * 0.86 * (1 - 0.35 * rows ** 2)) + wander
-            if coil:
-                # Neighbours in a curl wind together, slightly out of step, so the lock reads as one ringlet.
-                turn = 2 * np.pi * coil['turns'] * rows + 2.4 * c + rng.normal(0, 0.9)
-                centre = column * (c + 0.5 + (place - 0.5) * 0.5) + np.sin(turn) * column * coil['width']
-            half = thick * np.clip((ends - rows) / 0.3, 0, 1) ** 0.6
-            # A strand leaves the skin thin and at its own height: full width at the root showed the strip's cut end.
-            half = half * np.clip((rows - rng.uniform(0.0, 0.07)) / 0.1, 0, 1) ** 0.5
+            place = (order + rng.uniform(0.18, 0.82)) / strands
+            edge = abs(place - 0.5) * 2.0
+            if beard:
+                ends = PAINTED * (0.92 - 0.26 * edge ** 1.4 - rng.uniform(0.0, 0.28))
+                thick = column * rng.uniform(0.024, 0.048)
+                wander = np.sin(rows * rng.uniform(3.0, 7.5) + rng.uniform(0, 6.28)) * column * 0.026
+                centre = column * (c + 0.5 + (place - 0.5) * 0.88 * (1.0 - 0.06 * rows)) + wander
+                taper_tip = np.clip((ends - rows) / 0.36, 0.0, 1.0) ** 0.80
+                taper_root = np.clip((rows - rng.uniform(0.0, 0.05)) / 0.10, 0.0, 1.0) ** 0.5
+                half = np.maximum(thick * taper_tip * taper_root, 0.0)
+                tip_fade = np.clip((ends - rows) / 0.24, 0.0, 1.0)
+                tone = rng.uniform(0.60, 1.34)
+            elif coil:
+                bx, bphase, bfreq, b_reach = coil_bundles[int(order) % len(coil_bundles)]
+                ends = PAINTED * (b_reach - 0.18 * edge ** 1.6 - rng.uniform(0.0, 0.16))
+                thick = column * rng.uniform(0.042, 0.078)
+                turn = 2.0 * np.pi * coil['turns'] * bfreq * rows + bphase + rng.normal(0.0, 0.45)
+                # Helical corkscrew: coil depth (cos) shades the back side of each ringlet dark for rich 3D volume.
+                offset = bx + (place - 0.5) * 0.42 + np.sin(turn) * coil['width']
+                centre = column * (c + 0.5 + offset)
+                taper_tip = np.clip((ends - rows) / 0.22, 0.0, 1.0) ** 0.50
+                taper_root = np.clip((rows - rng.uniform(0.0, 0.06)) / 0.10, 0.0, 1.0) ** 0.5
+                half = thick * taper_tip * taper_root
+                tip_fade = np.clip((ends - rows) / 0.14, 0.0, 1.0)
+                # Front of the spiral loop catches light, back side falls into deep ringlet occlusion.
+                spiral_depth = 0.5 + 0.5 * np.cos(turn)
+                tone = rng.uniform(0.62, 1.28) * (0.44 + 0.76 * spiral_depth)[:, None]
+            else:
+                # Continuous soft-feathered lock wisps with subtle multi-tuft tips: wide enough to avoid isolated
+                # floating black dots at 256px portrait resolution while breaking fringes organically at 100% close-up.
+                is_core = (order % 3) == 0
+                sub_tuft = 0.5 + 0.5 * np.sin(place * 4.0 * np.pi + c * 1.73)
+                ends = PAINTED * (0.96 - 0.14 * edge ** 1.7 - 0.11 * sub_tuft - rng.uniform(0.0, 0.09 if is_core else 0.15))
+                thick = column * (rng.uniform(0.056, 0.088) if is_core else rng.uniform(0.036, 0.062))
+                wander = np.sin(rows * rng.uniform(1.8, 4.8) + rng.uniform(0, 6.28)) * column * 0.024
+                gather = 0.18 if is_core else 0.24
+                centre = column * (c + 0.5 + (place - 0.5) * 0.86 * (1.0 - gather * rows ** 1.6)) + wander
+                taper_tip = np.clip((ends - rows) / 0.26, 0.0, 1.0) ** 0.55
+                taper_root = np.clip((rows - rng.uniform(0.0, 0.05)) / 0.10, 0.0, 1.0) ** 0.5
+                half = np.maximum(thick * taper_tip * taper_root, 1.85 * (rows < ends)) * taper_root
+                tip_fade = np.clip((ends - rows) / 0.14, 0.0, 1.0)
+                tone = rng.uniform(0.66, 1.30)
+
             distance = np.abs(x[None, :] - centre[:, None])
-            cover = np.clip(half[:, None] - distance + 0.5, 0, 1)
-            inside = (x >= column * c + 0.6) & (x <= column * (c + 1) - 0.6)
+            cover = np.clip((half[:, None] - distance + 0.85) / 1.35, 0.0, 1.0) * tip_fade[:, None]
+            inside = (x >= column * c + 0.8) & (x <= column * (c + 1) - 0.8)
             cover = cover * inside[None, :] * (rows < ends)[:, None]
-            tone = rng.uniform(0.72, 1.28)
-            crown = np.clip(1 - (distance / np.maximum(half[:, None], 1e-3)) ** 2, 0, 1)
-            body = tone * (0.82 + 0.26 * crown)
-            shade = shade * (1 - cover) + body * cover
-            relief = relief * (1 - cover) + (rng.uniform(0.3, 1.0) + crown) * cover
+            crown = np.clip(1.0 - (distance / np.maximum(half[:, None], 1e-3)) ** 2, 0.0, 1.0)
+            body = tone * (0.76 + 0.34 * crown)
+            shade = shade * (1.0 - cover) + body * cover
+            relief = relief * (1.0 - cover) + (rng.uniform(0.25, 0.95) + 1.15 * crown) * cover
             alpha = np.maximum(alpha, cover)
-    # Light does not reach the roots under the locks above; the tips are thin and catch it.
-    shade = np.where(alpha > 0, shade, 1.0) * (0.52 + 0.62 * np.clip(rows / 0.6, 0, 1) ** 0.8)[:, None]
+
+    # Deeper root ambient occlusion under overlapping locks; mid-shaft catches stadium light; tips soften slightly.
+    if beard:
+        along_shade = (0.58 + 0.52 * np.clip(rows / 0.55, 0.0, 1.0) ** 0.8)[:, None]
+    elif coil:
+        along_shade = (0.42 + 0.72 * np.clip(rows / 0.65, 0.0, 1.0) ** 0.85)[:, None]
+    else:
+        along_shade = (0.46 + 0.68 * np.clip(rows / 0.55, 0.0, 1.0) ** 0.78)[:, None]
+    shade = np.where(alpha > 0.01, shade, 1.0) * along_shade
     return alpha, shade, relief

@@ -98,45 +98,54 @@ struct PortraitPixel {
     var shine = 0.0;
     var samples = 0xFu;
     var catching = 0.0;
+    var rimTint = vec3<f32>(1.0);
     if input.surface == ATHLETE_SKIN {
         let who = Complexion(sitting.skin.rgb, sitting.hair.rgb, sitting.flush.rgb, sitting.hair.w, sitting.rules.x,
             sitting.flush.w, sitting.rules.y, sitting.rules.z);
         base = skinColour(texel, who);
-        // Light that enters skin beside the shadow's edge comes out red.
-        wrap = vec3<f32>(0.36, 0.20, 0.13);
-        shine = 0.022;
+        // Light that enters skin beside the shadow's edge comes out warm red-orange.
+        wrap = vec3<f32>(0.38, 0.19, 0.11);
+        // Scale specular gently with skin luminance so dark foreheads show natural warm sheen instead of a white plastic hotspot.
+        let skinLum = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+        shine = mix(0.011, 0.019, smoothstep(0.03, 0.25, skinLum));
+        rimTint = mix(vec3<f32>(1.0, 0.82, 0.70), vec3<f32>(1.0, 0.90, 0.84), smoothstep(0.04, 0.30, skinLum));
     } else if input.surface == ATHLETE_HAIR {
         base = hairOnSkin(texel, sitting.skin.rgb, sitting.hair.rgb);
-        shine = 0.022;
+        let hairLum = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+        shine = mix(0.008, 0.018, smoothstep(0.01, 0.25, hairLum));
+        rimTint = mix(base * 2.2 + vec3<f32>(0.04, 0.035, 0.03), vec3<f32>(0.95, 0.92, 0.88), smoothstep(0.02, 0.25, hairLum));
         // Light passes through thin locks, so one that faces away from the window is dim and not black.
-        wrap = vec3<f32>(0.5);
+        wrap = vec3<f32>(0.42);
         // Coverage by sample: a strand thinner than a pixel leaves part of it to what is behind.
         let covered = u32(clamp(texel.a * 4.0 + 0.5, 0.0, 4.0));
         samples = (1u << covered) - 1u;
     } else if input.surface == ATHLETE_EYES {
         base = eyeColour(texel, sitting.skin.rgb, sitting.hair.rgb);
-        // The window itself, mirrored where the lid leaves the globe wet and open.
-        let mirrored = dot(reflect(-view, normalize(input.normal)), EYE_WINDOW);
-        catching = smoothstep(0.955, 0.975, mirrored) * texel.a;
+        // Crisp studio window catchlight plus a softer secondary fill reflection where the lid leaves the cornea wet.
+        let mirrored = reflect(-view, normalize(input.normal));
+        let mainWin = smoothstep(0.925, 0.972, dot(mirrored, EYE_WINDOW)) * 2.4;
+        let fillWin = smoothstep(0.890, 0.960, dot(mirrored, normalize(vec3<f32>(0.24, -0.10, 0.965)))) * 0.45;
+        catching = (mainWin + fillWin) * smoothstep(0.05, 0.35, texel.a);
     } else {
         base = mix(sitting.shirt.rgb, sitting.trim.rgb, texel.g) * texel.r * 2.0;
         if input.surface == ATHLETE_TRIM {
             base = sitting.trim.rgb * texel.r * 2.0;
         }
-        shine = 0.008;
+        shine = 0.005;
     }
 
     // Under the jaw, close to the neck, hardly any of the room is seen.
     let under = smoothstep(0.02, -0.035, input.world.y - sitting.chin.y) * smoothstep(0.10, 0.02, sitting.chin.y - input.world.y - 0.06);
-    let open = 1.0 - 0.55 * under * select(0.0, 1.0, input.surface == ATHLETE_SKIN);
+    let open = 1.0 - 0.58 * under * select(0.0, 1.0, input.surface == ATHLETE_SKIN);
     let room = mix(ROOM_BELOW, ROOM_ABOVE, normal.y * 0.5 + 0.5);
     let light = lambert(normal, KEY, wrap) * KEY_LIGHT * open + lambert(normal, FILL, wrap) * FILL_LIGHT * open
-        + lambert(normal, RIM, wrap) * RIM_LIGHT + room * open;
-    let roughness = clamp(detail.a, 0.25, 1.0);
-    let edge = pow(1.0 - max(dot(normal, view), 0.0), 4.0);
-    let film = (glint(normal, view, KEY, roughness) * KEY_LIGHT + glint(normal, view, RIM, roughness) * RIM_LIGHT) * shine
-        + room * edge * 0.10;
-    let lit = base * light + film * open + catching * 0.55;
+        + lambert(normal, RIM, wrap) * RIM_LIGHT * rimTint + room * open;
+    let roughness = clamp(detail.a, 0.30, 1.0);
+    let nv = max(dot(normal, view), 0.0);
+    let edge = pow(1.0 - nv, 4.2) * smoothstep(0.04, 0.28, nv);
+    let film = (glint(normal, view, KEY, roughness) * KEY_LIGHT + glint(normal, view, RIM, roughness) * RIM_LIGHT * rimTint) * shine
+        + room * rimTint * edge * 0.07;
+    let lit = base * light + film * open + catching * 0.72;
     var output: PortraitPixel;
     // A soft shoulder keeps the lit side of a pale face from burning out.
     output.colour = vec4<f32>(lit / (1.0 + 0.22 * lit), 1.0);
