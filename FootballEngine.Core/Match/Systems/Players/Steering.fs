@@ -367,6 +367,14 @@ module PlayerSteering =
                 ValueSome(struct (plan, role))
             | _ -> ValueNone
 
+        let isPenaltyGkSway =
+            match restartPlanInfo with
+            | ValueSome(struct (plan, RestartRole.Goalkeeper)) when
+                plan.Kind = SetPieceKind.Penalty && side <> plan.Side
+                ->
+                true
+            | _ -> false
+
         let tx, ty =
             match restartPlanInfo with
             | ValueNone -> tx, ty
@@ -383,8 +391,9 @@ module PlayerSteering =
                     // Defensive wall holds shoulder-to-shoulder discipline rather than drifting apart.
                     tx, ty
                 | SetPieceKind.Penalty, RestartRole.Goalkeeper when side <> plan.Side ->
-                    // Law 14: keeper stays strictly on the goal line while bouncing/swaying laterally for mind games.
-                    let gkSway = 0.45 * sin (2.0 * System.Math.PI * seconds / 2.2 + seed)
+                    // Law 14: keeper stays strictly on the goal line with a calm, balanced lateral shuffle
+                    // (low lateral acceleration so he stays planted and poised instead of leaning over like a sprint cut).
+                    let gkSway = 0.20 * sin (2.0 * System.Math.PI * seconds / 3.8 + seed)
 
                     let clampedY =
                         MatchMath.clamp
@@ -684,7 +693,9 @@ module PlayerSteering =
                     // shape jogging after a spot that moves with every pass, two fifths of the match at 2 to 4 m/s.
                     // The keeper's place is his angle on the ball, and he keeps it at his full pace.
                     let arrival =
-                        if frame.SlotRoles.[slot] = SlotRole.Goalkeeper then
+                        if isPenaltyGkSway then
+                            min desiredSpeed (float cfg.WalkSpeed * 0.45)
+                        elif frame.SlotRoles.[slot] = SlotRole.Goalkeeper then
                             desiredSpeed
                         elif shapePace then
                             min desiredSpeed (float cfg.WalkSpeed)

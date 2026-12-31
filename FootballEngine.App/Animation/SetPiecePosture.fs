@@ -387,6 +387,9 @@ module SetPiecePosture =
                     | WallProtect ->
                         // Wall players only leave their clasped stance once they genuinely start moving (> 0.85 m/s).
                         1.0f - smooth ((speed - 0.85f) / 0.85f)
+                    | GoalkeeperSetReady ->
+                        // Goalkeepers keep their crouched ready stance with poised gloves through lateral line shuffles.
+                        1.0f - smooth ((speed - 0.90f) / 0.90f)
                     | BoxJostleReady -> 1.0f - smooth ((speed - 0.65f) / 1.15f)
                     | _ -> moveKeep
 

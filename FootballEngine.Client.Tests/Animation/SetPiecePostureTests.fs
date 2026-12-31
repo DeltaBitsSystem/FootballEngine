@@ -153,4 +153,18 @@ let tests =
 
               let moving = SetPiecePosture.select config restart player 1.8f 2.2f 18.0f 0.0f
               Expect.equal (weightOf moving) 0.0f "jogging player yields set-piece stretch cleanly to locomotion"
+          }
+
+          test "penalty goalkeeper keeps GoalkeeperSetReady crouched stance during lateral line shuffle" {
+              let restart = mkRestart 23UL RestartVisual.Penalty RestartPhaseVisual.Positioning 9
+              let keeper = mkPlayer 12 false RestartRoleVisual.Goalkeeper
+              let pStill = SetPiecePosture.select config restart keeper 3.0f 0.0f 11.0f 0.0f
+              let pShuffle = SetPiecePosture.select config restart keeper 3.0f 0.50f 11.0f 0.0f
+              let pDive = SetPiecePosture.select config restart keeper 3.0f 2.4f 11.0f 0.0f
+
+              Expect.equal (routineOf pStill) GoalkeeperSetReady "keeper adopts crouched ready stance"
+              Expect.isGreaterThan (weightOf pStill) 0.95f "stationary keeper is fully engaged"
+              Expect.equal (routineOf pShuffle) GoalkeeperSetReady "keeper stays in ready stance while shuffling"
+              Expect.isGreaterThan (weightOf pShuffle) 0.95f "lateral line shuffle never drops ready stance"
+              Expect.equal (weightOf pDive) 0.0f "fast dive or sprint releases set-piece stance cleanly"
           } ]

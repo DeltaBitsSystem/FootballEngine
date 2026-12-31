@@ -1855,14 +1855,17 @@ type MotionMatcher
                 throwFade
             )
 
-            MotionBiomechanics.apply
-                config.Posture
-                rig
-                plan.Root.Condition
-                facing
-                (1.0f - airInit)
-                (MotionBiomechanics.between animation.TickSeconds main.PostureBefore main.Posture time.Fraction)
-                mainLocal
+            let posture =
+                let p =
+                    MotionBiomechanics.between animation.TickSeconds main.PostureBefore main.Posture time.Fraction
+
+                if spWeight > 0.001f then
+                    { p with
+                        Lean = p.Lean * (1.0f - spWeight) }
+                else
+                    p
+
+            MotionBiomechanics.apply config.Posture rig plan.Root.Condition facing (1.0f - airInit) posture mainLocal
 
             if spWeight > 0.001f then
                 setPieceRig.Apply(mainLocal, spPose, stature, spWeight, throwFade)
