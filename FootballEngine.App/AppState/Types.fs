@@ -231,6 +231,15 @@ module AppTypes =
         | NoSave
         | InGame of GameState * ManagerEmployment
 
+    type UpdateState =
+        | UpdateIdle
+        | CheckingUpdate
+        | UpToDate
+        | UpdateAvailable of AppUpdater.ReleaseInfo
+        | DownloadingUpdate of AppUpdater.ReleaseInfo
+        | UpdateReadyToInstall of release: AppUpdater.ReleaseInfo * stagedDir: string
+        | UpdateFailed of string
+
     type State =
         {
             Mode: AppMode
@@ -264,6 +273,7 @@ module AppTypes =
             ActiveSlot: string option
             PersistenceRequestId: uint64
             SaveStatus: SaveStatus
+            Update: UpdateState
             CommandPalette: CommandPaletteState
             ShortcutsHelpOpen: bool
             SidebarCollapsed: bool
@@ -380,6 +390,7 @@ module AppTypes =
           ActiveSlot = None
           PersistenceRequestId = 0UL
           SaveStatus = SaveIdle
+          Update = UpdateIdle
           CommandPalette = initCommandPaletteState
           ShortcutsHelpOpen = false
           SidebarCollapsed = false

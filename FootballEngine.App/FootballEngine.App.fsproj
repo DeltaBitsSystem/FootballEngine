@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <Compile Include="Settings\AppPaths.fs"/>
+        <Compile Include="Settings\AppUpdater.fs"/>
         <Compile Include="Database\JsonCodec.fs"/>
         <Compile Include="Database\SaveFormat.fs"/>
         <Compile Include="Database\SnapshotRepository.fs"/>

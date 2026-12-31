@@ -352,6 +352,17 @@ module Shell =
                         [ shortcut Navigation.Shortcuts.shortcutsHelp ]
                         (fun () -> dispatch ToggleShortcutsHelp)
                     vSep
+                    match state.Update with
+                    | UpdateAvailable release ->
+                        Button.secondary
+                            $"{release.Tag} ↑"
+                            [ tooltip (es' $"Actualización {release.Tag} disponible" $"Update {release.Tag} available")
+                              onClick (fun () -> dispatch (Navigate Route.Settings)) ]
+                    | UpdateReadyToInstall(release, _) ->
+                        Button.primary
+                            (es' $"Instalar {release.Tag}" $"Install {release.Tag}")
+                            [ onClick (fun () -> dispatch (Navigate Route.Settings)) ]
+                    | _ -> ()
                     if state.SaveStatus <> SaveIdle then
                         label (Palette.body 11.5f saveColor) saveText [ paddingRight 4f ]
                     Button.secondary

@@ -381,6 +381,19 @@ module AppState =
         match msg with
 
         | StartupReady ->
+            let automated =
+                Environment.GetCommandLineArgs()
+                |> Array.exists (fun arg ->
+                    arg.StartsWith("--smoke", StringComparison.OrdinalIgnoreCase)
+                    || arg.StartsWith("--shots", StringComparison.OrdinalIgnoreCase)
+                    || arg.StartsWith("--viewer", StringComparison.OrdinalIgnoreCase))
+
+            let startupCmd =
+                if not automated && AppUpdater.isPackagedInstall AppContext.BaseDirectory then
+                    Cmd.ofMsg (UpdateMsg(CheckForUpdates true))
+                else
+                    Cmd.none
+
             { state with
                 Mode = NoSave
                 Navigation =
@@ -394,7 +407,7 @@ module AppState =
                         []
                     else
                         [ "World data is unavailable. Check the installed data packages before starting a career." ] },
-            Cmd.none
+            startupCmd
 
         | SetupMsg OpenLoadGame ->
             let requestId = state.PersistenceRequestId + 1UL
@@ -1627,3 +1640,77 @@ module AppState =
                     { state with
                         ModLoadErrors = error.Diagnostics |> List.map (fun d -> $"{d.Code}: {d.Message}") },
                     Cmd.none
+
+        | UpdateMsg updateMsg ->
+            match updateMsg with
+            | CheckForUpdates silent ->
+                let nextState =
+                    if silent then
+                        state
+                    else
+                        { state with Update = CheckingUpdate }
+
+                let current = AppUpdater.currentVersion ()
+                let runtime = AppUpdater.currentRuntimeId ()
+
+                let cmd =
+                    Cmd.OfTask.either
+                        (fun () ->
+                            AppUpdater.checkForUpdateAsync current runtime System.Threading.CancellationToken.None)
+                        ()
+                        (fun result -> UpdateMsg(CheckCompleted(silent, result)))
+                        (fun ex -> UpdateMsg(CheckCompleted(silent, Error ex.Message)))
+
+                nextState, cmd
+
+            | CheckCompleted(silent, Ok(AppUpdater.AlreadyUpToDate _)) ->
+                { state with
+                    Update = if silent then UpdateIdle else UpToDate },
+                Cmd.none
+
+            | CheckCompleted(_, Ok(AppUpdater.UpdateFound release)) ->
+                { state with
+                    Update = UpdateAvailable release },
+                Cmd.none
+
+            | CheckCompleted(silent, Error err) ->
+                { state with
+                    Update = if silent then UpdateIdle else UpdateFailed err },
+                Cmd.none
+
+            | StartDownload release ->
+                let cmd =
+                    Cmd.OfTask.either
+                        (fun () -> AppUpdater.downloadAndStageAsync release System.Threading.CancellationToken.None)
+                        ()
+                        (fun result -> UpdateMsg(DownloadFinished(release, result)))
+                        (fun ex -> UpdateMsg(DownloadFinished(release, Error ex.Message)))
+
+                { state with
+                    Update = DownloadingUpdate release },
+                cmd
+
+            | DownloadFinished(release, Ok stagedDir) ->
+                { state with
+                    Update = UpdateReadyToInstall(release, stagedDir) },
+                Cmd.none
+
+            | DownloadFinished(_, Error err) -> { state with Update = UpdateFailed err }, Cmd.none
+
+            | ApplyAndRestart stagedDir ->
+                match state.SaveStatus with
+                | Saving _ ->
+                    { state with
+                        Update = UpdateFailed "Wait for the current save to finish before restarting." },
+                    Cmd.none
+                | _ ->
+                    match AppUpdater.applyAndRestart stagedDir AppContext.BaseDirectory with
+                    | Ok() ->
+                        Environment.Exit 0
+                        state, Cmd.none
+                    | Error err -> { state with Update = UpdateFailed err }, Cmd.none
+
+            | OpenReleaseUrl url ->
+                match AppUpdater.openReleasePage url with
+                | Ok() -> state, Cmd.none
+                | Error err -> { state with Update = UpdateFailed err }, Cmd.none

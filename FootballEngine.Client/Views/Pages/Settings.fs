@@ -685,6 +685,87 @@ module SettingsView =
                             [] ]
               yield! known |> List.mapi modRow ]
 
+    let private updates (state: State) (dispatch: Msg -> unit) : Element =
+        let current = AppUpdater.currentVersion ()
+        let runtime = AppUpdater.currentRuntimeId ()
+        let packaged = AppUpdater.isPackagedInstall AppContext.BaseDirectory
+
+        let formatSize (bytes: int64) =
+            if bytes <= 0L then
+                ""
+            else
+                let mb = float bytes / (1024.0 * 1024.0)
+                $" ({mb:F1} MB)"
+
+        let statusTitle, statusDetail, actionControls =
+            match state.Update with
+            | UpdateIdle ->
+                es' $"Versión instalada: v{current.Format()}" $"Installed version: v{current.Format()}",
+                es'
+                    $"Plataforma: {runtime}. Las actualizaciones se descargan desde GitHub Releases y se verifican con SHA-256."
+                    $"Platform: {runtime}. Updates are downloaded from GitHub Releases and verified with SHA-256.",
+                [ Button.secondary
+                      (es' "Buscar actualizaciones" "Check for updates")
+                      [ onClick (fun () -> dispatch (UpdateMsg(CheckForUpdates false))) ] ]
+            | CheckingUpdate ->
+                es' "Buscando actualizaciones…" "Checking for updates…",
+                es' "Consultando la última versión publicada en GitHub." "Querying the latest release on GitHub.",
+                []
+            | UpToDate ->
+                es' $"Estás al día (v{current.Format()})" $"You are up to date (v{current.Format()})",
+                es' "Ya tenés la última versión disponible." "You are running the latest available release.",
+                [ Button.secondary
+                      (es' "Volver a comprobar" "Check again")
+                      [ onClick (fun () -> dispatch (UpdateMsg(CheckForUpdates false))) ] ]
+            | UpdateAvailable release ->
+                let sizeText =
+                    release.Asset
+                    |> Option.map (fun a -> formatSize a.SizeBytes)
+                    |> Option.defaultValue ""
+
+                es' $"Nueva versión disponible: {release.Tag}{sizeText}" $"Update available: {release.Tag}{sizeText}",
+                (if packaged && release.Asset.IsSome then
+                     es'
+                         "Descargá la actualización en segundo plano y reiniciá cuando quieras. Tus partidas guardadas no se tocan."
+                         "Download the update in the background and restart when ready. Your saved careers are untouched."
+                 else
+                     es'
+                         "Estás ejecutando una compilación desde código fuente. Abrí la página del release para ver los cambios."
+                         "Running from a source build. Open the release page to view or download the package."),
+                [ if packaged && release.Asset.IsSome then
+                      Button.primary
+                          (es' "Descargar actualización" "Download update")
+                          [ onClick (fun () -> dispatch (UpdateMsg(StartDownload release))) ]
+                  Button.secondary
+                      (es' "Ver notas" "View release")
+                      [ onClick (fun () -> dispatch (UpdateMsg(OpenReleaseUrl release.HtmlUrl))) ] ]
+            | DownloadingUpdate release ->
+                es' $"Descargando {release.Tag}…" $"Downloading {release.Tag}…",
+                es'
+                    "Descargando y verificando la integridad del paquete. Podés seguir usando el juego."
+                    "Downloading and verifying package integrity. You can keep using the game.",
+                []
+            | UpdateReadyToInstall(release, stagedDir) ->
+                es' $"{release.Tag} listo para instalar" $"{release.Tag} ready to install",
+                es'
+                    "El paquete fue verificado correctamente. El juego se cerrará, aplicará la actualización y volverá a abrirse."
+                    "Package verified. The game will close, apply the update and relaunch automatically.",
+                [ Button.primary
+                      (es' "Instalar y reiniciar" "Install & restart")
+                      [ onClick (fun () -> dispatch (UpdateMsg(ApplyAndRestart stagedDir))) ] ]
+            | UpdateFailed err ->
+                es' "No se pudo completar la actualización" "Update check failed",
+                err,
+                [ Button.secondary
+                      (es' "Reintentar" "Retry")
+                      [ onClick (fun () -> dispatch (UpdateMsg(CheckForUpdates false))) ] ]
+
+        section
+            IconKind.Download
+            (es' "Actualizaciones" "Updates")
+            [ label (Palette.bodyBold 12f Palette.textDim) $"v{current.Format()}" [] ]
+            [ row statusTitle statusDetail (hstack [ gap 8f; align Align.Center ] actionControls) ]
+
     let view (state: State) (dispatch: Msg -> unit) : Element =
         Ui.scrollPage
             [ PageHeader.create
@@ -700,4 +781,4 @@ module SettingsView =
                       matchView state.Settings dispatch
                       sound state.Settings dispatch
                       yield! career state dispatch ]
-                    [ help state.Settings dispatch; mods state dispatch ] ] ]
+                    [ updates state dispatch; help state.Settings dispatch; mods state dispatch ] ] ]

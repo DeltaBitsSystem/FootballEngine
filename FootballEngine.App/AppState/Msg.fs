@@ -234,6 +234,14 @@ module AppMsgs =
         | ChangeDifficulty of Difficulty
         | ResetSettings
 
+    type UpdateMsg =
+        | CheckForUpdates of silent: bool
+        | CheckCompleted of silent: bool * Result<AppUpdater.UpdateCheckOutcome, string>
+        | StartDownload of AppUpdater.ReleaseInfo
+        | DownloadFinished of AppUpdater.ReleaseInfo * Result<string, string>
+        | ApplyAndRestart of stagedDir: string
+        | OpenReleaseUrl of url: string
+
     type CommandAction =
         | CommandNavigate of Route
         | CommandAdvance
@@ -268,6 +276,7 @@ module AppMsgs =
         | NotificationMsg of NotificationMsg
         | ModEditorMsg of ModEditorMsg
         | SettingsMsg of SettingsMsg
+        | UpdateMsg of UpdateMsg
         | StartupReady
         | GameLoaded of requestId: uint64 * slot: string * Result<Db.LoadedCareer, LoadError>
         | Navigate of Route

@@ -67,6 +67,7 @@
     <Compile Include="CrowdMeshTests.fs" />
     <Compile Include="MatchSoundTests.fs"/>
     <Compile Include="SoundTrackTests.fs"/>
+    <Compile Include="AppUpdaterTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
