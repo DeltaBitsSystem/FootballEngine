@@ -406,7 +406,7 @@ let tests =
                   Expect.notEqual pack.Albedo pack.Normal "normal is not colour data")
           testCase "tampered surface pack is rejected before uploading to WebGPU" (fun _ ->
               let directory =
-                  Path.Combine("/tmp/opencode", "surface-pack-test-" + Guid.NewGuid().ToString("N"))
+                  Path.Combine(Path.GetTempPath(), "surface-pack-test-" + Guid.NewGuid().ToString("N"))
 
               Directory.CreateDirectory directory |> ignore
 
@@ -722,7 +722,7 @@ let tests =
               Expect.equal vertices.Length sourceCount "one copy of each authored vertex, not 22")
           testCase "an edited texture is rejected before it reaches the GPU" (fun _ ->
               let directory =
-                  Path.Combine("/tmp/opencode", "character-texture-test-" + Guid.NewGuid().ToString("N"))
+                  Path.Combine(Path.GetTempPath(), "character-texture-test-" + Guid.NewGuid().ToString("N"))
 
               Directory.CreateDirectory directory |> ignore
 
