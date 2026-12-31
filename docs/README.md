@@ -13,6 +13,7 @@ These describe the current game and code. When they disagree with the code, the 
 | [CALIBRATION.md](CALIBRATION.md) | How the match engine's numbers are set, refitted and checked |
 | [MATCH_VIEWER_LIFE.md](MATCH_VIEWER_LIFE.md) | How the viewer turns a match into moving bodies, a rolling ball and sounds |
 | [PERSISTENCE.md](PERSISTENCE.md) | How careers are saved, checked and loaded |
+| [RELEASING.md](RELEASING.md) | Versioning rules and how releases are cut and published |
 | [WRITING.md](WRITING.md) | How we write these docs |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How the code is organised and where a change belongs |
 | [../ROADMAP.md](../ROADMAP.md) | What comes next |

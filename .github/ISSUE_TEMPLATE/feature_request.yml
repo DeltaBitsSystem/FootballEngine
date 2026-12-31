@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a gameplay improvement, tactical tool, or quality-of-life change.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What part of playing or managing a club feels limited or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe how you expect it to work from the player's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context
+      description: Any trade-offs between realism and fun, or references to ROADMAP.md.
+    validations:
+      required: false

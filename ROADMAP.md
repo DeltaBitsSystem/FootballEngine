@@ -1,44 +1,62 @@
 # Roadmap
 
-What we are working on and in what order. The first public demo is planned for January 2027; it ships when it is ready, not on the date.
+What we are building and in what order, from `v0.1.0` to `v1.0.0`. Every release ships when its checks pass, not on a fixed calendar date.
 
-## The demo
+## Versioning path to 1.0.0
 
-A player who tries the demo should come away able to say these things:
+FootballEngine follows [Semantic Versioning](https://semver.org/). Each `0.x.0` minor release closes a concrete set of gameplay, simulation, visual or usability gaps, while `0.x.y` patches address bugs and regressions.
 
-* "The other manager read how I play, and I had to change."
-* "I made a substitution at the right moment and turned the match around."
-* "There is always something left to find in this world."
-* "I built my own league."
-* "My club finally plays the way I want."
+### 0.1.0 (Shipped)
 
-## Done
+First playable, versioned milestone:
 
-* A deterministic match engine with 22 players who decide for themselves, ball physics, and calibration checked on seeds the tuning never used.
-* A 3D match viewer with five cameras and replays.
-* The career loop: calendar, squad, tactics, training, scouting, transfers, finances, board and news.
-* Rival managers with personalities who study you between matches.
-* Rival managers who answer what they see during the match, with an event for each answer.
-* Orders on single opponents and routines for corners and free kicks, before and during the match.
-* Players who choose with what they have seen and tire in what they see and decide, not only in their legs.
-* Match pacing around key moments: the match stops for chances and for the signals a manager reacts to.
-* A mod editor for countries, leagues, clubs, kits and squads, with checks, publishing and a local library.
-* A post-match report with the causes of the result.
-* Players who remember how you treated them, promises that are kept or broken, and decisions whose consequences come back later.
+* Deterministic 40 Hz SIMD match engine with 22 independent players, ball physics, contacts, refereeing and cross-platform hash verification.
+* Organic end-to-end set pieces (timing, run-ups, non-grid layouts, 14 procedural routines and smooth broadcast camera transitions).
+* WebGPU 3D match viewer with five cameras, play-reading overlay, replays, goal celebrations, synthesised audio and Blender-authored PBR assets (athletes, turf, ball, flags, goals/nets, dugouts, LED boards, stadiums, crowds and day/dusk/night HDR skies).
+* Full career loop: 30 countries, calendar, cups, national teams, squad, tactics, training, academy, scouting, transfers with deadline day, finances, stadium works, board, rival managers, player memory, news and inbox.
+* OKLCH multi-theme desktop client in English and Spanish with command palette and keyboard-first navigation.
+* Local mod editor and `.femod` packaging pipeline.
+* Size-optimised self-contained single-file Windows x64 and Linux x64 releases with built-in SHA-256 verified self-updater.
 
-## Next
+### 0.2.0 (Next: Match balance and tactical depth)
 
-* A world with more in it: places with character, staff and presidents with a history of their own, a manager who grows.
-* Original 3D players, animation, stadium and crowd to replace the current work in progress.
-* A pass over every page: clear wording, one way to do each thing, English and Spanish everywhere.
+* Bring corpus match statistics tighter to league bands: throw-in retention, corner conversion rate and resilient low/mid defensive blocks (`FootballEngine.Lab validate` and `setpieces` held-out seeds).
+* Expand rival manager in-match tactical repertoire across game states.
+* Add stronger dedicated man-press orders and richer set-piece routine customisation.
+* Polish edge-case set-piece animations (short goal-kick centre-back facing, kickoff ball-placement touch).
 
-## Later
+### 0.3.0 (World depth and people)
 
-* National teams.
-* A full youth system.
-* Press conferences.
-* Online play, once single player is solid.
+* Incoming loans from other clubs to complete the transfer market loop.
+* Club captaincy, staff who remember past decisions and deeper dressing-room relationships.
+* Press conferences and multi-turn conversations with real consequences.
+* Deeper regional and club identity across the 30-country world.
+
+### 0.4.0 (Viewer polish and presentation)
+
+* Slow-motion and frame-step controls in match replays.
+* Procedural club badges across UI, kits and stadium boards.
+* Richer facial expressions during celebrations, fouls and key moments.
+* Fresh gameplay clips and UI screenshots captured from the current engine.
+
+### 0.5.0 to 0.9.0 (Original world, UX polish and stability)
+
+* Replace all temporary real-club test names with a complete, original 30-country world.
+* Full pass over every screen in English and Spanish for clarity, accessibility and consistent workflows.
+* Extended multi-season soak tests (10+ seasons) covering economy, aging ecology, schedules and save migration.
+* Performance and startup-time tightening against `perf/budget.txt`.
+
+### 1.0.0 (Stable release)
+
+* Stable save schema with forward migration guarantees across `1.x` releases.
+* Validated Windows and Linux packages with complete original world, calibrated match engine and mod ecosystem.
+
+## Later (Post-1.0)
+
+* Online mod sharing and deeper competition rule scripting.
+* Additional platforms (macOS) once Windows and Linux are rock solid.
+* Multiplayer / online leagues once single-player depth is complete.
 
 ## How we decide something is done
 
-Each item closes with a test or a measurement, not by eye. Long saves of ten or more seasons run as tests, which the deterministic engine makes cheap.
+Each item closes with a test or a measurement, not by eye. Match engine changes are verified on held-out seeds in `FootballEngine.Lab`, long saves of ten or more seasons run as automated tests, and visual work is judged on native 2560x1440 captures.

@@ -1,47 +1,36 @@
 # Changelog
 
-All notable changes to FootballEngine. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to FootballEngine are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-First public snapshot after months of private development.
+## [0.1.0] - 2026-12-31
+
+First versioned public milestone on the road to `1.0.0`.
 
 ### Added
 
-* Deterministic match engine: 22 players that perceive, decide and move at 40 Hz, with ball flight, spin and bounce.
-* 3D match viewer on WebGPU with broadcast, tactical, behind goal, touchline and close up cameras.
-* Career mode: calendar, squad, tactics, training, scouting, transfers, finances, board, news and inbox.
-* Rival managers with personalities who study your team before facing you.
-* Key-moment pacing that stops the match for chances and manager signals.
-* Match replays: watch any played match again and jump to any moment through a timeline of goals, saves, set pieces, cards and substitutions.
-* Mod editor with countries, leagues, cups, clubs, kits and squads, plus publishing and a library.
-* Calibration CLI (`Training`) that validates results on held-out matches.
-* English and Spanish interface.
-* Your manager has a character: abilities that grow from what you did, a name you earn or lose, a standing in each country, and goals your career sets you. The "Your career" page explains each one.
-* Every club has its own stadium, drawn from architectural rules, in a town of its own. The board can extend or roof a stand, close the corners or move to a new ground.
-* Winning a title moves the board and the fans. Before, only the points of the last match did.
-* A club signing free moves in the spring counts the wages it has already promised. Before, each one was measured against the same money.
-* Every screen shows the June a player's contract really ends. They showed the year before.
-* The manager's contract ends. The board offers another in the last spring if it trusts him; otherwise he leaves in July and looks for a job.
-* A national coach has a year of work: monthly reports, clubs that ask him to spare a tired star, players who want their place back and youngsters the country asks for.
-* Rival managers answer what they see during a match: a tired or beaten defender, a line that moved up, a block that dropped. Each answer is an event.
-* Orders on single opponents and routines for corners and free kicks, before and during the match.
-* Players choose with what they remember of the pitch, not with exact positions. A pass played through a man they had misplaced is recorded as a misreading.
-* Clubs appear as knitted scarves in the pattern of their shirt, in the sidebar, before and after a match, and on the front page. What needs an answer shows its last day on a calendar leaf.
+* **Deterministic 40 Hz match engine:** 22 players that perceive, decide and move at 40 Hz with SIMD kernels, ball flight, spin, bounce, drag, physical contacts, refereeing, VAR review handling and bit-for-bit reproducibility across Linux/Windows and x64/ARM64.
+* **End-to-end organic set pieces:** variable preparation timing and run-ups across kickoffs, throw-ins, goal kicks, corners, free kicks and penalties; non-grid layouts, staggered box runs, FIFA referee diagonal positioning, 14 zero-allocation procedural skeletal routines (warm-up stretches, varied defensive walls, corner signals, chest throw-in holds, crouched goalkeeper stances) and smooth critically-damped broadcast camera event transitions.
+* **WebGPU 3D match viewer and Blender asset pipelines:** five cameras (broadcast, tactical, behind goal, touchline, close up), GPU pitch-control and play-reading overlays, replay timeline (Replay format v19), goal celebrations, synthesised match audio, rain and day/dusk/night HDR skies with IBL prefiltering. Original Blender-authored PBR packs for athletes (faces, hair, beards, kits, boots), Cycles-baked turf, match ball, flags, cloth-welded goals and nets, dugouts, LED boards, architectural stadiums and instanced crowds.
+* **Career mode and world engine:** 30 built-in countries, calendar, league pyramids, cups, national team management, squad, tactics, single-opponent orders and set-piece routines, training, youth academy, scouting ranges, transfer market with loans, release clauses, rival bids and deadline day rounds, club finances ledger, stadium works, board expectations, manager reputation and jobs, news, inbox situations and player memory.
+* **Rival managers:** managers with personalities who study your recent matches before kickoff and react to match events (tired or beaten defenders, high line, deep block) with live adjustments and substitutions.
+* **OKLCH desktop UI:** English and Spanish localisation, dark/light/club-adaptive OKLCH themes, command palette, keyboard-first shell, club scarves and calendar leaves.
+* **Mod editor and CLI:** create, edit, validate, seal and publish `.femod` worlds locally in the same format used by the built-in world.
+* **Calibration and diagnostics CLI (`FootballEngine.Lab`):** `validate`, `setpieces`, `profile`, `perf`, `hash`, `world-bench`, `people`, `market`, `collective-audit`, `philosophy-audit` and `stat-audit`.
+* **Self-updater and release infrastructure:** root `VERSION` file integrated into `Directory.Build.props`, built-in GitHub Releases updater with SHA-256 integrity verification under **Settings -> Updates**, automated cross-platform CI (`ubuntu-latest`, `ubuntu-24.04-arm`, `windows-latest`, `windows-11-arm`) and size-optimised native single-file packaging (Windows x64 and Linux x64).
 
 ### Changed
 
-* A match now simulates in 2.8 s on one core, down from 5.0 s.
-* Advancing the calendar is about twice as fast, and the game saves once per stop instead of once per day.
-* Careers created by earlier builds, and the old preferences file, are not read. The files are left where they are.
-* Players tire more, during a match and across weeks, and morale moves how well they think.
-* Scouting shows what your staff know about a player, not his exact numbers.
-* Every page fills the window, and the interface size can be changed in the settings.
-* Turf, players, goals and nets in the match viewer are built from finer materials, and the picture is sharp at every interface size.
-* The result of your match comes with its consequences: board, supporters and dressing room.
+* Single-core match simulation cut from 5.0 s to under 3.0 s; calendar progression roughly twice as fast with saves batched per stop.
+* Players tire across perception, decisions and legs; morale influences composure and decision-making.
+* Incompatible saves from earlier pre-versioned builds are rejected with a clear message and left untouched on disk.
 
 ### Fixed
 
-* Starting a new career no longer overwrites the previous one.
-* The game waits for the last save before closing.
-* Careers are always kept in the user's data folder, never in the folder the game was launched from.
+* Starting a new career no longer overwrites an existing save slot, and the client waits for the last save before exiting.
+* Careers always live in the user's application data folder rather than the launch working directory.
+* Penalty goalkeeper stays balanced in a crouched set-ready stance during lateral goal-line movement instead of tilting sideways.
+
+[Unreleased]: https://github.com/DeltaBitsSystem/FootballEngine/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/DeltaBitsSystem/FootballEngine/releases/tag/v0.1.0

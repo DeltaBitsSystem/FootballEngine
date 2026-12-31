@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a crash, visual defect, or unexpected simulation behaviour.
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or git commit (e.g. v0.1.0 or commit hash).
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows (x64)
+        - Linux (x64)
+        - Linux (ARM64)
+        - Windows (ARM64)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: seed
+    attributes:
+      label: Match seed (if applicable)
+      description: Matches are deterministic, so a seed lets us reproduce the exact moment.
+      placeholder: "e.g. seed 42, minute 63"
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: Describe what you did, what you expected, and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a career or open the match viewer
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or logs
+      description: Attach screenshots, error messages, or replay files if available.
+    validations:
+      required: false

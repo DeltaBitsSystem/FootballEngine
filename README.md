@@ -1,24 +1,30 @@
 # FootballEngine
 
-FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
+[![CI](https://github.com/DeltaBitsSystem/FootballEngine/actions/workflows/ci.yml/badge.svg)](https://github.com/DeltaBitsSystem/FootballEngine/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DeltaBitsSystem/FootballEngine?sort=semver)](https://github.com/DeltaBitsSystem/FootballEngine/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player at 40 Hz, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
 
 ![A goal seen from the main stand camera](docs/media/clips/goal-02.webp)
 
-> **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
+> **Release `v0.1.0` (road to `1.0.0`).** This is the first versioned milestone: you can start a career, play multiple seasons, watch matches in 3D, edit worlds and replay every match. FootballEngine follows [Semantic Versioning](https://semver.org/): each `0.x` update improves the game towards `1.0.0`. See [Where it stands](#where-it-stands) and [ROADMAP.md](ROADMAP.md).
 
-[The match](#the-match) · [How a goal is built](#how-a-goal-is-built) · [A week at the club](#a-week-at-the-club) · [Where it stands](#where-it-stands) · [Running it](#running-it) · [Measuring it](#measuring-it) · [Contributing](#contributing) · [License](#license)
+[The match](#the-match) · [How a goal is built](#how-a-goal-is-built) · [The ground](#the-ground) · [A week at the club](#a-week-at-the-club) · [Where it stands](#where-it-stands) · [Releases and versioning](#releases-and-versioning) · [Running it](#running-it) · [Measuring it](#measuring-it) · [Contributing](#contributing) · [License](#license)
 
 ## The match
 
-Twenty two players perceive the pitch, choose what to do and move, 40 times a second, while the ball moves with spin, bounce and drag. Your tactics set the frame those choices are made in, so a change from the touchline or at half time shows up in where players stand and what they try. Rain, wind, temperature and the length of the grass change how the ball rolls, bounces and flies.
+Twenty two players perceive the pitch, choose what to do and move 40 times a second, while the ball moves with spin, bounce and drag. Your tactics set the frame those choices are made in, so a change from the touchline or at half time shows up in where players stand and what they try. Rain, wind, temperature and grass length change how the ball rolls, bounces and flies.
 
 Fatigue does more than slow a player down: a tired player sees less, decides worse and stops pressing. The full back you left on for 90 minutes is still there in the replay, a step behind. Turning at a sprint costs speed too, so a player brakes before a sharp cut. Low morale affects a player's composure and decisions, never his legs.
 
+Set pieces play out end to end instead of snapping into motion. Before kickoff and during stoppages, players stretch, bounce on their toes, adjust socks, call for the ball, form varied defensive walls, hold throw-ins while scanning options and take realistic run-ups on corners, free kicks and penalties while the broadcast camera glides smoothly between events.
+
 Live matches default to key moments, fast forwarding through quiet stretches and slowing down for shots, saves, goals, cards and set pieces. You can switch between key moments, goals only and the full match at any time while playing.
 
-A match is deterministic. The same inputs, seed and decisions produce the same match on Linux and Windows, on x64 and ARM64, and CI checks it on every push, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
+A match is deterministic. The same inputs, seed and decisions produce the same match bit for bit on Linux and Windows, on x64 and ARM64, and CI checks it across all four runners on every push. Replays store inputs rather than video and play the match again up to the moment you ask for, which also means any strange match can be reported with its seed and reproduced.
 
-The clips below are previews of replays of seeded matches, recorded in December 2026 by the game itself. The viewer only draws what the engine decided.
+The clips below are previews of replays of seeded matches, recorded by the game itself. The viewer only draws what the engine decided.
 
 ### How a goal is built
 
@@ -54,13 +60,15 @@ Each club has a ground of its own. A design seed fixes its front, roof structure
 
 ![Players in the box, seen through the goal net](docs/media/match/detail.webp)
 
-Players plant their feet, lean into turns and look at the ball or over a shoulder. You hear touches, shots, the post, the whistle and a crowd that rises with danger. The game synthesises every sound itself, and the volume has its own settings. [docs/MATCH_VIEWER_LIFE.md](docs/MATCH_VIEWER_LIFE.md) explains how the viewer does it.
+Every 3D asset is generated offline from project-owned Blender pipelines and rendered on WebGPU with PBR materials and HDR sky lighting (daylight, dusk and floodlit night): players with sculpted faces, hair, beards, kits and boots; Cycles-baked turf with mow stripes and wear; match ball, flags, goals with cloth-welded nets, dugouts, LED boards and instanced crowds.
+
+Players plant their feet, lean into turns, look at the ball or over a shoulder, celebrate goals and run set-piece routines. You hear touches, shots, the post, the whistle and a crowd that rises with danger. The game synthesises every sound itself, and the volume has its own settings. [docs/MATCH_VIEWER_LIFE.md](docs/MATCH_VIEWER_LIFE.md) explains how the viewer does it.
 
 There are five cameras: broadcast, tactical, behind the goal, touchline and close up. After the match, a timeline marks goals, saves, set pieces, cards and substitutions so you can jump to any of them.
 
 ## A week at the club
 
-These screens come from a career a few weeks into the season. Some pages have gained detail since they were taken.
+These screens come from a career a few weeks into the season. The client ships with an OKLCH multi-theme system (dark, light and club-adaptive presets), a command palette and keyboard-first navigation.
 
 [Your desk](#your-desk) · [Tactics](#tactics) · [Squad](#squad) · [Training](#training) · [Scouting](#scouting) · [Transfers](#transfers) · [Finances](#finances) · [Board, news and inbox](#board-news-and-inbox) · [Calendar](#calendar) · [Mod editor](#mod-editor)
 
@@ -152,32 +160,46 @@ Publishing runs the same checks the game runs when it loads a mod.
 
 ## Where it stands
 
-You can start a career, play several seasons, watch your matches in 3D and replay them. Here is what works today and what is still missing.
+You can start a career, play several seasons, watch your matches in 3D and replay them. Here is what works in `v0.1.0` and what is still missing on the road to `1.0.0`.
 
-| Area | Works | Missing |
+| Area | Works in `v0.1.0` | Still missing for `1.0.0` |
 |---|---|---|
-| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Less running and more stoppages, fewer goals and more corners, goals from corners closer to the real rate, defensive styles that hold their own |
-| Your control | Pre-match plan, live formation changes, tactical dials, marking, orders on single opponents, corner and free kick routines, quick playbooks and substitutions | Routines you draw yourself, a hard press on one man that can be felt |
-| Rival managers | Personalities, memory of your recent matches, pre-match plans, live shifts and substitutions, and answers to a tired or beaten defender, a high line or a deep block | Broader in-match tactical repertoire |
-| World | Calendar, cups, national teams you can coach (you choose who is called up), training, youth, an academy you run (its school, who gets a contract, who goes on loan), a transfer market between clubs with loans, release clauses, rival bids and a deadline day, economy, stadium works, board, news and jobs | Borrowing a player from another club |
-| People | Morale, stories, players who remember how you treated them, decisions whose consequences return, and promises | Press conferences, longer conversations, a captain, staff who remember |
-| Viewer | Five cameras, GPU pitch-control and play-reading overlay, stadiums that grow with the club, instanced crowds, LED boards, animated players, night games under floodlights, rain, and match sounds | Goal celebrations, slow motion, club badges, a validated Windows build |
-| Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
+| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, organic set-piece timing and layouts, and deterministic replays | Fewer throw-in completions to closer match real rates, more goals from corners, tighter defensive blocks that hold their own over full corpora |
+| Your control | Pre-match plan, live formation changes, tactical dials, marking, orders on single opponents, corner and free kick routines, quick playbooks and substitutions | Custom set-piece routines you draw yourself, a dedicated man-press order that changes opponent behaviour strongly |
+| Rival managers | Personalities, memory of your recent matches, pre-match plans, live shifts and substitutions, and answers to a tired or beaten defender, a high line or a deep block | Broader in-match tactical repertoire across match states |
+| World | Calendar, cups, national teams you can coach, training, youth academy (school, contracts, loans out), transfer market with loans, release clauses, rival bids and deadline day, economy, stadium works, board, news and jobs | Incoming loans from other clubs, richer regional club identity |
+| People | Morale, stories, players who remember how you treated them, decisions whose consequences return, and promises | Press conferences, longer conversations, club captaincy, staff who remember |
+| Viewer | Five cameras with smooth event transitions, GPU pitch-control and play-reading overlay, Blender-baked PBR players, turf, ball, flags, goals/nets, dugouts, LED boards, growing stadiums, instanced crowds, day/dusk/night HDR skies, rain, goal celebrations, 14 set-piece routines and synthesised audio | Slow-motion replay controls, procedural club badges, deeper facial expression range during celebrations |
+| UI and platforms | English and Spanish UI, OKLCH multi-theme system (dark, light and club-adaptive), command palette, keyboard-first navigation, Linux x64 and Windows x64 builds | Full gamepad/accessibility pass, macOS support |
+| Mods | Create, edit, check and publish `.femod` worlds locally | Online sharing, deeper competition rule editing |
 
-Saves from earlier versions are refused with a message, and that will keep happening while the game is in development. Players are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
+During the `0.x` series, saves from older releases are refused with a clear message when the schema changes rather than silently rewritten. The built-in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil currently use real club names in their top two divisions for testing; every other club is invented and named after a real place. The `1.0.0` release will ship with its own original world, and the mod editor lets anyone build their own leagues.
 
-The [roadmap](ROADMAP.md) lists what comes next. The [architecture vision](docs/ARCHITECTURE_VISION.md) goes through each area in detail, gaps included.
+The [roadmap](ROADMAP.md) tracks each milestone towards `1.0.0`, and [docs/ARCHITECTURE_VISION.md](docs/ARCHITECTURE_VISION.md) covers each subsystem in detail.
+
+## Releases and versioning
+
+FootballEngine uses [Semantic Versioning](https://semver.org/) with a single repository `VERSION` file:
+
+* `0.1.0` is the first playable public milestone.
+* `0.x.0` releases add features, match engine calibration improvements, visual upgrades and career depth on the road to `1.0.0`.
+* `0.x.y` patch releases fix crashes, bugs or regressions without changing save schemas when avoidable.
+* `1.0.0` marks the stable release with save compatibility guarantees and a complete original world.
+
+Pre-built self-contained single-file packages for **Windows (x64)** and **Linux (x64)** are published on the [GitHub Releases](https://github.com/DeltaBitsSystem/FootballEngine/releases) page (two archives, with SHA-256 checksums embedded in the release notes). Packaged installs can check, verify, download and apply future updates directly from **Settings -> Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version and [docs/RELEASING.md](docs/RELEASING.md) for how releases are cut.
 
 ## Running it
 
-There are no builds to download yet, so you run it from source.
+### Download a release
+
+Download `FootballEngine-v0.1.0-win-x64.zip` (Windows) or `FootballEngine-v0.1.0-linux-x64.tar.gz` (Linux) from [Releases](https://github.com/DeltaBitsSystem/FootballEngine/releases), extract it and run `FootballEngine.Client`. No .NET installation is required for packaged builds.
+
+### Build from source
 
 **Requirements**
 
 * The [.NET 11 SDK](https://dotnet.microsoft.com/download) (`global.json` pins the exact version).
-* Linux or Windows. The game is developed and played on Linux (X11 or XWayland); the simulation already matches bit for bit on Windows, and the full game on Windows is still being validated. Other systems are not planned until both are.
-
-**Build and play**
+* Linux (x64 or ARM64) or Windows (x64 or ARM64) with a Vulkan-capable GPU (or Mesa software Vulkan for headless tests).
 
 ```bash
 git clone --recurse-submodules https://github.com/DeltaBitsSystem/FootballEngine.git
@@ -185,40 +207,43 @@ cd FootballEngine
 dotnet run --project FootballEngine.Client/FootballEngine.Client.fsproj -c Release
 ```
 
+You can also run `./build.sh` (Linux) or `.\build.ps1` (Windows) to build the solution.
+
 **Tests**
 
 ```bash
-dotnet fsi scripts/test.fsx
+dotnet fsi scripts/test.fsx          # full gate
+dotnet fsi scripts/test.fsx --fast   # edit loop, skips full-match and season suites
 ```
 
-Tests are Expecto executables, so `dotnet test` is not the command. Pass `--fast` to skip the suites that play full matches or seasons during an edit loop. [docs/TESTING.md](docs/TESTING.md) covers the runner.
+Tests are Expecto executables, so `dotnet test` is not the command. [docs/TESTING.md](docs/TESTING.md) covers the runner.
 
-The game is written in F# on .NET 11 and split into modular libraries (`Core`, `App`, `Match3D`, `Client`, and `Lab`), using [Fenix](https://github.com/DeltaBitsSystem/Fenix), our own F# WebGPU UI and 3D engine (checked out at `external/Fenix`), and SQLite for saves. It runs offline, with no accounts or servers.
+The game is written in F# on .NET 11 and split into modular libraries (`Core`, `App`, `Match3D`, `Client` and `Lab`), using [Fenix](https://github.com/DeltaBitsSystem/Fenix), our own F# WebGPU UI and 3D engine (pinned as a git submodule at `external/Fenix`), and SQLite for saves. It runs offline, with no accounts or servers.
 
 ## Measuring it
 
-Because the engine changes often during development, this README does not keep a fixed benchmark table. Run the commands below to measure the current code on your machine.
+Because the engine changes between releases, this README does not keep a fixed benchmark table. Run the commands below to measure the current code on your machine.
 
 ```bash
+dotnet fsi scripts/dev.fsx check                                        # build all projects and run the fast test tier
 dotnet fsi scripts/dev.fsx profile                                      # time and allocation per system for one match
 dotnet fsi scripts/dev.fsx perf                                         # check the match profile against perf/budget.txt
 dotnet fsi scripts/dev.fsx hash                                         # event hash over the tuning seeds for determinism
 dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
-dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
-dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- people 10 3            # what a manager is asked over ten seasons, and what is remembered
-dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- market 10 3            # who buys whom over ten seasons, where deals die and what clubs do with their cash
-dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- free-agents 3 3        # how good the free players are, how long they wait, and what signing them only to sell them earns
-dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- careers 10 1           # three managers in the same world: what each is known for and who wants him
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- setpieces 12            # set-piece timing and outcome bands
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built-in countries
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- people 10 3             # what a manager is asked over ten seasons
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- market 10 3             # transfer activity, dead deals and club cash over ten seasons
 ```
 
 Match calibration is tracked in [docs/CALIBRATION.md](docs/CALIBRATION.md) and the match performance budget lives in [perf/budget.txt](perf/budget.txt).
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. If a match does something strange, open an issue with the match seed: every match can be replayed, so we can see what you saw.
+Bug reports, ideas and pull requests are welcome. If a match does something strange, open an issue with the release version and the match seed: every match can be replayed, so we can see what you saw.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised and where each kind of change belongs. Open an issue before starting anything large, since the design still moves fast.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised and where each kind of change belongs, and [SECURITY.md](SECURITY.md) covers private security reporting. Open an issue before starting anything large, since the design still moves fast towards `1.0.0`.
 
 ## License
 
-The code is released under the [GNU GPL 3.0](LICENSE). Most 3D assets are generated by our own Blender scripts. The player body is adapted from MakeHuman's CC0 assets, and player motion mixes clips keyed for this project with the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217). Sources, licences and hashes for every asset are in [LICENSES.md](FootballEngine.Client/Assets/MatchViewer/LICENSES.md).
+The code is released under the [GNU GPL 3.0](LICENSE). Third-party runtime library notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Most 3D assets are generated by our own Blender scripts. The player body is adapted from MakeHuman's CC0 assets, and player motion mixes clips keyed for this project with the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217). Sources, licences and hashes for every asset are in [LICENSES.md](FootballEngine.Client/Assets/MatchViewer/LICENSES.md).

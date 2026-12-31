@@ -37,6 +37,7 @@
 //                                                 the single-file game a release ships, under artifacts/package; on
 //                                                 Linux it also starts a career and plays a match with it, from
 //                                                 an empty folder
+//   dotnet fsi scripts/dev.fsx version            prints and validates the repository VERSION file
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
 //   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
 
@@ -494,48 +495,73 @@ let faces (side: string) =
     0
   | failed -> failed
 
+let readVersion () =
+  let path = Path.Combine(root, "VERSION")
+
+  if File.Exists path then
+    let text = File.ReadAllText(path).Trim()
+
+    if Regex.IsMatch(text, @"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$") then
+      Ok text
+    else
+      Error $"VERSION '{text}' is not valid SemVer (expected MAJOR.MINOR.PATCH[-prerelease])"
+  else
+    Error "VERSION file not found at repository root"
+
 // The game as a player downloads it. A build in the repository finds its native libraries beside the packages it was
 // built from, so only the package itself, started elsewhere and with no saves or settings, shows that nothing is missing.
 let package (runtime: string) (version: string option) =
-  let dir = Path.Combine(root, "artifacts", "package", $"FootballEngine-{runtime}")
+  let resolvedVersion =
+    match version with
+    | Some v -> Ok v
+    | None -> readVersion ()
 
-  let published =
-    run
-      "dotnet"
-      ([ "publish"; "FootballEngine.Client/FootballEngine.Client.fsproj" ]
-       @ [ "-c"; "Release"; "-r"; runtime; "--self-contained"; "true"; "-o"; dir ]
-       // Fenix fetches the GPU library of the machine that builds unless told which one the package is for.
-       @ [ $"-p:FenixRuntimes={runtime}" ]
-       @ [ "--nologo"; "-v"; "q" ]
-       @ [ for flag in
-             [ "PublishSingleFile"
-               "PublishReadyToRun"
-               "IncludeNativeLibrariesForSelfExtract"
-               "EnableCompressionInSingleFile" ] -> $"-p:{flag}=true" ]
-       @ [ match version with
-           | Some version -> $"-p:VersionPrefix={version}"
-           | None -> () ])
+  match resolvedVersion with
+  | Error err ->
+    eprintfn "%s" err
+    1
+  | Ok ver ->
+    let dir = Path.Combine(root, "artifacts", "package", $"FootballEngine-{runtime}")
 
-  // Only on Linux does the data folder follow a variable; elsewhere the trial career would land among the player's own.
-  if
-    published <> 0
-    || not (OperatingSystem.IsLinux())
-    || runtime <> Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier
-  then
-    published
-  else
-    let elsewhere = Directory.CreateTempSubdirectory("footballengine-package-").FullName
-    Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(elsewhere, "data"))
+    // Clean any previous package output so stale files never leak into a new archive.
+    if Directory.Exists dir then
+      Directory.Delete(dir, true)
 
-    let game = Path.Combine(dir, "FootballEngine.Client")
+    let published =
+      run
+        "dotnet"
+        ([ "publish"; "FootballEngine.Client/FootballEngine.Client.fsproj" ]
+         @ [ "-c"; "Release"; "-r"; runtime; "--self-contained"; "true"; "-o"; dir ]
+         // Fenix fetches the GPU library of the machine that builds unless told which one the package is for.
+         @ [ $"-p:FenixRuntimes={runtime}" ]
+         @ [ "--nologo"; "-v"; "q" ]
+         @ [ for flag in
+               [ "PublishSingleFile"
+                 "PublishReadyToRun"
+                 "IncludeNativeLibrariesForSelfExtract"
+                 "EnableCompressionInSingleFile" ] -> $"-p:{flag}=true" ]
+         @ [ "-p:DebugType=none"; "-p:DebugSymbols=false"; $"-p:VersionPrefix={ver}" ])
 
-    sequence
-      [ for smoke in [ "start"; "live" ] ->
-          fun () -> runIn elsewhere game [ $"--smoke-{smoke}"; Path.Combine(elsewhere, smoke) ] ]
+    // Only on Linux does the data folder follow a variable; elsewhere the trial career would land among the player's own.
+    if
+      published <> 0
+      || not (OperatingSystem.IsLinux())
+      || runtime <> Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier
+    then
+      published
+    else
+      let elsewhere = Directory.CreateTempSubdirectory("footballengine-package-").FullName
+      Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(elsewhere, "data"))
+
+      let game = Path.Combine(dir, "FootballEngine.Client")
+
+      sequence
+        [ for smoke in [ "start"; "live" ] ->
+            fun () -> runIn elsewhere game [ $"--smoke-{smoke}"; Path.Combine(elsewhere, smoke) ] ]
 
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | version | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
 
   2
 
@@ -546,6 +572,14 @@ let code =
   | [ "test"; "--full" ] -> test true
   | [ "format" ] -> run "dotnet" [ "fantomas"; "." ]
   | [ "format"; "--check" ] -> run "dotnet" [ "fantomas"; "."; "--check" ]
+  | [ "version" ] ->
+    match readVersion () with
+    | Ok ver ->
+      printfn "%s" ver
+      0
+    | Error err ->
+      eprintfn "%s" err
+      1
   | [ "profile" ] -> lab [ "profile" ]
   | [ "perf" ] -> lab [ "profile"; "--gate"; "perf/budget.txt" ]
   | [ "hash" ] -> lab [ "hash"; "4" ]

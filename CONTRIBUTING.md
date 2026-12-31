@@ -6,7 +6,7 @@ Thanks for your interest. This guide explains how the game is built and why, so 
 
 ## Setup
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`global.json` pins the version).
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (`global.json` pins the version).
 
 ```bash
 git clone --recurse-submodules https://github.com/<your-username>/FootballEngine.git
@@ -34,7 +34,7 @@ The goal is a football world where results are consequences, not inputs. A 2 to 
 | `FootballEngine.Client` | The desktop app built on Fenix (`external/Fenix`): views and entry point. |
 | `FootballEngine.Core.Tests` | Expecto suite for domain, world, match laws and causal behaviour. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, runtime workers, presentation, animation and asset contracts. |
-| `Training` | Calibration CLI: `validate`, `sweep`, `profile`, `hash`, `diagnose`. |
+| `FootballEngine.Lab` | Calibration and measurement CLI: `validate`, `setpieces`, `sweep`, `profile`, `hash`, `diagnose`. |
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. |
 | `Content/Builtins` | The built in world as editable mod workspaces, one per country or confederation. |
 | `Data/Builtins` | The packed `.femod` files built from `Content/Builtins` (`dotnet fsi scripts/dev.fsx builtins`); never edited by hand. |
@@ -148,7 +148,7 @@ dotnet fsi scripts/dev.fsx perf      # the same profile held to perf/budget.txt
 dotnet fsi scripts/dev.fsx hash [n]  # event hash over n tuning seeds
 ```
 
-A pure refactor must not change the hash. A behaviour change will, and should be explained in the PR along with a calibration run (`Training validate`) when it moves match statistics.
+A pure refactor must not change the hash. A behaviour change will, and should be explained in the PR along with a calibration run (`FootballEngine.Lab validate`) when it moves match statistics.
 
 ## Rules that matter
 
@@ -193,7 +193,8 @@ The goal search ranks moves with `GoalCatalog` (in `Match/Analysis`) from the ma
 * One focused change per PR, with [Conventional Commits](https://www.conventionalcommits.org/) messages.
 * Say what changed, why, and how you validated it: commands, seeds, and measurements when relevant.
 * New behaviour comes with a test that fails without it.
-* Backward compatibility is not required while the game is in development. Replace obsolete contracts cleanly instead of adding shims, and never delete user data silently.
+* Backward compatibility is not required while the game is in `0.x` development. Replace obsolete contracts cleanly instead of adding shims, and never delete user data silently.
+* Releases follow [docs/RELEASING.md](docs/RELEASING.md) and SemVer using the root `VERSION` file.
 
 ## Bugs
 

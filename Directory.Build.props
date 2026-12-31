@@ -1,5 +1,16 @@
 <Project>
   <PropertyGroup>
+    <RepoVersionFile>$(MSBuildThisFileDirectory)VERSION</RepoVersionFile>
+    <VersionPrefix Condition="'$(VersionPrefix)' == '' and Exists('$(RepoVersionFile)')">$([System.IO.File]::ReadAllText('$(RepoVersionFile)').Trim())</VersionPrefix>
+    <VersionPrefix Condition="'$(VersionPrefix)' == ''">0.1.0</VersionPrefix>
+    <Product>FootballEngine</Product>
+    <Authors>DeltaBitsSystem</Authors>
+    <Copyright>Copyright (c) DeltaBitsSystem</Copyright>
+    <RepositoryUrl>https://github.com/DeltaBitsSystem/FootballEngine</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
     <!-- A warning hides the next real problem; every project stays at zero. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

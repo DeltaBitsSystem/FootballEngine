@@ -3,7 +3,13 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package and publish (e.g. v0.1.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -11,25 +17,68 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
-  publish:
-    name: Build & Publish
+  verify:
+    name: Verify tag, VERSION and CHANGELOG
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Resolve tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Verify VERSION matches tag and CHANGELOG entry exists
+        run: |
+          FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "$FILE_VERSION" != "${{ steps.meta.outputs.version }}" ]; then
+            echo "ERROR: VERSION file ($FILE_VERSION) does not match tag (${{ steps.meta.outputs.tag }})."
+            exit 1
+          fi
+          if ! grep -q "^## \[${FILE_VERSION}\]" CHANGELOG.md; then
+            echo "ERROR: CHANGELOG.md is missing a '## [${FILE_VERSION}]' section."
+            exit 1
+          fi
+          echo "Verified VERSION=${FILE_VERSION} and CHANGELOG.md entry."
+
+  publish:
+    name: Build & Package (${{ matrix.runtime }})
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - runtime: win-x64
-            artifact: FootballEngine-win-x64
+          - os: windows-latest
+            runtime: win-x64
             archive: zip
-          - runtime: linux-x64
-            artifact: FootballEngine-linux-x64
+          - os: ubuntu-latest
+            runtime: linux-x64
             archive: tar.gz
 
     steps:
-      - name: Checkout
+      - name: Checkout tag
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify.outputs.tag }}
           submodules: true
 
       - name: Setup .NET
@@ -37,51 +86,134 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: release-${{ runner.os }}-nuget-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.fsproj') }}
+          restore-keys: |
+            release-${{ runner.os }}-nuget-
+
+      - name: Cache native WebGPU runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.fenix/native
+          key: release-${{ runner.os }}-wgpu-${{ hashFiles('external/Fenix/native/webgpu/runtimes.props') }}
 
       # The Linux package is started here before it is uploaded; the runner has neither a GPU nor a screen.
-      - name: Install software Vulkan and a virtual screen
+      - name: Install software Vulkan and virtual display (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers xvfb
 
-      - name: Publish and start
-        run: xvfb-run -a dotnet fsi scripts/dev.fsx package ${{ matrix.runtime }} ${{ steps.version.outputs.VERSION }}
+      - name: Publish and smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dotnet fsi scripts/dev.fsx package ${{ matrix.runtime }} ${{ needs.verify.outputs.version }}
 
-      - name: Archive (zip)
+      - name: Publish and verify contents (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet fsi scripts/dev.fsx package ${{ matrix.runtime }} ${{ needs.verify.outputs.version }}
+          $pkg = "artifacts/package/FootballEngine-${{ matrix.runtime }}"
+          foreach ($req in @("FootballEngine.Client.exe", "Data", "Assets", "licenses")) {
+            if (-not (Test-Path "$pkg/$req")) {
+              throw "Package missing required path: $pkg/$req"
+            }
+          }
+
+      - name: Archive (zip, maximum compression)
         if: matrix.archive == 'zip'
+        shell: pwsh
         working-directory: ./artifacts/package
-        run: zip -r ${{ matrix.artifact }}.zip ${{ matrix.artifact }}/
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $src = (Resolve-Path "FootballEngine-${{ matrix.runtime }}").Path
+          $dst = Join-Path (Get-Location).Path "FootballEngine-${{ needs.verify.outputs.tag }}-${{ matrix.runtime }}.zip"
+          if (Test-Path $dst) { Remove-Item $dst -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($src, $dst, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
-      - name: Archive (tar.gz)
+      - name: Archive (tar.gz, maximum compression)
         if: matrix.archive == 'tar.gz'
         working-directory: ./artifacts/package
-        run: tar czf ${{ matrix.artifact }}.tar.gz ${{ matrix.artifact }}/
+        run: |
+          GZIP=-9 tar czf "FootballEngine-${{ needs.verify.outputs.tag }}-${{ matrix.runtime }}.tar.gz" "FootballEngine-${{ matrix.runtime }}/"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ./artifacts/package/${{ matrix.artifact }}.*
+          name: FootballEngine-${{ matrix.runtime }}
+          path: ./artifacts/package/FootballEngine-${{ needs.verify.outputs.tag }}-${{ matrix.runtime }}.*
 
   create-release:
     name: Create GitHub Release
-    needs: publish
+    needs: [verify, publish]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          path: ./artifacts
+          path: ./release-assets
           merge-multiple: true
 
-      - name: Create release
+      - name: Build friendly release notes with inline SHA-256 checksums
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+          WIN_FILE="FootballEngine-${TAG}-win-x64.zip"
+          LINUX_FILE="FootballEngine-${TAG}-linux-x64.tar.gz"
+          WIN_SIZE="$(du -h "release-assets/${WIN_FILE}" | cut -f1)"
+          LINUX_SIZE="$(du -h "release-assets/${LINUX_FILE}" | cut -f1)"
+          SUMS="$(cd release-assets && sha256sum "${WIN_FILE}" "${LINUX_FILE}")"
+
+          {
+            echo "## Download and play"
+            echo ""
+            echo "Self-contained builds (no .NET installation required). Extract and run \`FootballEngine.Client\`."
+            echo "Future releases can be downloaded and installed from inside the game under **Settings -> Updates**."
+            echo ""
+            echo "| Platform | Package | Size |"
+            echo "|---|---|---|"
+            echo "| Windows (64-bit) | \`${WIN_FILE}\` | ${WIN_SIZE} |"
+            echo "| Linux (64-bit) | \`${LINUX_FILE}\` | ${LINUX_SIZE} |"
+            echo ""
+            echo "## What's in ${TAG}"
+            echo ""
+          } > release-notes.md
+
+          awk -v ver="${VER}" '
+            $0 ~ "^## \\[" ver "\\]" { in_section=1; next }
+            /^## \[/ && in_section { exit }
+            /^\[.*\]: / && in_section { exit }
+            in_section { print }
+          ' CHANGELOG.md >> release-notes.md
+
+          {
+            echo ""
+            echo "<details>"
+            echo "<summary>SHA-256 checksums (used automatically by the in-game updater)</summary>"
+            echo ""
+            echo '```text'
+            echo "${SUMS}"
+            echo '```'
+            echo "</details>"
+          } >> release-notes.md
+
+          cat release-notes.md
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "FootballEngine ${{ github.ref_name }}"
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: "FootballEngine ${{ needs.verify.outputs.tag }}"
+          body_path: release-notes.md
           draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
+          prerelease: ${{ contains(needs.verify.outputs.tag, '-') }}
           files: |
-            ./artifacts/FootballEngine-win-x64.zip
-            ./artifacts/FootballEngine-linux-x64.tar.gz
+            ./release-assets/FootballEngine-${{ needs.verify.outputs.tag }}-win-x64.zip
+            ./release-assets/FootballEngine-${{ needs.verify.outputs.tag }}-linux-x64.tar.gz

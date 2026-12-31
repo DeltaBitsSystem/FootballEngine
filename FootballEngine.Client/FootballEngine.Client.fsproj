@@ -6,6 +6,7 @@
         <OtherFlags>--warnon:1182</OtherFlags>
         <UseFenixPackages Condition="'$(UseFenixPackages)' == ''">false</UseFenixPackages>
         <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+        <SatelliteResourceLanguages>en;es</SatelliteResourceLanguages>
     </PropertyGroup>
 
     <ItemGroup>
