@@ -141,21 +141,36 @@ module Stepper =
                     let struct (x, y) = OfficialStand.drop ctx.Ctx world restart
                     struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
                 // The award already fixes kind, side and spot, so the referee points before any plan exists.
+                // Standard FIFA diagonal positioning keeps the referee clear of run-ups and the 6-yard box.
                 | MatchFlow.Restart restart ->
-                    let side = float referee.RefereeRestartSide
-
-                    let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
-
-                    // He stands off the spot toward the middle of the pitch: a fixed direction put him beyond the goal
-                    // line at a corner or goal kick by that goal, clamped back onto the ball.
-                    let inward =
-                        if restart.Spot.X >= 0.0<meter> then
-                            -float referee.RefereeRestartBehind
-                        else
-                            float referee.RefereeRestartBehind
+                    let d = MatchMath.goalDirection restart.Side
 
                     let x, y =
-                        MatchMath.pitchClamp (float restart.Spot.X + inward) (float restart.Spot.Y + lateral)
+                        match restart.Kind with
+                        | SetPieceKind.Corner ->
+                            let gx = float (MatchMath.goalX restart.Side)
+                            let oppY = if restart.Spot.Y >= 0.0<meter> then -14.0 else 14.0
+                            MatchMath.pitchClamp (gx - 19.0 * d) oppY
+                        | SetPieceKind.GoalKick ->
+                            let ox = float (MatchMath.ownGoalX restart.Side)
+                            MatchMath.pitchClamp (ox + 26.0 * d) -11.0
+                        | SetPieceKind.ThrowIn ->
+                            let infield = if restart.Spot.Y >= 0.0<meter> then -11.5 else 11.5
+                            MatchMath.pitchClamp (float restart.Spot.X - 4.0 * d) (float restart.Spot.Y + infield)
+                        | SetPieceKind.Penalty ->
+                            let gx = float (MatchMath.goalX restart.Side)
+                            MatchMath.pitchClamp (gx - 14.5 * d) 11.5
+                        | _ ->
+                            let side = float referee.RefereeRestartSide
+                            let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
+
+                            let inward =
+                                if restart.Spot.X >= 0.0<meter> then
+                                    -float referee.RefereeRestartBehind
+                                else
+                                    float referee.RefereeRestartBehind
+
+                            MatchMath.pitchClamp (float restart.Spot.X + inward) (float restart.Spot.Y + lateral)
 
                     struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
                 | _ ->

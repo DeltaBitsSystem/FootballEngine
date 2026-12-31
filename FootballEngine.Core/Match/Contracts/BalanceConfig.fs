@@ -2790,7 +2790,7 @@ module BalanceConfig =
         { // Medians measured against broadcast footage: the restart is authorized once this much has passed and the
           // players are set, so a kick-off or throw-in is never taken on an empty pitch.
           // Natural pre-kickoff beat so players stretch, bounce and settle before the whistle instead of an instant snap.
-          KickOffPrep = 3.2<second>
+          KickOffPrep = 4.6<second>
           ThrowInPrep = 7.0<second>
           CornerPrep = 15.5<second>
           GoalKickPrep = 10.5<second>
@@ -3143,8 +3143,8 @@ module BalanceConfig =
               CrossNearPostRunDepth = 8.0<meter>
               CrossNearPostRunWidth = 4.0<meter>
               CrossCentreRunDepth = 6.0<meter>
-              // Shoulder to shoulder is about 0.55 m, so a wall leaves no gap for a shot to pass through.
-              WallSpacing = 0.55<meter>
+              // Shoulder to shoulder (~0.68 m) keeps a tight wall without triggering body-separation sideways squeezing.
+              WallSpacing = 0.68<meter>
               // Within 10 m of the centre line the shot is central and the wall covers the middle of the goal.
               WallCentralWidth = 10.0<meter>
               // Beyond 18 m the shot is at a wide angle, so the keeper covers most of it and the wall shrinks.

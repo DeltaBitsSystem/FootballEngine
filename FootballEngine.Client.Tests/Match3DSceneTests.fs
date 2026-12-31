@@ -28,7 +28,8 @@ let private player (id: int) (x: float) (y: float) (slot: int) (isHome: bool) (h
       Condition = 90
       IsHome = isHome
       HasBall = hasBall
-      IsSidelined = false }
+      IsSidelined = false
+      RestartRole = RestartRoleVisual.NoRestartRole }
 
 let private ballAt (x: float) (y: float) : RenderBall =
     { Position = { X = x; Y = y }
@@ -51,6 +52,7 @@ let private renderFrame (players: RenderPlayer array) (ball: RenderBall) : Rende
       Momentum = 0.0
       Situation = MatchSituation.Live
       Goal = ValueNone
+      Restart = ValueNone
       HomeName = "Home FC"
       AwayName = "Away FC"
       CompetitionName = None }
@@ -560,4 +562,55 @@ let tests =
                       message
                       "procedural palette cardinality does not match the canonical rig"
                       "message is stable"
-              | other -> failtestf "expected a palette rejection, got %A" other) ]
+              | other -> failtestf "expected a palette rejection, got %A" other)
+
+          testCase "broadcast camera focus glides smoothly across event jumps and snaps cleanly on seeks" (fun _ ->
+              let scratch = SceneBuilder.SceneScratch()
+
+              let goalFrame =
+                  { renderFrame looseBallPlayers (ballAt 51.0 0.0) with
+                      TimeSeconds = 100.0 }
+
+              let kickOffFrame =
+                  { renderFrame looseBallPlayers (ballAt 0.0 0.0) with
+                      TimeSeconds = 100.05
+                      Restart =
+                          ValueSome
+                              { Id = 1UL
+                                Kind = RestartVisual.KickOff
+                                Phase = RestartPhaseVisual.Positioning
+                                Home = true
+                                Executor = ValueNone
+                                SinceSeconds = 100.0
+                                Spot = Vector2.zero } }
+
+              let buildAt wallTime frame =
+                  match
+                      SceneBuilder.buildInto
+                          scratch
+                          { sceneInput ViewerCamera.Broadcast frame with
+                              TimeSeconds = wallTime }
+                  with
+                  | Ok scene -> scene
+                  | Error err -> failtestf "unexpected error: %A" err
+
+              let s0 = buildAt 10.0 goalFrame
+              let s1 = buildAt 10.05 kickOffFrame
+              // Smooth glide: camera moves toward centre without snapping 51 m in one 50 ms frame.
+              let stepX = abs (s1.Camera.Position.X - s0.Camera.Position.X)
+              Expect.isGreaterThan stepX 0.2f "camera begins gliding toward the new kickoff focus"
+              Expect.isLessThan stepX 12.0f "camera does not teleport 51 m in a single frame"
+
+              // Seek jump (> 1 s frame delta): snaps immediately to the seek target.
+              let seekFrame =
+                  { kickOffFrame with
+                      TimeSeconds = 140.0 }
+
+              let sSeek = buildAt 10.10 seekFrame
+              let pureKickOff = expectBuilt (sceneInput ViewerCamera.Broadcast seekFrame)
+
+              Expect.floatClose
+                  Accuracy.medium
+                  (float sSeek.Camera.Position.X)
+                  (float pureKickOff.Camera.Position.X)
+                  "a replay seek snaps directly without lagging behind") ]

@@ -232,6 +232,16 @@ let matchNavigationTests =
                           { Since = 41<subtick>
                             Home = false
                             Scorer = 7 }
+                    Restart =
+                      ValueSome
+                          { Id = 42UL
+                            Kind = 2uy
+                            Phase = 1uy
+                            Home = true
+                            Executor = 10
+                            Since = 30<subtick>
+                            SpotX = 52.5f
+                            SpotY = 34.0f }
                     HomeX = [| -10.0f; 0.0f; 0.0f |]
                     HomeY = [| 0.0f; 5.0f; 0.0f |]
                     HomeZ = [| 0.35f; 0.0f; 0.0f |]
@@ -244,6 +254,7 @@ let matchNavigationTests =
                     HomeTravelDistance = [| 3.5f; 1.25f; 0.0f |]
                     HomeCondition = [| 0.9f; 0.7f; 0.5f |]
                     HomeIntent = [| 1uy; 2uy; 0uy |]
+                    HomeRestartRole = [| 1uy; 5uy; 0uy |]
                     HomeActive = [| true; true; false |]
                     AwayX = [| 10.0f; 0.0f; 0.0f |]
                     AwayY = [| 0.0f; -5.0f; 0.0f |]
@@ -257,12 +268,16 @@ let matchNavigationTests =
                     AwayTravelDistance = [| 0.5f; 2.0f; 0.0f |]
                     AwayCondition = [| 0.8f; 0.6f; 0.5f |]
                     AwayIntent = [| 1uy; 2uy; 0uy |]
+                    AwayRestartRole = [| 4uy; 6uy; 0uy |]
                     AwayActive = [| true; true; false |] }
 
               let replay = Replay.write [ snapshot ]
               let restored = Replay.read replay |> Seq.exactlyOne
               Expect.equal restored.HomePlayerIds snapshot.HomePlayerIds "home roster identity survives serialization"
               Expect.equal restored.AwayPlayerIds snapshot.AwayPlayerIds "away roster identity survives serialization"
+              Expect.equal restored.Restart snapshot.Restart "restart context survives serialization"
+              Expect.equal restored.HomeRestartRole snapshot.HomeRestartRole "home restart roles survive serialization"
+              Expect.equal restored.AwayRestartRole snapshot.AwayRestartRole "away restart roles survive serialization"
               Expect.equal restored.HomeFacing snapshot.HomeFacing "home body facing survives serialization"
               Expect.equal restored.HomeZ snapshot.HomeZ "home body elevation survives serialization"
               Expect.equal restored.HomeVz snapshot.HomeVz "home vertical velocity survives serialization"
@@ -290,7 +305,7 @@ let matchNavigationTests =
                       restored
                       0.0
 
-              Expect.equal replay.Meta.Version 18 "visual replay schema v18 is explicit"
+              Expect.equal replay.Meta.Version 19 "visual replay schema v19 is explicit"
               Expect.equal restored.HomeTravelDistance snapshot.HomeTravelDistance "travel distance survives replay"
               Expect.equal frame.Players.Length 4 "only active players are rendered"
               Expect.equal frame.Officials.Length 3 "the referee team is projected"

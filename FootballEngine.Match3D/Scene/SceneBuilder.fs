@@ -57,6 +57,65 @@ module SceneBuilder =
         member val Contacts: Vector4[] = Array.create GroundContact.count (Vector4(0.0f, -100000.0f, 0.0f, 0.0f))
 
         member val ShadowCorners: Vector3[] = DirectionalShadow.movingScratch ()
+        member val HasFocus: bool = false with get, set
+        member val LastWallSeconds: float = 0.0 with get, set
+        member val LastFrameSeconds: float = 0.0 with get, set
+        member val SmoothedFocus: Vector3 = Vector3.Zero with get, set
+        member val FocusVelocity: Vector3 = Vector3.Zero with get, set
+
+    let private dampFocus (current: Vector3) (velocity: Vector3) (target: Vector3) (omega: float32) (dt: float32) =
+        let delta = current - target
+        let temp = (velocity + delta * omega) * dt
+        let decay = MathF.Exp(-omega * dt)
+        let nextPos = target + (delta + temp) * decay
+        let nextVel = (velocity - temp * omega) * decay
+        struct (nextPos, nextVel)
+
+    let private findPlayer (players: RenderPlayer[]) (id: PlayerId) =
+        let mutable found = ValueNone
+        let mutable i = 0
+
+        while i < players.Length && found.IsNone do
+            if players[i].Id = id then
+                found <- ValueSome players[i]
+
+            i <- i + 1
+
+        found
+
+    let private setPieceFocus (ballPos: Vector3) (restart: RenderRestart) =
+        let spotX = float32 restart.Spot.X
+        let spotZ = -float32 restart.Spot.Y
+        let goalX = if restart.Home then 52.5f else -52.5f
+
+        match restart.Kind with
+        | KickOff when
+            restart.Phase = RestartPhaseVisual.Awarded
+            || restart.Phase = RestartPhaseVisual.Positioning
+            ->
+            // Keep both sides and the centre circle framed symmetrically during kickoff warm-up.
+            Vector3(0.0f, 1.0f, 0.0f)
+        | Corner ->
+            // Frame both the corner taker signaling/running up and the penalty-box runners & markers.
+            let boxX = (if spotX >= 0.0f then 1.0f else -1.0f) * 41.5f
+            let fx = spotX + (boxX - spotX) * 0.35f
+            let fz = spotZ * 0.65f
+            Vector3(fx, 1.0f, fz)
+        | Penalty ->
+            // Frame taker, penalty arc, and goalkeeper together.
+            let fx = spotX + (goalX - spotX) * 0.30f
+            Vector3(fx, 1.0f, 0.0f)
+        | FreeKick
+        | IndirectFreeKick ->
+            let distToGoal = MathF.Abs(goalX - spotX)
+
+            if distToGoal <= 38.0f then
+                let fx = spotX + (goalX - spotX) * 0.26f
+                let fz = spotZ * 0.74f
+                Vector3(fx, 1.0f, fz)
+            else
+                Vector3(ballPos.X, 1.0f, ballPos.Z)
+        | _ -> Vector3(ballPos.X, 1.0f, ballPos.Z)
 
     let private seatPlayersInto
         (seats: RenderPlayer voption[])
@@ -161,22 +220,17 @@ module SceneBuilder =
         // During an injury stoppage the story is the player on the ground, not the ball someone is holding.
         let down =
             match input.Frame.Situation with
-            | MatchSituation.Injury(Some id) ->
-                let players = input.Frame.Players
-                let mutable found = ValueNone
-                let mutable i = 0
-
-                while i < players.Length && found.IsNone do
-                    if players[i].Id = id then
-                        found <- ValueSome players[i]
-
-                    i <- i + 1
-
-                found
+            | MatchSituation.Injury(Some id) -> findPlayer input.Frame.Players id
             | _ -> ValueNone
 
-        match down, carrier with
-        | ValueSome player, carrierOption ->
+        // During a goal celebration the camera follows the celebrating scorer instead of the dead ball in the net.
+        let scorer =
+            match input.Frame.Goal with
+            | ValueSome { Scorer = ValueSome id } -> findPlayer input.Frame.Players id
+            | _ -> ValueNone
+
+        match down, scorer, input.Frame.Restart, carrier with
+        | ValueSome player, _, _, carrierOption ->
             match carrierOption with
             | ValueSome holder ->
                 let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
@@ -184,11 +238,22 @@ module SceneBuilder =
             | ValueNone -> transforms[SceneRoot.carrierMarker] <- hidden
 
             Vector3(float32 player.Position.X, 1.0f, -float32 player.Position.Y)
-        | ValueNone, ValueSome player ->
+        | ValueNone, ValueSome player, _, _ ->
+            transforms[SceneRoot.carrierMarker] <- hidden
+            Vector3(float32 player.Position.X, 1.0f, -float32 player.Position.Y)
+        | ValueNone, ValueNone, ValueSome restart, carrierOption ->
+            match carrierOption with
+            | ValueSome holder ->
+                let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
+                transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
+            | ValueNone -> transforms[SceneRoot.carrierMarker] <- hidden
+
+            setPieceFocus ballPosition restart
+        | ValueNone, ValueNone, ValueNone, ValueSome player ->
             let position = Vector3(float32 player.Position.X, 0.0f, -float32 player.Position.Y)
             transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
             Vector3(position.X, 1.0f, position.Z)
-        | ValueNone, ValueNone ->
+        | ValueNone, ValueNone, ValueNone, ValueNone ->
             transforms[SceneRoot.carrierMarker] <- hidden
             Vector3(ballPosition.X, 1.0f, ballPosition.Z)
 
@@ -279,7 +344,46 @@ module SceneBuilder =
             match seatPlayersInto scratch.Seats input.Frame.Players with
             | Error err -> Error err
             | Ok carrier ->
-                let focus = placeActorsInto scratch.Transforms input scratch.Seats carrier
+                let rawFocus = placeActorsInto scratch.Transforms input scratch.Seats carrier
+
+                // Smooth broadcast camera transitions across continuous frames so event shifts (goal -> kickoff,
+                // ball out -> corner/free kick) glide organically instead of snapping in a single frame.
+                let focus =
+                    let wallDt = input.TimeSeconds - scratch.LastWallSeconds
+                    let frameDt = input.Frame.TimeSeconds - scratch.LastFrameSeconds
+
+                    if
+                        input.Inspection.IsNone
+                        && scratch.HasFocus
+                        && wallDt > 0.0
+                        && wallDt <= 0.35
+                        && abs frameDt <= 1.0
+                    then
+                        let omega =
+                            match input.Frame.Goal, input.Frame.Restart with
+                            | ValueSome _, _
+                            | _, ValueSome _ -> 4.6f
+                            | ValueNone, ValueNone -> 8.0f
+
+                        let struct (nextPos, nextVel) =
+                            dampFocus
+                                scratch.SmoothedFocus
+                                scratch.FocusVelocity
+                                rawFocus
+                                omega
+                                (float32 (Math.Clamp(wallDt, 0.001, 0.1)))
+
+                        scratch.SmoothedFocus <- nextPos
+                        scratch.FocusVelocity <- nextVel
+                        nextPos
+                    else
+                        scratch.HasFocus <- true
+                        scratch.SmoothedFocus <- rawFocus
+                        scratch.FocusVelocity <- Vector3.Zero
+                        rawFocus
+
+                scratch.LastWallSeconds <- input.TimeSeconds
+                scratch.LastFrameSeconds <- input.Frame.TimeSeconds
 
                 // The ring and arrow help whoever follows the game; a photographed or filmed pitch is only the pitch.
                 if input.Inspection.IsSome then

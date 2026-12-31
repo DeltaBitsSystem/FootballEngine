@@ -34,6 +34,39 @@ type RestartVisual =
     | IndirectFreeKick
     | DroppedBall
 
+[<Struct>]
+type RestartPhaseVisual =
+    | Awarded
+    | Positioning
+    | Authorized
+    | AwaitingContact
+
+[<Struct>]
+type RestartRoleVisual =
+    | NoRestartRole
+    | Executor
+    | Receiver
+    | ShortOption
+    | Wall
+    | Runner
+    | Marker
+    | Zonal
+    | SecondBall
+    | Support
+    | Goalkeeper
+    | RestDefence
+
+/// The active set-piece restart the match is preparing or executing.
+[<Struct>]
+type RenderRestart =
+    { Id: uint64
+      Kind: RestartVisual
+      Phase: RestartPhaseVisual
+      Home: bool
+      Executor: PlayerId voption
+      SinceSeconds: float
+      Spot: Vector2 }
+
 type MatchSituation =
     | Live
     | Goal
@@ -68,7 +101,8 @@ type RenderPlayer =
       Condition: int
       IsHome: bool
       HasBall: bool
-      IsSidelined: bool }
+      IsSidelined: bool
+      RestartRole: RestartRoleVisual }
 
 type RenderBall =
     { Position: Vector2
@@ -124,6 +158,7 @@ type RenderFrame =
       Momentum: float
       Situation: MatchSituation
       Goal: RenderGoal voption
+      Restart: RenderRestart voption
       HomeName: string
       AwayName: string
       CompetitionName: string option }

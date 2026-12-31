@@ -151,7 +151,8 @@ module BiomechanicsQaTests =
                                    Condition = 90
                                    IsHome = i < 11
                                    HasBall = false
-                                   IsSidelined = false } |]
+                                   IsSidelined = false
+                                   RestartRole = RestartRoleVisual.NoRestartRole } |]
 
                       let officials: RenderOfficial[] =
                           [| for i = 0 to 2 do
@@ -181,6 +182,7 @@ module BiomechanicsQaTests =
                             Momentum = 0.0
                             Situation = MatchSituation.Live
                             Goal = ValueNone
+                            Restart = ValueNone
                             HomeName = "Home"
                             AwayName = "Away"
                             CompetitionName = None }

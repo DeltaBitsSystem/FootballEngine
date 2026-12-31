@@ -53,6 +53,7 @@ let main argv =
               Animation.ThrowInArmTests.tests
               Animation.FallPoseTests.tests
               Animation.CelebrationTests.tests
+              Animation.SetPiecePostureTests.tests
               Animation.FootGroundingTests.tests
               Animation.BiomechanicsQaTests.tests
               HdrLightingTests.tests

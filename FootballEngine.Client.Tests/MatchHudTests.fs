@@ -26,7 +26,8 @@ let private player: RenderPlayer =
       Condition = 90
       IsHome = true
       HasBall = true
-      IsSidelined = false }
+      IsSidelined = false
+      RestartRole = RestartRoleVisual.NoRestartRole }
 
 let private frame: RenderFrame =
     { Players = [| player |]
@@ -47,6 +48,7 @@ let private frame: RenderFrame =
       Momentum = 0.0
       Situation = MatchSituation.Live
       Goal = ValueNone
+      Restart = ValueNone
       HomeName = "Home FC"
       AwayName = "Away FC"
       CompetitionName = Some "LEAGUE" }

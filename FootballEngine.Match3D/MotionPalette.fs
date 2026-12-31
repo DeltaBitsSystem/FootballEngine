@@ -57,10 +57,9 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
             BodyGesture.PointArm(direction (Vector3(float32 referee.Points, 0.3f, 0.0f)))
         | _ -> BodyGesture.NoGesture
 
-    /// How a player takes the goal play is stopped for: the scorer, his side and the other one each in their own way.
+    /// How a player carries himself during a goal celebration or set-piece stoppage.
     let playerGesture (frame: RenderFrame) (player: RenderPlayer) =
         match frame.Goal with
-        | ValueNone -> BodyGesture.NoGesture
         | ValueSome goal ->
             let share =
                 if player.IsHome <> goal.Home then Conceded
@@ -94,6 +93,30 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                     (float32 nearest)
             with
             | ValueSome mood -> BodyGesture.Feel mood
+            | ValueNone -> BodyGesture.NoGesture
+        | ValueNone ->
+            match frame.Restart with
+            | ValueSome restart ->
+                let speed =
+                    float32 (Math.Sqrt(player.Velocity.X * player.Velocity.X + player.Velocity.Y * player.Velocity.Y))
+
+                let dx = player.Position.X - restart.Spot.X
+                let dy = player.Position.Y - restart.Spot.Y
+                let distToSpot = float32 (Math.Sqrt(dx * dx + dy * dy))
+                let sinceSeconds = max 0.0f (float32 (frame.TimeSeconds - restart.SinceSeconds))
+
+                match
+                    SetPiecePosture.select
+                        SetPiecePostureConfig.defaultConfig
+                        restart
+                        player
+                        sinceSeconds
+                        speed
+                        distToSpot
+                        (float32 frame.Ball.Height)
+                with
+                | ValueSome pose -> BodyGesture.SetPiece pose
+                | ValueNone -> BodyGesture.NoGesture
             | ValueNone -> BodyGesture.NoGesture
 
     // In SceneRoot order: referee, near assistant, far assistant, the order the projection lists them.

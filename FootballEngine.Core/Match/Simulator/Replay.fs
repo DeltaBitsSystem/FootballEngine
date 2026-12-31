@@ -13,7 +13,7 @@ module Replay =
     let private magic = 0x33525046
 
     [<Literal>]
-    let formatVersion = 18
+    let formatVersion = 19
 
     [<Literal>]
     let blockSize = 32
@@ -29,6 +29,18 @@ module Replay =
             /// -1 for an own goal, which nobody on the side that benefits scored.
             Scorer: int
         }
+
+    /// The active set-piece restart, carried so the viewer can choreograph natural player routines and camera framing.
+    [<Struct>]
+    type ReplayRestart =
+        { Id: uint64
+          Kind: byte
+          Phase: byte
+          Home: bool
+          Executor: int
+          Since: int<subtick>
+          SpotX: float32
+          SpotY: float32 }
 
     type ReplaySnapshot =
         {
@@ -68,6 +80,7 @@ module Replay =
             /// The player lying injured while play is stopped for him, or -1; the viewer frames him, not the ball.
             Down: int
             Goal: ReplayGoal voption
+            Restart: ReplayRestart voption
             HomeX: float32[]
             HomeY: float32[]
             HomeZ: float32[]
@@ -80,6 +93,7 @@ module Replay =
             HomeTravelDistance: float32[]
             HomeCondition: float32[]
             HomeIntent: byte[]
+            HomeRestartRole: byte[]
             HomeActive: bool[]
             AwayX: float32[]
             AwayY: float32[]
@@ -93,6 +107,7 @@ module Replay =
             AwayTravelDistance: float32[]
             AwayCondition: float32[]
             AwayIntent: byte[]
+            AwayRestartRole: byte[]
             AwayActive: bool[]
         }
 
@@ -146,6 +161,77 @@ module Replay =
             | SetPieceKind.IndirectFreeKick -> 16uy
             | SetPieceKind.DroppedBall -> 17uy
 
+    module RestartRoleCode =
+        [<Literal>]
+        let None = 0uy
+
+        [<Literal>]
+        let Executor = 1uy
+
+        [<Literal>]
+        let Receiver = 2uy
+
+        [<Literal>]
+        let ShortOption = 3uy
+
+        [<Literal>]
+        let Wall = 4uy
+
+        [<Literal>]
+        let Runner = 5uy
+
+        [<Literal>]
+        let Marker = 6uy
+
+        [<Literal>]
+        let Zonal = 7uy
+
+        [<Literal>]
+        let SecondBall = 8uy
+
+        [<Literal>]
+        let Support = 9uy
+
+        [<Literal>]
+        let Goalkeeper = 10uy
+
+        [<Literal>]
+        let RestDefence = 11uy
+
+        let ofRole (role: RestartRole) : byte =
+            match role with
+            | RestartRole.Executor -> Executor
+            | RestartRole.Receiver -> Receiver
+            | RestartRole.ShortOption -> ShortOption
+            | RestartRole.Wall -> Wall
+            | RestartRole.Runner -> Runner
+            | RestartRole.Decoy -> Runner
+            | RestartRole.Marker _ -> Marker
+            | RestartRole.ZonalDefender -> Zonal
+            | RestartRole.PostGuard -> Zonal
+            | RestartRole.Support -> Support
+            | RestartRole.Goalkeeper -> Goalkeeper
+            | RestartRole.RestDefence -> RestDefence
+
+    let private restartKindByte (kind: SetPieceKind) : byte =
+        match kind with
+        | SetPieceKind.KickOff -> 0uy
+        | SetPieceKind.ThrowIn -> 1uy
+        | SetPieceKind.Corner -> 2uy
+        | SetPieceKind.GoalKick -> 3uy
+        | SetPieceKind.FreeKick -> 4uy
+        | SetPieceKind.Penalty -> 5uy
+        | SetPieceKind.IndirectFreeKick -> 6uy
+        | SetPieceKind.DroppedBall -> 7uy
+
+    let private restartPhaseByte (phase: RestartPhase) : byte =
+        match phase with
+        | RestartPhase.Awarded -> 0uy
+        | RestartPhase.Positioning -> 1uy
+        | RestartPhase.Authorized -> 2uy
+        | RestartPhase.AwaitingContact
+        | RestartPhase.Completed -> 3uy
+
     let private flowByte (flow: MatchFlow) : byte =
         match flow with
         | MatchFlow.PreMatch -> 0uy
@@ -189,7 +275,6 @@ module Replay =
 
         let struct (position, spin, orientation) =
             match returning with
-            | ValueNone -> struct (ball.Position, ball.Spin, ball.Orientation)
             | ValueSome at ->
                 let radius = float ball.Radius
 
@@ -207,6 +292,96 @@ module Replay =
                             float32 (at.Rolled / radius)
                         )
                         * ball.Orientation)
+            | ValueNone ->
+                // Presentation-only adjustments for stationary dead balls (world.State.Ball is untouched):
+                // 1) Throw-in: once taker is settled on the touchline, hold the ball at mid-chest in his hands.
+                // 2) Corner: offset the stationary ball 0.48 m inside the 1-yard corner arc so the flagpole never impales it.
+                match world.State.Flow with
+                | MatchFlow.Restart({ Kind = SetPieceKind.ThrowIn
+                                      Phase = RestartPhase.Positioning | RestartPhase.Authorized
+                                      Plan = Some plan } as r) when ball.FootMotion.IsNone ->
+                    let team = MatchWorld.team world r.Side
+                    let slot = Array.IndexOf(team.RosterIds, plan.Executor)
+
+                    if slot >= 0 && slot < team.Frame.PosX.Length then
+                        let ex = float team.Frame.PosX[slot]
+                        let ey = float team.Frame.PosY[slot]
+                        let dx = ex - float r.Spot.X
+                        let dy = ey - float r.Spot.Y
+
+                        if dx * dx + dy * dy < 1.8 then
+                            let facing = float team.Frame.BodyFacing[slot]
+                            let hx = ex + cos facing * 0.30
+                            let hy = ey + sin facing * 0.30
+
+                            struct ({ ball.Position with
+                                        X = hx * 1.0<meter>
+                                        Y = hy * 1.0<meter>
+                                        Z = 1.15<meter> },
+                                    ball.Spin,
+                                    ball.Orientation)
+                        else
+                            struct (ball.Position, ball.Spin, ball.Orientation)
+                    else
+                        struct (ball.Position, ball.Spin, ball.Orientation)
+                | MatchFlow.Restart({ Kind = SetPieceKind.Corner
+                                      Phase = RestartPhase.Awarded | RestartPhase.Positioning | RestartPhase.Authorized } as r) when
+                    ball.FootMotion.IsNone
+                    && abs (float ball.Position.Vx) < 0.05
+                    && abs (float ball.Position.Vy) < 0.05
+                    ->
+                    let sx = if float r.Spot.X >= 0.0 then 1.0 else -1.0
+                    let sy = if float r.Spot.Y >= 0.0 then 1.0 else -1.0
+                    // Place cleanly inside the 0.915 m quarter-circle arc and off the 45-degree flagpole sightline.
+                    let cx = float r.Spot.X - sx * 0.60
+                    let cy = float r.Spot.Y - sy * 0.36
+
+                    struct ({ ball.Position with
+                                X = cx * 1.0<meter>
+                                Y = cy * 1.0<meter> },
+                            ball.Spin,
+                            ball.Orientation)
+                | _ -> struct (ball.Position, ball.Spin, ball.Orientation)
+
+        let homeRestartRole = Array.zeroCreate<byte> world.Home.RosterIds.Length
+        let awayRestartRole = Array.zeroCreate<byte> world.Away.RosterIds.Length
+
+        let restart =
+            match world.State.Flow with
+            | MatchFlow.Restart r ->
+                let executor =
+                    match r.Plan with
+                    | Some plan ->
+                        for target in plan.Targets do
+                            let roster = (MatchWorld.team world target.Side).RosterIds
+
+                            let roles =
+                                if target.Side = ClubSide.Home then
+                                    homeRestartRole
+                                else
+                                    awayRestartRole
+
+                            let slot = Array.IndexOf(roster, target.Player)
+
+                            if slot >= 0 && slot < roles.Length then
+                                roles[slot] <- RestartRoleCode.ofRole target.Role
+
+                        let (PlayerId value) = plan.Executor
+                        value
+                    | None -> -1
+
+                let (RestartId rid) = r.Id
+
+                ValueSome
+                    { Id = rid
+                      Kind = restartKindByte r.Kind
+                      Phase = restartPhaseByte r.Phase
+                      Home = (r.Side = ClubSide.Home)
+                      Executor = executor
+                      Since = r.AwardTick
+                      SpotX = float32 r.Spot.X
+                      SpotY = float32 r.Spot.Y }
+            | _ -> ValueNone
 
         { Tick = world.State.Tick
           HomePlayerIds = Array.copy world.Home.RosterIds
@@ -261,6 +436,7 @@ module Replay =
                       Home = (side = ClubSide.Home)
                       Scorer = scorer }
             | _ -> ValueNone
+          Restart = restart
           HomeX = Array.copy world.Home.Frame.PosX
           HomeY = Array.copy world.Home.Frame.PosY
           HomeZ = Array.copy world.Home.Frame.PosZ
@@ -273,6 +449,7 @@ module Replay =
           HomeTravelDistance = Array.copy world.Home.Frame.BodyTravelDistance
           HomeCondition = Array.copy world.Home.Frame.Condition
           HomeIntent = world.Home.Frame.Intent.Kind |> Array.map byte
+          HomeRestartRole = homeRestartRole
           HomeActive = world.Home.Frame.Occupancy |> Array.map MatchWorld.isActiveSlot
           AwayX = Array.copy world.Away.Frame.PosX
           AwayY = Array.copy world.Away.Frame.PosY
@@ -286,6 +463,7 @@ module Replay =
           AwayTravelDistance = Array.copy world.Away.Frame.BodyTravelDistance
           AwayCondition = Array.copy world.Away.Frame.Condition
           AwayIntent = world.Away.Frame.Intent.Kind |> Array.map byte
+          AwayRestartRole = awayRestartRole
           AwayActive = world.Away.Frame.Occupancy |> Array.map MatchWorld.isActiveSlot }
 
     let private bitsetLength count = (count + 7) / 8
@@ -464,6 +642,7 @@ module Replay =
             || snapshot.HomeTravelDistance.Length <> homeSlotCount
             || snapshot.HomeCondition.Length <> homeSlotCount
             || snapshot.HomeIntent.Length <> homeSlotCount
+            || snapshot.HomeRestartRole.Length <> homeSlotCount
             || snapshot.HomeActive.Length <> homeSlotCount
             || snapshot.AwayX.Length <> awaySlotCount
             || snapshot.AwayPlayerIds.Length <> awaySlotCount
@@ -478,6 +657,7 @@ module Replay =
             || snapshot.AwayTravelDistance.Length <> awaySlotCount
             || snapshot.AwayCondition.Length <> awaySlotCount
             || snapshot.AwayIntent.Length <> awaySlotCount
+            || snapshot.AwayRestartRole.Length <> awaySlotCount
             || snapshot.AwayActive.Length <> awaySlotCount
         then
             invalidArg "snapshot" "replay snapshot cardinality differs from its header"
@@ -521,6 +701,19 @@ module Replay =
             writer.Write goal.Scorer
         | ValueNone -> ()
 
+        writer.Write snapshot.Restart.IsSome
+
+        match snapshot.Restart with
+        | ValueSome restart ->
+            writer.Write restart.Id
+            writer.Write restart.Kind
+            writer.Write restart.Phase
+            writer.Write restart.Home
+            writer.Write restart.Executor
+            writer.Write(int restart.Since)
+            writePosition writer restart.SpotX restart.SpotY
+        | ValueNone -> ()
+
         for i in 0 .. homeSlotCount - 1 do
             writePosition writer snapshot.HomeX[i] snapshot.HomeY[i]
             writer.Write(Quantization.quantizeCentimeters snapshot.HomeZ[i])
@@ -549,6 +742,13 @@ module Replay =
 
         writeBitset writer snapshot.HomeActive homeSlotCount
         writeBitset writer snapshot.AwayActive awaySlotCount
+
+        if snapshot.Restart.IsSome then
+            for i in 0 .. homeSlotCount - 1 do
+                writer.Write snapshot.HomeRestartRole[i]
+
+            for i in 0 .. awaySlotCount - 1 do
+                writer.Write snapshot.AwayRestartRole[i]
 
     type ReplayWriter(homeRoster: PlayerId array, awayRoster: PlayerId array) =
         let homePlayerIds = Array.copy homeRoster
@@ -787,6 +987,28 @@ module Replay =
             else
                 ValueNone
 
+        let restart =
+            if reader.ReadBoolean() then
+                let id = reader.ReadUInt64()
+                let kind = reader.ReadByte()
+                let phase = reader.ReadByte()
+                let home = reader.ReadBoolean()
+                let executor = reader.ReadInt32()
+                let since = reader.ReadInt32() * 1<subtick>
+                let spotX, spotY = readPosition reader
+
+                ValueSome
+                    { Id = id
+                      Kind = kind
+                      Phase = phase
+                      Home = home
+                      Executor = executor
+                      Since = since
+                      SpotX = spotX
+                      SpotY = spotY }
+            else
+                ValueNone
+
         let homeCount = homePlayerIds.Length
         let awayCount = awayPlayerIds.Length
         let homeX = Array.zeroCreate<float32> homeCount
@@ -846,6 +1068,15 @@ module Replay =
 
         let homeActive = readBitset reader homeCount
         let awayActive = readBitset reader awayCount
+        let homeRestartRole = Array.zeroCreate<byte> homeCount
+        let awayRestartRole = Array.zeroCreate<byte> awayCount
+
+        if restart.IsSome then
+            for i in 0 .. homeCount - 1 do
+                homeRestartRole[i] <- reader.ReadByte()
+
+            for i in 0 .. awayCount - 1 do
+                awayRestartRole[i] <- reader.ReadByte()
 
         { Tick = tick
           HomePlayerIds = Array.copy homePlayerIds
@@ -880,6 +1111,7 @@ module Replay =
           RefereePoints = refereePoints
           Down = down
           Goal = goal
+          Restart = restart
           HomeX = homeX
           HomeY = homeY
           HomeZ = homeZ
@@ -892,6 +1124,7 @@ module Replay =
           HomeTravelDistance = homeTravelDistance
           HomeCondition = homeCondition
           HomeIntent = homeIntent
+          HomeRestartRole = homeRestartRole
           HomeActive = homeActive
           AwayX = awayX
           AwayY = awayY
@@ -905,6 +1138,7 @@ module Replay =
           AwayTravelDistance = awayTravelDistance
           AwayCondition = awayCondition
           AwayIntent = awayIntent
+          AwayRestartRole = awayRestartRole
           AwayActive = awayActive }
 
     let readFrame (data: ReplayData) (index: int) : ReplaySnapshot =

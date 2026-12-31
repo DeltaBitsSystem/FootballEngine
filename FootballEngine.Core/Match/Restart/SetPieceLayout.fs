@@ -396,7 +396,9 @@ module SetPieceLayout =
         // An opponent counts as set a stride short of his mark, so the mark sits that far outside the circle.
         let circle = CentreCircleRadius + float cfg.SettleTolerance
 
-        put marks taker (target taker RestartRole.Executor spot ValueNone)
+        // Place the kickoff taker 0.75 m on his own side of the spot so he stands strictly in his own half facing play.
+        let takerSpot = clampPoint (-0.75 * d) 0.0
+        put marks taker (target taker RestartRole.Executor takerSpot ValueNone)
 
         let candidates =
             ofSide side seats
@@ -517,8 +519,6 @@ module SetPieceLayout =
         let ownGoal = clampPoint o 0.0
         let opponents = outfield (ofSide (MatchWorld.oppOf side) seats)
 
-        put marks taker (target taker RestartRole.Executor spot ValueNone)
-
         // Two centre backs, ordered by y so the one on the left of the field takes the negative mark.
         let centreBacks =
             ofSide side seats
@@ -571,6 +571,11 @@ module SetPieceLayout =
                     Some least
                 else
                     None
+
+        // Never straddle the ball: stand 0.62 m behind for a short pass (within FootReach) or 3.5 m back for a long kick.
+        let gkDepth = if shortIndex.IsSome then 0.62 else 3.5
+        let gkMark = clampPoint (float spot.X - gkDepth * d) (float spot.Y)
+        put marks taker (target taker RestartRole.Executor gkMark ValueNone)
 
         centreBacks
         |> Array.iteri (fun i cb ->
@@ -801,20 +806,38 @@ module SetPieceLayout =
 
         let line = interleave attackers defenders
         let n = line.Length
+        // Split the penalty-arc line cleanly across the left and right flanks outside the 9.15 m circle so no players
+        // pile up or clip into each other at +-minAbsY.
+        let leftCount = n / 2
+        let rightCount = n - leftCount
+        let edgeMin = minAbsY + 0.55
 
         line
         |> Array.iteri (fun i seat ->
             let baseY =
-                if n <= 1 then
-                    0.0
+                if i < leftCount then
+                    if leftCount <= 1 then
+                        -edgeMin - 1.5
+                    else
+                        -arcWidth + (arcWidth - edgeMin) * float i / float (leftCount - 1)
                 else
-                    -arcWidth + 2.0 * arcWidth * float i / float (n - 1)
+                    let ri = i - leftCount
 
-            // Organic lateral spacing right along the penalty box edge (keeping exact arcX and >= 9.15 m from spot).
+                    if rightCount <= 1 then
+                        edgeMin + 1.5
+                    else
+                        edgeMin + (arcWidth - edgeMin) * float ri / float (rightCount - 1)
+
+            // Subtle organic spacing along each flank while guaranteeing >= 1.1 m separation and exact arcX.
             let struct (_, jy) =
-                jitterOf id seat.SeatPlayer 31UL (float cfg.LayoutOrganicJitter * 0.85)
+                jitterOf id seat.SeatPlayer 31UL (min 0.25 (float cfg.LayoutOrganicJitter * 0.5))
 
-            let py = keepOff (MatchMath.clamp -arcWidth arcWidth (baseY + jy))
+            let py =
+                if i < leftCount then
+                    MatchMath.clamp -arcWidth -edgeMin (baseY + jy)
+                else
+                    MatchMath.clamp edgeMin arcWidth (baseY + jy)
+
             put marks seat (target seat RestartRole.Support (clampPoint arcX py) ValueNone))
 
         RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
@@ -1396,50 +1419,48 @@ module SetPieceLayout =
         let opp = ofSide oppSide seats
         let (ux, uy), (wx, wy) = wallFrame side spot
 
-        // Run-up on the line from the ball to goal, behind the ball, offset to the side he strikes from.
+        // Run-up cleanly aligned behind the ball along the ball-to-goal vector with a natural striking angle.
         let runUp =
             clampPoint
                 (float spot.X - ux * float l.DirectFreeKickRunUpDepth
-                 + wx * float l.DirectFreeKickRunUpWidth)
+                 + wx * float l.DirectFreeKickRunUpWidth * 0.45)
                 (float spot.Y - uy * float l.DirectFreeKickRunUpDepth
-                 + wy * float l.DirectFreeKickRunUpWidth)
+                 + wy * float l.DirectFreeKickRunUpWidth * 0.45)
 
         put marks taker (target taker RestartRole.Executor runUp ValueNone)
         ownKeeper seats side marks
 
+        // Place the decoy on the opposite lateral side of the ball so two takers never bunch together on one side.
         own
         |> free marks
         |> outfield
         |> rankedBy (fun s -> float s.SeatProfile.FreeKick)
         |> Array.tryHead
         |> Option.iter (fun s ->
-            let x = float spot.X - ux * float l.DecoyBehindBall + wx * float l.DecoyLateral
-            let y = float spot.Y - uy * float l.DecoyBehindBall + wy * float l.DecoyLateral
+            let x = float spot.X - ux * float l.DecoyBehindBall - wx * float l.DecoyLateral
+            let y = float spot.Y - uy * float l.DecoyBehindBall - wy * float l.DecoyLateral
             put marks s (target s RestartRole.Decoy (clampPoint x y) ValueNone))
 
         let defenders = opp |> free marks |> outfield
         let places = wallPlaces cfg side spot (wallSize l side spot defenders.Length)
         assignWall (reachLimit cfg) marks defenders places
 
-        // The attacker beside the wall's end is a second route past the wall for a short ball.
+        // FIFA Law 13.2: attacking players must remain at least 1 m clear of a wall of 3+ defenders.
         if places.Length > 0 then
             let last = places.[places.Length - 1]
-            let gx = g - float last.X
-            let gy = -(float last.Y)
-            let len = sqrt (gx * gx + gy * gy)
 
-            if len > 1e-6 then
-                let offset = float l.WallEndOffset
+            let clearance =
+                max (float l.WallEndOffset) (if places.Length >= 3 then 1.35 else 1.0)
 
-                let point =
-                    clampPoint (float last.X + gx / len * offset) (float last.Y + gy / len * offset)
+            let point =
+                clampPoint (float last.X + wx * clearance) (float last.Y + wy * clearance)
 
-                own
-                |> free marks
-                |> outfield
-                |> byDistance point
-                |> Array.tryHead
-                |> Option.iter (fun s -> put marks s (target s RestartRole.Support point ValueNone))
+            own
+            |> free marks
+            |> outfield
+            |> byDistance point
+            |> Array.tryHead
+            |> Option.iter (fun s -> put marks s (target s RestartRole.Support point ValueNone))
 
         let boxRunners =
             own
@@ -1489,6 +1510,33 @@ module SetPieceLayout =
 
                 put marks m (target m (RestartRole.Marker r.SeatPlayer) (awayFrom spot point required) ValueNone)
             | None -> ())
+
+        // Keep non-wall players cleanly clear of the wall (no stacking inches behind wall defenders' shoulders).
+        if places.Length > 0 then
+            for i in 0 .. marks.Length - 1 do
+                match marks.[i] with
+                | ValueSome t when t.Role <> RestartRole.Wall && t.Role <> RestartRole.Goalkeeper ->
+                    let mutable pos = t.Position
+
+                    for w in places do
+                        let dx = float pos.X - float w.X
+                        let dy = float pos.Y - float w.Y
+                        let dist = sqrt (dx * dx + dy * dy)
+
+                        if dist < 1.35 then
+                            let px = if dist > 1e-4 then dx / dist else ux
+                            let py = if dist > 1e-4 then dy / dist else uy
+                            let nudged = clampPoint (float w.X + px * 1.45) (float w.Y + py * 1.45)
+
+                            pos <-
+                                if t.Side = oppSide then
+                                    awayFrom spot nudged required
+                                else
+                                    nudged
+
+                    if pos <> t.Position then
+                        marks.[i] <- ValueSome { t with Position = pos }
+                | _ -> ()
 
         let zonal =
             opp

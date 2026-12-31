@@ -31,6 +31,7 @@
         <Compile Include="Audio\MatchCues.fs"/>
         <Compile Include="Audio\MatchSound.fs"/>
         <Compile Include="Animation\Celebration.fs"/>
+        <Compile Include="Animation\SetPiecePosture.fs"/>
         <Compile Include="Animation\Contracts.fs"/>
         <Compile Include="Animation\Config.fs"/>
         <Compile Include="Animation\MotionInput.fs"/>
@@ -45,6 +46,7 @@
         <Compile Include="Animation\BallInteraction.fs"/>
         <Compile Include="Animation\MotionBiomechanics.fs"/>
         <Compile Include="Animation\Carriage.fs"/>
+        <Compile Include="Animation\SetPieceRig.fs"/>
         <Compile Include="Animation\MotionMatchingConfig.fs"/>
         <Compile Include="Animation\MotionFeatures.fs"/>
         <Compile Include="Animation\MotionMatching.fs"/>

@@ -45,6 +45,7 @@
     <Compile Include="Animation\ThrowInArmTests.fs" />
     <Compile Include="Animation\FallPoseTests.fs" />
     <Compile Include="Animation/CelebrationTests.fs"/>
+    <Compile Include="Animation\SetPiecePostureTests.fs" />
     <Compile Include="Animation\FootGroundingTests.fs" />
     <Compile Include="Animation\BiomechanicsQaTests.fs" />
     <Compile Include="HdrLightingTests.fs" />

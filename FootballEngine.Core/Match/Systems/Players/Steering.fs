@@ -493,6 +493,27 @@ module PlayerSteering =
                 ValueSome(float32 (atan2 (float velocity.Y) (float velocity.X)))
             | _ -> ValueNone
 
+        let setPieceFacing =
+            match world.State.Flow with
+            | MatchFlow.Restart({ Phase = RestartPhase.Awarded | RestartPhase.Positioning
+                                  Plan = Some plan } as r) when r.Side = side && team.RosterIds.[slot] = plan.Executor ->
+                let d = MatchMath.goalDirection side
+
+                match r.Kind with
+                | SetPieceKind.Corner ->
+                    // Look into the penalty box toward teammates while signaling the delivery.
+                    let bx = float (MatchMath.goalX side) - 10.5 * d
+                    ValueSome(float32 (atan2 (0.0 - py) (bx - px)))
+                | SetPieceKind.ThrowIn ->
+                    // Face inward onto the pitch scanning checking/peeling options rather than toward the ad boards.
+                    let inwardY = -MatchMath.signOf(float r.Spot.Y)
+                    ValueSome(float32 (atan2 inwardY (0.25 * d)))
+                | SetPieceKind.KickOff ->
+                    // Face forward across halfway toward the opponent's half.
+                    ValueSome(if d > 0.0 then 0.0f else float32 System.Math.PI)
+                | _ -> ValueNone
+            | _ -> ValueNone
+
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px
             let targetDy = ty - py
@@ -501,6 +522,8 @@ module PlayerSteering =
                 strikeFacing.Value
             elif not watchesBall && targetDx * targetDx + targetDy * targetDy > facingDistSq then
                 float32 (atan2 targetDy targetDx)
+            elif setPieceFacing.IsSome then
+                setPieceFacing.Value
             else
                 // Small shape corrections must not turn an otherwise settled player away from play.
                 let ballDx, ballDy =

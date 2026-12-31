@@ -237,6 +237,7 @@ type MotionMatcher
                    joint |]
 
     let carriage = Carriage.Create(config.Carriage, rig)
+    let setPieceRig = SetPieceRig.Create(rig)
     let eased (u: float32) = u * u * (3.0f - 2.0f * u)
 
     let mutable lastStay = 0.0f
@@ -1824,6 +1825,11 @@ type MotionMatcher
                 | BodyGesture.Feel mood -> mood
                 | _ -> Mood.None
 
+            let spPose =
+                match defaultArg gesture BodyGesture.NoGesture with
+                | BodyGesture.SetPiece pose -> pose
+                | _ -> SetPiecePose.None
+
             let height = rootPosition.Y + mood.Lift
 
             let diving = actWeight main.Act now
@@ -1833,9 +1839,12 @@ type MotionMatcher
             let throwFade =
                 (1.0f - PoseEvaluation.throwMix animation now plan.Hands) * (1.0f - diving)
 
+            let spWeight = spPose.Weight * (1.0f - airInit) * (1.0f - diving)
+
             let rested =
                 eased (Single.Lerp(main.HangBefore, main.Hang, time.Fraction))
                 * (1.0f - airInit)
+                * (1.0f - spWeight)
 
             // Before the lean and the gaze, which turn the upright trunk as they do the captured one.
             carriage.Stand(
@@ -1854,6 +1863,9 @@ type MotionMatcher
                 (1.0f - airInit)
                 (MotionBiomechanics.between animation.TickSeconds main.PostureBefore main.Posture time.Fraction)
                 mainLocal
+
+            if spWeight > 0.001f then
+                setPieceRig.Apply(mainLocal, spPose, stature, spWeight, throwFade)
 
             // Whole-body synergy for dribbling, cuts, receptions and volleys when no authored full-body action owns the pose.
             let authoredAction = main.Action >= 0
@@ -1916,11 +1928,29 @@ type MotionMatcher
             // The sway and the lifted hands belong to the ready crouch; a man at rest shifts his weight instead.
             let idleAlert = stillness * (1.0f - airInit) * (1.0f - rested)
 
-            // A hand that points or holds a ball is open.
+            // A hand that points, calls, claps or holds a ball stays naturally open.
             match defaultArg gesture BodyGesture.NoGesture with
             | BodyGesture.Feel _
             | BodyGesture.NoGesture ->
                 carriage.Close(mainLocal, Single.Lerp(main.GripBefore, main.Grip, time.Fraction) * throwFade)
+            | BodyGesture.SetPiece pose ->
+                let openHand =
+                    match pose.Routine with
+                    | CallForBall
+                    | DirectTraffic
+                    | ThrowInHoldAndScan
+                    | CornerSignalRaise
+                    | ClapEncourage
+                    | GoalkeeperSetReady -> true
+                    | _ -> false
+
+                if not openHand then
+                    carriage.Close(
+                        mainLocal,
+                        Single.Lerp(main.GripBefore, main.Grip, time.Fraction)
+                        * throwFade
+                        * (1.0f - 0.5f * spWeight)
+                    )
             | _ -> ()
 
             let twoPi = 6.2831853f
@@ -2066,11 +2096,15 @@ type MotionMatcher
             let leftTask = share 0
             let rightTask = share 1
             // Grounding is off while the body falls, lies and gets up, as foot IK is (BodyFall.footGoal): the fall
-            // places the legs, and the get-up blends grounding back as he stands.
-            let leftGround = weightOf 0 * (1.0f - air)
-            let rightGround = weightOf 1 * (1.0f - air)
-            let leftFlatten = slowWeightOf 0 * (1.0f - air)
-            let rightFlatten = slowWeightOf 1 * (1.0f - air)
+            // places the legs, and the get-up blends grounding back as he stands. A standing quad stretch releases
+            // grounding smoothly on ONLY the lifted leg while keeping the planted leg locked to the grass.
+            let struct (liftedLeg, rawLiftW) = setPieceRig.LiftedLeg(spPose)
+            let leftLift = if liftedLeg = 0 then rawLiftW * spWeight else 0.0f
+            let rightLift = if liftedLeg = 1 then rawLiftW * spWeight else 0.0f
+            let leftGround = weightOf 0 * (1.0f - air) * (1.0f - leftLift)
+            let rightGround = weightOf 1 * (1.0f - air) * (1.0f - rightLift)
+            let leftFlatten = slowWeightOf 0 * (1.0f - air) * (1.0f - leftLift)
+            let rightFlatten = slowWeightOf 1 * (1.0f - air) * (1.0f - rightLift)
 
             // Each foot first takes the orientation it ends with, so every reach below is measured with the right
             // socket offset: the heading it was planted with or swings with, level across its width as it nears the
@@ -2195,6 +2229,43 @@ type MotionMatcher
 
             let rightTarget =
                 BodyFall.slideFoot animation now plan.Body facing rig world 1 rightTarget
+
+            // Standing quad stretch pulls the lifted heel/ankle smoothly behind the glute where the same-side hand clasps it.
+            let leftTarget =
+                if leftLift > 0.001f then
+                    Vector3.Lerp(leftTarget, Vector3(0.13f * stature, 0.82f * stature, -0.28f * stature), leftLift)
+                else
+                    leftTarget
+
+            let rightTarget =
+                if rightLift > 0.001f then
+                    Vector3.Lerp(rightTarget, Vector3(-0.13f * stature, 0.82f * stature, -0.28f * stature), rightLift)
+                else
+                    rightTarget
+
+            let leftNormal, leftForward =
+                if leftLift > 0.001f then
+                    let up =
+                        Vector3.Normalize(Vector3.Lerp(leftNormal, Vector3(0.0f, 0.28f, -0.96f), leftLift))
+
+                    let fwd =
+                        Vector3.Normalize(Vector3.Lerp(leftForward, Vector3(0.0f, -0.96f, -0.28f), leftLift))
+
+                    up, Vector3.Normalize(fwd - up * Vector3.Dot(fwd, up))
+                else
+                    leftNormal, leftForward
+
+            let rightNormal, rightForward =
+                if rightLift > 0.001f then
+                    let up =
+                        Vector3.Normalize(Vector3.Lerp(rightNormal, Vector3(0.0f, 0.28f, -0.96f), rightLift))
+
+                    let fwd =
+                        Vector3.Normalize(Vector3.Lerp(rightForward, Vector3(0.0f, -0.96f, -0.28f), rightLift))
+
+                    up, Vector3.Normalize(fwd - up * Vector3.Dot(fwd, up))
+                else
+                    rightNormal, rightForward
 
             let orientWeightFor (surface: TouchSurface) (phaseW: float32) (task: float32) =
                 if authoredAction then
@@ -2333,15 +2404,23 @@ type MotionMatcher
                  + main.SinkVelocity * dt * (u3 - u2))
                 * (1.0f - air)
 
+            let spDrop =
+                if spWeight > 0.001f then
+                    min (animation.PelvisMaxDrop * stature) (setPieceRig.PelvisDrop(spPose, stature) * spWeight)
+                else
+                    0.0f
+
             let drop =
                 max
-                    (min
-                        (animation.PelvisMaxDrop * stature)
-                        (max
-                            stanceDrop
+                    (max
+                        spDrop
+                        (min
+                            (animation.PelvisMaxDrop * stature)
                             (max
-                                (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget 0.0f)
-                                (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget 0.0f))))
+                                stanceDrop
+                                (max
+                                    (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget 0.0f)
+                                    (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget 0.0f)))))
                     (max
                         ((BodyFall.crouchDrop animation now plan.Body + brace.Weight * animation.BraceDrop)
                          * stature)
@@ -2704,6 +2783,7 @@ type MotionMatcher
             | BodyGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
             | BodyGesture.PointArm direction -> PoseEvaluation.pointArm rig world actor direction
             | BodyGesture.Feel _
+            | BodyGesture.SetPiece _
             | BodyGesture.NoGesture -> ()
 
             ConstraintSolve.correctives rig world

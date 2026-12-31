@@ -53,6 +53,39 @@ module MatchProjection =
         let parts = name.Split([| ' ' |])
         if parts.Length >= 2 then parts[parts.Length - 1] else name
 
+    let private restartVisualOfKind (kind: byte) =
+        match kind with
+        | 0uy -> KickOff
+        | 1uy -> ThrowIn
+        | 2uy -> Corner
+        | 3uy -> GoalKick
+        | 4uy -> FreeKick
+        | 5uy -> Penalty
+        | 6uy -> IndirectFreeKick
+        | _ -> DroppedBall
+
+    let private restartPhaseOfByte (phase: byte) =
+        match phase with
+        | 0uy -> RestartPhaseVisual.Awarded
+        | 1uy -> RestartPhaseVisual.Positioning
+        | 2uy -> RestartPhaseVisual.Authorized
+        | _ -> RestartPhaseVisual.AwaitingContact
+
+    let private restartRoleOfByte (role: byte) =
+        match role with
+        | 1uy -> RestartRoleVisual.Executor
+        | 2uy -> RestartRoleVisual.Receiver
+        | 3uy -> RestartRoleVisual.ShortOption
+        | 4uy -> RestartRoleVisual.Wall
+        | 5uy -> RestartRoleVisual.Runner
+        | 6uy -> RestartRoleVisual.Marker
+        | 7uy -> RestartRoleVisual.Zonal
+        | 8uy -> RestartRoleVisual.SecondBall
+        | 9uy -> RestartRoleVisual.Support
+        | 10uy -> RestartRoleVisual.Goalkeeper
+        | 11uy -> RestartRoleVisual.RestDefence
+        | _ -> RestartRoleVisual.NoRestartRole
+
     let private projectTeam
         (isHome: bool)
         (xs: float32[])
@@ -65,6 +98,7 @@ module MatchProjection =
         (angularVelocities: float32[])
         (travelDistances: float32[])
         (conditions: float32[])
+        (restartRoles: byte[])
         (active: bool[])
         (ids: FootballEngine.PlayerId[])
         (names: string[])
@@ -155,7 +189,12 @@ module MatchProjection =
                       Condition = int (System.Math.Clamp(float conditions[i], 0.0, 1.0) * 100.0)
                       IsHome = isHome
                       HasBall = controller = Some(int id)
-                      IsSidelined = false })
+                      IsSidelined = false
+                      RestartRole =
+                        if i < restartRoles.Length then
+                            restartRoleOfByte restartRoles[i]
+                        else
+                            RestartRoleVisual.NoRestartRole })
 
     let project
         (homeNames: string[])
@@ -195,6 +234,7 @@ module MatchProjection =
                 snapshot.HomeAngularVelocity
                 snapshot.HomeTravelDistance
                 snapshot.HomeCondition
+                snapshot.HomeRestartRole
                 snapshot.HomeActive
                 snapshot.HomePlayerIds
                 homeNames
@@ -214,6 +254,7 @@ module MatchProjection =
                 snapshot.AwayAngularVelocity
                 snapshot.AwayTravelDistance
                 snapshot.AwayCondition
+                snapshot.AwayRestartRole
                 snapshot.AwayActive
                 snapshot.AwayPlayerIds
                 awayNames
@@ -279,6 +320,23 @@ module MatchProjection =
                         ValueSome(PlayerId goal.Scorer)
                     else
                         ValueNone })
+          Restart =
+            snapshot.Restart
+            |> ValueOption.map (fun r ->
+                { Id = r.Id
+                  Kind = restartVisualOfKind r.Kind
+                  Phase = restartPhaseOfByte r.Phase
+                  Home = r.Home
+                  Executor =
+                    if r.Executor >= 0 then
+                        ValueSome(PlayerId r.Executor)
+                    else
+                        ValueNone
+                  SinceSeconds =
+                    timeSeconds
+                    - float (int (snapshot.Tick - r.Since))
+                      / float FootballEngine.Core.Match.SimulationClock.defaultClock.SubTicksPerSecond
+                  Spot = Vector2.create (float r.SpotX) (float r.SpotY) })
           HomeName = homeName
           AwayName = awayName
           CompetitionName = competitionName }
@@ -370,7 +428,8 @@ module MatchInterp =
                                 atan2 (sin (p0.BodyFacing + t * delta)) (cos (p0.BodyFacing + t * delta))
                             AngularVelocity = p0.AngularVelocity + (p1.AngularVelocity - p0.AngularVelocity) * t
                             TravelDistance = p0.TravelDistance + (p1.TravelDistance - p0.TravelDistance) * t
-                            State = p0.State })
+                            State = p0.State
+                            RestartRole = if t < 0.5 then p0.RestartRole else p1.RestartRole })
 
             |> fun existing ->
                 if t < 0.5 then
@@ -520,7 +579,8 @@ module MatchInterp =
             HomeScore = if t < 0.5 then frame0.HomeScore else frame1.HomeScore
             AwayScore = if t < 0.5 then frame0.AwayScore else frame1.AwayScore
             Situation = if t < 0.5 then frame0.Situation else frame1.Situation
-            Goal = if t < 0.5 then frame0.Goal else frame1.Goal }
+            Goal = if t < 0.5 then frame0.Goal else frame1.Goal
+            Restart = if t < 0.5 then frame0.Restart else frame1.Restart }
 
     let hermite (frame0: RenderFrame) (frame1: RenderFrame) (t: float) (dt: float) : RenderFrame =
         if not (System.Double.IsFinite t) then

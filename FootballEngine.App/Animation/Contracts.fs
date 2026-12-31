@@ -43,7 +43,9 @@ type BodyGesture =
     /// One arm straight along the direction: the way a restart goes, or up for an indirect free kick.
     | PointArm of direction: Vector3
     /// How a player takes a goal.
-    | Feel of Mood
+    | Feel of mood: Mood
+    /// Natural human body language, warm-up stretches, and role postures during set-piece stoppages.
+    | SetPiece of posture: SetPiecePose
 
 module HandOverlay =
     let empty =
