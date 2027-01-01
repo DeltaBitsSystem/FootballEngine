@@ -33,7 +33,7 @@ dotnet fantomas .                              # format; the pre-commit hook run
 | `FootballEngine.App` | Everything the desktop app does without drawing: MVU state, SQLite persistence, settings, localization, runtime workers and character animation. |
 | `FootballEngine.Match3D` | The WebGPU match viewer. |
 | `FootballEngine.Client` | The Fenix app: views, the program entry point, and the screenshot and smoke runs. |
-| `external/Fenix` | The Fenix toolkit as a git submodule. Fixes that Fenix needs go to the Fenix repository first, then the pin moves. |
+| `external/Fenix` | The Fenix toolkit as a git submodule. Its pin moves only through `scripts/dev.fsx sync`. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, workers, presentation, animation and asset contracts. Built separately. |
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. Built separately. |
 | `FootballEngine.Lab` | Calibration and measurement CLI (`validate`, `sweep`, `profile`, `hash`, `laws`, `diagnose`). |
@@ -48,7 +48,9 @@ Core never references Client. The match engine knows nothing about careers, and 
 `FootballEngine` and `external/Fenix` are developed together as one stack. Before writing any 2D/3D rendering, offscreen capture, PNG encoding, text rendering, GPU utility, layout, or UI control in `FootballEngine.Client`, `FootballEngine.Match3D`, `FootballEngine.Lab`, or `Tools/`, check what `external/Fenix` already provides (`Fenix.Core`, `Fenix.Gpu`, `Fenix.Render` `ICanvas`/`Png`, `Fenix.Render.WebGPU` `WebGpuUiRenderer`/`CanvasCapture`, `Fenix.Controls`, `Fenix.Dsl`, `Fenix.Elmish`).
 
 - Do not add parallel rendering or image stacks (Python/PIL, SkiaSharp, custom software framebuffers, or third-party UI toolkits) to work around Fenix.
-- If a reusable graphics, capture, or UI capability is missing or buggy, implement or fix it in Fenix first and move the submodule pin rather than duplicating it inside `FootballEngine`.
+- If a reusable graphics, capture, or UI capability is missing or buggy, implement or fix it in Fenix rather than duplicating it inside `FootballEngine`.
+- Change Fenix in `external/Fenix`, on its `main`, where the game shows the result at once. Commit there and here, then run `dotnet fsi scripts/dev.fsx sync`, always, when the change is finished. It tests Fenix, moves the `main` of the Fenix folder beside this one, and takes it to every game, committing each pin only where that game's whole gate passes. This game's gate is the `check` line of `.gitmodules`.
+- Never move the pin by hand, keep a branch of Fenix for this game, or push this repository before Fenix. What the sync reports as failed or skipped is explained in `external/Fenix/AGENTS.md`, "One Fenix for every game".
 
 ### The match engine, `FootballEngine.Core/Match/`
 

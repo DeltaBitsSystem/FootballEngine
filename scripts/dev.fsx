@@ -37,6 +37,7 @@
 //                                                 the single-file game a release ships, under artifacts/package; on
 //                                                 Linux it also starts a career and plays a match with it, from
 //                                                 an empty folder
+//   dotnet fsi scripts/dev.fsx sync               test the commits of external/Fenix and take them to every game
 //   dotnet fsi scripts/dev.fsx version            prints and validates the repository VERSION file
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
 //   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
@@ -561,7 +562,7 @@ let package (runtime: string) (version: string option) =
 
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | version | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | version | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins | sync"
 
   2
 
@@ -602,6 +603,7 @@ let code =
   | [ "package"; runtime; version ] -> package runtime (Some version)
   | [ "check" ] -> sequence [ build; fun () -> test false ]
   | [ "builtins" ] -> builtins ()
+  | [ "sync" ] -> run "dotnet" [ "fsi"; "external/Fenix/scripts/sync.fsx" ]
   | _ -> usage ()
 
 exit code

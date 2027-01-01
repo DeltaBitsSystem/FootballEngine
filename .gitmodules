@@ -1,3 +1,4 @@
 [submodule "external/Fenix"]
 	path = external/Fenix
 	url = https://github.com/DeltaBitsSystem/Fenix.git
+	check = dotnet fsi scripts/dev.fsx build && dotnet fsi scripts/dev.fsx test --full
