@@ -325,10 +325,14 @@ let incompleteSchemaWriteTests =
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
         save root slot game (clock 1UL)
         let path = Path.Combine(root, "career-incomplete-schema.db3")
+        let saved = File.GetLastWriteTimeUtc path
 
         do
             use db = new SQLiteConnection(path, true)
             db.Execute("DROP TABLE CareerChunk") |> ignore
+
+        // Two writes within one tick of the clock leave the same time on the file.
+        File.SetLastWriteTimeUtc(path, saved)
 
         Expect.throws
             (fun () -> save root slot game (clock 2UL))

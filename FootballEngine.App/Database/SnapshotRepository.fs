@@ -1,6 +1,7 @@
 namespace FootballEngine
 
 open System
+open System.Buffers.Binary
 open System.IO
 open System.IO.Compression
 open System.Security.Cryptography
@@ -137,10 +138,14 @@ module Db =
     /// What this process last read or wrote in full at a path. While the file still looks the same, its chunks need no
     /// second read: rereading and rehashing a whole career on every save was most of what a save cost.
     type private VerifiedFile =
-        { Length: int64
-          WrittenUtc: DateTime
-          Sequence: int64
-          Hashes: Dictionary<string, string> }
+        {
+            Length: int64
+            WrittenUtc: DateTime
+            /// SQLite's own count of the changes to the file: the clock is too coarse to tell two writes close together.
+            Changes: uint32
+            Sequence: int64
+            Hashes: Dictionary<string, string>
+        }
 
     type private SlotWriteGate() =
         let semaphore = new SemaphoreSlim(1, 1)
@@ -428,20 +433,37 @@ module Db =
 
     let private stampOf (path: string) =
         let file = FileInfo path
-        file.Length, file.LastWriteTimeUtc
+
+        use stream =
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite ||| FileShare.Delete)
+
+        // Bytes 24 to 27 of the database header.
+        let header = Array.zeroCreate<byte> 28
+        let read = stream.ReadAtLeast(header, header.Length, false)
+
+        let changes =
+            if read < header.Length then
+                0u
+            else
+                BinaryPrimitives.ReadUInt32BigEndian(ReadOnlySpan(header, 24, 4))
+
+        file.Length, file.LastWriteTimeUtc, changes
 
     /// The hashes already checked at `path`, if nobody has touched the file since.
     let private trustedHashes (gate: SlotWriteGate) (path: string) : VerifiedFile option =
         gate.Verified
-        |> Option.filter (fun known -> File.Exists path && stampOf path = (known.Length, known.WrittenUtc))
+        |> Option.filter (fun known ->
+            File.Exists path
+            && stampOf path = (known.Length, known.WrittenUtc, known.Changes))
 
     let private remember (gate: SlotWriteGate) (path: string) sequence hashes =
-        let length, written = stampOf path
+        let length, written, changes = stampOf path
 
         gate.Verified <-
             Some
                 { Length = length
                   WrittenUtc = written
+                  Changes = changes
                   Sequence = sequence
                   Hashes = hashes }
 
