@@ -101,10 +101,12 @@ module PressureTests =
             | _ -> None)
             gs
 
-    let private appointedNews club (gs: GameState) =
+    /// A coach out of work is appointed; one who leaves another club for this one is told as a poach instead.
+    let private arrivalNews club (gs: GameState) =
         newsOf
             (function
             | NewsKind.ManagerAppointed(c, m) when c = club -> Some m
+            | NewsKind.CoachPoached(_, c, m) when c = club -> Some m
             | _ -> None)
             gs
 
@@ -354,7 +356,7 @@ module PressureTests =
                   Expect.equal after.Clubs[strong.Id].ManagerSince (Some day) "ManagerSince"
                   Expect.equal after.Clubs[strong.Id].BoardConfidence config.HoneymoonConfidence "honeymoon"
                   Expect.equal (sackedNews strong.Id after) [ old.Id, m ] "sacked once with matches in charge"
-                  Expect.equal (appointedNews strong.Id after) [ hired.Id ] "appointed once"
+                  Expect.equal (arrivalNews strong.Id after) [ hired.Id ] "his arrival is told once"
                   let again = run config (dayAfter (m + 2)) after
                   Expect.equal (sackedNews strong.Id again |> List.length) 1 "not repeated the next day"
                   Expect.equal (headCoachId strong.Id again) (Some hired.Id) "new coach keeps the job"
