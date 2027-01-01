@@ -770,7 +770,7 @@ type WebGpuStadiumRenderer
                       Height = int surfaceHeight
                       FrameIntervalMs = interval
                       CpuFrameMs = cpuFrameMs
-                      GpuTotalMs = frames.GpuMs
+                      GpuTotalMs = ValueOption.toOption frames.GpuMs
                       Passes = passTimings }
             | None ->
                 Diagnostics.Trace.WriteLine(

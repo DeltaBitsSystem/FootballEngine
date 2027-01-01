@@ -161,5 +161,6 @@ module BroadcastOutput =
           AmbientOcclusion =
             { Enabled = quality.AoEnabled
               Intensity = quality.AoIntensity
-              Radius = quality.AoRadiusMetres }
+              Radius = quality.AoRadiusMetres
+              Nearest = 0f }
           Sharpness = quality.Sharpness }
