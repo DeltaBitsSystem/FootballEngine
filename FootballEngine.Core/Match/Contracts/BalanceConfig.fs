@@ -3469,15 +3469,15 @@ module BalanceConfig =
           ThreatHeld = 0.26678
           // About how long a back line takes to drop, turn and close the gaps around a ball that has stopped moving.
           ThreatSettleTime = 3.0<second>
-          PassMarginScale = 5.8991
-          PassCompletionCeiling = 0.99327
-          PassCompletionFloor = 0.75919
-          PassAirShare = 0.76305
-          PassSkillSteps = 0.34025
-          PassMarginStart = 0.15309
+          PassMarginScale = 6.1403
+          PassCompletionCeiling = 0.9929
+          PassCompletionFloor = 0.75541
+          PassAirShare = 0.76256
+          PassSkillSteps = 0.1591
+          PassMarginStart = 0.1357
           PassMinimumMargin = -6
           CarryAdvance = 0.5<meter>
-          CarryKeepBase = 0.99973
+          CarryKeepBase = 0.99955
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
           CarrySkillWeight = 2.5175e-06
