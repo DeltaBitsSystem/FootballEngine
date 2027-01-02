@@ -160,8 +160,7 @@ module SettingsView =
                                         [] ] ] ] ]
 
         vstack
-            [ flex 1f
-              minWidth 175f
+            [ widthFill
               padding 10f
               gap 8f
               cornerRadius 8f
@@ -284,10 +283,18 @@ module SettingsView =
                 )
             )
 
-        let themeRow presets =
-            hstack
+        // Wraps with the width of the settings column: two to a row on a small window, three on a wide one.
+        let themeGrid =
+            autoGrid
+                175f
                 [ widthFill; gap 10f ]
-                [ for preset in presets ->
+                [ for preset in
+                      [ ThemePreset.StadiumNight
+                        ThemePreset.TacticalSlate
+                        ThemePreset.FloodlitPitch
+                        ThemePreset.MatchdayPaper
+                        ThemePreset.StudioLight
+                        ThemePreset.ClubAdaptive ] ->
                       themeCard preset (look.Theme = preset) look.ClubAdaptiveVariant clubPrimary (fun () ->
                           update (fun current -> { current with Theme = preset })) ]
 
@@ -309,11 +316,7 @@ module SettingsView =
                                       "Seis paletas calibradas en OKLCH: tres oscuras, dos claras y una que sigue a tu club."
                                       "Six OKLCH-calibrated palettes: three dark, two light, and one adapting to your club.")
                                   [ textWrap true ] ] ]
-                  themeRow
-                      [ ThemePreset.StadiumNight
-                        ThemePreset.TacticalSlate
-                        ThemePreset.FloodlitPitch ]
-                  themeRow [ ThemePreset.MatchdayPaper; ThemePreset.StudioLight; ThemePreset.ClubAdaptive ] ]
+                  themeGrid ]
 
         section
             IconKind.Palette
