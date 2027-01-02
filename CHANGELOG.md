@@ -11,6 +11,11 @@ All notable changes to FootballEngine are documented in this file. The format fo
 ### Changed
 
 * The match viewer's textures are compressed for the graphics card (BC7) instead of raw pixels, and packages carry their animation, sky and model data packed without loss: a smaller game that takes less video memory.
+* A match opens in well under half the time on Windows the first time: every kind of thing in the stadium has a short shader of its own instead of one that did it all. Frames also take the card less time.
+
+### Fixed
+
+* The grass near the ball no longer shows as a darker disc: its blades follow the mowing stripes, are as bright as the turf around and thin out one by one.
 
 ## [0.1.0] - 2026-12-31
 

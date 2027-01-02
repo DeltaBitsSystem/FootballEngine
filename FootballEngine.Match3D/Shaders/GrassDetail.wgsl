@@ -2,7 +2,8 @@ struct GrassVertexOutput {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) height: f32,
-    @location(2) coverage: f32,
+    // How much of a full stand grows here.
+    @location(2) density: f32,
     @location(3) bladeNormal: vec3<f32>,
     @location(4) tint: f32,
     @location(5) @interpolate(flat) root: vec2<f32>,
@@ -23,6 +24,10 @@ const GRASS_OUTER_CELL: f32 = 0.052;
 const GRASS_OUTER_RADIUS: f32 = 4.95;
 const BLADE_GLOSS: f32 = 1.55;
 const BLADE_TRANSMIT: f32 = 0.22;
+// Blades shade each other's stems, the less the thinner they stand. The gain gives back what that takes, so that a stand
+// of them is as bright as the turf around.
+const STEM_SHADE: vec2<f32> = vec2<f32>(0.82, 0.42);
+const BLADE_GAIN: f32 = 1.22;
 
 @vertex fn grassVs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> GrassVertexOutput {
     var output: GrassVertexOutput;
@@ -127,17 +132,18 @@ const BLADE_TRANSMIT: f32 = 0.22;
     output.clip = camera.viewProjection * vec4<f32>(output.world, 1.0);
     output.height = t;
     let dist = distance(root, focus);
-    var cov = 1.0 - smoothstep(radius * 0.68, radius, dist);
+    // The stand thins out blade by blade: fading them all at one distance drew a ring on the pitch.
+    var cov = 1.0 - smoothstep(radius * 0.45, radius, dist);
     if !isHero {
         cov *= smoothstep(GRASS_HERO_RADIUS * 0.55, GRASS_HERO_RADIUS * 0.98, dist);
     }
-    output.coverage = cov;
+    output.density = cov;
     // Tip normal tilts along the arch so upper bent leaves catch overhead sky and sun naturally.
     let archTilt = vec3<f32>(rawBend.x, 0.0, rawBend.y) * (16.0 * t);
     output.bladeNormal = normalize(vec3<f32>(-across.y, 0.52 + 0.35 * t, across.x) + archTilt);
     output.root = root;
     output.tint = materialHash(seed + vec2<i32>(29, 31));
-    if abs(root.x) > PITCH_HALF_LENGTH + 4.0 || abs(root.y) > PITCH_HALF_WIDTH + 4.0 || output.coverage <= 0.01 {
+    if abs(root.x) > PITCH_HALF_LENGTH + 4.0 || abs(root.y) > PITCH_HALF_WIDTH + 4.0 || cov <= max(materialHash(seed + vec2<i32>(83, 41)), 0.01) {
         output.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
     }
     return output;
@@ -150,7 +156,8 @@ const BLADE_TRANSMIT: f32 = 0.22;
     let turf = turfAt(input.root);
     let onApron = abs(input.root.x) > PITCH_HALF_LENGTH || abs(input.root.y) > PITCH_HALF_WIDTH;
     let apronScale = select(1.0, 0.84, onApron);
-    var base = tuft * turfClumps(input.root, footprint) * turf.tint * apronScale * mix(0.76, 1.24, input.tint);
+    let stripe = select(mowingStripe(normalize(camera.position.xyz - input.world), turf.lean, mowingCross(input.root.y)), 0.0, onApron);
+    var base = tuft * turfClumps(input.root, footprint) * turf.tint * (1.0 + stripe) * BLADE_GAIN * apronScale * mix(0.76, 1.24, input.tint);
     base = mix(base, base * vec3<f32>(1.14, 1.08, 0.72), input.height * input.height * input.tint * 0.55);
     let normal = select(-input.bladeNormal, input.bladeNormal, front);
     base *= mix(1.0, WET_TURF_DARK, camera.weather.z);
@@ -164,7 +171,7 @@ const BLADE_TRANSMIT: f32 = 0.22;
         base = mix(base, PAINT_PIGMENT * wetChalk * mix(0.88, 0.98, input.tint), coat);
     }
     let contact = soleContact(input.world);
-    let rootAo = mix(mix(0.42, 1.0, input.height), mix(0.58, 1.0, input.height), chalkMask);
+    let rootAo = mix(mix(mix(STEM_SHADE.x, STEM_SHADE.y, input.density), 1.0, input.height), mix(0.58, 1.0, input.height), chalkMask);
     let ao = rootAo * openToSky(input.world) * mix(0.45, 1.0, contact);
     let visibility = turfVisibility(input.world, turf.sun) * contact;
     let bladeRough = mix(0.74, mix(0.42, 0.54, input.tint), camera.weather.z);
@@ -180,6 +187,5 @@ const BLADE_TRANSMIT: f32 = 0.22;
         let through = abs(dot(leaf, light)) * select(0.0, 1.0, dot(leaf, light) * dot(leaf, view) < 0.0);
         radiance += sun * input.height * (1.0 - chalkMask) * (glint * BLADE_GLOSS + base * vec3<f32>(1.10, 1.22, 0.42) * through * BLADE_TRANSMIT);
     }
-    let fade = input.coverage * (1.0 - smoothstep(0.014, 0.036, footprint));
-    return vec4<f32>(radiance, fade);
+    return vec4<f32>(radiance, 1.0 - smoothstep(0.014, 0.036, footprint));
 }

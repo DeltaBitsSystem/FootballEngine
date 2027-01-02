@@ -300,6 +300,28 @@ fn lampsOpen(world: vec3<f32>) -> vec3<f32> {
     return open;
 }
 
+// Which way the lighter pass along the pitch leaves its blades leaning, -1 to 1.
+fn mowingCross(z: f32) -> f32 {
+    let band = (z + PITCH_HALF_WIDTH) / (PITCH_MOWING_BAND * 1.15);
+    return smoothstep(-0.12, 0.12, sin(band * 3.14159265359)) * 2.0 - 1.0;
+}
+
+// Mowing stripes are not paint: the mower travels across the pitch (along z) and leaves the blades of each band
+// leaning one way. A band looks light when its blades lean away from the viewer (we see their lit, waxy upper
+// sides) and dark when they lean towards us (shadowed tips). A second, lighter pass along the pitch crosses the
+// first, which gives the checkerboard of a well kept ground. Returns how much lighter the grass looks.
+fn mowingStripe(view: vec3<f32>, lean: f32, crossLean: f32) -> f32 {
+    let viewFlat = normalize(vec2<f32>(view.x, view.z) + vec2<f32>(1e-4, 0.0));
+    // Grazing views see more blade side, so the stripe contrast grows as the camera lowers.
+    let grazing = 1.0 - clamp(view.y, 0.0, 1.0);
+    // From overhead the view no longer separates the bands; the sun does: bands leaning towards it reflect more.
+    let sunSide = select(-1.0, 1.0, camera.sunAndEnvironment.z >= 0.0);
+    return -lean * viewFlat.y * (0.050 + 0.075 * grazing)
+        + lean * sunSide * 0.070 * (1.0 - grazing)
+        - crossLean * viewFlat.x * (0.040 + 0.065 * grazing)
+        + crossLean * 0.040 * (1.0 - grazing);
+}
+
 // Wet blades are darker and richer in colour, with a physical satin-wet water film (0.36..0.48 roughness) that catches
 // broad floodlight and sky sheen across damp patches without flat-mirror speckle along mowing stripes.
 const WET_TURF_DARK: f32 = 0.68;
@@ -324,24 +346,10 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     var normal = normalize(vec3<f32>(grass.normal.x * 0.72, grass.normal.z, -grass.normal.y * 0.72));
     var base = grass.colour * turfClumps(world.xz, footprint) * turf.tint;
 
-    // Mowing stripes are not paint: the mower travels across the pitch (along z) and leaves the blades of each band
-    // leaning one way. A band looks light when its blades lean away from the viewer (we see their lit, waxy upper
-    // sides) and dark when they lean towards us (shadowed tips). A second, lighter pass along the pitch crosses the
-    // first, which gives the checkerboard of a well kept ground.
-    let crossBand = (world.z + PITCH_HALF_WIDTH) / (PITCH_MOWING_BAND * 1.15);
-    let crossSign = smoothstep(-0.12, 0.12, sin(crossBand * 3.14159265359)) * 2.0 - 1.0;
     let onPitch = surface != 3u;
     let lean = select(0.0, turf.lean, onPitch);
-    let crossLean = select(0.0, crossSign, onPitch);
-    let viewFlat = normalize(vec2<f32>(view.x, view.z) + vec2<f32>(1e-4, 0.0));
-    // Grazing views see more blade side, so the stripe contrast grows as the camera lowers.
-    let grazing = 1.0 - clamp(view.y, 0.0, 1.0);
-    // From overhead the view no longer separates the bands; the sun does: bands leaning towards it reflect more.
-    let sunSide = select(-1.0, 1.0, camera.sunAndEnvironment.z >= 0.0);
-    let stripe = -lean * viewFlat.y * (0.050 + 0.075 * grazing)
-        + lean * sunSide * 0.070 * (1.0 - grazing)
-        - crossLean * viewFlat.x * (0.040 + 0.065 * grazing)
-        + crossLean * 0.040 * (1.0 - grazing);
+    let crossLean = select(0.0, mowingCross(world.z), onPitch);
+    let stripe = mowingStripe(view, lean, crossLean);
     // Surround apron turf is cut shorter and reads slightly darker so the playing pitch frames cleanly.
     let apronScale = select(0.84, 1.0, onPitch);
     base *= (1.0 + stripe) * apronScale;
