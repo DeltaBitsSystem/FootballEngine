@@ -159,7 +159,7 @@ let main args =
         || Array.contains "--smoke-live" args
         || Array.contains "--fenix-snapshots" args
 
-    if wantsDemo then
+    if wantsDemo || Array.contains "--smoke-start" args then
         AppPaths.keepDemoApart ()
 
     let initialModel =

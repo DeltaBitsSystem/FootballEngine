@@ -19,8 +19,8 @@ module AppPaths =
 
     let mutable private demoDirectory: string option = None
 
-    /// The demo career saves like any other and would take the player's first slot, so a run that starts with it keeps
-    /// its files in a temporary folder. Called once, before anything is saved.
+    /// A demo or test career saves like any other and would take one of the player's slots, so a run that makes one
+    /// keeps its files in a temporary folder. Called once, before anything is saved.
     let keepDemoApart () =
         demoDirectory <- Some(Directory.CreateTempSubdirectory("football-engine-demo-").FullName)
 
