@@ -16,6 +16,10 @@ open FootballEngine.Routing
 /// of the match runtime, the 3D scene and the real AppState loop without watching 90 minutes.
 module LiveSmoke =
 
+    /// How long each part of the match may take before it counts as stuck. A release runner draws the stadium without a
+    /// graphics card: compiling its shaders can take more than a minute there, and the match several.
+    let private patience = TimeSpan.FromMinutes 12.0
+
     let private skipAhead (state: State) =
         match state.Match.Live with
         | Some live ->
@@ -66,7 +70,7 @@ module LiveSmoke =
                                 match state.Match.Live with
                                 | Some live -> live.Status <> Preparing
                                 | None -> false),
-                            TimeSpan.FromSeconds 60.0
+                            patience
                         )
 
                     if not live then
@@ -80,14 +84,10 @@ module LiveSmoke =
                         | Some message -> automation.Dispatch message
                         | None -> ()
 
-                        let! finished =
-                            automation.WaitUntil(
-                                (fun state -> state.Match.PendingResult.IsSome),
-                                TimeSpan.FromMinutes 5.0
-                            )
+                        let! finished = automation.WaitUntil((fun state -> state.Match.PendingResult.IsSome), patience)
 
                         if not finished then
-                            eprintfn "[live] the match did not finish in five minutes"
+                            eprintfn "[live] the match did not finish"
                             return 1
                         else
                             let result = (automation.Model).Match.PendingResult
@@ -100,7 +100,7 @@ module LiveSmoke =
                             let! committed =
                                 automation.WaitUntil(
                                     (fun state -> state.Match.PendingResult.IsNone && state.Match.RuntimeId.IsNone),
-                                    TimeSpan.FromSeconds 60.0
+                                    patience
                                 )
 
                             match result with
