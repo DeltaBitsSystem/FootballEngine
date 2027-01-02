@@ -60,10 +60,17 @@ module LiveSmoke =
                 | Some matchId ->
                     automation.Dispatch(Navigate(Route.Match(matchId, MatchPhase.Live)))
 
-                    let! live = automation.WaitUntil((fun state -> state.Match.Live.IsSome), TimeSpan.FromSeconds 60.0)
+                    let! live =
+                        automation.WaitUntil(
+                            (fun state ->
+                                match state.Match.Live with
+                                | Some live -> live.Status <> Preparing
+                                | None -> false),
+                            TimeSpan.FromSeconds 60.0
+                        )
 
                     if not live then
-                        eprintfn "[live] the match runtime did not connect"
+                        eprintfn "[live] the match did not start"
                         return 1
                     else
                         do! Task.Delay 1500
