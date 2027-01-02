@@ -500,23 +500,34 @@ let faces (side: string) =
   | failed -> failed
 
 let fenix (arguments: string list) =
-  run "dotnet" ([ "run"; "--project"; "external/Fenix/tools/Fenix.Tool"; "-c"; "Release"; "--" ] @ arguments)
+  run
+    "dotnet"
+    ([ "run"; "--project"; "external/Fenix/tools/Fenix.Tool"; "-c"; "Release"; "--" ]
+     @ arguments)
 
 /// Makes the texture files of the match viewer from their images: of the kit, of the turf or of the players.
 let textures (name: string) (folder: string option) =
   let assets = Path.Combine("FootballEngine.Client", "Assets", "MatchViewer")
-  let build recipe target = fenix [ "textures"; recipe; "--out"; target ]
+
+  let build recipe target =
+    fenix [ "textures"; recipe; "--out"; target ]
 
   match name with
   | "kit" ->
     let kit = Path.Combine(assets, "StadiumKit")
     build (Path.Combine(kit, "Textures", "recipe.json")) (Path.Combine(kit, "Materials"))
-  | "turf" -> build (Path.Combine("Tools", "MatchViewer3D", "Surfaces", "recipe.json")) (Path.Combine(assets, "Surfaces"))
+  | "turf" ->
+    build (Path.Combine("Tools", "MatchViewer3D", "Surfaces", "recipe.json")) (Path.Combine(assets, "Surfaces"))
   | "player" ->
     let pack = defaultArg folder assets
 
     fenix
-      [ "textures"; Path.Combine(assets, "player.recipe.json"); "--images"; pack; "--out"; pack ]
+      [ "textures"
+        Path.Combine(assets, "player.recipe.json")
+        "--images"
+        pack
+        "--out"
+        pack ]
   | other ->
     eprintfn "no textures named %s; there are: kit, turf, player" other
     1
@@ -551,14 +562,25 @@ let package (runtime: string) (version: string option) =
 
     let published =
       fenix
-        [ "publish"; "FootballEngine.Client"
-          "--runtime"; runtime
-          "--name"; $"FootballEngine-{runtime}"
-          "--out"; Path.Combine(root, "artifacts", "package")
+        [ "publish"
+          "FootballEngine.Client"
+          "--runtime"
+          runtime
+          "--name"
+          $"FootballEngine-{runtime}"
+          "--out"
+          Path.Combine(root, "artifacts", "package")
           "--single-file"
-          "--pack"; "*.bin"
-          "--pack"; "*.glb"
-          "--property"; $"VersionPrefix={ver}" ]
+          "--pack"
+          "*.bin"
+          "--pack"
+          "*.glb"
+          // The game runs for hours, so it ships without precompiled code: the package is smaller, and what runs often is
+          // compiled for the machine it plays on. This comes after the default of `fenix publish`, and the last one wins.
+          "--property"
+          "PublishReadyToRun=false"
+          "--property"
+          $"VersionPrefix={ver}" ]
 
     // Only on Linux does the data folder follow a variable; elsewhere the trial career would land among the player's own.
     if
