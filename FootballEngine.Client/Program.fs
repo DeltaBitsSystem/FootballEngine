@@ -62,10 +62,10 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
     scene.SetShowPitchControl state.Match.ShowPitchControl
 
     scene.SetCovered(
-        if state.Match.CleanView || state.Match.Live.IsNone then
-            FootballEngine.Client.Match3D.MatchHudInsets.zero
+        if state.Match.CleanView then
+            fun () -> FootballEngine.Client.Match3D.MatchHudInsets.zero
         else
-            PitchArea.covered ()
+            PitchArea.covered
     )
 
     scene.SetVolume(state.Settings.Sound.Volume, state.Settings.Sound.Crowd)

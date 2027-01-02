@@ -75,23 +75,45 @@ module ChanceChart =
         canvas.DrawLine(pt bounds.X axisY, pt (bounds.X + bounds.Width) axisY, axis)
         canvas.DrawLine(pt (x 45.0) bounds.Y, pt (x 45.0) axisY, axis)
 
+        let lastOf (steps: (float * float) list, _) =
+            steps |> List.tryLast |> Option.map snd |> Option.defaultValue 0.0
+
         let drawLine (steps: (float * float) list, color: Color) =
-            let last = steps |> List.tryLast |> Option.map snd |> Option.defaultValue 0.0
-            let path = ((0.0, 0.0) :: steps) @ [ min chart.Now chart.Span, last ]
+            let path =
+                ((0.0, 0.0) :: steps) @ [ min chart.Now chart.Span, lastOf (steps, color) ]
 
             path
             |> List.pairwise
             |> List.iter (fun ((ax, ay), (bx, by)) ->
                 canvas.DrawLine(pt (x ax) (y ay), pt (x bx) (y by), { Width = 2f; Color = color }))
 
-            let labelX =
-                max (bounds.X + 18f) (min (x (min chart.Now chart.Span) + 4f) (bounds.X + bounds.Width - 26f))
-
-            let labelTop = max bounds.Y (min (y last - 15f) (axisY - 16f))
-            CanvasText.drawTopLeft canvas (sprintf "%.2f" last) (pt labelX labelTop) (Palette.bodyBold 10f color)
-
         drawLine chart.Away
         drawLine chart.Home
+
+        // Two totals that are nearly equal are stacked, the higher one on top, instead of written over each other.
+        let higher, lower =
+            if lastOf chart.Home >= lastOf chart.Away then
+                chart.Home, chart.Away
+            else
+                chart.Away, chart.Home
+
+        let labelHeight = 12f
+
+        let lowerTop =
+            max (bounds.Y + labelHeight) (min (y (lastOf lower) - 15f) (axisY - 16f))
+
+        let higherTop =
+            max bounds.Y (min (y (lastOf higher) - 15f) (lowerTop - labelHeight))
+
+        let labelX =
+            max (bounds.X + 18f) (min (x (min chart.Now chart.Span) + 4f) (bounds.X + bounds.Width - 26f))
+
+        for line, top in [ lower, lowerTop; higher, higherTop ] do
+            CanvasText.drawTopLeft
+                canvas
+                (sprintf "%.2f" (lastOf line))
+                (pt labelX top)
+                (Palette.bodyBold 10f (snd line))
 
         for minute, value, color in chart.Goals do
             canvas.DrawPath(
@@ -1906,26 +1928,26 @@ module MatchView =
                 [ widthFill; heightFill ]
                 [ hstack
                       [ widthFill; heightFill; flex 1f ]
-                      [ if live.Status = Preparing then
-                            // The first match compiles the stadium's shaders, which takes several seconds of black.
-                            vstack
-                                [ flex 1f; heightFill; gap 12f; align Align.Center; justify Justify.Center ]
-                                [ label
-                                      (Palette.display 28f Palette.textMain)
-                                      (tr TranslationKey.MatchPreparingTitle)
-                                      []
-                                  label
-                                      (Palette.body 13f Palette.textMuted)
-                                      (tr TranslationKey.MatchFirstLoadDetail)
-                                      [ textWrap true; width 520f; textAlign TextAlign.Center ] ]
-                        else
-                            vstack
-                                [ flex 1f; heightFill ]
-                                [ vstack
+                      [ vstack
+                            [ flex 1f; heightFill ]
+                            [ if live.Status = Preparing then
+                                  // The first match compiles the stadium's shaders, which takes several seconds of black.
+                                  vstack
+                                      [ widthFill; flex 1f; gap 12f; align Align.Center; justify Justify.Center ]
+                                      [ label
+                                            (Palette.display 28f Palette.textMain)
+                                            (tr TranslationKey.MatchPreparingTitle)
+                                            []
+                                        label
+                                            (Palette.body 13f Palette.textMuted)
+                                            (tr TranslationKey.MatchFirstLoadDetail)
+                                            [ textWrap true; width 520f; textAlign TextAlign.Center ] ]
+                              else
+                                  vstack
                                       [ widthFill; flex 1f; justify Justify.End; padding 16f; gap 10f ]
                                       [ hstack [ widthFill; justify Justify.Center ] [ keyMomentBanner live dispatch ]
                                         commandToast live ]
-                                  PitchArea.pitchEnd () ]
+                              PitchArea.pitchEnd () ]
                         match side with
                         | Some panel -> panel
                         | None -> vstack [] [] ]

@@ -48,6 +48,7 @@ First versioned public milestone on the road to `1.0.0`.
 * A drop-down near the bottom of the window opens upwards, stays inside the window, scrolls when it is long, and closes with Escape or a click elsewhere.
 * A fast turn of the mouse wheel scrolls as far as it should in every list.
 * A match that is still being prepared says so instead of showing an empty pitch.
+* The two totals of the chance chart are never written over each other.
 * A save from an incompatible version shows its date in the list.
 * The demo career keeps its files apart and never uses the player's save slots.
 * The theme cards in the settings no longer run under the next column in a small window.
