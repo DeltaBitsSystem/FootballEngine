@@ -1361,107 +1361,122 @@ fn crowdColour(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f
     return texel.rgb;
 }
 
-fn sceneColour(input: VertexOutput) -> vec4<f32> {
-    let normal = normalize(input.normal);
-    let dpdxWorld = dpdx(input.world);
-    let dpdyWorld = dpdy(input.world);
-    let duvdx = dpdx(input.uv);
-    let duvdy = dpdy(input.uv);
-    let dBindDx = dpdx(input.bind);
-    let dBindDy = dpdy(input.bind);
+// How the surface runs across the screen. Taken before any branch, where neighbouring pixels still agree.
+struct Steps {
+    worldX: vec3<f32>,
+    worldY: vec3<f32>,
+    uvX: vec2<f32>,
+    uvY: vec2<f32>,
+    bindX: vec3<f32>,
+    bindY: vec3<f32>,
+}
+
+fn stepsOf(input: VertexOutput) -> Steps {
+    return Steps(dpdx(input.world), dpdy(input.world), dpdx(input.uv), dpdy(input.uv), dpdx(input.bind), dpdy(input.bind));
+}
+
+// Players, officials and spectators.
+fn personColour(input: VertexOutput, normal: vec3<f32>, steps: Steps) -> vec4<f32> {
+    let dpdxWorld = steps.worldX;
+    let dpdyWorld = steps.worldY;
+    let duvdx = steps.uvX;
+    let duvdy = steps.uvY;
+    let dBindDx = steps.bindX;
+    let dBindDy = steps.bindY;
     if input.textured == 2u && max(length(dpdxWorld), length(dpdyWorld)) > CROWD_MATTE {
         let texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
         let dressed = crowdDress(texel, input.surface, input.official, input.tint, input.run);
         let ao = mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y));
         return vec4<f32>(shadeMatte(dressed.rgb * mix(1.0, ao, 0.35), normal, input.world, ao, sunlightVisibility(input.world, normal)), dressed.a);
     }
-    if input.textured != 0u {
-        var texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
-        let skin = input.textured == 1u && input.surface == ATHLETE_SKIN;
-        let onHead = smoothstep(1.48, 1.56, input.bind.y);
-        let onBody = 1.0 - onHead;
-        if skin && onBody > 0.001 {
-            // The baked skin atlas carries sharp narrow cavity/vein stripes from anatomy.py (hollow/fold/vein) that read
-            // like scars at close range. Filter albedo shade and vein tint toward a broad mip (~2.5 cm) below the neck so
-            // natural sun-tan and macro shading survive while painted scar lines disappear; facial detail stays 100% crisp.
-            let broadTexel = textureSampleLevel(athleteAlbedo, athleteSampler, input.uv, 4.5);
-            texel.r = mix(texel.r, broadTexel.r, 0.88 * onBody);
-            texel.a = mix(texel.a, broadTexel.a, 0.88 * onBody);
-        }
-        var albedo: vec4<f32>;
-        if input.textured == 2u {
-            albedo = crowdDress(texel, input.surface, input.official, input.tint, input.run);
-        } else {
-            albedo = dressAthlete(texel, input.surface, input.official, input.bind, dBindDx, dBindDy);
-        }
-        let detail = textureSampleGrad(athleteDetail, athleteSampler, input.uv, duvdx, duvdy);
-        var mapped = detail.rgb * 2.0 - 1.0;
-        if skin {
-            // Real athletic musculature is carried by our 3D sculpted mesh, welded smooth normals, and live DQS +
-            // pose-space flexion. Below the neck, filter the baked normal map to a soft dermis-like broad mip and keep
-            // its amplitude gentle so muscles read as smooth organic volume under skin rather than carved scars.
-            let defScale = clamp(dressValue(dressSlot(input.official), 5u).w, 0.65, 1.25);
-            let flex = input.bend.x;
-            if onBody > 0.001 {
-                let softDetail = textureSampleLevel(athleteDetail, athleteSampler, input.uv, 4.0);
-                let softMapped = softDetail.rgb * 2.0 - 1.0;
-                mapped = mix(mapped, softMapped, 0.90 * onBody);
-            }
-            let onArm = smoothstep(0.14, 0.19, abs(input.bind.x)) * smoothstep(0.84, 0.94, input.bind.y) * onBody;
-            let onLeg = 1.0 - smoothstep(0.82, 0.92, input.bind.y);
-            let regional = mix(mix(0.28, 0.24, onLeg), 0.16, onArm);
-            let reliefGain = mix(regional * defScale * (1.0 + 0.22 * flex), 1.0, onHead);
-            mapped = vec3<f32>(mapped.xy * reliefGain, max(mapped.z, 0.5));
-        }
-        if input.textured == 2u {
-            mapped = vec3<f32>(mapped.xy * CROWD_RELIEF, mapped.z);
-        }
-        let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
-        var hollow = 0.0;
-        if cloth && input.textured == 1u {
-            let loops = knit(input.uv, duvdx, duvdy);
-            mapped = vec3<f32>(mapped.xy - loops.xy, mapped.z);
-            albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * loops.z), albedo.a);
-        } else if cloth && input.textured == 2u {
-            // Subtle woven cotton/jersey textile micro-relief & gentle drape variation on close-up front-row spectators.
-            let loops = knit(input.uv, duvdx, duvdy);
-            let weaveAmp = 0.65;
-            let clothDrape = materialNoise(input.world.xz * 7.5 + vec2<f32>(input.world.y * 9.0, 2.3)) - 0.5;
-            let clothFine = materialNoise(input.world.xz * 32.0 + vec2<f32>(input.world.y * 36.0, 6.7)) - 0.5;
-            mapped = vec3<f32>(mapped.xy - loops.xy * weaveAmp + vec2<f32>(clothDrape, clothFine) * 0.16, mapped.z);
-            albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * 0.65 * loops.z + clothDrape * 0.07), albedo.a);
-        }
-        var surfaceNormal = relieved(normal, mapped, dpdxWorld, dpdyWorld, duvdx, duvdy);
-        if cloth && input.textured == 1u {
-            let crease = creases(input.bind, input.bend, max(length(dBindDx), length(dBindDy)));
-            // The relief lives on the unposed body; the screen's own steps over both carry its slope to the posed one.
-            surfaceNormal = creased(surfaceNormal, vec2<f32>(dot(crease.xyz, dBindDx), dot(crease.xyz, dBindDy)), dpdxWorld, dpdyWorld);
-            hollow = crease.w;
-        }
-        if skin {
-            surfaceNormal = skinCells(surfaceNormal, input.bind, max(length(dBindDx), length(dBindDy)));
-        }
-        // Everyday cotton and denim: the shorts' woven sheen made trousers look like patent leather.
-        let everyday = input.textured == 2u && input.surface != ATHLETE_SKIN && input.surface != ATHLETE_EYES;
-        let roughness = clamp(select(detail.a, max(detail.a, 0.84), everyday), 0.18, 1.0);
-        // People in a full stand shade each other: light reaches heads and shoulders and little of it the laps and legs.
-        // On a player's kit the flanks of a fold see less of the sky than its crest; without this, cloth in the shade
-        // shows no folds at all, because the sky lights it from everywhere.
-        let foldLight = select(1.0, clamp(1.0 - FOLD_OCCLUSION * (1.0 - mapped.z / max(length(mapped), 0.001)), 0.55, 1.0) * (1.0 - 0.28 * hollow), cloth);
-        let ao = select(foldLight, mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y)), input.textured == 2u);
-        let litAthlete = shadeAthlete(albedo.rgb * select(1.0, mix(1.0, ao, 0.35), input.textured == 2u), surfaceNormal, normal, input.world, roughness, input.surface, texel.a, ao);
-        return vec4<f32>(litAthlete, albedo.a);
+    var texel = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+    let skin = input.textured == 1u && input.surface == ATHLETE_SKIN;
+    let onHead = smoothstep(1.48, 1.56, input.bind.y);
+    let onBody = 1.0 - onHead;
+    if skin && onBody > 0.001 {
+        // The baked skin atlas carries sharp narrow cavity/vein stripes from anatomy.py (hollow/fold/vein) that read
+        // like scars at close range. Filter albedo shade and vein tint toward a broad mip (~2.5 cm) below the neck so
+        // natural sun-tan and macro shading survive while painted scar lines disappear; facial detail stays 100% crisp.
+        let broadTexel = textureSampleLevel(athleteAlbedo, athleteSampler, input.uv, 4.5);
+        texel.r = mix(texel.r, broadTexel.r, 0.88 * onBody);
+        texel.a = mix(texel.a, broadTexel.a, 0.88 * onBody);
     }
+    var albedo: vec4<f32>;
+    if input.textured == 2u {
+        albedo = crowdDress(texel, input.surface, input.official, input.tint, input.run);
+    } else {
+        albedo = dressAthlete(texel, input.surface, input.official, input.bind, dBindDx, dBindDy);
+    }
+    let detail = textureSampleGrad(athleteDetail, athleteSampler, input.uv, duvdx, duvdy);
+    var mapped = detail.rgb * 2.0 - 1.0;
+    if skin {
+        // Real athletic musculature is carried by our 3D sculpted mesh, welded smooth normals, and live DQS +
+        // pose-space flexion. Below the neck, filter the baked normal map to a soft dermis-like broad mip and keep
+        // its amplitude gentle so muscles read as smooth organic volume under skin rather than carved scars.
+        let defScale = clamp(dressValue(dressSlot(input.official), 5u).w, 0.65, 1.25);
+        let flex = input.bend.x;
+        if onBody > 0.001 {
+            let softDetail = textureSampleLevel(athleteDetail, athleteSampler, input.uv, 4.0);
+            let softMapped = softDetail.rgb * 2.0 - 1.0;
+            mapped = mix(mapped, softMapped, 0.90 * onBody);
+        }
+        let onArm = smoothstep(0.14, 0.19, abs(input.bind.x)) * smoothstep(0.84, 0.94, input.bind.y) * onBody;
+        let onLeg = 1.0 - smoothstep(0.82, 0.92, input.bind.y);
+        let regional = mix(mix(0.28, 0.24, onLeg), 0.16, onArm);
+        let reliefGain = mix(regional * defScale * (1.0 + 0.22 * flex), 1.0, onHead);
+        mapped = vec3<f32>(mapped.xy * reliefGain, max(mapped.z, 0.5));
+    }
+    if input.textured == 2u {
+        mapped = vec3<f32>(mapped.xy * CROWD_RELIEF, mapped.z);
+    }
+    let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
+    var hollow = 0.0;
+    if cloth && input.textured == 1u {
+        let loops = knit(input.uv, duvdx, duvdy);
+        mapped = vec3<f32>(mapped.xy - loops.xy, mapped.z);
+        albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * loops.z), albedo.a);
+    } else if cloth && input.textured == 2u {
+        // Subtle woven cotton/jersey textile micro-relief & gentle drape variation on close-up front-row spectators.
+        let loops = knit(input.uv, duvdx, duvdy);
+        let weaveAmp = 0.65;
+        let clothDrape = materialNoise(input.world.xz * 7.5 + vec2<f32>(input.world.y * 9.0, 2.3)) - 0.5;
+        let clothFine = materialNoise(input.world.xz * 32.0 + vec2<f32>(input.world.y * 36.0, 6.7)) - 0.5;
+        mapped = vec3<f32>(mapped.xy - loops.xy * weaveAmp + vec2<f32>(clothDrape, clothFine) * 0.16, mapped.z);
+        albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * 0.65 * loops.z + clothDrape * 0.07), albedo.a);
+    }
+    var surfaceNormal = relieved(normal, mapped, dpdxWorld, dpdyWorld, duvdx, duvdy);
+    if cloth && input.textured == 1u {
+        let crease = creases(input.bind, input.bend, max(length(dBindDx), length(dBindDy)));
+        // The relief lives on the unposed body; the screen's own steps over both carry its slope to the posed one.
+        surfaceNormal = creased(surfaceNormal, vec2<f32>(dot(crease.xyz, dBindDx), dot(crease.xyz, dBindDy)), dpdxWorld, dpdyWorld);
+        hollow = crease.w;
+    }
+    if skin {
+        surfaceNormal = skinCells(surfaceNormal, input.bind, max(length(dBindDx), length(dBindDy)));
+    }
+    // Everyday cotton and denim: the shorts' woven sheen made trousers look like patent leather.
+    let everyday = input.textured == 2u && input.surface != ATHLETE_SKIN && input.surface != ATHLETE_EYES;
+    let roughness = clamp(select(detail.a, max(detail.a, 0.84), everyday), 0.18, 1.0);
+    // People in a full stand shade each other: light reaches heads and shoulders and little of it the laps and legs.
+    // On a player's kit the flanks of a fold see less of the sky than its crest; without this, cloth in the shade
+    // shows no folds at all, because the sky lights it from everywhere.
+    let foldLight = select(1.0, clamp(1.0 - FOLD_OCCLUSION * (1.0 - mapped.z / max(length(mapped), 0.001)), 0.55, 1.0) * (1.0 - 0.28 * hollow), cloth);
+    let ao = select(foldLight, mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y)), input.textured == 2u);
+    let litAthlete = shadeAthlete(albedo.rgb * select(1.0, mix(1.0, ao, 0.35), input.textured == 2u), surfaceNormal, normal, input.world, roughness, input.surface, texel.a, ao);
+    return vec4<f32>(litAthlete, albedo.a);
+}
+
+fn builtColour(input: VertexOutput, normal: vec3<f32>, steps: Steps) -> vec4<f32> {
+    let kit = shadeKit(input, normal, steps.worldX, steps.worldY, steps.uvX, steps.uvY);
+    // A lit screen makes its own light. Alpha over one tells the output pass that contact shade cannot dim it.
+    return vec4<f32>(kit.colour, select(1.0, 2.0, input.surface == KIT_LED || input.surface == KIT_LAMP));
+}
+
+// What is built, and what has only the colour of its vertices.
+fn sceneColour(input: VertexOutput) -> vec4<f32> {
+    let normal = normalize(input.normal);
     if input.surface >= 16u {
-        let kit = shadeKit(input, normal, dpdxWorld, dpdyWorld, duvdx, duvdy);
-        // A lit screen makes its own light. Alpha over one tells the output pass that contact shade cannot dim it.
-        return vec4<f32>(kit.colour, select(1.0, 2.0, input.surface == KIT_LED || input.surface == KIT_LAMP));
-    }
-    if input.surface == 7u {
-        return vec4<f32>(shadeMatchBall(input.uv, normal, input.world), 1.0);
-    }
-    if input.surface != 0u {
-        return vec4<f32>(shadePitch(input.world, input.surface, dpdxWorld, dpdyWorld), input.color.a);
+        return builtColour(input, normal, stepsOf(input));
     }
     let standMacro = materialNoise(input.world.xz * 0.14 + vec2<f32>(input.world.y * 0.18, 2.7));
     let standMeso = materialNoise(input.world.xz * 0.75 + vec2<f32>(-input.world.y * 0.52, 6.1));
@@ -1505,22 +1520,52 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
     return ((filled << cell) | (filled >> (4u - cell))) & 15u;
 }
 
+// Each kind of thing has a pipeline of its own, which says what it is so that the compiler drops the rest: the one that
+// comes with Windows takes several times longer for one long shader than for its parts.
 @fragment fn fs(input: VertexOutput) -> OpaqueFragment {
     return OpaqueFragment(sceneColour(input), dynamicVelocity(input));
 }
 
-@fragment fn fsCutout(input: VertexOutput) -> SceneFragment {
-    let colour = sceneColour(input);
-    var coverage = 0xffffffffu;
-    if input.textured != 0u && input.surface == ATHLETE_HAIR {
-        coverage = hairCoverage(colour.a, input.clipPosition.xy);
-    }
-    if input.textured == 0u && input.surface == FOLIAGE {
-        // Leaves thin out towards the crown's outline, which hides that the crown is a few dozen triangles.
-        let facing = abs(dot(normalize(input.normal), normalize(camera.position.xyz - input.world)));
-        let leaves = 0.6 * leafNoise(input.world, LEAF_CLUMP) + 0.4 * leafNoise(input.world, LEAF_FINE);
-        coverage = hairCoverage(smoothstep(0.52, 0.62, leaves + 0.40 * facing), input.clipPosition.xy);
-    }
+@fragment fn fsGround(input: VertexOutput) -> OpaqueFragment {
+    let colour = vec4<f32>(shadePitch(input.world, input.surface, dpdx(input.world), dpdy(input.world)), input.color.a);
+    return OpaqueFragment(colour, dynamicVelocity(input));
+}
+
+@fragment fn fsBall(input: VertexOutput) -> OpaqueFragment {
+    let colour = vec4<f32>(shadeMatchBall(input.uv, normalize(input.normal), input.world), 1.0);
+    return OpaqueFragment(colour, dynamicVelocity(input));
+}
+
+@fragment fn fsAthlete(input: VertexOutput) -> OpaqueFragment {
+    var athlete = input;
+    athlete.textured = 1u;
+    return OpaqueFragment(personColour(athlete, normalize(input.normal), stepsOf(input)), dynamicVelocity(input));
+}
+
+@fragment fn fsCrowd(input: VertexOutput) -> OpaqueFragment {
+    var spectator = input;
+    spectator.textured = 2u;
+    return OpaqueFragment(personColour(spectator, normalize(input.normal), stepsOf(input)), dynamicVelocity(input));
+}
+
+// Hair, beards and long sleeves.
+@fragment fn fsWorn(input: VertexOutput) -> SceneFragment {
+    var athlete = input;
+    athlete.textured = 1u;
+    let colour = personColour(athlete, normalize(input.normal), stepsOf(input));
+    let coverage = select(15u, hairCoverage(colour.a, input.clipPosition.xy), input.surface == ATHLETE_HAIR);
+    return SceneFragment(colour, dynamicVelocity(input), coverage);
+}
+
+@fragment fn fsLeaves(input: VertexOutput) -> SceneFragment {
+    var leaf = input;
+    leaf.surface = FOLIAGE;
+    let normal = normalize(input.normal);
+    let colour = builtColour(leaf, normal, stepsOf(input));
+    // Leaves thin out towards the crown's outline, which hides that the crown is a few dozen triangles.
+    let facing = abs(dot(normal, normalize(camera.position.xyz - input.world)));
+    let leaves = 0.6 * leafNoise(input.world, LEAF_CLUMP) + 0.4 * leafNoise(input.world, LEAF_FINE);
+    let coverage = hairCoverage(smoothstep(0.52, 0.62, leaves + 0.40 * facing), input.clipPosition.xy);
     return SceneFragment(colour, dynamicVelocity(input), coverage);
 }
 

@@ -10,10 +10,18 @@ type ShadowCasting =
 /// Where a draw lands in the main pass. Scene geometry precedes the procedural sky and grass; overlay annotations
 /// (the carrier marker) follow them so grass blades never cover a presentation marker.
 type DrawLayer =
+    | CrowdLayer
+    | AthleteLayer
+    | BallLayer
     | SceneLayer
-    /// Hair and leaves, whose edges are cut out sample by sample. A shader that chooses its samples has to run before the
-    /// depth test, so the solid scene keeps its own pipeline and what is hidden there is never lit.
-    | CutoutLayer
+    /// The pitch and the grass around it, after what stands on them, which hides part of their costly shading.
+    | GroundLayer
+    /// What an athlete wears over the body, hair above all, whose edges are cut out sample by sample. A shader that
+    /// chooses its samples has to run before the depth test, so the solid layers keep their own and what is hidden there
+    /// is never lit.
+    | WornLayer
+    /// The crowns of trees, cut out in the same way.
+    | LeafLayer
     /// Glass, polycarbonate and nets: composited over the finished opaque scene without writing depth.
     | BlendedLayer
     | OverlayLayer

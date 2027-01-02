@@ -87,10 +87,12 @@ type StadiumSystem
                 mesh
                 |> Option.toList
                 |> List.collect (fun mesh ->
-                    let leaves = uint32 next.Leaves
+                    let solid, leaves = uint32 next.Solid, uint32 next.Leaves
 
                     [ for first, count, layer in
-                          [ 0u, leaves, SceneLayer; leaves, mesh.IndexCount - leaves, CutoutLayer ] do
+                          [ 0u, solid, GroundLayer
+                            solid, leaves - solid, SceneLayer
+                            leaves, mesh.IndexCount - leaves, LeafLayer ] do
                           if count > 0u then
                               { Mesh = mesh
                                 FirstIndex = first
@@ -150,7 +152,7 @@ type StadiumSystem
                           FirstInstance = batch.FirstInstance
                           InstanceCount = batch.InstanceCount
                           Shadow = NoShadow
-                          Layer = SceneLayer }
+                          Layer = CrowdLayer }
 
                 for i = 0 to kitScratch.Count - 1 do
                     let batch = kitScratch[i]

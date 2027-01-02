@@ -85,8 +85,8 @@ type AthleteSystem(mesh: GpuMesh, details: CharacterDetail[], firstRoot: int, ro
                   Shadow = DynamicCaster
                   Layer =
                     if unseen then ShadowOnlyLayer
-                    elif isBase part then SceneLayer
-                    else CutoutLayer }
+                    elif isBase part then AthleteLayer
+                    else WornLayer }
 
     let rebuild () =
         draws.Clear()
@@ -193,7 +193,7 @@ module ViewerSystems =
 
     let ball gpu =
         let mesh = MatchBallMesh.create MatchBallMesh.radius
-        meshSystem gpu [ mesh.MaterialName, mesh.Vertices, mesh.Indices ] 1u DynamicCaster SceneLayer
+        meshSystem gpu [ mesh.MaterialName, mesh.Vertices, mesh.Indices ] 1u DynamicCaster BallLayer
 
     let private athletes gpu (character: CharacterAssetData) name (firstRoot: int) (roots: int) =
         let batch = character.Batches[0]

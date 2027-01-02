@@ -64,9 +64,10 @@ module StadiumFrame =
         pass.SetBindGroup(1, scene.Shadows.ReceiverGroup)
         pass.SetBindGroup(0, scene.CameraGroup)
 
-        drawLayer SceneLayer
-        pass.SetPipeline(scene.CutoutPipeline)
-        drawLayer CutoutLayer
+        for struct (layer, pipeline) in scene.SolidPipelines do
+            pass.SetPipeline pipeline
+            drawLayer layer
+
         // Procedural passes switch pipelines, so the scene pipeline is restored before the next mesh draws.
         scene.Sky.Encode(pass)
         pass.SetPipeline(scene.Pipeline)

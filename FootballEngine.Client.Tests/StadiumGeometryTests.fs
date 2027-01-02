@@ -549,6 +549,18 @@ let tests =
                   (Seq.forall (fun at -> isLeaf at = (at >= build.Leaves)) (seq { 0 .. build.Indices.Length - 1 }))
                   "the leaves, and only they, are drawn as cutouts"
 
+              let isTurf at =
+                  match enum<StadiumSurface> (int build.Vertices[int build.Indices[at]].Surface) with
+                  | StadiumSurface.TurfLight
+                  | StadiumSurface.TurfRunoff -> true
+                  | _ -> false
+
+              Expect.isGreaterThan build.Solid 0 "there is a pitch"
+
+              Expect.isTrue
+                  (Seq.forall (fun at -> isTurf at = (at < build.Solid)) (seq { 0 .. build.Indices.Length - 1 }))
+                  "the turf, and only it, has the ground's pipeline"
+
 
               Expect.isTrue
                   (build.Indices |> Array.forall (fun index -> int index < build.Vertices.Length))

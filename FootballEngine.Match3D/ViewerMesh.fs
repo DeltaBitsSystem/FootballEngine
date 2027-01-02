@@ -18,7 +18,7 @@ type StadiumSurface =
     | KitLed = 33
     /// GPU-instanced stadium spectators sharing the seat instance buffer.
     | Crowd = 34
-    /// Walls of the surrounding streets: uv counts window bays and storeys, Joints is StadiumMesh.MarkFacade's.
+    /// Walls of the surrounding streets: uv counts window bays and storeys, Joints is StadiumMesh.Facade's.
     | Facade = 35
     /// Tree crowns, whose outline the shader breaks into leaves.
     | Foliage = 36

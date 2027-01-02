@@ -28,7 +28,7 @@ type SceneResources
         jointBuffer: GpuBuffer,
         cameraGroup: GpuBindGroup,
         pipeline: GpuRenderPipeline,
-        cutoutPipeline: GpuRenderPipeline,
+        solidPipelines: struct (DrawLayer * GpuRenderPipeline)[],
         blendedPipeline: GpuRenderPipeline,
         kitInstances: GpuBuffer,
         dress: GpuBuffer,
@@ -423,11 +423,21 @@ type SceneResources
             )
             |> RenderPipelineSpec.withSamples (int inputs.Samples)
 
-        let pipeline =
-            cache.GetOrAdd(opaqueSpec "the stadium render pipeline" "fs", gpu.CreateRenderPipeline)
+        // In the order they are drawn: what hides the most of the rest comes first.
+        let solidPipelines =
+            [| CrowdLayer, "the stadium crowd pipeline", "fsCrowd"
+               AthleteLayer, "the stadium athlete pipeline", "fsAthlete"
+               BallLayer, "the stadium ball pipeline", "fsBall"
+               SceneLayer, "the stadium render pipeline", "fs"
+               GroundLayer, "the stadium ground pipeline", "fsGround"
+               WornLayer, "the stadium worn pipeline", "fsWorn"
+               LeafLayer, "the stadium leaf pipeline", "fsLeaves" |]
+            |> Array.map (fun (layer, name, fragment) ->
+                struct (layer, cache.GetOrAdd(opaqueSpec name fragment, gpu.CreateRenderPipeline)))
 
-        let cutoutPipeline =
-            cache.GetOrAdd(opaqueSpec "the stadium cutout pipeline" "fsCutout", gpu.CreateRenderPipeline)
+        let pipeline =
+            solidPipelines
+            |> Array.pick (fun struct (layer, pipeline) -> if layer = SceneLayer then Some pipeline else None)
 
         // Glazing and nets blend over the finished opaque scene; writing depth would hide players behind glass.
         let blendedSpec =
@@ -470,7 +480,7 @@ type SceneResources
             jointBuffer,
             cameraGroup,
             pipeline,
-            cutoutPipeline,
+            solidPipelines,
             blendedPipeline,
             kitInstances,
             dress,
@@ -501,7 +511,8 @@ type SceneResources
 
     member _.CameraGroup = cameraGroup
     member _.Pipeline = pipeline
-    member _.CutoutPipeline = cutoutPipeline
+    /// The pipeline of each solid layer, in the order they are drawn.
+    member _.SolidPipelines = solidPipelines
     member _.BlendedPipeline = blendedPipeline
     member _.KitInstances = kitInstances
     member _.Shadows = shadows

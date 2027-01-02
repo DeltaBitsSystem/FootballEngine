@@ -48,8 +48,10 @@ type StadiumBuild =
         Layout: StadiumLayout.Layout
         /// Stands, roofs, runoff and pitch in renderer space, transformed by the identity stadium root.
         Vertices: GpuVertex[]
-        /// The leaves of the town's trees come last, from `Leaves` on: they are drawn apart from the solid scene.
+        /// First the turf, from `Solid` on everything built, and from `Leaves` on the crowns of the town's trees. Each has
+        /// a pipeline of its own.
         Indices: uint32[]
+        Solid: int
         Leaves: int
         /// First vertex of the town around the ground, which the shadow maps do not have to cover.
         Scenery: int
@@ -569,17 +571,28 @@ module StadiumGeometry =
             else
                 let vertices = out.Vertices.ToArray()
 
-                let leaves, solid =
+                // Three runs: the turf, the solid scene and the leaves.
+                let runs =
                     out.Indices.ToArray()
                     |> Array.chunkBySize 3
-                    |> Array.partition (fun triangle ->
-                        vertices[int triangle[0]].Surface = uint32 StadiumSurface.Foliage)
+                    |> Array.groupBy (fun triangle ->
+                        match enum<StadiumSurface> (int vertices[int triangle[0]].Surface) with
+                        | StadiumSurface.TurfLight
+                        | StadiumSurface.TurfRunoff -> 0
+                        | StadiumSurface.Foliage -> 2
+                        | _ -> 1)
+                    |> Array.map (fun (run, triangles) -> run, Array.concat triangles)
+                    |> Map.ofArray
+
+                let run index =
+                    runs |> Map.tryFind index |> Option.defaultValue [||]
 
                 Ok
                     { Layout = layout
                       Vertices = vertices
-                      Indices = Array.append (Array.concat solid) (Array.concat leaves)
-                      Leaves = 3 * solid.Length
+                      Indices = Array.concat [| run 0; run 1; run 2 |]
+                      Solid = (run 0).Length
+                      Leaves = (run 0).Length + (run 1).Length
                       Scenery = scenery
                       Instances = instances.ToArray()
                       Clusters = clusters.ToArray()
