@@ -272,6 +272,60 @@ module MatchReportTests =
                   Expect.equal (MatchReport.minute clock (63 * minute)) (48, 0) "the second half resumes the clock"
                   Expect.equal (MatchReport.minute clock (110 * minute)) (90, 5) "90+5 late on"
 
+              testCase "minutes played are the scoreboard's, whoever comes on or goes off late"
+              <| fun () ->
+                  let minute = 2400<subtick>
+                  let defaults = TestBuilders.defaultCtx ()
+
+                  let input =
+                      { MatchId = 5UL
+                        Context = defaults
+                        Seed = 5UL
+                        EffectiveConfig = EffectiveConfig.fromBalance defaults.Config |> unwrap
+                        EngineVersion = "tests" }
+
+                  let session =
+                      MatchSession.create Scheduler.systems input MatchRunMode.Fast |> unwrap
+
+                  let world = session.World
+                  let wentOff = defaults.HomeLineup.Profiles[1].Id
+                  let cameOn = defaults.HomeLineup.Profiles[2].Id
+                  let whole = defaults.HomeLineup.Profiles[3].Id
+
+                  // 47 minutes of play, 15 of half-time, and the change 18 minutes into the second half.
+                  let change = 80 * minute
+
+                  let events =
+                      [ { Tick = 0<subtick>
+                          Data = EventData.PlayClockChanged(true, 0<subtick>) }
+                        { Tick = 47 * minute
+                          Data = EventData.PlayClockChanged(false, 47 * minute) }
+                        { Tick = 62 * minute
+                          Data = EventData.PlayClockChanged(true, 47 * minute) }
+                        { Tick = 110 * minute
+                          Data = EventData.PlayClockChanged(false, 95 * minute) } ]
+
+                  ParticipationBook.stop world.Home.Participation wentOff change
+                  ParticipationBook.stop world.Home.Participation cameOn 0<subtick>
+                  ParticipationBook.start world.Home.Participation cameOn defaults.HomeLineup.Profiles[2].Role change
+                  world.State.Tick <- 110 * minute
+
+                  world.State.Clock <-
+                      { world.State.Clock with
+                          Tick = 95 * minute }
+
+                  let home, _ =
+                      FootballEngine.World.Phases.MatchOutcome.extractPlayerStatsFromWorld defaults world events
+
+                  let minutesOf player =
+                      home
+                      |> Array.find (fun (stats: MatchPlayerStats) -> stats.PlayerId = player)
+                      |> _.MinutesPlayed
+
+                  Expect.equal (minutesOf wentOff) 65 "he went off in minute 65 of the scoreboard"
+                  Expect.equal (minutesOf cameOn) 30 "the man for him played the last 30"
+                  Expect.equal (minutesOf whole) 95 "half-time is nobody's playing time"
+
               testCase "a real match's report agrees with its own record"
               <| fun () ->
                   let defaults = TestBuilders.defaultCtx ()

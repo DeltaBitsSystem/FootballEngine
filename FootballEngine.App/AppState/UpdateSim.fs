@@ -57,16 +57,18 @@ module UpdateSim =
                 else
                     TranslationKey.ResultDrawn, NotificationIcons.draw
 
+            let clock = MatchReport.clockOf fixture.Events
+
             let goals =
                 fixture.Events
                 |> List.choose (fun ev ->
                     match ev.Data with
                     | EventData.Goal(_, scorer, _, _) ->
-                        let minutes = int (SimulationClock.toMatchMinute ev.Tick)
+                        let minute = MatchReport.minuteLabel clock ev.Tick
 
                         scorer
                         |> Option.bind (fun sid -> gs.Players |> Map.tryFind (sid))
-                        |> Option.map (fun p -> $"{p.Name} {minutes}'")
+                        |> Option.map (fun p -> $"{p.Name} {minute}")
                     | _ -> None)
 
             let title =

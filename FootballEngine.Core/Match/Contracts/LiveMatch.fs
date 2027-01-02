@@ -366,25 +366,29 @@ type LiveGoal =
       Scorer: PlayerId option }
 
 type LiveMatchState =
-    { SessionId: LiveMatchSessionId
-      Source: LiveMatchSource
-      Fixture: FixtureContext
-      Revision: uint64
-      Status: LiveMatchStatus
-      Speed: LiveSpeed
-      Clock: LiveClock
-      Score: int * int
-      Metrics: LiveMetrics
-      Squads: LiveSquads
-      Events: MatchEvent list
-      Evidence: ObservationSnapshot option
-      Commentary: CommentaryEntry list
-      Chances: LiveChance list
-      Goals: LiveGoal list
-      PendingCommands: Map<MatchCommandId, PendingCommand>
-      NextCommandId: uint64
-      Ui: MatchDayUiState
-      Error: string option }
+    {
+        SessionId: LiveMatchSessionId
+        Source: LiveMatchSource
+        Fixture: FixtureContext
+        Revision: uint64
+        Status: LiveMatchStatus
+        Speed: LiveSpeed
+        Clock: LiveClock
+        Score: int * int
+        Metrics: LiveMetrics
+        Squads: LiveSquads
+        Events: MatchEvent list
+        Evidence: ObservationSnapshot option
+        Commentary: CommentaryEntry list
+        Chances: LiveChance list
+        Goals: LiveGoal list
+        /// Built from every event, as `Events` only keeps the latest; the screens read their minutes from it.
+        EventClock: ReportClock
+        PendingCommands: Map<MatchCommandId, PendingCommand>
+        NextCommandId: uint64
+        Ui: MatchDayUiState
+        Error: string option
+    }
 
 type LiveSemanticUpdate =
     { Revision: uint64
@@ -471,6 +475,7 @@ module LiveMatchState =
           Commentary = []
           Chances = []
           Goals = []
+          EventClock = MatchReport.clockOf []
           PendingCommands = Map.empty
           NextCommandId = 1UL
           Ui = initialUi
@@ -722,7 +727,12 @@ module LiveMatchUpdate =
             Events = bounded 128 (state.Events @ events)
             Commentary = bounded 96 (state.Commentary @ commentary)
             Chances = state.Chances @ List.choose (chanceOf fixture) events
-            Goals = state.Goals @ List.choose goalOf events }
+            Goals = state.Goals @ List.choose goalOf events
+            EventClock =
+                let added = MatchReport.clockOf events
+
+                { Changes = state.EventClock.Changes @ added.Changes
+                  PeriodEnds = state.EventClock.PeriodEnds @ added.PeriodEnds } }
 
     let private semanticState (current: LiveMatchState) (update: LiveSemanticUpdate) =
         { current with
@@ -761,7 +771,8 @@ module LiveMatchUpdate =
                         Events = []
                         Commentary = []
                         Chances = []
-                        Goals = [] }
+                        Goals = []
+                        EventClock = MatchReport.clockOf [] }
 
             Some(semanticState rebuilt update), NoEffect
         | SemanticReset _, Some current -> Some current, NoEffect

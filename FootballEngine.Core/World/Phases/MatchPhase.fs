@@ -89,7 +89,10 @@ module MatchOutcome =
             | EventData.Foul(fouler, _, _, _, _) -> addFoul fouler stats
             | _ -> stats)
 
+    /// Participation is stamped with simulation ticks, which run on through every stoppage; minutes are counted on
+    /// the play clock, as the scoreboard shows them.
     let private minutesPlayed
+        (clock: FootballEngine.Core.Match.ReportClock)
         (endAt: int<subtick>)
         (intervals: FootballEngine.Core.Match.ParticipationInterval[])
         : int =
@@ -97,7 +100,8 @@ module MatchOutcome =
             intervals
             |> Array.sumBy (fun interval ->
                 let stop = interval.EndAt |> Option.defaultValue endAt
-                max 0 (int stop - int interval.StartAt))
+                let played = FootballEngine.Core.Match.MatchReport.playClock clock
+                max 0 (int (played stop - played interval.StartAt)))
 
         max 0 (ticks / int SimulationClock.minuteSubticks)
 
@@ -113,6 +117,7 @@ module MatchOutcome =
             |> Map.ofArray
 
         let eventStats = eventStats events
+        let clock = FootballEngine.Core.Match.MatchReport.clockOf events
 
         lineup.Profiles
         |> Array.map (fun profile ->
@@ -123,7 +128,7 @@ module MatchOutcome =
             { PlayerId = playerId
               GoalsScored = stats |> Option.map _.GoalsScored |> Option.defaultValue 0
               AssistsGiven = stats |> Option.map _.AssistsGiven |> Option.defaultValue 0
-              MinutesPlayed = minutesPlayed endAt intervals
+              MinutesPlayed = minutesPlayed clock endAt intervals
               YellowCards = stats |> Option.map _.YellowCards |> Option.defaultValue 0
               RedCards = stats |> Option.map _.RedCards |> Option.defaultValue 0
               FoulsCommitted = stats |> Option.map _.FoulsCommitted |> Option.defaultValue 0 })
@@ -133,7 +138,7 @@ module MatchOutcome =
         (world: World)
         (events: MatchEvent list)
         : PlayerMatchStats[] * PlayerMatchStats[] =
-        let endAt = world.State.Clock.Tick
+        let endAt = world.State.Tick
 
         extractPlayerStats ctx.HomeLineup world.Home.Participation endAt events,
         extractPlayerStats ctx.AwayLineup world.Away.Participation endAt events
