@@ -95,6 +95,7 @@ module StadiumGeometry =
                 let nO, nZ = -dZ / length, dO / length
                 // Mostly horizontal faces take plan UVs; walls run their U along the stand so corners have no seam.
                 let horizontal = abs nZ > 0.7
+                let metres = float (StadiumMesh.MetresOf material)
                 let first = uint32 out.Vertices.Count
                 let mutable along0 = 0.0
                 let mutable along1 = 0.0
@@ -116,9 +117,9 @@ module StadiumGeometry =
 
                     let uv (x: float) (y: float) (z: float) (along: float) =
                         if horizontal then
-                            Vector2(float32 (x / 2.0), float32 (y / 2.0))
+                            Vector2(float32 (x / metres), float32 (y / metres))
                         else
-                            Vector2(float32 (along / 2.0), float32 (z / 2.0))
+                            Vector2(float32 (along / metres), float32 (z / metres))
 
                     out.Add(material, point x0 y0 z0, normal, uv x0 y0 z0 along0) |> ignore
                     out.Add(material, point x1 y1 z1, normal, uv x1 y1 z1 along1) |> ignore
@@ -146,23 +147,12 @@ module StadiumGeometry =
 
             let point (o: float) (z: float) = point (px + nx * o) (py + ny * o) z
 
-            let uv (o: float) (z: float) =
-                Vector2(float32 (o / 2.0), float32 (z / 2.0))
-
             for i in 0 .. profile.Length - 2 do
                 let o0, z0 = profile[i]
                 let o1, z1 = profile[i + 1]
 
                 if o1 - o0 > 1e-6 && min z0 z1 > max (bottom o0) (bottom o1) then
-                    out.Quad(
-                        material,
-                        point o0 (bottom o0),
-                        point o1 (bottom o1),
-                        point o1 z1,
-                        point o0 z0,
-                        normal,
-                        [| uv o0 (bottom o0); uv o1 (bottom o1); uv o1 z1; uv o0 z0 |]
-                    )
+                    out.Quad(material, point o0 (bottom o0), point o1 (bottom o1), point o1 z1, point o0 z0, normal)
 
     let private bandRail = 0.3
     let private bandRelief = 0.06
@@ -215,8 +205,7 @@ module StadiumGeometry =
                 let ahead = Vector3(float32 nx, float32 ny, 0.0f)
                 let beside = Vector3(float32 tx, float32 ty, 0.0f)
 
-                let face material outward a b c d =
-                    out.Face(material, a, b, c, d, outward, 2.0f)
+                let face material outward a b c d = out.Face(material, a, b, c, d, outward)
 
                 let place = index % wallRhythm
 
@@ -264,12 +253,6 @@ module StadiumGeometry =
             // Proud of the rails as well, so no two faces are coplanar.
             let face = front - 0.02
 
-            let uvs =
-                [| Vector2(0.0f, 0.0f)
-                   Vector2(0.0f, 1.0f)
-                   Vector2(0.1f, 1.0f)
-                   Vector2(0.1f, 0.0f) |]
-
             for struct (px, py, tx, ty, _) in along stand face frameStep do
                 let point side z =
                     point (px + tx * side) (py + ty * side) z
@@ -280,8 +263,7 @@ module StadiumGeometry =
                     point -mullionHalf z1,
                     point mullionHalf z1,
                     point mullionHalf z0,
-                    (Vector3(float32 -ty, float32 tx, 0.0f)),
-                    uvs
+                    (Vector3(float32 -ty, float32 tx, 0.0f))
                 )
 
     let private stands (out: StadiumMesh) (layout: StadiumLayout.Layout) =

@@ -5,6 +5,7 @@ open System.IO
 open System.Numerics
 open System.Security.Cryptography
 open System.Text
+open Fenix.Engine.Core
 
 /// One retargeted capture. Frames are a contiguous range of the database arrays.
 type MotionClip =
@@ -268,6 +269,8 @@ module MotionDatabase =
 
     let load (path: string) =
         try
-            read (File.ReadAllBytes path)
+            AssetFile.read path
+            |> Result.mapError (AssetError.describe >> InvalidHeader)
+            |> Result.bind read
         with :? IOException as error ->
             Error(InvalidHeader error.Message)

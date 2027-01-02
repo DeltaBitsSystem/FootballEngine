@@ -6,6 +6,7 @@ open System
 open System.IO
 open System.Security.Cryptography
 open FSharp.Reflection
+open Fenix.Engine.Core
 open FootballEngine.Core.Match
 
 module MotionIdentity =
@@ -13,10 +14,14 @@ module MotionIdentity =
 
     let rigHash (rigPath: string) =
         let manifestPath = Path.ChangeExtension(rigPath, null) + "-motion.json"
-        use hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256)
-        hash.AppendData(File.ReadAllBytes rigPath)
-        hash.AppendData(File.ReadAllBytes manifestPath)
-        hash.GetHashAndReset() |> Convert.ToHexString
+
+        AssetFile.read rigPath
+        |> Result.mapError AssetError.describe
+        |> Result.map (fun rig ->
+            use hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256)
+            hash.AppendData rig
+            hash.AppendData(File.ReadAllBytes manifestPath)
+            hash.GetHashAndReset() |> Convert.ToHexString)
 
     /// Every field of the configuration, whatever it comes to hold: a list kept by hand forgets the new ones, and a
     /// checkpoint made with other values would then pass for this one's.
@@ -70,14 +75,13 @@ module MotionIdentity =
 
     let forMatch config rigPath (input: MatchInput) =
         try
-            let rigHash = rigHash rigPath
-
-            Ok
+            rigHash rigPath
+            |> Result.map (fun rigHash ->
                 { PlannerVersion = plannerVersion
                   ConfigHash = configHash config
                   RigHash = rigHash
                   ProfileHash =
                     profileHash (Array.append input.Context.HomeLineup.Profiles input.Context.AwayLineup.Profiles)
-                  TrackId = MatchJob.inputHash input }
+                  TrackId = MatchJob.inputHash input })
         with :? IOException as error ->
             Error error.Message

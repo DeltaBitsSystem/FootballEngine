@@ -121,16 +121,12 @@ jobs:
             }
           }
 
-      - name: Archive (zip, maximum compression)
+      # `fenix publish` already leaves the package in an archive.
+      - name: Name the archive after the release (zip)
         if: matrix.archive == 'zip'
         shell: pwsh
         working-directory: ./artifacts/package
-        run: |
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $src = (Resolve-Path "FootballEngine-${{ matrix.runtime }}").Path
-          $dst = Join-Path (Get-Location).Path "FootballEngine-${{ needs.verify.outputs.tag }}-${{ matrix.runtime }}.zip"
-          if (Test-Path $dst) { Remove-Item $dst -Force }
-          [System.IO.Compression.ZipFile]::CreateFromDirectory($src, $dst, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+        run: Move-Item -Force "FootballEngine-${{ matrix.runtime }}.zip" "FootballEngine-${{ needs.verify.outputs.tag }}-${{ matrix.runtime }}.zip"
 
       - name: Archive (tar.gz, maximum compression)
         if: matrix.archive == 'tar.gz'

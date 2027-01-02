@@ -55,16 +55,18 @@ fn grassSample(tilesIn: GrassTiles, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>)
             continue;
         }
         let coordinate = uv + tiles.offsets[i];
-        result.colour += textureSampleGrad(surfaceAlbedo, surfaceSampler, coordinate, 0, dx, dy).rgb * tiles.weights[i];
-        result.normal += (textureSampleGrad(surfaceNormalMap, surfaceSampler, coordinate, 0, dx, dy).rgb * 2.0 - 1.0) * tiles.weights[i];
-        result.properties += textureSampleGrad(surfaceArm, surfaceSampler, coordinate, 0, dx, dy).rgb * tiles.weights[i];
+        result.colour += textureSampleGrad(turfColour, surfaceSampler, coordinate, dx, dy).rgb * tiles.weights[i];
+        let relief = textureSampleGrad(turfRelief, surfaceSampler, coordinate, dx, dy);
+        let surface = textureSampleGrad(turfSurface, surfaceSampler, coordinate, dx, dy);
+        result.normal += (relief.rgb * 2.0 - 1.0) * tiles.weights[i];
+        result.properties += vec3<f32>(surface.r, relief.a, surface.b) * tiles.weights[i];
     }
     result.normal = normalize(result.normal);
     return result;
 }
 
 fn canopyHeight(uv: vec2<f32>, level: f32) -> f32 {
-    return textureSampleLevel(surfaceArm, surfaceSampler, uv, 0, level).b;
+    return textureSampleLevel(turfSurface, surfaceSampler, uv, level).b;
 }
 
 struct CanopyHit {
@@ -76,7 +78,7 @@ struct CanopyHit {
 // Follows the view ray down through the sward until it meets a blade, then looks back up towards the sun. Every pixel
 // near the lens finds its own blade, its own gap and its own small shadow, at a density no blade geometry could draw.
 fn canopyRelief(uv: vec2<f32>, view: vec3<f32>, footprint: f32) -> CanopyHit {
-    let level = max(log2(footprint / PITCH_GRASS_TILE * f32(textureDimensions(surfaceArm).x)) - 0.5, 0.0);
+    let level = max(log2(footprint / PITCH_GRASS_TILE * f32(textureDimensions(turfSurface).x)) - 0.5, 0.0);
     // Near the horizon the ray would cross many tufts per step and tear, so its slope is bounded.
     let slope = view.xz * vec2<f32>(-1.0, 1.0) / max(view.y, 0.30) * CANOPY_DEPTH / PITCH_GRASS_TILE;
     var depth = 0.0;
@@ -113,11 +115,11 @@ const CLUMP_CONTRAST: f32 = 0.55;
 
 // Soft unevenness between tufts, as a tint on the tile's pigment. Shared by the turf and the blades that stand on it.
 fn turfClumps(point: vec2<f32>, footprint: f32) -> vec3<f32> {
-    let mean = textureSampleLevel(surfaceAlbedo, surfaceSampler, vec2<f32>(0.5), 0, 10.0).rgb;
+    let mean = textureSampleLevel(turfColour, surfaceSampler, vec2<f32>(0.5), 10.0).rgb;
     // Turned so no repeat lines up with the pitch's own straight lines.
     let turned = mat2x2<f32>(0.825, 0.565, -0.565, 0.825) * point / CLUMP_TILE;
-    let level = max(log2(footprint / CLUMP_TILE * f32(textureDimensions(surfaceAlbedo).x)), CLUMP_LEVEL);
-    let clump = textureSampleLevel(surfaceAlbedo, surfaceSampler, turned, 0, level).rgb / mean;
+    let level = max(log2(footprint / CLUMP_TILE * f32(textureDimensions(turfColour).x)), CLUMP_LEVEL);
+    let clump = textureSampleLevel(turfColour, surfaceSampler, turned, level).rgb / mean;
     return mix(vec3<f32>(1.0), clump, CLUMP_CONTRAST);
 }
 

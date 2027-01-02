@@ -54,16 +54,16 @@ module StadiumDistrict =
         // Questions 21 to 30 of the same seed belong to the ground's own design.
         options[min (options.Length - 1) (int (Stadium.draw seed 41 * float options.Length))]
 
-    let private finishes (mesh: StadiumMesh) (design: StadiumDesign) =
-        let wall r g b =
-            mesh.Painted("concrete", Vector3(r, g, b))
+    /// Worn white lines, as a tint of the asphalt they lie on.
+    let roadPaint = Vector3(6.2f, 6.1f, 5.6f)
 
-        // The concrete texture under the tint averages about half, which the shader's facades allow for as well.
-        let brick = wall 0.58f 0.28f 0.20f
-        let buff = wall 0.85f 0.70f 0.51f
-        let umber = wall 0.38f 0.26f 0.20f
-        let render = wall 1.05f 1.02f 0.94f
-        let grey = wall 0.71f 0.73f 0.75f
+    let private finishes (mesh: StadiumMesh) (design: StadiumDesign) =
+        // Concrete walls of flats, painted or bare.
+        let grey = mesh.Painted("concrete_aged", Vector3(0.82f, 0.85f, 0.9f))
+        let red = mesh.Material "brick_red"
+        let buff = mesh.Material "brick_buff"
+        let umber = mesh.Material "brick_umber"
+        let render = mesh.Material "render"
 
         let leaf r g b =
             Flat(Vector3(r, g, b), 0.9f, 0.0f, 1.0f, false, KitWind.Still)
@@ -71,18 +71,18 @@ module StadiumDistrict =
         { Walls =
             // The region builds its houses of what it builds its grounds of, with one or two neighbours that differ.
             (match design.Masonry with
-             | RedBrick -> [| brick; brick; brick; render; umber |]
-             | BuffBrick -> [| buff; buff; buff; render; brick |]
-             | UmberBrick -> [| umber; umber; brick; grey; render |]
+             | RedBrick -> [| red; red; red; render; umber |]
+             | BuffBrick -> [| buff; buff; buff; render; red |]
+             | UmberBrick -> [| umber; umber; red; grey; render |]
              | Render -> [| render; render; buff; grey; render |])
-          Slate = wall 0.17f 0.18f 0.20f
-          Tile = wall 0.32f 0.17f 0.12f
-          Sheet = mesh.Painted("roof_sheet:white", Vector3(0.42f, 0.45f, 0.48f))
-          Gravel = wall 0.36f 0.35f 0.33f
-          Paving = wall 0.50f 0.49f 0.47f
-          Asphalt = wall 0.16f 0.165f 0.175f
-          Paint = wall 1.3f 1.3f 1.25f
-          Bark = wall 0.20f 0.15f 0.11f
+          Slate = mesh.Material "slate"
+          Tile = mesh.Material "clay_tile"
+          Sheet = mesh.Painted("roof_sheet", Vector3(0.42f, 0.45f, 0.48f))
+          Gravel = mesh.Material "gravel"
+          Paving = mesh.Material "paving"
+          Asphalt = mesh.Material "asphalt"
+          Paint = mesh.Painted("asphalt", roadPaint)
+          Bark = mesh.Material "bark"
           Leaves =
             [| leaf 0.060f 0.105f 0.028f
                leaf 0.078f 0.125f 0.030f
@@ -107,25 +107,13 @@ module StadiumDistrict =
 
     // ---- ground -----------------------------------------------------------------------------------------
 
-    let private level (site: Site) material x0 y0 x1 y1 (z: float) (tile: float) =
-        let uv x y =
-            Vector2(float32 (x / tile), float32 (y / tile))
+    let private level (site: Site) material x0 y0 x1 y1 (z: float) =
+        site.Mesh.Quad(material, at x0 y0 z, at x1 y0 z, at x1 y1 z, at x0 y1 z, Vector3.UnitZ)
 
-        site.Mesh.Quad(
-            material,
-            at x0 y0 z,
-            at x1 y0 z,
-            at x1 y1 z,
-            at x0 y1 z,
-            Vector3.UnitZ,
-            [| uv x0 y0; uv x1 y0; uv x1 y1; uv x0 y1 |]
-        )
-
-    let private ground site material x0 y0 x1 y1 tile =
-        level site material x0 y0 x1 y1 0.0 tile
+    let private ground site material x0 y0 x1 y1 = level site material x0 y0 x1 y1 0.0
 
     let private lawn (site: Site) x0 y0 x1 y1 =
-        ground site site.Finishes.Paving x0 y0 x1 y1 1.0
+        ground site site.Finishes.Paving x0 y0 x1 y1
         site.Mesh.MarkSurface StadiumSurface.TurfRunoff
 
     /// A carriageway along x or y with its centre line, laid side by side so no two faces share a plane.
@@ -135,14 +123,14 @@ module StadiumDistrict =
 
         if alongX then
             let middle = (y0 + y1) / 2.0
-            ground site f.Asphalt x0 y0 x1 (middle - line) 4.0
-            ground site f.Paint x0 (middle - line) x1 (middle + line) 4.0
-            ground site f.Asphalt x0 (middle + line) x1 y1 4.0
+            ground site f.Asphalt x0 y0 x1 (middle - line)
+            ground site f.Paint x0 (middle - line) x1 (middle + line)
+            ground site f.Asphalt x0 (middle + line) x1 y1
         else
             let middle = (x0 + x1) / 2.0
-            ground site f.Asphalt x0 y0 (middle - line) y1 4.0
-            ground site f.Paint (middle - line) y0 (middle + line) y1 4.0
-            ground site f.Asphalt (middle + line) y0 x1 y1 4.0
+            ground site f.Asphalt x0 y0 (middle - line) y1
+            ground site f.Paint (middle - line) y0 (middle + line) y1
+            ground site f.Asphalt (middle + line) y0 x1 y1
 
     // ---- buildings --------------------------------------------------------------------------------------
 
@@ -156,22 +144,15 @@ module StadiumDistrict =
         let bays = max 1.0 (Math.Round(run / windowBay))
         let top = height / storey
 
-        site.Mesh.Quad(
+        site.Mesh.Facade(
             material,
             at ax ay 0.0,
             at bx by 0.0,
             at bx by height,
             at ax ay height,
             normal,
-            [| Vector2(0.0f, 0.0f)
-               Vector2(float32 bays, 0.0f)
-               Vector2(float32 bays, float32 top)
-               Vector2(0.0f, float32 top) |]
-        )
-
-        site.Mesh.MarkFacade(
-            float32 (run / bays),
-            float32 storey,
+            Vector2(float32 bays, float32 top),
+            Vector2(float32 (run / bays), float32 storey),
             float32 floors,
             float32 (site.Random.Next 512) + (if shop then 0.5f else 0.0f)
         )
@@ -186,7 +167,7 @@ module StadiumDistrict =
         let mesh = site.Mesh
 
         let face a b c d outward =
-            mesh.Face(material, a, b, c, d, outward, 2.0f)
+            mesh.Face(material, a, b, c, d, outward)
 
         face (at x0 y0 z0) (at x1 y0 z0) (at x1 y0 z1) (at x0 y0 z1) -Vector3.UnitY
         face (at x1 y0 z0) (at x1 y1 z0) (at x1 y1 z1) (at x1 y0 z1) Vector3.UnitX
@@ -212,8 +193,7 @@ module StadiumDistrict =
                 place u1 edge (eaves - drop),
                 place u1 middle (eaves + rise),
                 place u0 middle (eaves + rise),
-                Vector3.UnitZ,
-                2.0f
+                Vector3.UnitZ
             )
 
         for u, side in [ u0, -1.0f; u1, 1.0f ] do
@@ -224,7 +204,7 @@ module StadiumDistrict =
                     Vector3(0.0f, side, 0.0f)
 
             let ridge = place u middle (eaves + rise)
-            mesh.Face(gable, place u v0 eaves, place u v1 eaves, ridge, ridge, outward, 2.0f)
+            mesh.Face(gable, place u v0 eaves, place u v1 eaves, ridge, ridge, outward)
 
     let private terrace (site: Site) alongX x0 y0 x1 y1 =
         let f = site.Finishes
@@ -269,8 +249,7 @@ module StadiumDistrict =
                 (if alongX then
                      Vector3(float32 (sign (fst a - (x0 + x1) / 2.0)), 0.0f, 0.0f)
                  else
-                     Vector3(0.0f, float32 (sign (snd a - (y0 + y1) / 2.0)), 0.0f)),
-                2.0f
+                     Vector3(0.0f, float32 (sign (snd a - (y0 + y1) / 2.0)), 0.0f))
             )
 
         if alongX then
@@ -298,7 +277,7 @@ module StadiumDistrict =
         let own = pick site f.Walls
         let roof = float floors * storey + 0.4
         walls site own x0 y0 x1 y1 (roof + 0.9) floors shop
-        level site f.Gravel x0 y0 x1 y1 roof 4.0
+        level site f.Gravel x0 y0 x1 y1 roof
         let cx, cy = between site (x0 + 4.0) (x1 - 4.0), (y0 + y1) / 2.0
         box site own (cx - 2.2) (cy - 2.0) roof (cx + 2.2) (cy + 2.0) (roof + 3.2)
 
@@ -315,8 +294,7 @@ module StadiumDistrict =
                 at (fst b) (snd b) 0.0,
                 at (fst b) (snd b) eaves,
                 at (fst a) (snd a) eaves,
-                outward,
-                2.0f
+                outward
             )
 
         side (x0, y0) (x1, y0) -Vector3.UnitY
@@ -422,15 +400,15 @@ module StadiumDistrict =
     let private block (site: Site) character x0 y0 x1 y1 =
         let f = site.Finishes
         let ix0, iy0, ix1, iy1 = x0 + pavement, y0 + pavement, x1 - pavement, y1 - pavement
-        ground site f.Paving x0 y0 x1 iy0 2.0
-        ground site f.Paving x0 iy1 x1 y1 2.0
-        ground site f.Paving x0 iy0 ix0 iy1 2.0
-        ground site f.Paving ix1 iy0 x1 iy1 2.0
+        ground site f.Paving x0 y0 x1 iy0
+        ground site f.Paving x0 iy1 x1 y1
+        ground site f.Paving x0 iy0 ix0 iy1
+        ground site f.Paving ix1 iy0 x1 iy1
 
         let plot = plotOf site character
 
         if plot = Sheds then
-            ground site f.Gravel ix0 iy0 ix1 iy1 4.0
+            ground site f.Gravel ix0 iy0 ix1 iy1
         else
             lawn site ix0 iy0 ix1 iy1
 
@@ -544,7 +522,7 @@ module StadiumDistrict =
                     | true, true -> block site character x0 y0 x1 y1
                     | true, false -> carriageway site true x0 y0 x1 y1
                     | false, true -> carriageway site false x0 y0 x1 y1
-                    | false, false -> ground site site.Finishes.Asphalt x0 y0 x1 y1 4.0
+                    | false, false -> ground site site.Finishes.Asphalt x0 y0 x1 y1
 
         let reach = float blockRows * (blockDepth + street)
         let outerX, outerY = innerX + reach, innerY + reach

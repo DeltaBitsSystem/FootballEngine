@@ -60,13 +60,12 @@ module StadiumStructure =
     let private finishes (out: StadiumMesh) (design: StadiumDesign) (identity: StadiumIdentity) =
         let strong = fst (StadiumIdentity.seatPalette identity)
 
-        // The concrete texture under the tint averages about half, which these values allow for.
         let masonry =
             match design.Masonry with
-            | RedBrick -> Vector3(0.50f, 0.17f, 0.10f)
-            | BuffBrick -> Vector3(0.80f, 0.57f, 0.34f)
-            | UmberBrick -> Vector3(0.27f, 0.15f, 0.10f)
-            | Render -> Vector3(1.25f, 1.20f, 1.08f)
+            | RedBrick -> "brick_red"
+            | BuffBrick -> "brick_buff"
+            | UmberBrick -> "brick_umber"
+            | Render -> "render"
 
         let steel =
             match design.Steel with
@@ -77,15 +76,15 @@ module StadiumStructure =
         { Concrete = out.Material "concrete"
           Steel = steel
           Club = out.Painted("painted_steel:white", strong)
-          Masonry = out.Painted("concrete", masonry)
-          Trim = out.Painted("concrete", Vector3(1.3f, 1.27f, 1.18f))
-          Plinth = out.Painted("concrete", Vector3(0.42f, 0.42f, 0.44f))
+          Masonry = out.Material masonry
+          Trim = out.Painted("concrete", Vector3(1.4f, 1.38f, 1.3f))
+          Plinth = out.Painted("concrete", Vector3(0.48f, 0.49f, 0.53f))
           Dark = out.Material "painted_steel:charcoal"
           Galvanized = out.Material "galvanized"
           Glass = out.Material "curtain_glass"
-          Cladding = out.Painted("roof_sheet:white", strong)
+          Cladding = out.Painted("roof_sheet", strong)
           // Weathered sheet: a clean white one burns out in the sun and hides its own joints.
-          Sheet = out.Painted("roof_sheet:white", Vector3(0.56f, 0.57f, 0.58f))
+          Sheet = out.Painted("roof_sheet", Vector3(0.56f, 0.57f, 0.58f))
           Rooflight = out.Painted("flag_post", Vector3(0.42f, 0.50f, 0.54f))
           Fabric = out.Painted("flag_post", Vector3(0.62f, 0.62f, 0.60f)) }
 
@@ -180,19 +179,11 @@ module StadiumStructure =
                         let lip = r.Face - 0.05
                         let floor = z - slabDepth
                         let n = outward a + outward b
-                        mesh.Face(concrete, at a start z, at b start z, at b lip z, at a lip z, up, 2.0f)
+                        mesh.Face(concrete, at a start z, at b start z, at b lip z, at a lip z, up)
 
-                        mesh.Face(
-                            concrete,
-                            at a start floor,
-                            at b start floor,
-                            at b lip floor,
-                            at a lip floor,
-                            -up,
-                            2.0f
-                        )
+                        mesh.Face(concrete, at a start floor, at b start floor, at b lip floor, at a lip floor, -up)
 
-                        mesh.Face(concrete, at a lip floor, at b lip floor, at b lip z, at a lip z, n, 2.0f)
+                        mesh.Face(concrete, at a lip floor, at b lip floor, at b lip z, at a lip z, n)
 
     // ---- facades ----------------------------------------------------------------------------------------
 
@@ -222,8 +213,7 @@ module StadiumStructure =
                 bay.At(u1, z0, out),
                 bay.At(u1, z1, out),
                 bay.At(u0, z1, out),
-                bay.Normal,
-                2.0f
+                bay.Normal
             )
 
     /// A block standing proud of the bay's plane: front, two cheeks, top and underside.
@@ -232,10 +222,10 @@ module StadiumStructure =
             let p u z o = bay.At(u, z, o)
             let side = Vector3.Normalize(bay.B - bay.A)
             wall mesh material bay u0 u1 z0 z1 outer
-            mesh.Face(material, p u0 z0 inner, p u0 z0 outer, p u0 z1 outer, p u0 z1 inner, -side, 2.0f)
-            mesh.Face(material, p u1 z0 inner, p u1 z0 outer, p u1 z1 outer, p u1 z1 inner, side, 2.0f)
-            mesh.Face(material, p u0 z1 inner, p u1 z1 inner, p u1 z1 outer, p u0 z1 outer, up, 2.0f)
-            mesh.Face(material, p u0 z0 inner, p u1 z0 inner, p u1 z0 outer, p u0 z0 outer, -up, 2.0f)
+            mesh.Face(material, p u0 z0 inner, p u0 z0 outer, p u0 z1 outer, p u0 z1 inner, -side)
+            mesh.Face(material, p u1 z0 inner, p u1 z0 outer, p u1 z1 outer, p u1 z1 inner, side)
+            mesh.Face(material, p u0 z1 inner, p u1 z1 inner, p u1 z1 outer, p u0 z1 outer, up)
+            mesh.Face(material, p u0 z0 inner, p u1 z0 inner, p u1 z0 outer, p u0 z0 outer, -up)
 
     /// A wall with a rectangular opening set back into it, so windows and gates have a reveal.
     let private pierced
@@ -267,8 +257,7 @@ module StadiumStructure =
             p holeU0 holeZ0 0.0,
             p holeU0 holeZ1 0.0,
             p holeU0 holeZ1 -depth,
-            side,
-            2.0f
+            side
         )
 
         mesh.Face(
@@ -277,8 +266,7 @@ module StadiumStructure =
             p holeU1 holeZ0 0.0,
             p holeU1 holeZ1 0.0,
             p holeU1 holeZ1 -depth,
-            -side,
-            2.0f
+            -side
         )
 
         mesh.Face(
@@ -287,8 +275,7 @@ module StadiumStructure =
             p holeU1 holeZ1 -depth,
             p holeU1 holeZ1 0.0,
             p holeU0 holeZ1 0.0,
-            -up,
-            2.0f
+            -up
         )
 
         mesh.Face(
@@ -297,8 +284,7 @@ module StadiumStructure =
             p holeU1 holeZ0 -depth,
             p holeU1 holeZ0 0.0,
             p holeU0 holeZ0 0.0,
-            up,
-            2.0f
+            up
         )
 
     /// Every third bay lets people in, so no seat is far from a gate; the rest carry shops, stores and offices.
@@ -364,7 +350,7 @@ module StadiumStructure =
                     for o0, o1, zA, zB, uA, uB in [ 1.9, 3.2, z0, mid, near, far; 0.3, 1.6, mid, z1, far, near ] do
                         let a0, a1 = bay.At(uA, zA, o0), bay.At(uA, zA, o1)
                         let b0, b1 = bay.At(uB, zB, o0), bay.At(uB, zB, o1)
-                        mesh.Face(f.Concrete, a0, b0, b1, a1, up, 2.0f)
+                        mesh.Face(f.Concrete, a0, b0, b1, a1, up)
                         let rail = vertical 1.05
 
                         for p, q in [ a0, b0; a1, b1 ] do
@@ -377,8 +363,7 @@ module StadiumStructure =
                                 q + vertical 0.1,
                                 q + rail * 0.8f,
                                 p + rail * 0.8f,
-                                bay.Normal,
-                                1.0f
+                                bay.Normal
                             )
 
                     let edge = if far > 0.5f then 1.0f else 0.0f
@@ -436,15 +421,8 @@ module StadiumStructure =
                     place 1.0f brick,
                     place 1.0f r.Eave,
                     place 0.0f r.Eave,
-                    bay.Normal,
-                    // Ribs run up the wall, so the sheet's own width runs along the bay.
-                    [| Vector2.Zero
-                       Vector2(bay.Width / 3.2f, 0.0f)
-                       Vector2(bay.Width / 3.2f, float32 height / 3.2f)
-                       Vector2(0.0f, float32 height / 3.2f) |]
+                    bay.Normal
                 )
-
-                mesh.MarkRibs 16.0f
 
                 // A translucent-looking strip light under the eave brightens the concourse and ends the colour.
                 if height > 5.0 then
@@ -495,8 +473,7 @@ module StadiumStructure =
                         bay.At(ub, zb, 0.0),
                         bay.At(ub, z1, 0.0),
                         bay.At(ua, z1, 0.0),
-                        bay.Normal,
-                        2.0f
+                        bay.Normal
                     )
 
                     mesh.Face(
@@ -505,8 +482,7 @@ module StadiumStructure =
                         bay.At(ub, zb, -0.9),
                         bay.At(ub, zb, 0.0),
                         bay.At(ua, za, 0.0),
-                        -up,
-                        2.0f
+                        -up
                     )
                     // A ring of dressed stone outlines the arch.
                     let lift = vertical 0.4
@@ -517,8 +493,7 @@ module StadiumStructure =
                         bay.At(ub, zb, 0.05),
                         bay.At(ub, zb, 0.05) + lift,
                         bay.At(ua, za, 0.05) + lift,
-                        bay.Normal,
-                        2.0f
+                        bay.Normal
                     )
 
                 let side = Vector3.Normalize(bay.B - bay.A)
@@ -530,8 +505,7 @@ module StadiumStructure =
                         bay.At(u, z0, 0.0),
                         bay.At(u, spring, 0.0),
                         bay.At(u, spring, -0.9),
-                        facing,
-                        2.0f
+                        facing
                     )
 
                 // Behind the arch: a glazed gallery with a parapet, or the gates at street level.
@@ -619,10 +593,10 @@ module StadiumStructure =
                         let t0, t1 = float step / float skinSteps, float (step + 1) / float skinSteps
                         let p0, p1 = skin u t0, skin u t1
                         let depth = bay.Normal * 0.55f
-                        mesh.Face(material, p0 - side, p0 + side, p1 + side, p1 - side, bay.Normal, 1.0f)
+                        mesh.Face(material, p0 - side, p0 + side, p1 + side, p1 - side, bay.Normal)
 
                         for s in [ side; -side ] do
-                            mesh.Face(material, p0 + s, p0 + s - depth, p1 + s - depth, p1 + s, s, 1.0f)
+                            mesh.Face(material, p0 + s, p0 + s - depth, p1 + s - depth, p1 + s, s)
             | Louvres ->
                 let count = max 4 (int ((r.Eave - foot) / 1.15))
 
@@ -636,9 +610,9 @@ module StadiumStructure =
                         // Tilted so the sun is cut and the street still sees out.
                         let slope = bay.Normal * 0.5f + vertical -0.22
                         let thick = vertical 0.07
-                        mesh.Face(material, p - slope, q - slope, q, p, up, 1.0f)
-                        mesh.Face(material, p - slope - thick, q - slope - thick, q - thick, p - thick, -up, 1.0f)
-                        mesh.Face(material, p - thick, q - thick, q, p, bay.Normal, 1.0f)
+                        mesh.Face(material, p - slope, q - slope, q, p, up)
+                        mesh.Face(material, p - slope - thick, q - slope - thick, q - thick, p - thick, -up)
+                        mesh.Face(material, p - thick, q - thick, q, p, bay.Normal)
             | _ ->
                 let modules = max 1 (int (Math.Round((r.Eave - foot) / design.Bay)))
 
@@ -725,9 +699,9 @@ module StadiumStructure =
 
             let strip o0 z0 o1 z1 =
                 let p o z = at axis o z + skin
-                mesh.Face(wallOf, p o0 (foot (o0 + 0.01)), p o1 (foot (o1 - 0.01)), p o1 z1, p o0 z0, side, 2.0f)
+                mesh.Face(wallOf, p o0 (foot (o0 + 0.01)), p o1 (foot (o1 - 0.01)), p o1 z1, p o0 z0, side)
                 // The wall has a thickness where it shows above the rows.
-                mesh.Face(f.Trim, p o0 z0, p o1 z1, p o1 z1 - skin * 1.6f, p o0 z0 - skin * 1.6f, up, 2.0f)
+                mesh.Face(f.Trim, p o0 z0, p o1 z1, p o1 z1 - skin * 1.6f, p o0 z0 - skin * 1.6f, up)
                 mesh.Member(f.Trim, p o0 z0, p o1 z1, 0.34f, 0.3f, 0.3f, up, true)
 
             for o0, o1 in List.pairwise breaks do
@@ -749,15 +723,7 @@ module StadiumStructure =
             // Behind the last row the wall rises to the eave and turns the corner into the facade.
             let p o z = at axis o z + skin
 
-            mesh.Face(
-                wallOf,
-                p r.Back 0.0,
-                p (r.Face + 0.05) 0.0,
-                p (r.Face + 0.05) r.Eave,
-                p r.Back r.Eave,
-                side,
-                2.0f
-            )
+            mesh.Face(wallOf, p r.Back 0.0, p (r.Face + 0.05) 0.0, p (r.Face + 0.05) r.Eave, p r.Back r.Eave, side)
 
             mesh.Face(
                 wallOf,
@@ -765,8 +731,7 @@ module StadiumStructure =
                 p r.Back r.Eave,
                 p r.Back r.Eave - skin,
                 p r.Back r.Top - skin,
-                -(outward axis),
-                2.0f
+                -(outward axis)
             )
 
             // The way in at the end of the stand.
@@ -824,7 +789,6 @@ module StadiumStructure =
     // ---- roofs ------------------------------------------------------------------------------------------
 
     let private purlinSpacing = 5.0
-    let private ribTile = 3.2f
 
     /// Sheet between two axes from the eave to the front, with purlins below, a gutter behind and a fascia in front.
     let private sheeting (r: Raised) front =
@@ -833,37 +797,22 @@ module StadiumStructure =
         let eave = r.Face + eaveOverhang
         let span = eave - front
         let rows = max 1 (int (Math.Round(span / purlinSpacing)))
-        let mutable along = 0.0f
 
         // The first metres over the pitch are clear sheet, which keeps the grass alive under a deep roof.
         let clear = min (span * 0.28) 7.0
         let seam = front + clear
 
         for _, (a, b) in bays r do
-            let width = Vector3.Distance(at a eave 0.0, at b eave 0.0)
-            let u0, u1 = along / ribTile, (along + width) / ribTile
-            along <- along + width
-
             let lay material o0 o1 =
                 let a1, b1, b0, a0 =
                     at a o1 (height o1), at b o1 (height o1), at b o0 (height o0), at a o0 (height o0)
 
                 let normal = Vector3.Normalize(Vector3.Cross(b1 - a1, a0 - a1))
-                let v0, v1 = float32 (o0 - front) / ribTile, float32 (o1 - front) / ribTile
 
-                mesh.Quad(
-                    material,
-                    a1,
-                    b1,
-                    b0,
-                    a0,
-                    (if normal.Z < 0.0f then -normal else normal),
-                    [| Vector2(u0, v1); Vector2(u1, v1); Vector2(u1, v0); Vector2(u0, v0) |]
-                )
+                mesh.Quad(material, a1, b1, b0, a0, (if normal.Z < 0.0f then -normal else normal))
 
             lay f.Rooflight front seam
             lay f.Sheet seam eave
-            mesh.MarkRibs 16.0f
             // Standing seams over the frames and a kerb where the clear sheet starts.
             mesh.Beam(f.Dark, at a seam (height seam), at b seam (height seam), 0.25f, 0.18f)
             mesh.Beam(f.Sheet, at a front (height front), at a eave (height eave), 0.3f, 0.24f)
@@ -1071,8 +1020,8 @@ module StadiumStructure =
 
             for step in 0 .. foldSteps - 1 do
                 let t0, t1 = float step / float foldSteps, float (step + 1) / float foldSteps
-                mesh.Face(f.Fabric, edge a t0, valley t0, valley t1, edge a t1, up, 2.0f)
-                mesh.Face(f.Fabric, valley t0, edge b t0, edge b t1, valley t1, up, 2.0f)
+                mesh.Face(f.Fabric, edge a t0, valley t0, valley t1, edge a t1, up)
+                mesh.Face(f.Fabric, valley t0, edge b t0, edge b t1, valley t1, up)
 
         for _, axis in ownAxes r do
             mesh.Tube(f.Steel, at axis r.Face low, at axis r.Face high, 0.24f, 8)

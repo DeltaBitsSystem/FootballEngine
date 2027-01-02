@@ -1,8 +1,4 @@
 {
- "concrete": {
-  "tileMetres": 2.0,
-  "metallic": 0.0
- },
  "painted_steel": {
   "tileMetres": 1.0,
   "metallic": 0.0
@@ -13,14 +9,6 @@
  },
  "seat_plastic": {
   "tileMetres": 0.5,
-  "metallic": 0.0
- },
- "roof_sheet": {
-  "tileMetres": 1.0,
-  "metallic": 0.0
- },
- "rubber_floor": {
-  "tileMetres": 1.0,
   "metallic": 0.0
  },
  "net_mask": {

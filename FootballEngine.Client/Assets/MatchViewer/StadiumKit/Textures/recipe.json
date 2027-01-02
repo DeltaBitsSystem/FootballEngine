@@ -1,0 +1,146 @@
+{
+  "sources": {
+    "asphalt_04.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_diff_2k.jpg", "sha256": "e02ac16d23ea97008c2507cf58bfad7c18a3b5933b5bdea14f7f90f33a784976"},
+    "asphalt_04.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_nor_gl_2k.jpg", "sha256": "16ab393a8e9135ff1f30545bc0bc46b7b7f79da8db881bcb0da22cd12d528257"},
+    "asphalt_04.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_arm_2k.jpg", "sha256": "c302965bb3c3efc151215a797b9996e941d68f1f167c514f15fb008bdcac2479"},
+    "bark_willow_02.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_diff_2k.jpg", "sha256": "6bec05b58cad3907ba2704010f2d6878152b679e5f5ab5c6c6ff7d449c373a76"},
+    "bark_willow_02.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_nor_gl_2k.jpg", "sha256": "53a852294a3cd51d55579615d33c73a6d439e380c375af627247b8ef39c38936"},
+    "bark_willow_02.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_arm_2k.jpg", "sha256": "a5bf65306a87b70faea202a07efdfc635f57b2ef87c2b36d1ad21d635564487c"},
+    "yellow_brick.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/yellow_brick/yellow_brick_diff_2k.jpg", "sha256": "cf61bcbf52e51542e62356b7c6e466d787e55b1e651e476faba0c7a792065c91"},
+    "yellow_brick.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/yellow_brick/yellow_brick_nor_gl_2k.jpg", "sha256": "254d3875b2da0fbe484c92fe5617b002e867db9e7576b931319f3490ce378def"},
+    "yellow_brick.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/yellow_brick/yellow_brick_arm_2k.jpg", "sha256": "fe721860e8171f9cb3366b90e6147f87c70bf5a7f6f11f18c1a3c713ead845f3"},
+    "red_brick.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick/red_brick_diff_2k.jpg", "sha256": "a1ae5ba7e63026971ceaf68ebbcf8982d9c2dadde1c99996c49b8ac1160af995"},
+    "red_brick.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick/red_brick_nor_gl_2k.jpg", "sha256": "dd2ce5b5c42f04f02fce555d53eae42503733a0a42e76ae9a18bfb9d0680da5b"},
+    "red_brick.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick/red_brick_arm_2k.jpg", "sha256": "2e732048bffd98207d6f35d37390a84c06ca9a16d086d0cea3fd7bc7cb80ec28"},
+    "brick_wall_001.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_diffuse_2k.jpg", "sha256": "aefa7f3743282de2c7df4e4282c868de204239ac3c94e818b1ef74f2a2d74f1a"},
+    "brick_wall_001.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_nor_gl_2k.jpg", "sha256": "62cc36d391b2f73c3855fd745a5815686db59d73bf3ef9db2ad96ca27eb97e32"},
+    "brick_wall_001.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_arm_2k.jpg", "sha256": "0d6c6a14399c34350e4152680d95ed636a9bbd36db8e5ae05f68272d3f9520e2"},
+    "roof_09.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_diff_2k.jpg", "sha256": "09c72186e2787dc4b77c21386eb2e2bf0349354af4747c6343c5aa344451601d"},
+    "roof_09.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_nor_gl_2k.jpg", "sha256": "5096bb0bf99f2b9bac9ad0b1939435b4b99178017e3d70fac15969133d0cc44d"},
+    "roof_09.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_arm_2k.jpg", "sha256": "e2b871754fbd10d21b41a1d8a4239d7f50d7a0270e9e4e3da809d674b86b5052"},
+    "concrete_wall_008.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_diff_2k.jpg", "sha256": "a3eb7b24c5cf6f113ec9b3be8ab1715360ef3cbf4b1699979414e44341f54846"},
+    "concrete_wall_008.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", "sha256": "58ce9b818772d37fe16e1154ea0278f3ab423ed34073357e786ef44f9ceef052"},
+    "concrete_wall_008.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_arm_2k.jpg", "sha256": "98e5e8f447e2ce92bb0349cb0c8265ca0b67c6fe6f6a1be31c4be8e986aa47c7"},
+    "concrete_layers_02.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_layers_02/concrete_layers_02_diff_2k.jpg", "sha256": "f70070187573ad05457c65c3efe7fb25fe1e071a5490c760e5b90f845aab9b91"},
+    "concrete_layers_02.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_layers_02/concrete_layers_02_nor_gl_2k.jpg", "sha256": "6985e0782adb226423d81cdd080b0e06012fdfb20eb3952d2459218fdd3977e9"},
+    "concrete_layers_02.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_layers_02/concrete_layers_02_arm_2k.jpg", "sha256": "6e86bf081415d6950c19112d8b11427efa771690b6669251a7d2123305f19250"},
+    "concrete_floor_worn_001.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", "sha256": "e29b45cdcd6d02fae3c087c456196ffa750779a9b62e7071aa3831dc322a0cc4"},
+    "concrete_floor_worn_001.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", "sha256": "3b782137e34d63fd59b2e92b4e27b2ee4d082caf9dd23f00dc7ab4da5513daef"},
+    "concrete_floor_worn_001.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", "sha256": "f239a75b8b816ceb85058933b6115e0fcd92e4709e9210e2b4f834f47d9fa7c6"},
+    "gravel_floor_02.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_floor_02/gravel_floor_02_diff_2k.jpg", "sha256": "27c8953655dd2f289106106bb2c2c4845f77152bf1621b3d7091bd43b5083ffc"},
+    "gravel_floor_02.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_floor_02/gravel_floor_02_nor_gl_2k.jpg", "sha256": "90f2f22016142f5ad725f8fc5540d8c9ad347db233b7540e2ab33f25ba9298e4"},
+    "gravel_floor_02.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_floor_02/gravel_floor_02_arm_2k.jpg", "sha256": "8c02781ee25054fc83303e45a4bc8e1b1fdf024a4a980dc93e071f27fc3bbe22"},
+    "concrete_pavement_02.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement_02/concrete_pavement_02_diff_2k.jpg", "sha256": "a634f169ef1bb928585340f7feac69375b2bbbdfc0448e316dbaebe03bd5bf89"},
+    "concrete_pavement_02.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement_02/concrete_pavement_02_nor_gl_2k.jpg", "sha256": "5bd05a222f82cceb6001847dcdf3b75b623ddb38b9cd00acbf4663299553c366"},
+    "concrete_pavement_02.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement_02/concrete_pavement_02_arm_2k.jpg", "sha256": "31db270fb5f33732bd2099086c292f30d891485cb18505a0780f93812e608f24"},
+    "painted_plaster_wall.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_diff_2k.jpg", "sha256": "6fd812ed8dd5be1873c29aeef38ce9bf1fb30a22c6d4b3a12db725e98c26a1be"},
+    "painted_plaster_wall.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_nor_gl_2k.jpg", "sha256": "2d601a46ed5ce2af866741c53cafa3cba472620c272e633b6484d4de16a80eb1"},
+    "painted_plaster_wall.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_arm_2k.jpg", "sha256": "8d6a2e391e87130aabb1dc6fea23e6ebcc80aca6559a0aa82e57b75729055be5"},
+    "box_profile_metal_sheet.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/box_profile_metal_sheet/box_profile_metal_sheet_diff_2k.jpg", "sha256": "ac6136f370a9ec7370e2bac2e5467cabd92857693033e1a49fa67a5cafa1303b"},
+    "box_profile_metal_sheet.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/box_profile_metal_sheet/box_profile_metal_sheet_nor_gl_2k.jpg", "sha256": "8f4f34e06aae460b0f0de2b1dd6f76ac2e1e251e5cc929907ff258bd04793e1e"},
+    "box_profile_metal_sheet.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/box_profile_metal_sheet/box_profile_metal_sheet_arm_2k.jpg", "sha256": "ce9c722a34df21ce469a9ffa08d9d357340866885647ba5dff48d054fa724313"},
+    "rubber_tiles.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rubber_tiles/rubber_tiles_diff_2k.jpg", "sha256": "a14ed9c9b8235a71ce2d7d0d5d0d949a07b8e895d2b78cb3589a6c755bd95215"},
+    "rubber_tiles.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rubber_tiles/rubber_tiles_nor_gl_2k.jpg", "sha256": "27b1e34b797cf4f8ccbfa8fba1736b0ec6d9e0e14522c095b68fe16d483f2aa5"},
+    "rubber_tiles.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rubber_tiles/rubber_tiles_arm_2k.jpg", "sha256": "45e82627303e16525b1c52266608ceb8db1468339fe214d715219468affaa6ef"},
+    "grey_roof_tiles_02.Diffuse.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grey_roof_tiles_02/grey_roof_tiles_02_diff_2k.jpg", "sha256": "6a95a3d95a8d8b96f02caf9639f5ceaa814d0faae96f351d1e594b4d4feeb6d7"},
+    "grey_roof_tiles_02.nor_gl.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_2k.jpg", "sha256": "95136d3c44c314838f3b62961986b64cdacfb54b6646302b1dab671eaefa5cca"},
+    "grey_roof_tiles_02.arm.jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grey_roof_tiles_02/grey_roof_tiles_02_arm_2k.jpg", "sha256": "cdafc65c4cee9ca999090f2a433ed28846cf3ca625bdc26435fe807b9c15b966"}
+  },
+  "files": {
+    "asphalt.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "asphalt_04.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["asphalt_04.nor_gl.jpg:r", "asphalt_04.nor_gl.jpg:g", "asphalt_04.nor_gl.jpg:b", "asphalt_04.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["asphalt_04.arm.jpg:r", "asphalt_04.arm.jpg:g", "asphalt_04.arm.jpg:b"]}
+    },
+    "bark.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "bark_willow_02.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["bark_willow_02.nor_gl.jpg:r", "bark_willow_02.nor_gl.jpg:g", "bark_willow_02.nor_gl.jpg:b", "bark_willow_02.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["bark_willow_02.arm.jpg:r", "bark_willow_02.arm.jpg:g", "bark_willow_02.arm.jpg:b"]}
+    },
+    "brick_buff.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "yellow_brick.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["yellow_brick.nor_gl.jpg:r", "yellow_brick.nor_gl.jpg:g", "yellow_brick.nor_gl.jpg:b", "yellow_brick.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["yellow_brick.arm.jpg:r", "yellow_brick.arm.jpg:g", "yellow_brick.arm.jpg:b"]}
+    },
+    "brick_red.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "red_brick.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["red_brick.nor_gl.jpg:r", "red_brick.nor_gl.jpg:g", "red_brick.nor_gl.jpg:b", "red_brick.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["red_brick.arm.jpg:r", "red_brick.arm.jpg:g", "red_brick.arm.jpg:b"]}
+    },
+    "brick_umber.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "brick_wall_001.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["brick_wall_001.nor_gl.jpg:r", "brick_wall_001.nor_gl.jpg:g", "brick_wall_001.nor_gl.jpg:b", "brick_wall_001.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["brick_wall_001.arm.jpg:r", "brick_wall_001.arm.jpg:g", "brick_wall_001.arm.jpg:b"]}
+    },
+    "clay_tile.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "roof_09.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["roof_09.nor_gl.jpg:r", "roof_09.nor_gl.jpg:g", "roof_09.nor_gl.jpg:b", "roof_09.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["roof_09.arm.jpg:r", "roof_09.arm.jpg:g", "roof_09.arm.jpg:b"]}
+    },
+    "concrete.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "concrete_wall_008.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["concrete_wall_008.nor_gl.jpg:r", "concrete_wall_008.nor_gl.jpg:g", "concrete_wall_008.nor_gl.jpg:b", "concrete_wall_008.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["concrete_wall_008.arm.jpg:r", "concrete_wall_008.arm.jpg:g", "concrete_wall_008.arm.jpg:b"]}
+    },
+    "concrete_aged.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "concrete_layers_02.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["concrete_layers_02.nor_gl.jpg:r", "concrete_layers_02.nor_gl.jpg:g", "concrete_layers_02.nor_gl.jpg:b", "concrete_layers_02.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["concrete_layers_02.arm.jpg:r", "concrete_layers_02.arm.jpg:g", "concrete_layers_02.arm.jpg:b"]}
+    },
+    "concrete_floor.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "concrete_floor_worn_001.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["concrete_floor_worn_001.nor_gl.jpg:r", "concrete_floor_worn_001.nor_gl.jpg:g", "concrete_floor_worn_001.nor_gl.jpg:b", "concrete_floor_worn_001.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["concrete_floor_worn_001.arm.jpg:r", "concrete_floor_worn_001.arm.jpg:g", "concrete_floor_worn_001.arm.jpg:b"]}
+    },
+    "galvanized.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "galvanized_albedo.png"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["galvanized_normal.png:r", "galvanized_normal.png:g", "galvanized_normal.png:b", "galvanized_orm.png:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["galvanized_orm.png:r", "galvanized_orm.png:g", "galvanized_orm.png:b"]}
+    },
+    "gravel.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "gravel_floor_02.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["gravel_floor_02.nor_gl.jpg:r", "gravel_floor_02.nor_gl.jpg:g", "gravel_floor_02.nor_gl.jpg:b", "gravel_floor_02.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["gravel_floor_02.arm.jpg:r", "gravel_floor_02.arm.jpg:g", "gravel_floor_02.arm.jpg:b"]}
+    },
+    "net_mask.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "net_mask_albedo.png"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["net_mask_normal.png:r", "net_mask_normal.png:g", "net_mask_normal.png:b", "net_mask_orm.png:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["net_mask_orm.png:r", "net_mask_orm.png:g", "net_mask_orm.png:b"]}
+    },
+    "painted_steel.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "painted_steel_albedo.png"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["painted_steel_normal.png:r", "painted_steel_normal.png:g", "painted_steel_normal.png:b", "painted_steel_orm.png:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["painted_steel_orm.png:r", "painted_steel_orm.png:g", "painted_steel_orm.png:b"]}
+    },
+    "paving.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "concrete_pavement_02.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["concrete_pavement_02.nor_gl.jpg:r", "concrete_pavement_02.nor_gl.jpg:g", "concrete_pavement_02.nor_gl.jpg:b", "concrete_pavement_02.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["concrete_pavement_02.arm.jpg:r", "concrete_pavement_02.arm.jpg:g", "concrete_pavement_02.arm.jpg:b"]}
+    },
+    "render.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "painted_plaster_wall.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["painted_plaster_wall.nor_gl.jpg:r", "painted_plaster_wall.nor_gl.jpg:g", "painted_plaster_wall.nor_gl.jpg:b", "painted_plaster_wall.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["painted_plaster_wall.arm.jpg:r", "painted_plaster_wall.arm.jpg:g", "painted_plaster_wall.arm.jpg:b"]}
+    },
+    "roof_sheet.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "box_profile_metal_sheet.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["box_profile_metal_sheet.nor_gl.jpg:r", "box_profile_metal_sheet.nor_gl.jpg:g", "box_profile_metal_sheet.nor_gl.jpg:b", "box_profile_metal_sheet.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["box_profile_metal_sheet.arm.jpg:r", "box_profile_metal_sheet.arm.jpg:g", "box_profile_metal_sheet.arm.jpg:b"]}
+    },
+    "rubber_floor.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "rubber_tiles.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["rubber_tiles.nor_gl.jpg:r", "rubber_tiles.nor_gl.jpg:g", "rubber_tiles.nor_gl.jpg:b", "rubber_tiles.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["rubber_tiles.arm.jpg:r", "rubber_tiles.arm.jpg:g", "rubber_tiles.arm.jpg:b"]}
+    },
+    "seat_plastic.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "seat_plastic_albedo.png"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["seat_plastic_normal.png:r", "seat_plastic_normal.png:g", "seat_plastic_normal.png:b", "seat_plastic_orm.png:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["seat_plastic_orm.png:r", "seat_plastic_orm.png:g", "seat_plastic_orm.png:b"]}
+    },
+    "slate.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "grey_roof_tiles_02.Diffuse.jpg"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["grey_roof_tiles_02.nor_gl.jpg:r", "grey_roof_tiles_02.nor_gl.jpg:g", "grey_roof_tiles_02.nor_gl.jpg:b", "grey_roof_tiles_02.arm.jpg:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": ["grey_roof_tiles_02.arm.jpg:r", "grey_roof_tiles_02.arm.jpg:g", "grey_roof_tiles_02.arm.jpg:b"]}
+    }
+  }
+}

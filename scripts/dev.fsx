@@ -30,6 +30,9 @@
 //                                                 'scenes' is the fixed set, any other name a shot list of
 //                                                 Tools/AssetBench/shots. Given the folder of an earlier run, each sheet
 //                                                 pairs its images with the new ones, before on the left
+//   dotnet fsi scripts/dev.fsx textures [kit | turf | player]
+//                                                 makes the compressed textures of the match viewer from their images,
+//                                                 downloading the photographs that are missing
 //   dotnet fsi scripts/dev.fsx faces [pixels]
 //                                                 a page of thirty-two portraits, as the game draws them, over every
 //                                                 haircut, beard and skin, under artifacts/faces
@@ -496,6 +499,28 @@ let faces (side: string) =
     0
   | failed -> failed
 
+let fenix (arguments: string list) =
+  run "dotnet" ([ "run"; "--project"; "external/Fenix/tools/Fenix.Tool"; "-c"; "Release"; "--" ] @ arguments)
+
+/// Makes the texture files of the match viewer from their images: of the kit, of the turf or of the players.
+let textures (name: string) (folder: string option) =
+  let assets = Path.Combine("FootballEngine.Client", "Assets", "MatchViewer")
+  let build recipe target = fenix [ "textures"; recipe; "--out"; target ]
+
+  match name with
+  | "kit" ->
+    let kit = Path.Combine(assets, "StadiumKit")
+    build (Path.Combine(kit, "Textures", "recipe.json")) (Path.Combine(kit, "Materials"))
+  | "turf" -> build (Path.Combine("Tools", "MatchViewer3D", "Surfaces", "recipe.json")) (Path.Combine(assets, "Surfaces"))
+  | "player" ->
+    let pack = defaultArg folder assets
+
+    fenix
+      [ "textures"; Path.Combine(assets, "player.recipe.json"); "--images"; pack; "--out"; pack ]
+  | other ->
+    eprintfn "no textures named %s; there are: kit, turf, player" other
+    1
+
 let readVersion () =
   let path = Path.Combine(root, "VERSION")
 
@@ -524,24 +549,16 @@ let package (runtime: string) (version: string option) =
   | Ok ver ->
     let dir = Path.Combine(root, "artifacts", "package", $"FootballEngine-{runtime}")
 
-    // Clean any previous package output so stale files never leak into a new archive.
-    if Directory.Exists dir then
-      Directory.Delete(dir, true)
-
     let published =
-      run
-        "dotnet"
-        ([ "publish"; "FootballEngine.Client/FootballEngine.Client.fsproj" ]
-         @ [ "-c"; "Release"; "-r"; runtime; "--self-contained"; "true"; "-o"; dir ]
-         // Fenix fetches the GPU library of the machine that builds unless told which one the package is for.
-         @ [ $"-p:FenixRuntimes={runtime}" ]
-         @ [ "--nologo"; "-v"; "q" ]
-         @ [ for flag in
-               [ "PublishSingleFile"
-                 "PublishReadyToRun"
-                 "IncludeNativeLibrariesForSelfExtract"
-                 "EnableCompressionInSingleFile" ] -> $"-p:{flag}=true" ]
-         @ [ "-p:DebugType=none"; "-p:DebugSymbols=false"; $"-p:VersionPrefix={ver}" ])
+      fenix
+        [ "publish"; "FootballEngine.Client"
+          "--runtime"; runtime
+          "--name"; $"FootballEngine-{runtime}"
+          "--out"; Path.Combine(root, "artifacts", "package")
+          "--single-file"
+          "--pack"; "*.bin"
+          "--pack"; "*.glb"
+          "--property"; $"VersionPrefix={ver}" ]
 
     // Only on Linux does the data folder follow a variable; elsewhere the trial career would land among the player's own.
     if
@@ -562,7 +579,7 @@ let package (runtime: string) (version: string option) =
 
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | version | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | package [runtime] [version] | check | builtins | sync"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | version | profile | perf | hash [n] | par '<lab args>' ... | versus <commit> '<lab args>' ... | look <pages> [flags] | textures [kit | turf | player] | package [runtime] [version] | check | builtins | sync"
 
   2
 
@@ -596,6 +613,9 @@ let code =
   | "look" :: pages :: flags -> look pages flags
   | [ "faces" ] -> faces "384"
   | [ "faces"; side ] -> faces side
+  | [ "textures" ] -> sequence [ for name in [ "kit"; "turf"; "player" ] -> fun () -> textures name None ]
+  | [ "textures"; name ] -> textures name None
+  | [ "textures"; name; folder ] -> textures name (Some folder)
   | [ "viewer"; sets ] -> viewer sets None
   | [ "viewer"; sets; before ] -> viewer sets (Some before)
   | [ "package" ] -> package Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier None

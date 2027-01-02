@@ -205,8 +205,6 @@ manifest = {
     'textures': [{'path': n, 'sha256': sha(C.OUT / n)} for n in ('player-albedo.png', 'player-normal-roughness.png')],
 }
 (C.OUT / 'player-motion.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
-mips, _ = load('pa_mips', 'Tools/MatchViewer3D/build_athlete_mips.py')
-mips.build(C.OUT)
 geometry_mod, _ = load('pa_rig_geometry', 'Tools/MatchViewer3D/MotionRework/rig_geometry.py')
 geometry = geometry_mod.derive(glb)
 manifest = json.loads((C.OUT / 'player-motion.json').read_text())

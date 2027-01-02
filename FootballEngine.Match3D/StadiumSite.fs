@@ -21,10 +21,10 @@ module StadiumSite =
     /// Returns the first vertex of the scenery, which no spectator reaches and the shadow maps do not have to cover.
     let lay (mesh: StadiumMesh) (layout: StadiumLayout.Layout) =
         let concrete = mesh.Material "concrete"
-        let paving = mesh.Painted("concrete", Vector3(0.62f, 0.59f, 0.55f))
-        let kerb = mesh.Painted("concrete", Vector3(0.85f, 0.85f, 0.83f))
-        let asphalt = mesh.Painted("concrete", Vector3(0.16f, 0.165f, 0.175f))
-        let paint = mesh.Painted("concrete", Vector3(1.6f, 1.6f, 1.55f))
+        let paving = mesh.Material "paving"
+        let kerb = mesh.Painted("concrete", Vector3(1.0f, 1.0f, 0.98f))
+        let asphalt = mesh.Material "asphalt"
+        let paint = mesh.Painted("asphalt", StadiumDistrict.roadPaint)
 
         let reach (offset: StadiumLayout.Stand -> float) =
             let points =
@@ -43,16 +43,13 @@ module StadiumSite =
         let halfLength, halfWidth =
             StadiumLayout.pitchLength / 2.0, StadiumLayout.pitchWidth / 2.0
 
-        let quad material (a: float * float) b c d (tile: float) =
+        let quad material (a: float * float) b c d =
             let place (x, y) = Vector3(float32 x, float32 y, 0.0f)
 
-            let uv (x: float, y: float) =
-                Vector2(float32 (x / tile), float32 (y / tile))
-
-            mesh.Quad(material, place a, place b, place c, place d, Vector3.UnitZ, [| uv a; uv b; uv c; uv d |])
+            mesh.Quad(material, place a, place b, place c, place d, Vector3.UnitZ)
 
         let turf surface x0 y0 x1 y1 =
-            quad concrete (x0, y0) (x1, y0) (x1, y1) (x0, y1) 1.0
+            quad concrete (x0, y0) (x1, y0) (x1, y1) (x0, y1)
             mesh.MarkSurface surface
 
         turf StadiumSurface.TurfLight -halfLength -halfWidth halfLength halfWidth
@@ -69,10 +66,8 @@ module StadiumSite =
                     (Array.pairwise (Array.append outer [| outer[0] |])) do
                 paintQuad a0 a1 b1 b0
 
-        let paved material tile a b c d = quad material a b c d tile
-
         let grass a b c d =
-            quad concrete a b c d 1.0
+            quad concrete a b c d
             mesh.MarkSurface runoff
 
         // Crowds leave through a plaza as deep as the stands are tall: a full ground needs room to wait outside.
@@ -84,14 +79,14 @@ module StadiumSite =
             outline (faceX + distance) (faceY + distance) (radius + distance)
 
         let edge = outline innerX innerY 0.01
-        ring edge (around plaza) (paved paving 2.0)
-        ring (around plaza) (around (plaza + 0.4)) (paved kerb 2.0)
+        ring edge (around plaza) (quad paving)
+        ring (around plaza) (around (plaza + 0.4)) (quad kerb)
         ring (around (plaza + 0.4)) (around (plaza + 9.0)) grass
-        ring (around (plaza + 9.0)) (around (plaza + 9.4)) (paved kerb 2.0)
-        ring (around (plaza + 9.4)) (around (plaza + 13.0)) (paved asphalt 4.0)
-        ring (around (plaza + 13.0)) (around (plaza + 13.2)) (paved paint 2.0)
-        ring (around (plaza + 13.2)) (around (plaza + 16.8)) (paved asphalt 4.0)
-        ring (around (plaza + 16.8)) (around (plaza + 17.2)) (paved kerb 2.0)
+        ring (around (plaza + 9.0)) (around (plaza + 9.4)) (quad kerb)
+        ring (around (plaza + 9.4)) (around (plaza + 13.0)) (quad asphalt)
+        ring (around (plaza + 13.0)) (around (plaza + 13.2)) (quad paint)
+        ring (around (plaza + 13.2)) (around (plaza + 16.8)) (quad asphalt)
+        ring (around (plaza + 16.8)) (around (plaza + 17.2)) (quad kerb)
         let scenery = mesh.Vertices.Count
         StadiumDistrict.plant mesh layout (around (plaza + 4.7)) 11.0
 

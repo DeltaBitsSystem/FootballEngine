@@ -9,6 +9,8 @@ open System.Numerics
 open System.Runtime.InteropServices
 open System.Threading
 open Fenix.Core
+open Fenix.Engine.Core
+open Fenix.Engine.Render.WebGPU
 open Fenix.Gpu
 open Microsoft.FSharp.NativeInterop
 open FootballEngine
@@ -50,45 +52,11 @@ type PortraitStudio(gpu: GpuDevice, character: CharacterAssetData, side: int) =
 
     // The atlas holds the whole body at 4096; a face is under a tenth of it, so the second level is already finer than
     // the portrait and a quarter of the memory.
-    let firstLevel = min 1 (character.Albedo.Levels.Length - 1)
+    let texture label data =
+        owner.Own(GpuTextures.create gpu label (TextureData.withoutLargest 1 data))
 
-    let texture label format (data: CharacterTextureData) =
-        let levels = data.Levels[firstLevel..]
-
-        let created =
-            owner.Own(
-                gpu.CreateTexture(
-                    TextureSpec.create
-                        label
-                        levels[0].Width
-                        levels[0].Height
-                        format
-                        (TextureUsage.TextureBinding ||| TextureUsage.CopyDst)
-                    |> TextureSpec.withMips levels.Length
-                )
-            )
-
-        levels
-        |> Array.iteri (fun level mip ->
-            created.Write(
-                { MipLevel = level
-                  X = 0
-                  Y = 0
-                  Layer = 0
-                  Width = mip.Width
-                  Height = mip.Height
-                  Layers = 1 },
-                mip.Width * 4,
-                ReadOnlySpan mip.Pixels
-            ))
-
-        created
-
-    let albedo = texture "portrait albedo" TextureFormat.RGBA8UnormSrgb character.Albedo
-
-    let detail =
-        texture "portrait detail" TextureFormat.RGBA8Unorm character.NormalRoughness
-
+    let albedo = texture "portrait albedo" character.Albedo
+    let detail = texture "portrait detail" character.NormalRoughness
     let sampler = owner.Own(gpu.CreateSampler("portrait", SamplerSpec.linearClamp))
 
     /// The vertices above the collarbones, and each part's triangles among them.

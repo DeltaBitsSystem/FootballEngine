@@ -1,5 +1,5 @@
 {
- "schema": 1,
+ "schema": 2,
  "units": "metres",
  "axes": "glTF Y-up; every piece faces the pitch along glTF -Z (Blender +Y)",
  "lodRule": "use the highest lod whose fromDistance <= camera distance to the instance bounds centre",
@@ -1212,11 +1212,7 @@
  "materials": [
   {
    "id": "concrete",
-   "textures": {
-    "albedo": "Textures/concrete_albedo.png",
-    "normal": "Textures/concrete_normal.png",
-    "orm": "Textures/concrete_orm.png"
-   },
+   "texture": "concrete",
    "tileMetres": 2.0,
    "tint": [
     1,
@@ -1304,11 +1300,7 @@
   },
   {
    "id": "galvanized",
-   "textures": {
-    "albedo": "Textures/galvanized_albedo.png",
-    "normal": "Textures/galvanized_normal.png",
-    "orm": "Textures/galvanized_orm.png"
-   },
+   "texture": "galvanized",
    "tileMetres": 1.0,
    "tint": [
     1,
@@ -1354,11 +1346,7 @@
   },
   {
    "id": "net",
-   "textures": {
-    "albedo": "Textures/net_mask_albedo.png",
-    "normal": "Textures/net_mask_normal.png",
-    "orm": "Textures/net_mask_orm.png"
-   },
+   "texture": "net_mask",
    "tileMetres": 0.48,
    "tint": [
     1,
@@ -1369,11 +1357,7 @@
   },
   {
    "id": "painted_steel:charcoal",
-   "textures": {
-    "albedo": "Textures/painted_steel_albedo.png",
-    "normal": "Textures/painted_steel_normal.png",
-    "orm": "Textures/painted_steel_orm.png"
-   },
+   "texture": "painted_steel",
    "tileMetres": 1.0,
    "tint": [
     0.055,
@@ -1383,11 +1367,7 @@
   },
   {
    "id": "painted_steel:club_primary",
-   "textures": {
-    "albedo": "Textures/painted_steel_albedo.png",
-    "normal": "Textures/painted_steel_normal.png",
-    "orm": "Textures/painted_steel_orm.png"
-   },
+   "texture": "painted_steel",
    "tileMetres": 1.0,
    "tint": [
     0.62,
@@ -1398,11 +1378,7 @@
   },
   {
    "id": "painted_steel:white",
-   "textures": {
-    "albedo": "Textures/painted_steel_albedo.png",
-    "normal": "Textures/painted_steel_normal.png",
-    "orm": "Textures/painted_steel_orm.png"
-   },
+   "texture": "painted_steel",
    "tileMetres": 1.0,
    "tint": [
     1.0,
@@ -1424,11 +1400,7 @@
   },
   {
    "id": "roof_sheet:white",
-   "textures": {
-    "albedo": "Textures/roof_sheet_albedo.png",
-    "normal": "Textures/roof_sheet_normal.png",
-    "orm": "Textures/roof_sheet_orm.png"
-   },
+   "texture": "roof_sheet",
    "tileMetres": 1.0,
    "tint": [
     1.0,
@@ -1438,11 +1410,7 @@
   },
   {
    "id": "rubber_floor",
-   "textures": {
-    "albedo": "Textures/rubber_floor_albedo.png",
-    "normal": "Textures/rubber_floor_normal.png",
-    "orm": "Textures/rubber_floor_orm.png"
-   },
+   "texture": "rubber_floor",
    "tileMetres": 1.0,
    "tint": [
     1,
@@ -1452,11 +1420,7 @@
   },
   {
    "id": "seat_plastic:charcoal",
-   "textures": {
-    "albedo": "Textures/seat_plastic_albedo.png",
-    "normal": "Textures/seat_plastic_normal.png",
-    "orm": "Textures/seat_plastic_orm.png"
-   },
+   "texture": "seat_plastic",
    "tileMetres": 0.5,
    "tint": [
     0.055,
@@ -1466,11 +1430,7 @@
   },
   {
    "id": "seat_plastic:club",
-   "textures": {
-    "albedo": "Textures/seat_plastic_albedo.png",
-    "normal": "Textures/seat_plastic_normal.png",
-    "orm": "Textures/seat_plastic_orm.png"
-   },
+   "texture": "seat_plastic",
    "tileMetres": 0.5,
    "tint": [
     0.08,
@@ -1493,33 +1453,12 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "79b0154cea8d6dfe46448ec12076e154776ce351ccbc91e67adbe9e3f717a644",
-  "Textures/concrete_albedo.png": "6d7c92f78e528374a022c21d1f45852d7bad4c63341097da640bfa5401998824",
-  "Textures/concrete_normal.png": "2bab721c50e0f2f790605da4c1d7435cc3b9def6a28d91dab4790b7dd47b44d7",
-  "Textures/concrete_orm.png": "4f0bc1f6b76e8563f7f1335d508a8dcbaf6e6822f0b10b6f44f18459999c18cd",
-  "Textures/galvanized_albedo.png": "5f7bf9d414af2566c56b5140720805fda31d9a5637b085a27fce4354a5c23f05",
-  "Textures/galvanized_normal.png": "18aa9309ace92be43d6140130c122fc414e9d8ecbe46135152d03f0efdf27ff4",
-  "Textures/galvanized_orm.png": "8ec5dc6c1dc384063ef708914209fa93333c22f61ec5f4f3552d33ea23943526",
-  "Textures/net_mask_albedo.png": "26b59f4a3d9203a1e1dd5ce73ad5ecee47a7c9c2db5750dc051c30533716634d",
-  "Textures/net_mask_normal.png": "b89ec1ece0f5450f98b802486b6afa1e950a12997a107adc5050fdbb7d748e10",
-  "Textures/net_mask_orm.png": "4df3d4e6181beeb811e9bb7cb577ac76dafac6051a4c31d83879c315c85cd2b2",
-  "Textures/painted_steel_albedo.png": "ee23618e1504066e64917bb3dd07caade6d01bf241c8f8fd0db4cca6fff46899",
-  "Textures/painted_steel_normal.png": "f589e2eae2fa2c58bbb81e24f9a8474ea66961d22bcda1605ec0be634b2d2228",
-  "Textures/painted_steel_orm.png": "937e9461e0a2ed4814db43f5cca0a55fd3d84fd503387eae21a765466d13f403",
-  "Textures/roof_sheet_albedo.png": "803b77158770f7896f5424b4cbb8be9d1ba9fb5e07aa716605d1f28e4ce1ef1b",
-  "Textures/roof_sheet_normal.png": "2b6de6417795ca3fd12f4514eb38dd97d98a3a66139eea18d731743f128c363b",
-  "Textures/roof_sheet_orm.png": "ee746b2e67165236f62b27c25f555aa00a7843155beb84658021d4045d72a693",
-  "Textures/rubber_floor_albedo.png": "ac7cf6c11899a369d864097da93618684152b8d686089aa048eb63c44dc61242",
-  "Textures/rubber_floor_normal.png": "a8786f1783fe91a44da041c36f7c1f6517b3943488f4316c20250677d3ec9ac8",
-  "Textures/rubber_floor_orm.png": "6809136d3484d2cb39f277f1f21bb70b4ea8f6f2f632292b7ccdd71a727da2e5",
-  "Textures/seat_plastic_albedo.png": "66f41301aa8795567ea55ab5f2b48f9c715511295365150c0948d3dcbfb38802",
-  "Textures/seat_plastic_normal.png": "2570d98b02a15d1ebcee6c112e46f7b8594357d0f37d1ba32ff8ea1fe3a9bcc8",
-  "Textures/seat_plastic_orm.png": "06c03ae719ecbaf22e9c427da417f1e742b1b7cb975e7ccf9fe4f78dda7cbff1"
+  "stadium-kit.glb": "79b0154cea8d6dfe46448ec12076e154776ce351ccbc91e67adbe9e3f717a644"
  },
  "source": {
   "blend": "stadium-kit.blend",
   "generator": "Tools/MatchViewer3D/StadiumKit/build_kit.py",
   "blender": "5.3.1"
  },
- "provenance": "Original FootballEngine content: geometry and every texture pixel are generated by the scripts above from Blender procedural nodes. No third-party meshes, images or scans."
+ "provenance": "Original FootballEngine content: the geometry is generated by the script above. Textures/recipe.json names the photographs and paintings its materials are made from."
 }

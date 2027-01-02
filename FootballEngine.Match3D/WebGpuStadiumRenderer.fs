@@ -556,7 +556,7 @@ type WebGpuStadiumRenderer
 
         let inputs: SceneResourceInputs =
             { Environment = assets.Environment
-              Surfaces = assets.Surfaces
+              Turf = assets.Turf
               Character = character
               KitTextures = assets.KitTextures
               BoardLayerCount = BoardLayers.count assets.Boards
@@ -567,9 +567,7 @@ type WebGpuStadiumRenderer
 
         resources <- Some(owner.Own(unwrap (SceneResources.Create(gpu, cache, inputs))))
         // The pixels now live on the GPU; holding the CPU copy would keep ~110 MB alive for the whole match.
-        assets <-
-            { assets with
-                KitTextures = KitTextureData.empty }
+        assets <- { assets with KitTextures = [||] }
 
         hud <- Some(owner.Own(unwrap (HudOverlay.Create(gpu, cache, targetFormat))))
         unwrap (hud.Value.Resize(width, height))

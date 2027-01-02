@@ -9,13 +9,6 @@ open SharpGLTF.Schema2
 open Fenix.Render
 open FootballEngine.Client.Animation
 
-type CharacterTextureMip =
-    { Width: int
-      Height: int
-      Pixels: byte[] }
-
-type CharacterTextureData = { Levels: CharacterTextureMip[] }
-
 [<Struct>]
 type CharacterLocalPose =
     { Translation: Vector3
@@ -38,8 +31,8 @@ type CharacterAssetData =
         /// From the authored mesh to the coarsest, for athletes ever further from the lens.
         Details: CharacterDetail[]
         DetailIndices: uint32[]
-        Albedo: CharacterTextureData
-        NormalRoughness: CharacterTextureData
+        Albedo: TextureData
+        NormalRoughness: TextureData
         Parents: int[]
         LeftLeg: struct (int * int * int * int)
         RightLeg: struct (int * int * int * int)
@@ -94,9 +87,10 @@ module CharacterAsset =
 
         let expectedHash = manifest.GetProperty("file").GetProperty("sha256").GetString()
 
-        match AssetFile.readVerified path expectedHash with
-        | Ok _ -> ()
-        | Error error -> invalidData (AssetError.describe error)
+        let glb =
+            match AssetFile.readVerified path expectedHash with
+            | Ok bytes -> bytes
+            | Error error -> invalidData (AssetError.describe error)
 
         let geometry = manifest.GetProperty("rigGeometry")
 
@@ -145,64 +139,13 @@ module CharacterAsset =
         if parts |> Map.exists (fun _ part -> part < 1 || part > 255) then
             invalidData "Character part ids must be 1 to 255."
 
-        let readMip (name: string, sha: string, expectedSize) =
-            let texturePath = Path.Combine(Path.GetDirectoryName path, name)
-
-            let bytes =
-                match AssetFile.readVerified texturePath sha with
-                | Ok bytes -> bytes
-                | Error error -> invalidData (AssetError.describe error)
-
-            match Png.decode bytes with
-            | Error err -> invalidData $"Cannot decode character texture '{name}': {err}"
-            | Ok img ->
-                if img.Width <> expectedSize || img.Height <> expectedSize then
-                    invalidData $"Character texture '{name}' has invalid mip dimensions."
-
-                { Width = img.Width
-                  Height = img.Height
-                  Pixels = img.Pixels }
-
-        let mipSource (entry: JsonElement) size =
-            entry.GetProperty("path").GetString(), entry.GetProperty("sha256").GetString(), size
-
-        /// The full level and its eight offline mips, read from the manifest before any pixel is decoded.
-        let textureSources name (kind: string) =
-            let entry =
-                manifest.GetProperty("textures").EnumerateArray()
-                |> Seq.tryFind (fun entry -> entry.GetProperty("path").GetString() = name)
-                |> Option.defaultWith (fun () ->
-                    invalidData $"Character texture '{name}' is missing from the manifest.")
-
-            let mips =
-                manifest.GetProperty("mips").GetProperty(kind).EnumerateArray() |> Seq.toArray
-
-            if mips.Length <> 8 then
-                invalidData $"Character texture '{name}' needs eight offline mips."
-
-            Array.append
-                [| mipSource entry 4096 |]
-                (mips
-                 |> Array.mapi (fun index mip ->
-                     let size = 4096 >>> (index + 1)
-
-                     if
-                         mip.GetProperty("width").GetInt32() <> size
-                         || mip.GetProperty("height").GetInt32() <> size
-                     then
-                         invalidData $"Character texture '{name}' has an incompatible mip manifest."
-
-                     mipSource mip size))
-
-        let albedoSources = textureSources "player-albedo.png" "albedo"
-        let normalSources = textureSources "player-normal-roughness.png" "normalRoughness"
-
-        // PNG decoding was most of the viewer's start-up; the eighteen images are independent, so they decode at once.
-        let decoded = Array.append albedoSources normalSources |> parallelInOrder readMip
-
-        let albedo = { Levels = decoded[.. albedoSources.Length - 1] }
-
-        let normalRoughness = { Levels = decoded[albedoSources.Length ..] }
+        let albedo, normalRoughness =
+            match TextureFile.load (Path.Combine(Path.GetDirectoryName path, "player.texture")) with
+            | Error error -> invalidData (AssetError.describe error)
+            | Ok textures ->
+                match Map.tryFind "color" textures, Map.tryFind "relief" textures with
+                | Some color, Some relief when color.Width = 4096 && relief.Width = 4096 -> color, relief
+                | _ -> invalidData "player.texture does not hold the athletes' two atlases."
 
         let coordinates = manifest.GetProperty("coordinates")
 
@@ -213,7 +156,7 @@ module CharacterAsset =
         then
             invalidData "Character coordinates must be metres, Y-up and Z-forward."
 
-        let model = ModelRoot.Load path
+        let model = ModelRoot.ParseGLB(ArraySegment glb)
 
         if model.LogicalSkins.Count <> 1 then
             invalidData "Character pack must contain exactly one skin."
@@ -410,7 +353,7 @@ module CharacterAsset =
             invalidData "Character requires the eight authored half-rotation corrective pairs."
 
         let rig =
-            { Hash = MotionIdentity.rigHash path
+            { Hash = MotionIdentity.rigHash path |> Result.defaultWith invalidData
               Names = nodes |> Array.map _.Name
               Parents = parents
               DescendantEnds = RigDefinition.descendantEnds parents

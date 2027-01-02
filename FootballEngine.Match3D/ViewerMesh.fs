@@ -12,8 +12,6 @@ type StadiumSurface =
     | TurfDark = 2
     | TurfRunoff = 3
     | MatchBall = 7
-    /// Kit materials sampled from the kit texture arrays: the layer is `surface - KitTextured`.
-    | KitTextured = 16
     /// Untextured kit materials: roughness and metallic travel in Joints.xy because kit meshes are never skinned.
     | KitFlat = 32
     /// Broadcast LED panels; Joints.xy carries the panel size in metres so the pixel grid stays physical.
@@ -26,6 +24,8 @@ type StadiumSurface =
     | Foliage = 36
     /// The glass of a floodlight, which shines at night.
     | KitLamp = 37
+    /// Kit materials sampled from the kit texture arrays: from here on, one number for each of `KitLayers.all`.
+    | KitTextured = 64
 
 [<Struct; StructLayout(LayoutKind.Sequential)>]
 type GpuVertex =
@@ -200,7 +200,7 @@ module CrowdMesh =
 
     let load (path: string) : Result<CrowdMeshData, string> =
         try
-            ChunkFile.load path magic contentVersion
+            AssetFile.readChunks path magic contentVersion
             |> Result.mapError AssetError.describe
             |> Result.bind (readChunks path)
             |> Result.bind (fun (variants, raw, indices) -> validate path variants raw indices)

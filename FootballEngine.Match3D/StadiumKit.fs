@@ -63,27 +63,6 @@ type StadiumKitData =
         Materials: IReadOnlyDictionary<string, KitMaterial>
     }
 
-/// Kept apart from the mesh data so the viewer can drop these ~110 MB of pixels once they are on the GPU.
-type KitTextureData =
-    {
-        Size: int
-        Layers: int
-        Levels: int
-        /// Level-major, then layer: the order `GpuTexture.UploadLevel` consumes for a whole array level.
-        Albedo: byte[]
-        Normal: byte[]
-        Orm: byte[]
-    }
-
-module KitTextureData =
-    let empty =
-        { Size = 0
-          Layers = 0
-          Levels = 0
-          Albedo = [||]
-          Normal = [||]
-          Orm = [||] }
-
 module StadiumKit =
     let private invalidData message = raise (InvalidDataException message)
 
@@ -107,148 +86,14 @@ module StadiumKit =
 
         materialSuffix.Replace(trimmed, "")
 
-    let private textureBase (path: string) =
-        let name = Path.GetFileNameWithoutExtension path
-
-        if name.EndsWith("_albedo", StringComparison.Ordinal) then
-            name.Substring(0, name.Length - "_albedo".Length)
-        else
-            invalidData $"Kit albedo texture '{path}' does not follow the <base>_albedo naming contract."
-
-    let private srgbToLinear =
-        Array.init 256 (fun value ->
-            let c = float32 value / 255.0f
-
-            if c <= 0.04045f then
-                c / 12.92f
-            else
-                MathF.Pow((c + 0.055f) / 1.055f, 2.4f))
-
-    let private linearToSrgb (linear: float32) =
-        let c =
-            if linear <= 0.0031308f then
-                linear * 12.92f
-            else
-                1.055f * MathF.Pow(linear, 1.0f / 2.4f) - 0.055f
-
-        byte (Math.Clamp(MathF.Round(c * 255.0f), 0.0f, 255.0f))
-
-    type private MipFilter =
-        | SrgbColour
-        | NormalMap
-        | LinearData
-
-    /// One 2x2 box step. Colour averages in linear light and normals are renormalised, so distant kit surfaces keep
-    /// their mean brightness and lighting instead of the darkening and flattening of naive byte averaging.
-    let private downsample (filter: MipFilter) (source: byte[]) (size: int) =
-        let half = size / 2
-        let target = Array.zeroCreate<byte> (half * half * 4)
-
-        Parallel.For(
-            0,
-            half,
-            fun y ->
-                for x in 0 .. half - 1 do
-                    let at dx dy channel =
-                        source[((2 * y + dy) * size + 2 * x + dx) * 4 + channel]
-
-                    let output = (y * half + x) * 4
-
-                    match filter with
-                    | SrgbColour ->
-                        for channel in 0..2 do
-                            let sum =
-                                srgbToLinear[int (at 0 0 channel)]
-                                + srgbToLinear[int (at 1 0 channel)]
-                                + srgbToLinear[int (at 0 1 channel)]
-                                + srgbToLinear[int (at 1 1 channel)]
-
-                            target[output + channel] <- linearToSrgb (sum * 0.25f)
-
-                        target[output + 3] <-
-                            byte ((int (at 0 0 3) + int (at 1 0 3) + int (at 0 1 3) + int (at 1 1 3) + 2) / 4)
-                    | NormalMap ->
-                        let decode channel =
-                            (float32 (
-                                int (at 0 0 channel)
-                                + int (at 1 0 channel)
-                                + int (at 0 1 channel)
-                                + int (at 1 1 channel)
-                             )
-                             / 1020.0f)
-                            * 2.0f
-                            - 1.0f
-
-                        let n = Vector3(decode 0, decode 1, decode 2)
-
-                        let n =
-                            if n.LengthSquared() > 0.000001f then
-                                Vector3.Normalize n
-                            else
-                                Vector3.UnitZ
-
-                        target[output] <- byte (MathF.Round((n.X * 0.5f + 0.5f) * 255.0f))
-                        target[output + 1] <- byte (MathF.Round((n.Y * 0.5f + 0.5f) * 255.0f))
-                        target[output + 2] <- byte (MathF.Round((n.Z * 0.5f + 0.5f) * 255.0f))
-                        target[output + 3] <- 255uy
-                    | LinearData ->
-                        for channel in 0..3 do
-                            target[output + channel] <-
-                                byte (
-                                    (int (at 0 0 channel)
-                                     + int (at 1 0 channel)
-                                     + int (at 0 1 channel)
-                                     + int (at 1 1 channel)
-                                     + 2)
-                                    / 4
-                                )
-        )
-        |> ignore
-
-        target
-
-    let private decodePng (path: string) (expectedSha: string option) (size: int) =
-        let bytes =
-            match expectedSha with
-            | Some sha ->
-                AssetFile.readVerified path sha
-                |> Result.defaultWith (fun error -> invalidData (AssetError.describe error))
-            | None -> File.ReadAllBytes path
-
-        match Png.decode bytes with
-        | Error err -> invalidData $"Cannot decode kit texture '{Path.GetFileName path}': {err}"
-        | Ok img ->
-            if img.Width <> size || img.Height <> size then
-                invalidData $"Kit texture '{Path.GetFileName path}' must be {size}x{size}."
-
-            img.Pixels
-
-    let private mipChain filter (level0: byte[]) (size: int) =
-        let levels = ResizeArray<byte[]>([ level0 ])
-        let mutable current = level0
-        let mutable width = size
-
-        while width > 1 do
-            current <- downsample filter current width
-            width <- width / 2
-            levels.Add current
-
-        levels.ToArray()
-
-    /// Interleaves per-layer chains into the level-major layout of a texture array upload.
-    let private packArray (chains: byte[][][]) =
-        let levels = chains[0].Length
-
-        [| for level in 0 .. levels - 1 do
-               for chain in chains do
-                   yield! chain[level] |]
-
-    let private parseMaterial (layers: IReadOnlyDictionary<string, int>) (element: JsonElement) =
+    let private parseMaterial (element: JsonElement) =
         let tintRole = (optional element "tintRole").IsSome
 
-        match optional element "textures" with
-        | Some textures ->
-            let layer = layers[textureBase (textures.GetProperty("albedo").GetString())]
+        match optional element "texture" with
+        | Some texture ->
+            let layer =
+                KitLayers.tryIndex (texture.GetString())
+                |> Option.defaultWith (fun () -> invalidData $"The kit has no texture '{texture.GetString()}'.")
 
             let alphaMask =
                 optional element "alphaFromAlbedoRed"
@@ -318,12 +163,12 @@ module StadiumKit =
           Weights = Vector4.Zero
           Surface = surface }
 
-    let private loadUnchecked (directory: string) : StadiumKitData * KitTextureData =
+    let private loadUnchecked (directory: string) : StadiumKitData * SurfaceTextures[] =
         let manifestPath = Path.Combine(directory, "kit.json")
         use document = JsonDocument.Parse(File.ReadAllText manifestPath)
         let root = document.RootElement
 
-        if root.GetProperty("schema").GetInt32() <> 1 then
+        if root.GetProperty("schema").GetInt32() <> 2 then
             invalidData "Unsupported stadium kit schema; rebuild the kit."
 
         let files =
@@ -338,45 +183,42 @@ module StadiumKit =
 
         let materials = root.GetProperty("materials").EnumerateArray() |> Seq.toArray
 
-        let bases =
+        let authored =
             materials
-            |> Array.choose (fun material ->
-                optional material "textures"
-                |> Option.map (fun textures -> textureBase (textures.GetProperty("albedo").GetString())))
-            |> Array.distinct
-            |> Array.sort
+            |> Array.map (fun element -> element.GetProperty("id").GetString(), parseMaterial element)
 
-        let layers = bases |> Array.mapi (fun index name -> name, index) |> readOnlyDict
-
+        // The ground's own geometry takes every layer by its name, whether or not a piece wears it.
         let materialTable =
-            materials
-            |> Array.map (fun element -> element.GetProperty("id").GetString(), parseMaterial layers element)
+            Array.append
+                (KitLayers.all
+                 |> Array.mapi (fun index layer -> layer.Id, Textured(index, Vector3.One, false, false)))
+                authored
+            |> Map.ofArray
+            |> Map.toSeq
             |> readOnlyDict
 
-        let size = 1024
+        /// The metres that one unit of a piece's own uv covers.
+        let authoredMetres =
+            materials
+            |> Array.choose (fun element ->
+                optional element "tileMetres"
+                |> Option.map (fun metres -> element.GetProperty("id").GetString(), metres.GetSingle()))
+            |> readOnlyDict
 
-        // Twenty-one decodes and mip chains dominate kit startup; they are independent, so they run concurrently.
-        let chains (suffix: string) filter =
-            bases
-            |> Array.map (fun name ->
-                Task.Run(fun () ->
-                    let relative = $"Textures/{name}_{suffix}.png"
-                    mipChain filter (decodePng (Path.Combine(directory, relative)) (sha relative) size) size))
-
-        let albedo = chains "albedo" SrgbColour
-        let normal = chains "normal" NormalMap
-        let orm = chains "orm" LinearData
+        let textures =
+            KitLayers.all
+            |> Array.map (fun layer ->
+                Task.Run(fun () -> SurfaceTextures.load (Path.Combine(directory, "Materials", $"{layer.Id}.texture"))))
 
         let glbPath = Path.Combine(directory, "stadium-kit.glb")
 
-        match sha "stadium-kit.glb" with
-        | Some expected ->
-            AssetFile.readVerified glbPath expected
+        let glb =
+            match sha "stadium-kit.glb" with
+            | Some expected -> AssetFile.readVerified glbPath expected
+            | None -> invalidData "The kit does not give the hash of its pieces."
             |> Result.defaultWith (fun error -> invalidData (AssetError.describe error))
-            |> ignore
-        | None -> ()
 
-        let model = ModelRoot.Load glbPath
+        let model = ModelRoot.ParseGLB(ArraySegment glb)
 
         let nodes =
             model.LogicalNodes
@@ -412,12 +254,21 @@ module StadiumKit =
                         | true, accessor -> Some(accessor.AsVector2Array())
                         | false, _ -> None
 
+                    // glTF counts a texture's rows downwards; here they count upwards, as on every wall of the ground.
+                    let place (uv: Vector2) =
+                        match material with
+                        | Textured(layer, _, _, _) ->
+                            Vector2(uv.X, -uv.Y) * (authoredMetres[id] / KitLayers.all[layer].Metres)
+                        | Flat _
+                        | Led _
+                        | Lamp _ -> uv
+
                     let offset = uint32 vertices.Count
 
                     for index in 0 .. positions.Count - 1 do
                         let uv =
                             match uvs with
-                            | Some values -> values[index]
+                            | Some values -> place values[index]
                             | None -> Vector2.Zero
 
                         vertices.Add(vertex SceneRoot.instanced material screen positions[index] normals[index] uv)
@@ -490,23 +341,17 @@ module StadiumKit =
                   Screen = authoredScreen })
             |> Seq.toArray
 
-        let await (tasks: Task<byte[][]>[]) =
-            tasks |> Array.map (fun task -> task.GetAwaiter().GetResult())
-
-        let albedoChains = await albedo
-
         { Pieces = pieces
           Vertices = vertices.ToArray()
           Indices = indices.ToArray()
           Materials = materialTable },
-        { Size = size
-          Layers = bases.Length
-          Levels = albedoChains[0].Length
-          Albedo = packArray albedoChains
-          Normal = packArray (await normal)
-          Orm = packArray (await orm) }
+        textures
+        |> Array.map (fun texture ->
+            match texture.GetAwaiter().GetResult() with
+            | Ok loaded -> loaded
+            | Error message -> invalidData message)
 
-    let load (directory: string) : Result<StadiumKitData * KitTextureData, string> =
+    let load (directory: string) : Result<StadiumKitData * SurfaceTextures[], string> =
         try
             Ok(loadUnchecked directory)
         with

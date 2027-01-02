@@ -1,0 +1,9 @@
+{
+  "files": {
+    "turf.texture": {
+      "color": {"kind": "color", "size": 1024, "image": "turf_albedo.png"},
+      "relief": {"kind": "relief", "size": 1024, "image": ["turf_normal.png:r", "turf_normal.png:g", "turf_normal.png:b", "turf_arm.png:g"]},
+      "surface": {"kind": "data", "size": 1024, "image": "turf_arm.png"}
+    }
+  }
+}

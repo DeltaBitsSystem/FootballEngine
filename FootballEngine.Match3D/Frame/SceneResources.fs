@@ -2,13 +2,15 @@ namespace FootballEngine.Client.Match3D
 
 open System
 open System.Numerics
+open Fenix.Engine.Core
+open Fenix.Engine.Render.WebGPU
 open Fenix.Gpu
 
 type SceneResourceInputs =
     { Environment: HdrEnvironmentData
-      Surfaces: SurfaceTexturePack
+      Turf: SurfaceTextures
       Character: CharacterAssetData
-      KitTextures: KitTextureData
+      KitTextures: SurfaceTextures[]
       BoardLayerCount: int
       Shadow: ShadowCoverage
       Samples: uint32
@@ -88,11 +90,6 @@ type SceneResources
             writeLevel texture level width height pixels.Layers (width * 4) pixels.Data offset bytes
             offset <- offset + bytes
 
-    static let uploadCharacterLevels (texture: GpuTexture) (data: CharacterTextureData) =
-        for level = 0 to data.Levels.Length - 1 do
-            let mip = data.Levels[level]
-            writeLevel texture level mip.Width mip.Height 1 (mip.Width * 4) mip.Pixels 0 mip.Pixels.Length
-
     static let uploadEnvironment
         (gpu: GpuDevice)
         (owner: GpuOwner)
@@ -104,55 +101,14 @@ type SceneResources
         writeLevel texture 0 width height layers (width * bytesPerPixel) pixels 0 pixels.Length
         texture
 
-    static let uploadSurface
-        (gpu: GpuDevice)
-        (owner: GpuOwner)
-        (surfaces: SurfaceTexturePack)
-        (format: TextureFormat, pixels: byte[])
-        =
-        let texture =
-            owner.Own(
-                gpu.CreateTexture(
-                    sampled
-                        "a surface material array"
-                        format
-                        surfaces.Size
-                        surfaces.Size
-                        surfaces.Layers
-                        surfaces.Levels
-                )
-            )
+    /// The colour, the relief and the surface of some materials, one layer for each of them.
+    static let uploadMaterials (gpu: GpuDevice) (owner: GpuOwner) label (materials: SurfaceTextures[]) =
+        let layers name (texture: SurfaceTextures -> TextureData) =
+            owner.Own(GpuTextures.createArray gpu $"{label} {name}" (Array.map texture materials))
 
-        let mutable offset = 0
-
-        for level = 0 to surfaces.Levels - 1 do
-            let width = surfaces.Size >>> level
-            let bytes = width * width * surfaces.Layers * 4
-            writeLevel texture level width width surfaces.Layers (width * 4) pixels offset bytes
-            offset <- offset + bytes
-
-        texture
-
-    static let uploadKit
-        (gpu: GpuDevice)
-        (owner: GpuOwner)
-        (kit: KitTextureData)
-        (format: TextureFormat, pixels: byte[])
-        =
-        let texture =
-            owner.Own(
-                gpu.CreateTexture(sampled "a stadium kit material array" format kit.Size kit.Size kit.Layers kit.Levels)
-            )
-
-        let mutable offset = 0
-
-        for level = 0 to kit.Levels - 1 do
-            let width = kit.Size >>> level
-            let bytes = width * width * kit.Layers * 4
-            writeLevel texture level width width kit.Layers (width * 4) pixels offset bytes
-            offset <- offset + bytes
-
-        texture
+        [| layers "colour" _.Color
+           layers "relief" _.Relief
+           layers "surface" _.Surface |]
 
     static let unwrapResult (res: Result<'T, GpuError>) =
         match res with
@@ -161,7 +117,6 @@ type SceneResources
 
     static let build (gpu: GpuDevice) (cache: RenderPipelineCache) (inputs: SceneResourceInputs) (owner: GpuOwner) =
         let environment = inputs.Environment
-        let surfaces = inputs.Surfaces
         let character = inputs.Character
 
         let environmentTextures =
@@ -191,23 +146,25 @@ type SceneResources
                 )
             )
 
-        let surfaceTextures =
-            [| uploadSurface gpu owner surfaces (TextureFormat.RGBA8UnormSrgb, surfaces.Albedo)
-               uploadSurface gpu owner surfaces (TextureFormat.RGBA8Unorm, surfaces.Normal)
-               uploadSurface gpu owner surfaces (TextureFormat.RGBA8Unorm, surfaces.Arm) |]
+        let turfTextures =
+            [| "turf colour", inputs.Turf.Color
+               "turf relief", inputs.Turf.Relief
+               "turf surface", inputs.Turf.Surface |]
+            |> Array.map (fun (label, texture) -> owner.Own(GpuTextures.create gpu label texture))
 
         let surfaceSampler =
             owner.Own(
                 gpu.CreateSampler(
                     "the surface material sampler",
-                    samplerSpec AddressMode.Repeat AddressMode.Repeat 8us (float32 (surfaces.Levels - 1))
+                    samplerSpec
+                        AddressMode.Repeat
+                        AddressMode.Repeat
+                        8us
+                        (float32 (TextureData.mipCount inputs.Turf.Color.Width inputs.Turf.Color.Height - 1))
                 )
             )
 
-        let kitTextures =
-            [| uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8UnormSrgb, inputs.KitTextures.Albedo)
-               uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8Unorm, inputs.KitTextures.Normal)
-               uploadKit gpu owner inputs.KitTextures (TextureFormat.RGBA8Unorm, inputs.KitTextures.Orm) |]
+        let kitTextures = uploadMaterials gpu owner "stadium kit" inputs.KitTextures
 
         let kitInstances =
             owner.Own(
@@ -243,37 +200,11 @@ type SceneResources
                 )
             )
 
-        let atlas = character.Albedo.Levels[0]
-
         let albedo =
-            owner.Own(
-                gpu.CreateTexture(
-                    sampled
-                        "the athlete albedo atlas"
-                        TextureFormat.RGBA8UnormSrgb
-                        atlas.Width
-                        atlas.Height
-                        1
-                        character.Albedo.Levels.Length
-                )
-            )
-
-        uploadCharacterLevels albedo character.Albedo
+            owner.Own(GpuTextures.create gpu "the athlete albedo atlas" character.Albedo)
 
         let detail =
-            owner.Own(
-                gpu.CreateTexture(
-                    sampled
-                        "the athlete normal/roughness atlas"
-                        TextureFormat.RGBA8Unorm
-                        atlas.Width
-                        atlas.Height
-                        1
-                        character.Albedo.Levels.Length
-                )
-            )
-
-        uploadCharacterLevels detail character.NormalRoughness
+            owner.Own(GpuTextures.create gpu "the athlete normal/roughness atlas" character.NormalRoughness)
 
         // Stop before atlas tiles collapse into one another; 4x anisotropy keeps kits and faces sharp at TV angles.
         let characterSampler =
@@ -289,6 +220,7 @@ type SceneResources
             [ "Stadium",
               [ "CameraUniform"
                 "SceneConstants"
+                "KitLayers"
                 "SpecularAa"
                 "StadiumScene"
                 "EnvironmentLighting"
@@ -308,6 +240,7 @@ type SceneResources
               |> List.map (fun name -> $"#import {name}")
               |> String.concat "\n"
               "CameraUniform", CameraUniform.wgsl
+              "KitLayers", KitLayers.shaderConstants
               "SpecularAa", Fenix.Engine.Render.WebGPU.SpecularAa.wgsl
               "SceneConstants",
               (let jointIndex name =
@@ -349,9 +282,9 @@ type SceneResources
                        BindGroupLayouts.texture2d 2u ShaderStage.Fragment
                        BindGroupLayouts.texture2d 3u ShaderStage.Fragment
                        BindGroupLayouts.sampler 4u ShaderStage.Fragment
-                       BindGroupLayouts.textureArray 5u ShaderStage.Fragment
-                       BindGroupLayouts.textureArray 6u ShaderStage.Fragment
-                       BindGroupLayouts.textureArray 7u ShaderStage.Fragment
+                       BindGroupLayouts.texture2d 5u ShaderStage.Fragment
+                       BindGroupLayouts.texture2d 6u ShaderStage.Fragment
+                       BindGroupLayouts.texture2d 7u ShaderStage.Fragment
                        BindGroupLayouts.sampler 8u ShaderStage.Fragment
                        BindGroupLayouts.textureArray 9u ShaderStage.Fragment
                        BindGroupLayouts.texture2d 10u ShaderStage.Fragment
@@ -434,9 +367,9 @@ type SceneResources
                        BindGroups.texture 2u albedo
                        BindGroups.texture 3u detail
                        BindGroups.sampler 4u characterSampler
-                       BindGroups.texture 5u surfaceTextures[0]
-                       BindGroups.texture 6u surfaceTextures[1]
-                       BindGroups.texture 7u surfaceTextures[2]
+                       BindGroups.texture 5u turfTextures[0]
+                       BindGroups.texture 6u turfTextures[1]
+                       BindGroups.texture 7u turfTextures[2]
                        BindGroups.sampler 8u surfaceSampler
                        BindGroups.texture 9u environmentTextures[0]
                        BindGroups.texture 10u environmentTextures[1]

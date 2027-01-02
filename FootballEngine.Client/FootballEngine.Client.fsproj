@@ -97,16 +97,16 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Assets\Fonts\%(Filename)%(Extension)</Link>
         </Content>
-        <Content Include="Assets\MatchViewer\Surfaces\*.bin;Assets\MatchViewer\Surfaces\manifest.json">
+        <Content Include="Assets\MatchViewer\Surfaces\turf.texture">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="Assets\MatchViewer\Lighting\*.bin;Assets\MatchViewer\Lighting\manifest.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png;Assets\MatchViewer\Boards\boards.json">
+        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Materials\*.texture;Assets\MatchViewer\Boards\boards.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\player-shapes.bin;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\crowd.bin;Assets\MatchViewer\player-albedo*.png;Assets\MatchViewer\player-normal-roughness*.png">
+        <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\player-shapes.bin;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\crowd.bin;Assets\MatchViewer\player.texture">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
     </ItemGroup>

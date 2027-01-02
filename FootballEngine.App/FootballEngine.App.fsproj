@@ -111,11 +111,13 @@
     <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
         <ProjectReference Include="..\external\Fenix\src\Fenix.Elmish\Fenix.Elmish.fsproj"/>
         <ProjectReference Include="..\external\Fenix\src\Fenix.Icons\Fenix.Icons.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\engine\src\Fenix.Engine.Core\Fenix.Engine.Core.fsproj"/>
     </ItemGroup>
 
     <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
         <PackageReference Include="Fenix.Elmish"/>
         <PackageReference Include="Fenix.Icons"/>
+        <PackageReference Include="Fenix.Engine.Core"/>
     </ItemGroup>
 
     <ItemGroup>

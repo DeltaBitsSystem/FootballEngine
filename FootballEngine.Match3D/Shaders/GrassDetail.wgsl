@@ -146,7 +146,7 @@ const BLADE_TRANSMIT: f32 = 0.22;
 @fragment fn grassFs(input: GrassVertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let footprint = max(length(dpdx(input.world)), length(dpdy(input.world)));
     let uv = input.root * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
-    let tuft = textureSampleLevel(surfaceAlbedo, surfaceSampler, uv, 0, 5.0).rgb;
+    let tuft = textureSampleLevel(turfColour, surfaceSampler, uv, 5.0).rgb;
     let turf = turfAt(input.root);
     let onApron = abs(input.root.x) > PITCH_HALF_LENGTH || abs(input.root.y) > PITCH_HALF_WIDTH;
     let apronScale = select(1.0, 0.84, onApron);

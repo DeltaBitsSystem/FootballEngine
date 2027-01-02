@@ -14,7 +14,7 @@
 ## Validation
 
 ```bash
-python3 Tools/MatchViewer3D/build_surface_pack.py
+dotnet fsi scripts/dev.fsx textures turf
 dotnet build Tools/MatchViewer3D/StadiumRendererProbe.fsproj
 dotnet run --project FootballEngine.Client.Tests/FootballEngine.Client.Tests.fsproj
 MATCHVIEWER_PROBE_FIXED_POSE=1 MATCHVIEWER_PROBE_CAMERA_SCENE=midfield MATCHVIEWER_PROBE_FRAMES=45 MATCHVIEWER_PROBE_CAPTURE=/tmp/opencode/pitch-midfield.png dotnet run --no-build --project Tools/MatchViewer3D/StadiumRendererProbe.fsproj

@@ -21,7 +21,7 @@ FootballEngine is GPL 3.0 (`LICENSE`). A release also carries the libraries and 
 
 * Barlow Condensed, Inter and JetBrains Mono: SIL Open Font License 1.1, texts included.
 * Tabler Icons: MIT, text included.
-* Match viewer assets: `MatchViewer-LICENSES.md` gives the origin and terms of each. Player motion comes in part from the CMU Graphics Lab Motion Capture Database: the data used in this project was obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217.
+* Match viewer assets: `MatchViewer-LICENSES.md` gives the origin and terms of each. The walls, roofs and ground of the stadium and its town are photographs by Poly Haven (https://polyhaven.com), CC0 1.0. Player motion comes in part from the CMU Graphics Lab Motion Capture Database: the data used in this project was obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217.
 
 ## The MIT licence
 

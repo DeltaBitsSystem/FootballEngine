@@ -3,17 +3,17 @@
 @group(0) @binding(2) var athleteAlbedo: texture_2d<f32>;
 @group(0) @binding(3) var athleteDetail: texture_2d<f32>;
 @group(0) @binding(4) var athleteSampler: sampler;
-@group(0) @binding(5) var surfaceAlbedo: texture_2d_array<f32>;
-@group(0) @binding(6) var surfaceNormalMap: texture_2d_array<f32>;
-@group(0) @binding(7) var surfaceArm: texture_2d_array<f32>;
+@group(0) @binding(5) var turfColour: texture_2d<f32>;
+@group(0) @binding(6) var turfRelief: texture_2d<f32>;
+@group(0) @binding(7) var turfSurface: texture_2d<f32>;
 @group(0) @binding(8) var surfaceSampler: sampler;
 @group(0) @binding(9) var environmentMap: texture_2d_array<f32>;
 @group(0) @binding(10) var environmentBrdf: texture_2d<f32>;
 @group(0) @binding(11) var environmentSampler: sampler;
 @group(0) @binding(12) var skyMap: texture_2d<f32>;
-@group(0) @binding(13) var kitAlbedo: texture_2d_array<f32>;
-@group(0) @binding(14) var kitNormalMap: texture_2d_array<f32>;
-@group(0) @binding(15) var kitOrm: texture_2d_array<f32>;
+@group(0) @binding(13) var kitColour: texture_2d_array<f32>;
+@group(0) @binding(14) var kitRelief: texture_2d_array<f32>;
+@group(0) @binding(15) var kitSurface: texture_2d_array<f32>;
 // Three vec4 per kit instance in layout space: (x, y, z, yaw degrees), (scale, board run), (tint, board panel).
 @group(0) @binding(16) var<storage, read> kitInstances: array<vec4<f32>>;
 // LED content: one layer per creative (BoardLayers), and the scoreboard's own screen.
@@ -669,14 +669,74 @@ fn barCover(at: f32, width: f32, low: f32, high: f32) -> f32 {
     return clamp(filled / width, 0.0, 1.0);
 }
 
+struct KitTexels {
+    // What the photograph adds to its layer's own colour, already multiplied by it.
+    colour: vec3<f32>,
+    relief: vec3<f32>,
+    ao: f32,
+    roughness: f32,
+    metal: f32,
+}
+
+// `uv` counts tiles upwards, as a wall does; the rows of a texture run down.
+fn kitTexels(layer: i32, uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>) -> KitTexels {
+    let down = vec2<f32>(1.0, -1.0);
+    let at = uv * down;
+    let dx = duvdx * down;
+    let dy = duvdy * down;
+    // The last mip of all is the photograph's mean. A bond of bricks or tiles cannot be taken from elsewhere, so its
+    // lighter and darker patches are evened out instead: they are what gives a repeated photograph away.
+    let whole = textureSampleLevel(kitColour, surfaceSampler, vec2<f32>(0.5), layer, 16.0).rgb;
+    let nearby = textureSampleLevel(kitColour, surfaceSampler, at, layer, 7.0).rgb;
+    let mean = mix(nearby, whole, max(KIT_TRAITS[layer].z, 0.15));
+    let colour = textureSampleGrad(kitColour, surfaceSampler, at, layer, dx, dy).rgb / max(mean, vec3<f32>(0.001));
+    let relief = textureSampleGrad(kitRelief, surfaceSampler, at, layer, dx, dy);
+    let surface = textureSampleGrad(kitSurface, surfaceSampler, at, layer, dx, dy);
+    return KitTexels(colour * KIT_TONES[layer].rgb, relief.rgb * 2.0 - 1.0, surface.r, relief.a, surface.b);
+}
+
+fn mixTexels(a: KitTexels, b: KitTexels, share: f32) -> KitTexels {
+    return KitTexels(mix(a.colour, b.colour, share), mix(a.relief, b.relief, share), mix(a.ao, b.ao, share),
+        mix(a.roughness, b.roughness, share), mix(a.metal, b.metal, share));
+}
+
+// A stand is hundreds of tiles long. Concrete is floor underfoot and older in places; what has no pattern takes
+// stretches from elsewhere in its photograph.
+fn kitMaterial(asked: i32, uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, normal: vec3<f32>, world: vec3<f32>) -> KitTexels {
+    let layer = select(asked, KIT_CONCRETE_FLOOR, asked == KIT_CONCRETE && normal.y > 0.7);
+    let tiles = KIT_TRAITS[asked].x / KIT_TRAITS[layer].x;
+    let own = kitTexels(layer, uv * tiles, duvdx * tiles, duvdy * tiles);
+    let isAgeing = layer == KIT_CONCRETE;
+    if !isAgeing && KIT_TRAITS[layer].z < 0.5 {
+        return own;
+    }
+    let place = world.xz * 0.19 + vec2<f32>(world.y * 0.31, -world.y * 0.27);
+    let share = smoothstep(0.46, 0.62, 0.7 * materialNoise(place) + 0.3 * materialNoise(place * 4.3 + 11.0));
+    if share <= 0.0 {
+        return own;
+    }
+    let other = select(layer, KIT_CONCRETE_AGED, isAgeing);
+    let resize = KIT_TRAITS[asked].x / KIT_TRAITS[other].x;
+    return mixTexels(own, kitTexels(other, uv * resize + vec2<f32>(0.37, 0.61), duvdx * resize, duvdy * resize), share);
+}
+
+// How much dirt the rain has drawn down a wall: runs as wide as a hand and metres long, darkest in patches.
+fn rainStain(metres: vec2<f32>) -> f32 {
+    let runs = materialNoise(vec2<f32>(metres.x * 3.1, metres.y * 0.22));
+    let fine = materialNoise(vec2<f32>(metres.x * 11.0, metres.y * 0.5) + 7.3);
+    let patchy = materialNoise(metres * vec2<f32>(0.23, 0.13) + 3.9);
+    return smoothstep(0.45, 0.95, runs * 0.7 + fine * 0.3) * smoothstep(0.25, 0.75, patchy);
+}
+
 struct Street {
     base: vec3<f32>,
     glow: vec3<f32>,
+    relief: vec3<f32>,
     roughness: f32,
     ao: f32,
 }
 
-fn facade(uv: vec2<f32>, wall: vec3<f32>, params: vec4<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world: vec3<f32>) -> Street {
+fn facade(uv: vec2<f32>, tint: vec3<f32>, layer: i32, params: vec4<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world: vec3<f32>) -> Street {
     let width = max(abs(duvdx) + abs(duvdy), vec2<f32>(0.0005));
     let bay = vec2<i32>(floor(uv));
     let shop = fract(params.w) > 0.25 && uv.y < 1.0;
@@ -698,13 +758,16 @@ fn facade(uv: vec2<f32>, wall: vec3<f32>, params: vec4<f32>, duvdx: vec2<f32>, d
     let glass = vec3<f32>(0.030, 0.036, 0.042) + vec3<f32>(0.92, 0.88, 0.80) * curtain;
     let weather = materialNoise(vec2<f32>(world.x + world.z, world.y) * vec2<f32>(0.35, 0.16) + params.w)
         * 0.6 + materialNoise(vec2<f32>(world.x - world.z, world.y) * 1.7) * 0.4;
-    var base = wall * (0.50 + 0.14 * weather);
+    let tiles = params.xy / KIT_TRAITS[layer].x;
+    let wall = kitTexels(layer, uv * tiles, duvdx * tiles, duvdy * tiles);
+    var base = wall.colour * tint * (0.84 + 0.26 * weather);
     base = mix(base, vec3<f32>(0.52, 0.51, 0.48), max(sill, opening - pane));
     base = mix(base, glass * (1.0 - 0.6 * lintel), pane);
     let foot = mix(0.72, 1.0, smoothstep(0.0, 1.6, world.y));
     let someone = mix(select(0.0, 0.45 + 0.55 * fract(own * 7.3), own < WINDOWS_LIT), 0.28, smoothstep(0.3, 1.0, max(width.x, width.y)));
     let glow = WINDOW_GLOW * pane * camera.weather.x * select(someone, 1.0, shop);
-    return Street(base, glow, mix(0.90, 0.14, pane), foot * (1.0 - 0.35 * lintel * opening));
+    let relief = mix(wall.relief, vec3<f32>(0.0, 0.0, 1.0), opening);
+    return Street(base, glow, relief, mix(wall.roughness, 0.14, pane), mix(wall.ao, 1.0, opening) * foot * (1.0 - 0.35 * lintel * opening));
 }
 
 // Three planes of noise stand in for noise through space, so a clump keeps its shape on every side of the crown.
@@ -762,27 +825,26 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
     var emitted = vec3<f32>(0.0);
     // Outside the ground no stand throws its colour back.
     var bowl = IN_BOWL;
-    if input.surface < 32u {
-        let layer = i32(input.surface - 16u);
-        let albedo = textureSampleGrad(kitAlbedo, surfaceSampler, input.uv, layer, duvdx, duvdy);
-        let detail = textureSampleGrad(kitNormalMap, surfaceSampler, input.uv, layer, duvdx, duvdy).rgb * 2.0 - 1.0;
-        let orm = textureSampleGrad(kitOrm, surfaceSampler, input.uv, layer, duvdx, duvdy).rgb;
+    if input.surface >= KIT_TEXTURED {
+        let layer = i32(input.surface - KIT_TEXTURED);
+        let traits = KIT_TRAITS[layer];
+        let texels = kitMaterial(layer, input.uv, duvdx, duvdy, normal, input.world);
         // Mips of a square rib wave still beat against the pixel grid; regular relief has to be flat by the
-        // time a rib is five pixels wide. params.x carries ribs per uv unit and is zero on irregular surfaces.
-        let ribsPerPixel = (abs(duvdx.x) + abs(duvdy.x)) * input.params.x;
-        let relief = mix(detail, vec3<f32>(0.0, 0.0, 1.0), smoothstep(RIB_FADE_START, RIB_FADE_END, ribsPerPixel));
+        // time a rib is five pixels wide.
+        let ribsPerPixel = (abs(duvdx.x) + abs(duvdy.x)) * traits.y;
+        let relief = mix(texels.relief, vec3<f32>(0.0, 0.0, 1.0), smoothstep(RIB_FADE_START, RIB_FADE_END, ribsPerPixel));
         shadingNormal = relieved(normal, relief, dpdxWorld, dpdyWorld, duvdx, duvdy);
         if input.params.w > 0.5 {
             // The net texture is a coverage mask in red; mips average it, so distant mesh fades instead of aliasing.
             let eyeDistNet = length(toEye);
             // Beyond ~24 m soften net alpha contrast into a translucent broadcast haze (ART_DIRECTION: reads as a mass > 20 m).
             let broadcastSoft = mix(1.0, 0.54, smoothstep(22.0, 56.0, eyeDistNet));
-            alpha = albedo.r * broadcastSoft;
+            alpha = textureSampleGrad(kitColour, surfaceSampler, input.uv * vec2<f32>(1.0, -1.0), layer, duvdx, duvdy).r * broadcastSoft;
             // Emphasize close-up 3-ply twisted braid & 14.5 mm knot-dome relief so strands never read as flat white lines.
             let closeNet = 1.0 - smoothstep(4.5, 14.0, eyeDistNet);
             let braidDetail = normalize(vec3<f32>(relief.xy * mix(1.0, 1.85, closeNet), max(relief.z, 0.15)));
             shadingNormal = relieved(normal, braidDetail, dpdxWorld, dpdyWorld, duvdx, duvdy);
-            let knotAo = mix(orm.r, pow(clamp(orm.r, 0.05, 1.0), 1.85), closeNet);
+            let knotAo = mix(texels.ao, pow(clamp(texels.ao, 0.05, 1.0), 1.85), closeNet);
             base = tint * mix(0.92, 0.72 + 0.28 * knotAo, closeNet);
             // Strong cylindrical strand modeling up close (low sun-flattening), blending to bright haze at broadcast range.
             shadingNormal = normalize(shadingNormal + camera.sunAndEnvironment.xyz * mix(NET_CORD_ROUND, 0.18, closeNet));
@@ -791,57 +853,28 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
             let netSun = sunlightVisibility(input.world, normal);
             emitted += base * netRim * (camera.sunRadiance.rgb * netSun * 0.18 + environmentLight(shadingNormal, 4) * camera.sunAndEnvironment.w * 0.18) * broadcastSoft;
         } else {
-            base = albedo.rgb * select(tint, sunFaded(tint), input.params.z > 0.5);
+            base = texels.colour * select(tint, sunFaded(tint), input.params.z > 0.5);
         }
-        ao = orm.r;
-        roughness = clamp(orm.g, 0.05, 1.0);
-        metallic = orm.b;
+        ao = texels.ao;
+        roughness = clamp(texels.roughness, 0.05, 1.0);
+        metallic = texels.metal;
         if input.params.w <= 0.5 {
             // World-space macro and meso weathering breaks up repeated concrete, steel and seat tiles across a stand.
             let macroWear = materialNoise(input.world.xz * 0.13 + vec2<f32>(input.world.y * 0.17, -input.world.y * 0.11));
             let mesoWear = materialNoise(input.world.xz * 0.62 + vec2<f32>(-input.world.y * 0.45, input.world.y * 0.38));
             let weather = macroWear * 0.65 + mesoWear * 0.35;
-            // Keep powder-coated architectural steel (layer 1: goalposts, dugout frames, LED cabinets) clean and
-            // refined without cloudy dark blotches; subtle stamped louver/rib shading on dark cabinets up close.
-            let isPaintedSteel = layer == 1;
-            let isSeatPlastic = layer == 3;
-            let wearAmp = select(0.15, 0.055, isPaintedSteel);
-            let wearBase = select(0.91, 0.97, isPaintedSteel);
-            base *= wearBase + wearAmp * weather;
-            roughness = clamp(roughness + (0.5 - weather) * select(0.14, 0.07, isPaintedSteel), 0.08, 0.98);
-            if isSeatPlastic {
-                // Molded dugout/stadium upholstery & polymer sheen so bolsters separate cleanly from dark steel beams.
-                roughness = clamp(roughness * 0.86, 0.28, 0.48);
-                base *= 1.08;
-            } else if isPaintedSteel && base.r < 0.14 && input.world.y < 1.25 {
-                // Subtle stamped ventilation ribs & fastener micro-relief on dark charcoal LED cabinet backs up close.
-                let foot = max(length(dpdxWorld), length(dpdyWorld));
-                let panelFade = 1.0 - smoothstep(0.002, 0.007, foot);
-                let louver = sin(input.world.y * 140.0) * smoothstep(0.28, 0.32, input.world.y) * (1.0 - smoothstep(0.56, 0.60, input.world.y));
-                let ribX = sin((input.world.x + input.world.z) * 18.0);
-                let cabRelief = normalize(vec3<f32>(ribX * 0.05 * panelFade, louver * 0.14 * panelFade, 1.0));
-                shadingNormal = relieved(shadingNormal, cabRelief, dpdxWorld, dpdyWorld, duvdx, duvdy);
-                roughness = clamp(roughness - 0.05 * abs(louver) * panelFade, 0.22, 0.65);
-            } else if isPaintedSteel && base.r < 0.14 && input.world.y >= 1.25 && abs(normal.y) < 0.25 {
-                // Recessed architectural double-leaf concourse/vomitory doors: perimeter frame shadow, center stile
-                // meeting groove, and deepened recessed portal AO so doors read as real double-leaf hardware up close.
-                let foot = max(length(dpdxWorld), length(dpdyWorld));
-                let doorFade = 1.0 - smoothstep(0.003, 0.015, foot);
-                let centerGap = exp(-pow((input.uv.x - 0.5) / 0.012, 2.0));
-                let edgeFrame = max(
-                    1.0 - smoothstep(0.025, 0.055, min(input.uv.x, 1.0 - input.uv.x)),
-                    1.0 - smoothstep(0.025, 0.055, 1.0 - input.uv.y)
-                );
-                let portalShadow = mix(0.62, 0.94, smoothstep(0.0, 0.72, input.uv.y));
-                base *= (1.0 - 0.45 * centerGap * doorFade) * (1.0 - 0.22 * edgeFrame * doorFade);
-                ao *= portalShadow * (1.0 - 0.35 * edgeFrame * doorFade);
-                let seamN = normalize(vec3<f32>(-sign(input.uv.x - 0.5) * centerGap * 0.35 * doorFade, edgeFrame * 0.20 * doorFade, 1.0));
-                shadingNormal = relieved(shadingNormal, seamN, dpdxWorld, dpdyWorld, duvdx, duvdy);
-                roughness = clamp(roughness - 0.06 * (1.0 - edgeFrame) * doorFade, 0.26, 0.68);
+            // Powder-coated steel stays clean; concrete and brick carry the seasons.
+            let wear = KIT_TONES[layer].w;
+            base *= 0.985 - 0.5 * wear + wear * weather;
+            roughness = clamp(roughness + (0.5 - weather) * (0.04 + 0.66 * wear), 0.08, 0.98);
+            if traits.w > 0.5 && abs(normal.y) < 0.5 {
+                let stain = rainStain(input.uv * traits.x);
+                base *= 1.0 - 0.30 * stain;
+                roughness = clamp(roughness + 0.08 * stain, 0.08, 0.98);
             }
-            // Subtle splash and dust darkening right where walls and barriers meet the pitch apron.
-            let baseGrime = mix(select(0.86, 0.94, isPaintedSteel), 1.0, smoothstep(0.0, select(1.1, 0.45, isPaintedSteel), input.world.y));
-            ao *= baseGrime;
+            // Splashes and dust darken walls where they meet the ground.
+            let isClean = wear < 0.1;
+            ao *= mix(select(0.86, 0.94, isClean), 1.0, smoothstep(0.0, select(1.1, 0.45, isClean), input.world.y));
         }
     } else if input.surface == CROWD_SURFACE {
         // Tactile spectator clothing micro-variation, subtle drape fold modeling, and soft warm skin scatter so
@@ -1021,7 +1054,9 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
             }
         }
     } else if input.surface == FACADE {
-        let street = facade(input.uv, input.color.rgb, input.params, duvdx, duvdy, input.world);
+        let street = facade(input.uv, input.color.rgb, i32(input.color.a + 0.5), input.params, duvdx, duvdy, input.world);
+        shadingNormal = relieved(normal, street.relief, dpdxWorld, dpdyWorld, duvdx, duvdy);
+        alpha = 1.0;
         base = street.base;
         roughness = street.roughness;
         ao = street.ao;

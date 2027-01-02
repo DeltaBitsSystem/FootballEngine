@@ -10,11 +10,11 @@ type ViewerAssets =
     {
         Kit: StadiumKitData
         /// Dropped by the renderer once uploaded; the GPU copy is the only one the viewer needs.
-        KitTextures: KitTextureData
+        KitTextures: SurfaceTextures[]
         Character: CharacterAssetData
         Motion: FootballEngine.Client.Animation.MotionDatabase
         Environment: HdrEnvironmentData
-        Surfaces: SurfaceTexturePack
+        Turf: SurfaceTextures
         Lighting: HdrLightingSettings
         Shadow: ShadowCoverage
         Sun: SunState
@@ -34,7 +34,7 @@ module ViewerAssets =
         { Character: CharacterAssetData
           Motion: FootballEngine.Client.Animation.MotionDatabase
           EnvironmentPackage: StadiumEnvironmentData
-          Surfaces: SurfaceTexturePack
+          Turf: SurfaceTextures
           Boards: BoardConfig
           BoardTypefaces: BoardTypefaces }
 
@@ -77,10 +77,10 @@ module ViewerAssets =
                 timed "environment" (fun () -> StadiumEnvironment.load (assetFile "stadium.environment.json"))
                 |> Result.mapError (fun message -> $"Cannot load authored stadium environment: {message}"))
 
-        let surfaces =
+        let turf =
             Task.Run(fun () ->
-                timed "surfaces" (fun () -> SurfaceTexturePack.load (assetFile "Surfaces"))
-                |> Result.mapError (fun message -> $"Cannot load stadium surface materials: {message}"))
+                timed "turf" (fun () -> SurfaceTextures.load (assetFile (Path.Combine("Surfaces", "turf.texture"))))
+                |> Result.mapError (fun message -> $"Cannot load the turf: {message}"))
 
         let boards =
             Task.Run(fun () ->
@@ -112,7 +112,7 @@ module ViewerAssets =
 
             match
                 environment.GetAwaiter().GetResult(),
-                surfaces.GetAwaiter().GetResult(),
+                turf.GetAwaiter().GetResult(),
                 characterData,
                 motionData,
                 boards.GetAwaiter().GetResult()
@@ -122,12 +122,12 @@ module ViewerAssets =
             | _, _, Error message, _, _
             | _, _, _, Error message, _
             | _, _, _, _, Error message -> Error message
-            | Ok package, Ok surfacePack, Ok characterAsset, Ok motionDatabase, Ok(boardConfig, typefaces) ->
+            | Ok package, Ok turfTextures, Ok characterAsset, Ok motionDatabase, Ok(boardConfig, typefaces) ->
                 Ok
                     { Character = characterAsset
                       Motion = motionDatabase
                       EnvironmentPackage = package
-                      Surfaces = surfacePack
+                      Turf = turfTextures
                       Boards = boardConfig
                       BoardTypefaces = typefaces })
 
@@ -142,7 +142,7 @@ module ViewerAssets =
                 staticCache <- Some(key, task)
                 task)
 
-    /// Warms CPU-only viewer assets (character rig, motion DB, environment, surfaces, boards) in the background.
+    /// Warms CPU-only viewer assets (character rig, motion DB, environment, turf, boards) in the background.
     let prefetch (assetDirectory: string) =
         getOrStartStatic assetDirectory |> ignore
 
@@ -150,7 +150,7 @@ module ViewerAssets =
         let assetFile name = Path.Combine(assetDirectory, name)
         let staticTask = getOrStartStatic assetDirectory
 
-        // StadiumKit textures (~110 MB) are uploaded to the GPU and dropped from CPU memory, so only the kit loads per renderer.
+        // The kit's textures (~80 MB) are uploaded to the GPU and dropped from CPU memory, so only the kit loads per renderer.
         let kit =
             Task.Run(fun () -> timed "stadium kit" (fun () -> StadiumKit.load (assetFile "StadiumKit")))
 
@@ -182,7 +182,7 @@ module ViewerAssets =
                       Character = shared.Character
                       Motion = shared.Motion
                       Environment = package.Environment
-                      Surfaces = shared.Surfaces
+                      Turf = shared.Turf
                       Lighting = lighting
                       Shadow = shadow
                       Sun =

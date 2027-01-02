@@ -4,6 +4,14 @@ All notable changes to FootballEngine are documented in this file. The format fo
 
 ## [Unreleased]
 
+### Added
+
+* **Photographed stadium and town:** brick, concrete, render, paving, asphalt, slate, clay tiles, gravel, bark, rubber and roof sheet come from CC0 photographs with their own relief and roughness, laid at their real size. Concrete ages in patches and rain stains walls.
+
+### Changed
+
+* The match viewer's textures are compressed for the graphics card (BC7) instead of raw pixels, and packages carry their animation, sky and model data packed without loss: a smaller game that takes less video memory.
+
 ## [0.1.0] - 2026-12-31
 
 First versioned public milestone on the road to `1.0.0`.

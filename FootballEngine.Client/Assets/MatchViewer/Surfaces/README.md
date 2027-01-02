@@ -1,13 +1,12 @@
-# Offline stadium surface pack
+# Turf
 
-Two 1024² material layers with complete mip chains, both original FootballEngine content:
+`turf.texture` is the pitch's grass, 1.0 metre per tile, compressed for the card with every mip: its colour, its relief
+(normal and roughness) and its surface (occlusion, roughness and height of the canopy). It is original FootballEngine
+content: modelled grass blades (~30k shoots/m�, seeded) instanced with Geometry Nodes on a 3x3 copy of one tile and
+rendered top-down. Seamless by construction. Nothing is downloaded.
 
-0. **Turf**, 1.0 metre per tile: modelled grass blades (~30k shoots/m², seeded) instanced with Geometry Nodes on a
-   3x3 copy of one tile and rendered top-down (albedo, OpenGL normal, occlusion) by
-   `Tools/MatchViewer3D/Surfaces/author_turf.py` + `turf_pack.py`. Seamless by construction. Colour is calibrated to
-   the pitch target in linear light by `build_surface_pack.py`.
-1. **Concrete**, 2 metres per tile: the stadium kit's baked procedural concrete
-   (`Tools/MatchViewer3D/StadiumKit/kit_materials.py`).
-
-`Tools/MatchViewer3D/build_surface_pack.py` builds `albedo.bin`, `normal.bin` and `arm.bin` (mip-major/layer-major
-RGBA8) and records source/output SHA-256 hashes in `manifest.json`. Nothing is downloaded.
+1. `Tools/MatchViewer3D/Surfaces/author_turf.py` renders the passes, in Blender.
+2. `Tools/MatchViewer3D/Surfaces/turf_pack.py` turns them into three images, with the colour calibrated to the pitch's
+   target in linear light.
+3. `dotnet fsi scripts/dev.fsx textures turf` makes `turf.texture` from the images, as
+   `Tools/MatchViewer3D/Surfaces/recipe.json` says.

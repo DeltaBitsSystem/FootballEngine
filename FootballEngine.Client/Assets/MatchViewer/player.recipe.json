@@ -1,0 +1,8 @@
+{
+  "files": {
+    "player.texture": {
+      "color": {"kind": "color", "size": 4096, "image": "player-albedo.png"},
+      "relief": {"kind": "relief", "size": 4096, "image": "player-normal-roughness.png"}
+    }
+  }
+}

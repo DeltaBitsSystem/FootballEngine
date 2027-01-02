@@ -32,7 +32,7 @@ Compose; do not freehand. Reuse what exists and add to it when something is miss
 |---|---|
 | Tubes, frames, bent bars, rolled sections | `MeshBuilder.sweep` with `ellipse_profile` or `rounded_rect_profile` (`kit_geo.py`) |
 | Boxes, plates, simple tubes, grids that move at runtime | `MeshBuilder.box`, `tube`, `grid` |
-| Kit materials (painted steel, galvanised, concrete, glass, net...) | `kit_materials.py`, baked into `StadiumKit/Textures` |
+| Kit materials (painted steel, galvanised, concrete, glass, net...) | our own in `kit_materials.py`, baked into `StadiumKit/Textures`; photographs in `StadiumKit/Textures/recipe.json`. `dotnet fsi scripts/dev.fsx textures kit` makes `StadiumKit/Materials` from both, and `KitLayers.fs` gives each its size, colour and wear |
 | Ball | `Tools/MatchViewer3D/Ball/build_ball.py` |
 | Players, kits, motion | the player pipeline (`Tools/MatchViewer3D/ProAthlete`, `Mocap`) |
 

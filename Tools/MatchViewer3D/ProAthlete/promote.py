@@ -13,12 +13,12 @@ C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
 
 manifest = json.loads((C.OUT / 'player-motion.json').read_text())
 files = ['player.glb', 'player-motion.json'] + [t['path'] for t in manifest['textures']]
-files += [m['path'] for chain in manifest['mips'].values() for m in chain] + [manifest['shapes']['file']]
+files += [manifest['shapes']['file']]
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 # Refuse to install a pack whose manifest no longer describes its files.
 assert sha(C.OUT / 'player.glb') == manifest['file']['sha256'] == manifest['rigGeometry']['glbSha256']
 assert sha(C.OUT / manifest['shapes']['file']) == manifest['shapes']['sha256']
-for t in manifest['textures'] + [m for chain in manifest['mips'].values() for m in chain]:
+for t in manifest['textures']:
     assert sha(C.OUT / t['path']) == t['sha256'], t['path']
 
 targets = [Path(a) for a in sys.argv[1:]] or [C.ASSETS]
@@ -31,6 +31,8 @@ for target in targets:
             shutil.copy2(path, backup / path.name)
     for name in files:
         shutil.copy2(C.OUT / name, target / name)
+    # The game reads the two atlases from player.texture, compressed for the card.
+    subprocess.run(['dotnet', 'fsi', C.ROOT / 'scripts' / 'dev.fsx', 'textures', 'player', target], check=True)
     print('PROMOTED', target, 'backup', backup, flush=True)
     author = Path(__file__).parents[1] / 'StadiumKit' / 'author_crowd.py'
     made = subprocess.run(['blender', '-b', '-t', '1', '--factory-startup', '--python-exit-code', '1', '--python', author,

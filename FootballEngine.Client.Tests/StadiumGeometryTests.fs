@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Numerics
 open Expecto
+open Fenix.Engine.Core
 open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.Client.Match3D
@@ -62,12 +63,24 @@ let tests =
               let kit, textures = shipped.Value
               Expect.equal kit.Pieces.Length 20 "twenty authored pieces"
               Expect.isTrue (kit.Pieces |> Array.forall (fun piece -> piece.Lods.Length = 3)) "three LODs each"
-              Expect.equal (textures.Size, textures.Layers, textures.Levels) (1024, 7, 11) "full mip chains"
+              Expect.equal textures.Length KitLayers.all.Length "every layer has its textures"
+
+              for index, texture in Array.indexed textures do
+                  for data in [ texture.Color; texture.Relief; texture.Surface ] do
+                      Expect.equal
+                          (data.Width, data.Height, data.Data.Length)
+                          (1024, 1024, TextureData.totalBytes Bc7 1024 1024)
+                          $"{KitLayers.all[index].Id} can share one array with the rest"
 
               Expect.equal
-                  textures.Albedo.Length
-                  (Array.sum [| for l in 0..10 -> (1024 >>> l) * (1024 >>> l) * 4 * 7 |])
-                  "packed array"
+                  (Set.ofArray (KitLayers.all |> Array.map _.Id))
+                  (Set.ofSeq (
+                      Directory.GetFiles(
+                          Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "StadiumKit", "Materials")
+                      )
+                      |> Seq.map Path.GetFileNameWithoutExtension
+                  ))
+                  "no material is shipped for nobody"
 
               let lod (id: string) level =
                   kit.Pieces[(StadiumKit.pieceIndex kit id).Value].Lods[level]
@@ -91,6 +104,34 @@ let tests =
               Expect.equal (StadiumKit.materialId "kit.seat_plastic:club.001") "seat_plastic:club" "suffix"
               Expect.equal (StadiumKit.materialId "kit.painted_steel:charcoal") "painted_steel:charcoal" "prefix"
               Expect.equal (StadiumKit.materialId "glass") "glass" "plain name")
+          testCase "walls of brick are laid level, upright and at the size of a brick" (fun _ ->
+              let red =
+                  KitLayers.tryIndex "brick_red"
+                  |> Option.defaultWith (fun () -> failtest "no red brick")
+
+              let surface = uint32 (int StadiumSurface.KitTextured + red)
+              let metres = KitLayers.all[red].Metres
+
+              let vertices, indices =
+                  Seq.initInfinite (fun seed -> built (Stadium.forCapacity seed 30000))
+                  |> Seq.map (fun build -> build.Vertices, build.Indices)
+                  |> Seq.find (fun (vertices, _) -> vertices |> Array.exists (fun vertex -> vertex.Surface = surface))
+
+              let mutable edges = 0
+
+              for at in 0..3 .. indices.Length - 3 do
+                  let a, b = vertices[int indices[at]], vertices[int indices[at + 1]]
+
+                  if a.Surface = surface && abs a.Normal.Y < 0.01f then
+                      let rise = b.Position.Y - a.Position.Y
+                      edges <- edges + 1
+
+                      Expect.isLessThan
+                          (abs ((b.Uv.Y - a.Uv.Y) * metres - rise))
+                          0.01f
+                          "the courses follow the height of the wall"
+
+              Expect.isGreaterThan edges 100 "walls were looked at")
           testCase "every layout seat and placed piece becomes exactly one instance" (fun _ ->
               let kit = kit ()
 
@@ -527,7 +568,7 @@ let tests =
               // A tread faces up; the tier front faces the pitch.
               let concrete =
                   build.Vertices
-                  |> Array.filter (fun vertex -> vertex.Surface >= 16u && vertex.Surface < 32u)
+                  |> Array.filter (fun vertex -> vertex.Surface >= uint32 StadiumSurface.KitTextured)
 
               Expect.isTrue
                   (concrete

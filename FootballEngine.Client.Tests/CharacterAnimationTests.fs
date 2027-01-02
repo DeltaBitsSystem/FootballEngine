@@ -8,6 +8,7 @@ open System.Numerics
 open System.Runtime.InteropServices
 open System.Text.Json
 open Expecto
+open Fenix.Engine.Core
 open FootballEngine.Client.Animation
 open FootballEngine.Client.Match3D
 open FootballEngine.Core.Match
@@ -387,43 +388,31 @@ let tests =
                   (BitConverter.ToUInt32(bytes, 84))
                   (uint32 StadiumSurface.KitFlat)
                   "material attribute does not overlap skin weights")
-          testCase "surface pack validates all offline mip layers and hashes" (fun _ ->
-              let directory =
-                  Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "Surfaces")
+          testCase "the turf has its three textures, each down to one texel" (fun _ ->
+              let path =
+                  Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "Surfaces", "turf.texture")
 
-              match SurfaceTexturePack.load directory with
+              match SurfaceTextures.load path with
               | Error error -> failtest error
-              | Ok pack ->
-                  Expect.equal (pack.Size, pack.Layers, pack.Levels) (1024, 2, 11) "complete tile mip chain"
+              | Ok turf ->
+                  for texture in [ turf.Color; turf.Relief; turf.Surface ] do
+                      Expect.equal (texture.Width, texture.Height) (1024, 1024) "one metre of grass"
+                      Expect.equal texture.Data.Length (TextureData.totalBytes Bc7 1024 1024) "every mip"
 
-                  let bytes =
-                      [ 0..10 ]
-                      |> List.sumBy (fun level -> let width = 1024 >>> level in width * width * 8)
+                  Expect.isTrue turf.Color.IsSrgb "colour is stored as the eye sees it"
+                  Expect.isFalse (turf.Relief.IsSrgb || turf.Surface.IsSrgb) "and numbers are not")
+          testCase "a truncated texture is an error and not a black pitch" (fun _ ->
+              let source =
+                  Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "Surfaces", "turf.texture")
 
-                  for data in [ pack.Albedo; pack.Normal; pack.Arm ] do
-                      Expect.equal data.Length bytes "all mips and both layers are present"
-
-                  Expect.notEqual pack.Albedo pack.Normal "normal is not colour data")
-          testCase "tampered surface pack is rejected before uploading to WebGPU" (fun _ ->
-              let directory =
-                  Path.Combine(Path.GetTempPath(), "surface-pack-test-" + Guid.NewGuid().ToString("N"))
-
-              Directory.CreateDirectory directory |> ignore
+              let path = Path.Combine(Path.GetTempPath(), $"turf-{Guid.NewGuid():N}.texture")
 
               try
-                  let source =
-                      Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "Surfaces")
-
-                  for name in [ "manifest.json"; "albedo.bin" ] do
-                      File.Copy(Path.Combine(source, name), Path.Combine(directory, name))
-
-                  let path = Path.Combine(directory, "albedo.bin")
-                  let bytes = File.ReadAllBytes path
-                  bytes[0] <- bytes[0] ^^^ 1uy
-                  File.WriteAllBytes(path, bytes)
-                  Expect.isError (SurfaceTexturePack.load directory) "edited pack cannot silently render"
+                  let bytes = File.ReadAllBytes source
+                  File.WriteAllBytes(path, bytes[.. bytes.Length / 2])
+                  Expect.isError (SurfaceTextures.load path) "half a file"
               finally
-                  Directory.Delete(directory, true))
+                  File.Delete path)
           testCase "sampling does not depend on previously displayed frames" (fun _ ->
               let expected = sample "run" 0.23
               sample "shot_right" 0.75 |> ignore
@@ -520,66 +509,16 @@ let tests =
               let loaded = asset.Value
 
               for texture in [ loaded.Albedo; loaded.NormalRoughness ] do
-                  Expect.equal texture.Levels.Length 9 "all mips are authored offline"
+                  Expect.equal (texture.Width, texture.Height) (4096, 4096) "atlas dimensions"
+                  Expect.equal texture.Data.Length (TextureData.totalBytes Bc7 4096 4096) "every mip"
 
-                  for level, mip in Array.indexed texture.Levels do
-                      let size = 4096 >>> level
-                      Expect.equal (mip.Width, mip.Height) (size, size) "atlas mip dimensions"
-                      Expect.equal mip.Pixels.Length (size * size * 4) "RGBA byte count"
-
-              Expect.notEqual
-                  loaded.Albedo.Levels[0].Pixels
-                  loaded.NormalRoughness.Levels[0].Pixels
-                  "detail is not the diffuse image"
+              Expect.isTrue loaded.Albedo.IsSrgb "the shade is stored as the eye sees it"
+              Expect.isFalse loaded.NormalRoughness.IsSrgb "the detail is numbers"
 
               Expect.isGreaterThan
                   loaded.Batches[0].Vertices.Length
                   12000
                   "facial, finger and clothing topology is retained")
-          testCase "athlete albedo mips average radiance rather than sRGB bytes" (fun _ ->
-              let levels = asset.Value.Albedo.Levels
-
-              for level in 1 .. levels.Length - 1 do
-                  let source, target = levels[level - 1], levels[level]
-
-                  for x, y in [ target.Width / 5, target.Height / 7; target.Width / 2, target.Height / 3 ] do
-                      for channel in 0..2 do
-                          let linear =
-                              [ 0, 0; 1, 0; 0, 1; 1, 1 ]
-                              |> List.averageBy (fun (dx, dy) ->
-                                  float32 source.Pixels[((y * 2 + dy) * source.Width + x * 2 + dx) * 4 + channel]
-                                  / 255.0f
-                                  |> HdrLighting.srgbToLinear)
-
-                          let expected =
-                              linear
-                              |> HdrLighting.linearToSrgb
-                              |> fun value -> int (MathF.Round(value * 255.0f))
-
-                          let actual = int target.Pixels[(y * target.Width + x) * 4 + channel]
-
-                          Expect.isLessThanOrEqual
-                              (abs (expected - actual))
-                              2
-                              "offline float chain only differs by byte quantization")
-          testCase "athlete mip normals remain normalized at every viewing distance" (fun _ ->
-              for mip in asset.Value.NormalRoughness.Levels |> Array.skip 1 do
-                  for x, y in [ mip.Width / 5, mip.Height / 7; mip.Width / 2, mip.Height / 3 ] do
-                      let offset = (y * mip.Width + x) * 4
-
-                      let normal =
-                          Vector3(
-                              float32 mip.Pixels[offset],
-                              float32 mip.Pixels[offset + 1],
-                              float32 mip.Pixels[offset + 2]
-                          )
-                          / 127.5f
-                          - Vector3.One
-
-                      Expect.isLessThan
-                          (abs (normal.Length() - 1.0f))
-                          0.015f
-                          "normal filtering cannot shrink the shading frame")
           testCase "athlete material identity is explicit and stable across every triangle" (fun _ ->
               let batch = asset.Value.Batches[0]
               let expected = [ 16u .. 23u ] |> Set.ofList
@@ -720,7 +659,7 @@ let tests =
                       |> Seq.sumBy (fun primitive -> primitive.GetVertexAccessor("POSITION").Count))
 
               Expect.equal vertices.Length sourceCount "one copy of each authored vertex, not 22")
-          testCase "an edited texture is rejected before it reaches the GPU" (fun _ ->
+          testCase "a damaged texture is rejected before it reaches the GPU" (fun _ ->
               let directory =
                   Path.Combine(Path.GetTempPath(), "character-texture-test-" + Guid.NewGuid().ToString("N"))
 
@@ -729,17 +668,15 @@ let tests =
               try
                   let source = Path.GetDirectoryName path
 
-                  for name in [ "player.glb"; "player-motion.json"; "player-albedo.png" ] do
+                  for name in [ "player.glb"; "player-motion.json"; "player.texture" ] do
                       File.Copy(Path.Combine(source, name), Path.Combine(directory, name))
 
-                  let texturePath = Path.Combine(directory, "player-albedo.png")
+                  let texturePath = Path.Combine(directory, "player.texture")
                   let bytes = File.ReadAllBytes texturePath
-                  bytes[bytes.Length - 1] <- bytes[bytes.Length - 1] ^^^ 1uy
-                  File.WriteAllBytes(texturePath, bytes)
+                  File.WriteAllBytes(texturePath, bytes[.. bytes.Length / 2])
 
                   match CharacterAsset.load (Path.Combine(directory, "player.glb")) with
-                  | Error message ->
-                      Expect.stringContains message "does not match its manifest" "texture integrity failure"
+                  | Error message -> Expect.stringContains message "player.texture" "the error names the file"
                   | Ok _ -> failtest "modified texture was accepted"
               finally
                   Directory.Delete(directory, true))

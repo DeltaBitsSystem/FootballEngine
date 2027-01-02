@@ -10,7 +10,6 @@ def load(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-load('athlete_mips', ROOT / 'Tools/MatchViewer3D/build_athlete_mips.py').build(OUT)
 geometry = load('rig_geometry', Path(__file__).with_name('rig_geometry.py')).derive(OUT / 'player.glb')
 manifest = json.loads((OUT / 'player-motion.json').read_text())
 manifest.update(schemaVersion=3, rigSchemaVersion=2, rigGeometry=geometry)
@@ -19,4 +18,5 @@ if '--integrate' in sys.argv:
     for source in OUT.glob('player*'):
         if source.is_file():
             shutil.copy2(source, BASE / source.name)
-print('Verified rig geometry and texture mips', OUT)
+    print('Now make player.texture: dotnet fsi scripts/dev.fsx textures player')
+print('Verified rig geometry', OUT)

@@ -264,17 +264,13 @@ module HdrLighting =
 
                 let path = Path.Combine(directory, name)
 
-                // Reject oversized or truncated packs before allocating from untrusted on-disk lengths.
-                if
-                    FileInfo(path).Length <> int64 length
-                    || entry.GetProperty("bytes").GetInt32() <> length
-                then
-                    raise (InvalidDataException $"HDR texture length mismatch: {name}")
-
                 let data =
                     match AssetFile.readVerified path (entry.GetProperty("sha256").GetString()) with
                     | Ok data -> data
                     | Error error -> raise (InvalidDataException(AssetError.describe error))
+
+                if data.Length <> length || entry.GetProperty("bytes").GetInt32() <> length then
+                    raise (InvalidDataException $"HDR texture length mismatch: {name}")
 
                 for offset in 0..2 .. data.Length - 2 do
                     let value =
