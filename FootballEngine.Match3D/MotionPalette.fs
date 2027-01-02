@@ -22,6 +22,11 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
 
     let mutable residuals = 0L
 
+    let places = Array.create SceneRoot.paletteSlots Vector3.Zero
+    let hands = Array.create SceneRoot.paletteSlots Vector3.Zero
+    let kept = KeptBall()
+    let mutable ball = Vector3.Zero
+
     /// The referee's arms read the restart he has given: both hands on a dropped ball he holds out, one arm up for
     /// an indirect free kick, and one arm out toward the attacked goal for the restarts that go one way.
     let refereeGesture (frame: RenderFrame) (root: Vector3) (facing: float32) (referee: RenderOfficial) =
@@ -144,6 +149,12 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
 
     member _.Palettes = palettes
     member _.RigHash = rig.Hash
+    /// Where the body in each palette slot stands, which a dive takes away from Core's position.
+    member _.Places = places
+    /// The point between the hands of the body in each palette slot.
+    member _.Hands = hands
+    /// The centre of the ball as it is drawn: Core's, or between the hands of the goalkeeper who caught it.
+    member _.Ball = ball
     /// The skeleton of whoever fills each palette slot; an empty slot moves on the rig's own.
     member _.Bodies = bodies
     member _.ResidualCount = uint64 residuals
@@ -167,6 +178,9 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
             let facing = MotionInput.facing (float32 bodyFacing)
             let offset = slot * rig.JointNodes.Length
 
+            places[slot] <- root
+            hands[slot] <- root
+
             let struct (posed, left, right) =
                 match
                     matcher.Evaluate(
@@ -183,7 +197,10 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                         ?ballWorld = ballWorld
                     )
                 with
-                | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
+                | ValueSome pose ->
+                    places[slot] <- pose.Place
+                    hands[slot] <- pose.Hands
+                    struct (true, pose.LeftResidual, pose.RightResidual)
                 | ValueNone -> struct (false, ValueNone, ValueNone)
 
             if left.IsSome then
@@ -199,15 +216,17 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
     member this.Evaluate(source: IMotionPlanSource, frame: RenderFrame, time: MotionTime) =
         let mutable notReady = 0
         let players = frame.Players
+        kept.Begin frame
 
-        let liveBall =
-            Some(
-                Vector3(
-                    float32 frame.Ball.Position.X,
-                    float32 frame.Ball.Radius + float32 frame.Ball.Height,
-                    -float32 frame.Ball.Position.Y
-                )
-            )
+        let slotOf (player: RenderPlayer) =
+            (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+
+        let gestureOf (player: RenderPlayer) =
+            match kept.Arms player.Id with
+            | 0.0f -> playerGesture frame player
+            | arms -> BodyGesture.KeepBall(arms, float32 frame.Ball.Radius)
+
+        let liveBall = Some(KeptBall.Centre frame.Ball)
 
         if players.Length > 1 then
             Parallel.For(
@@ -217,7 +236,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                     let player = players[index]
 
                     if not player.IsSidelined then
-                        let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+                        let slot = slotOf player
 
                         let root =
                             Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
@@ -231,7 +250,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                                     slot,
                                     root,
                                     player.BodyFacing,
-                                    playerGesture frame player,
+                                    gestureOf player,
                                     liveBall
                                 )
                             )
@@ -244,7 +263,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                 let player = players[index]
 
                 if not player.IsSidelined then
-                    let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+                    let slot = slotOf player
 
                     let root =
                         Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
@@ -258,7 +277,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                                 slot,
                                 root,
                                 player.BodyFacing,
-                                playerGesture frame player,
+                                gestureOf player,
                                 liveBall
                             )
                         )
@@ -266,6 +285,18 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                         notReady <- 1
 
         let ready = notReady = 0
+
+        ball <-
+            kept.Place(
+                frame,
+                fun keeper ->
+                    match
+                        players
+                        |> Array.tryFind (fun player -> player.Id = keeper && not player.IsSidelined)
+                    with
+                    | Some player -> ValueSome hands[slotOf player]
+                    | None -> ValueNone
+            )
 
         // Readiness waits on the players only: an official whose plan is not yet there keeps his last pose for a
         // frame rather than holding the whole match back.

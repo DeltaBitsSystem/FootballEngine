@@ -4,20 +4,7 @@ All notable changes to FootballEngine are documented in this file. The format fo
 
 ## [Unreleased]
 
-### Added
-
-* **Photographed stadium and town:** brick, concrete, render, paving, asphalt, slate, clay tiles, gravel, bark, rubber and roof sheet come from CC0 photographs with their own relief and roughness, laid at their real size. Concrete ages in patches and rain stains walls.
-
-### Changed
-
-* The match viewer's textures are compressed for the graphics card (BC7) instead of raw pixels, and packages carry their animation, sky and model data packed without loss: a smaller game that takes less video memory.
-* A match opens in well under half the time on Windows the first time: every kind of thing in the stadium has a short shader of its own instead of one that did it all. Frames also take the card less time.
-
-### Fixed
-
-* The grass near the ball no longer shows as a darker disc: its blades follow the mowing stripes, are as bright as the turf around and thin out one by one.
-
-## [0.1.0] - 2026-12-31
+## [0.1.0] - 2027-01-02
 
 First versioned public milestone on the road to `1.0.0`.
 
@@ -32,18 +19,25 @@ First versioned public milestone on the road to `1.0.0`.
 * **Mod editor and CLI:** create, edit, validate, seal and publish `.femod` worlds locally in the same format used by the built-in world.
 * **Calibration and diagnostics CLI (`FootballEngine.Lab`):** `validate`, `setpieces`, `profile`, `perf`, `hash`, `world-bench`, `people`, `market`, `collective-audit`, `philosophy-audit` and `stat-audit`.
 * **Self-updater and release infrastructure:** root `VERSION` file integrated into `Directory.Build.props`, built-in GitHub Releases updater with SHA-256 integrity verification under **Settings -> Updates**, automated cross-platform CI (`ubuntu-latest`, `ubuntu-24.04-arm`, `windows-latest`, `windows-11-arm`) and size-optimised native single-file packaging (Windows x64 and Linux x64).
+* **Photographed stadium and town:** brick, concrete, render, paving, asphalt, slate, clay tiles, gravel, bark, rubber and roof sheet come from CC0 photographs with their own relief and roughness, laid at their real size. Concrete ages in patches and rain stains walls.
 
 ### Changed
 
 * Single-core match simulation cut from 5.0 s to under 3.0 s; calendar progression roughly twice as fast with saves batched per stop.
 * Players tire across perception, decisions and legs; morale influences composure and decision-making.
 * Incompatible saves from earlier pre-versioned builds are rejected with a clear message and left untouched on disk.
+* The match viewer's textures are compressed for the graphics card (BC7) instead of raw pixels, and packages carry their animation, sky and model data packed without loss: a smaller game that takes less video memory.
+* A match opens in well under half the time on Windows the first time: every kind of thing in the stadium has a short shader of its own instead of one that did it all. Frames also take the card less time.
 
 ### Fixed
 
 * Starting a new career no longer overwrites an existing save slot, and the client waits for the last save before exiting.
 * Careers always live in the user's application data folder rather than the launch working directory.
 * Penalty goalkeeper stays balanced in a crouched set-ready stance during lateral goal-line movement instead of tilting sideways.
+* The grass near the ball no longer shows as a darker disc: its blades follow the mowing stripes, are as bright as the turf around and thin out one by one.
+* A goalkeeper who catches the ball holds it against his chest while he gets up, and stays where he went down. The ball and the ring used to wait in the air metres away from him.
+* The pitch stays on screen with the final score after full time, until the result is confirmed. It used to turn black, or freeze on the picture before a skip.
+* The theme cards in the settings no longer run under the next column in a small window.
 
 [Unreleased]: https://github.com/DeltaBitsSystem/FootballEngine/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/DeltaBitsSystem/FootballEngine/releases/tag/v0.1.0

@@ -211,6 +211,10 @@ type MatchedPose =
         Switched: bool
         LeftResidual: MotionResidual voption
         RightResidual: MotionResidual voption
+        /// Where his body stands on the pitch: Core's root, unless a dive or a kick has it somewhere else.
+        Place: System.Numerics.Vector3
+        /// The point between his hands, in viewer space.
+        Hands: System.Numerics.Vector3
     }
 
 module MatchingConfig =
@@ -278,8 +282,8 @@ module MatchingConfig =
           DiveTurnSeconds = 0.3f
           // Turning a quarter round costs as much as missing by 30 cm: he may dive backwards, but not for nothing.
           DiveTurnWeight = 0.2f
-          // Up again he jogs back, at about 2 m/s in the middle.
-          DiveReturnSpeed = 1.3f
+          // Up again he runs back, at about 4 m/s in the middle: with the ball in his hands he is there to kick it.
+          DiveReturnSpeed = 2.6f
           DiveHandSeconds = 0.16f
           DiveBlendSeconds = 0.12f
           // From 0.7 s before the end he is on both feet with a hand on his thigh; earlier he is still on a knee.

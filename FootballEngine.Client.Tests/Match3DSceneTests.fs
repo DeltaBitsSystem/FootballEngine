@@ -39,6 +39,7 @@ let private ballAt (x: float) (y: float) : RenderBall =
       AngularVelocity = Vector3.Zero
       Radius = 0.11
       FootMotion = None
+      Held = false
       Height = 0.0 }
 
 let private renderFrame (players: RenderPlayer array) (ball: RenderBall) : RenderFrame =
@@ -80,6 +81,15 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
         Array.init (SceneRoot.paletteSlots * jointCount) (fun index ->
             Matrix4x4.CreateTranslation(float32 index, 0.0f, 0.0f))
       JointCount = jointCount
+      Places =
+        let places = Array.create SceneRoot.paletteSlots Vector3.Zero
+
+        for player in frame.Players do
+            places[(if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot] <-
+                Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
+
+        places
+      Ball = KeptBall.Centre frame.Ball
       Soles = Array.empty
       Hair = Array.create HairSwing.count Vector4.Zero
       BallMeshRadius = 0.11f

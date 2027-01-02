@@ -1737,9 +1737,11 @@ type MotionMatcher
                 ValueSome chain
             | _ -> ValueNone
 
+        let onGrid at =
+            max 0 (at / config.SearchIntervalTicks * config.SearchIntervalTicks)
+
         let begin' at =
-            let grid = max 0 (at / config.SearchIntervalTicks * config.SearchIntervalTicks)
-            let chain = Chain(grid, joints)
+            let chain = Chain(at, joints)
 
             if start scratch source actor chain then
                 caches[actor] <- struct (generation, chain)
@@ -1751,10 +1753,14 @@ type MotionMatcher
             match live with
             | ValueSome chain -> ValueSome chain
             | ValueNone ->
-                match begin' (tick - config.WarmupTicks) with
+                match begin' (onGrid (tick - config.WarmupTicks)) with
                 | ValueSome chain -> ValueSome chain
-                // Plans that old are gone; start at the present rather than show nothing.
-                | ValueNone -> begin' tick
+                | ValueNone ->
+                    // Plans that old are gone; start at the present rather than show nothing.
+                    match begin' (onGrid tick) with
+                    | ValueSome chain -> ValueSome chain
+                    // A seek that ran out of match has this one tick and nothing before it.
+                    | ValueNone -> begin' tick
 
         match chain with
         | ValueSome chain when play scratch source actor chain (tick + 1) -> ValueSome chain
@@ -2729,6 +2735,20 @@ type MotionMatcher
             let leftResidual = residual leftLeg MotionEffector.LeftFoot leftGoal
             let rightResidual = residual rightLeg MotionEffector.RightFoot rightGoal
 
+            // Below the reach for the ball, so the gloves leave the catch for the chest as that reach lets go.
+            match defaultArg gesture BodyGesture.NoGesture with
+            | BodyGesture.KeepBall(weight, radius) when weight > 0.0f ->
+                let ball = PoseEvaluation.keepPoint rig world radius
+
+                let across =
+                    Vector3.Normalize(world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation)
+
+                let weight = eased (min 1.0f weight)
+                let left, right = ball + across * radius, ball - across * radius
+                BodyFall.solveArmBlended rig world actor MotionEffector.LeftHand rig.LeftArm left weight
+                BodyFall.solveArmBlended rig world actor MotionEffector.RightHand rig.RightArm right weight
+            | _ -> ()
+
             // A throw-in overrides the captured arms rather than replacing the clip: the chest and hands start from
             // the pose the capture stands in, so the throw leaves and rejoins the clip without a jump.
 
@@ -2785,6 +2805,7 @@ type MotionMatcher
             match defaultArg gesture BodyGesture.NoGesture with
             | BodyGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
             | BodyGesture.PointArm direction -> PoseEvaluation.pointArm rig world actor direction
+            | BodyGesture.KeepBall _
             | BodyGesture.Feel _
             | BodyGesture.SetPiece _
             | BodyGesture.NoGesture -> ()
@@ -2798,6 +2819,11 @@ type MotionMatcher
             | ValueSome(struct (arm, effector, goal, weight)) ->
                 BodyFall.solveArmBlended rig world actor effector arm goal weight
             | ValueNone -> ()
+
+            let hands =
+                0.5f
+                * (PoseEvaluation.handPoint world rig.LeftArm
+                   + PoseEvaluation.handPoint world rig.RightArm)
 
             if set <> Vector4.Zero || mood.Lift > 0.0f then
                 let onCore =
@@ -2828,4 +2854,6 @@ type MotionMatcher
                   RightGround = rightGround
                   Switched = main.Switched
                   LeftResidual = leftResidual
-                  RightResidual = rightResidual }
+                  RightResidual = rightResidual
+                  Place = rootPosition
+                  Hands = rootPosition + Vector3.Transform(hands, Matrix4x4.CreateRotationY facing) }

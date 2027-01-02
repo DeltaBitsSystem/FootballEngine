@@ -21,6 +21,7 @@
         <Compile Include="Scene\SceneTypes.fs"/>
         <Compile Include="MatchDress.fs"/>
         <Compile Include="Showcase.fs"/>
+        <Compile Include="KeptBall.fs"/>
         <Compile Include="MotionPalette.fs"/>
         <Compile Include="SurfaceTextures.fs"/>
         <Compile Include="HdrLighting.fs"/>

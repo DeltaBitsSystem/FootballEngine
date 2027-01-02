@@ -111,7 +111,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                              Condition = 90
                              IsHome = true
                              HasBall = false
-                             IsSidelined = false } |]
+                             IsSidelined = false
+                             RestartRole = RestartRoleVisual.NoRestartRole } |]
 
         let away =
             [| for row, count in [| 0, 1; 1, 4; 2, 3; 3, 3 |] do
@@ -135,7 +136,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                              Condition = 90
                              IsHome = false
                              HasBall = false
-                             IsSidelined = false } |]
+                             IsSidelined = false
+                             RestartRole = RestartRoleVisual.NoRestartRole } |]
 
         Array.append home away
         |> Array.mapi (fun index player ->
@@ -470,6 +472,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
               AngularVelocity = System.Numerics.Vector3.Zero
               Radius = 0.11
               FootMotion = motion
+              Held = false
               Height = 0.0 }
           Officials = [||]
           TimeSeconds = timeSeconds
@@ -479,6 +482,7 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
           Momentum = 0.0
           Situation = MatchSituation.Live
           Goal = ValueNone
+          Restart = ValueNone
           HomeName = "Atlético Núñez"
           AwayName = "Puerto del Sur"
           CompetitionName = Some "LIGA PROFESIONAL" }
@@ -563,6 +567,8 @@ type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
                 dressOf active,
                 frame,
                 preparePalette frame,
+                evaluator.Value.Places,
+                evaluator.Value.Ball,
                 { HomeShortName = "RIV"
                   AwayShortName = "BOC"
                   Period =

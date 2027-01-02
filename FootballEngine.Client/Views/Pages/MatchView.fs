@@ -3053,7 +3053,15 @@ module MatchView =
             | MatchPhase.Live
             | MatchPhase.Replay ->
                 match state.Match.Live with
-                | Some live -> liveView state state.Match.RuntimeId live dispatch
+                | Some live ->
+                    // A finished match keeps its runtime only for the picture; its worker takes no more requests.
+                    let runtimeId =
+                        if state.Match.PendingResult.IsSome then
+                            None
+                        else
+                            state.Match.RuntimeId
+
+                    liveView state runtimeId live dispatch
                 | None -> noMatch state.Match.Error
             | MatchPhase.Postmatch -> postmatch state gs matchId dispatch
         | _ -> EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.MatchLoading) []

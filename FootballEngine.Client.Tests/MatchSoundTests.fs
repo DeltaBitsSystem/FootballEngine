@@ -17,6 +17,7 @@ let private ball x y height vx vy vz : RenderBall =
       AngularVelocity = Vector3.Zero
       Radius = 0.11
       FootMotion = None
+      Held = false
       Height = height }
 
 let private frame time (ball: RenderBall) : RenderFrame =

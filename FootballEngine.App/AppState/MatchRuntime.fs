@@ -625,16 +625,29 @@ type private MatchRuntime
                                             else
                                                 Ok None
 
+                                        // With no play left the viewer still needs one boundary to draw the end from;
+                                        // without it the last picture before the seek would stay up.
+                                        let warmupResult =
+                                            match warmupResult with
+                                            | Ok None when session.World.State.Flow = MatchFlow.MatchEnded ->
+                                                MatchSession.currentMotion session
+                                                |> Result.map (fun boundary ->
+                                                    landingTick, landingTick, [| boundary |], [||])
+                                            | Ok None -> Ok(landingTick + 1<subtick>, landingTick, [||], [||])
+                                            | Ok(Some advance) ->
+                                                Ok(
+                                                    landingTick + 1<subtick>,
+                                                    advance.ReachedTick,
+                                                    advance.Motion,
+                                                    advance.Poses
+                                                )
+                                            | Error error -> Error error
+
                                         match warmupResult with
                                         | Error error ->
                                             enqueue dispatch (Failed(sprintf "%A" error))
                                             finished <- true
-                                        | Ok warmed ->
-                                            let reachedTick, warmedMotion, warmedPoses =
-                                                match warmed with
-                                                | Some advance -> advance.ReachedTick, advance.Motion, advance.Poses
-                                                | None -> landingTick, [||], [||]
-
+                                        | Ok(motionStart, reachedTick, warmedMotion, warmedPoses) ->
                                             let newEventCount = session.Events.Count - eventCountBefore
 
                                             let jumpedEvents =
@@ -673,7 +686,7 @@ type private MatchRuntime
 
                                             match
                                                 presentation.ResetWithWarmup(
-                                                    landingTick + 1<subtick>,
+                                                    motionStart,
                                                     landingCursor,
                                                     warmedMotion,
                                                     poses,

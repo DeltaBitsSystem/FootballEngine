@@ -85,6 +85,8 @@ module LiveSmoke =
                         else
                             let result = (automation.Model).Match.PendingResult
 
+                            // The pitch must still be there for whoever reads the result before confirming it.
+                            do! Task.Delay 1500
                             do! automation.CaptureTo(Path.Combine(directory, "live-final.png"))
                             automation.Dispatch(LiveMsg ConfirmFinish)
 

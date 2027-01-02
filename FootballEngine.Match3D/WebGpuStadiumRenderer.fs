@@ -356,6 +356,8 @@ type WebGpuStadiumRenderer
     let buildScene
         (frame: RenderFrame)
         (palettes: Matrix4x4[])
+        (places: Vector3[])
+        (ball: Vector3)
         (viewing: float)
         (sceneWidth: int)
         (sceneHeight: int)
@@ -376,6 +378,8 @@ type WebGpuStadiumRenderer
               Frame = frame
               JointPalettes = palettes
               JointCount = character.JointCount
+              Places = places
+              Ball = ball
               Soles = soles
               Hair = hair.Offsets
               BallMeshRadius = MatchBallMesh.radius
@@ -654,6 +658,9 @@ type WebGpuStadiumRenderer
             dress: FixtureDress,
             frame: RenderFrame,
             palettes: Matrix4x4[],
+            /// Where each body stands and the centre of the ball, as the poses left them.
+            places: Vector3[],
+            ball: Vector3,
             stats: MatchHudStats,
             reading: PlayReadingView option
         ) =
@@ -697,7 +704,10 @@ type WebGpuStadiumRenderer
             updateBoards frame (MatchDress.packed stats.AwayKit.Primary) viewing
             dressAthletes dress frame
             uploadAthletes ()
-            let scene = buildScene frame palettes viewing sceneWidth sceneHeight jitter
+
+            let scene =
+                buildScene frame palettes places ball viewing sceneWidth sceneHeight jitter
+
             uploadScene scene frame.TimeSeconds jitter sceneWidth sceneHeight width height
 
             let sceneUploadMs =

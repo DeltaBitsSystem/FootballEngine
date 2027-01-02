@@ -173,6 +173,7 @@ module BiomechanicsQaTests =
                                 AngularVelocity = Vector3.Zero
                                 Radius = 0.11
                                 FootMotion = None
+                                Held = false
                                 Height = 0.0 }
                             Officials = officials
                             TimeSeconds = 1.0

@@ -313,6 +313,8 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                                 dress,
                                 renderFrame,
                                 activeEvaluator.Palettes,
+                                activeEvaluator.Places,
+                                activeEvaluator.Ball,
                                 state.HudStats,
                                 reading
                             )

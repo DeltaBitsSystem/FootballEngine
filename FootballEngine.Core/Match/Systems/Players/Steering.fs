@@ -322,11 +322,23 @@ module PlayerSteering =
                 bx * bx + by * by > float ctx.Config.Ball.FootReach ** 2.0
             | _ -> false
 
+        // A keeper who has just gone down on the ball gets up with it before he goes anywhere: the time is that of the
+        // save the viewer is told of. Walking off at once, he was metres away from where he still lay on the grass.
+        let gettingUp =
+            match world.State.Ball.GKHoldSince, world.State.Ball.Control with
+            | Some since, BallControl.Controlled(owner, keeper) ->
+                owner = side
+                && keeper = team.RosterIds.[slot]
+                && tick
+                   <= since
+                      + ctx.Config.Keeper.HandWindow
+                      + ctx.Config.ContactAction.SlideGroundDuration
+            | _ -> false
+
         let struct (tx, ty) =
-            if chasesBall then
-                struct (float ball.X, float ball.Y)
-            else
-                clearOfBodies ctx world side slot tx ty hasFallingBody
+            if gettingUp then struct (px, py)
+            elif chasesBall then struct (float ball.X, float ball.Y)
+            else clearOfBodies ctx world side slot tx ty hasFallingBody
 
         let restartExecutor =
             match world.State.Flow with

@@ -39,6 +39,7 @@ let private frame: RenderFrame =
           AngularVelocity = System.Numerics.Vector3.Zero
           Radius = 0.11
           FootMotion = None
+          Held = false
           Height = 0.0 }
       Officials = [||]
       TimeSeconds = 1.1

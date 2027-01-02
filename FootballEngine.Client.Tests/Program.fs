@@ -51,6 +51,7 @@ let main argv =
               Animation.MotionDatabaseTests.tests
               Animation.MotionMatchingTests.tests
               Animation.ThrowInArmTests.tests
+              MatchOnPitchTests.tests
               Animation.FallPoseTests.tests
               Animation.CelebrationTests.tests
               Animation.SetPiecePostureTests.tests

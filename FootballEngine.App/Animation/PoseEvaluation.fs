@@ -36,6 +36,17 @@ module PoseEvaluation =
         orientHand rig world rig.LeftArm (-lateral)
         orientHand rig world rig.RightArm lateral
 
+    /// Where a goalkeeper keeps a caught ball: against his chest, whichever way he is lying or getting up, and never
+    /// under the grass.
+    let internal keepPoint (rig: RigDefinition) (world: Matrix4x4[]) (radius: float32) =
+        let left = world[rig.LeftArm.Upper].Translation
+        let right = world[rig.RightArm.Upper].Translation
+        let shoulders = 0.5f * (left + right)
+        let up = Vector3.Normalize(shoulders - world[rig.Pelvis].Translation)
+        let forward = Vector3.Normalize(Vector3.Cross(left - right, up))
+        let point = shoulders - up * 0.2f + forward * (0.17f + radius)
+        Vector3(point.X, max (radius + 0.02f) point.Y, point.Z)
+
     /// The arm on the side of the direction is held out straight along it, palm down.
     let internal pointArm (rig: RigDefinition) (world: Matrix4x4[]) actor (direction: Vector3) =
         let across =

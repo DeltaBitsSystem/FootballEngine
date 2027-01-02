@@ -28,6 +28,10 @@ type SceneInput =
         Frame: RenderFrame
         JointPalettes: Matrix4x4[]
         JointCount: int
+        /// Where the body in each palette slot stands; a dive has it away from the frame's position for a while.
+        Places: Vector3[]
+        /// The centre of the ball as it is drawn, which a goalkeeper's hands hold away from the frame's.
+        Ball: Vector3
         Soles: SolePoint[]
         /// Loose hair's offsets, which the caller keeps because they depend on the frames before.
         Hair: Vector4[]
@@ -209,13 +213,16 @@ module SceneBuilder =
         let q = ball.Orientation
         let ballRotation = Quaternion(q.X, q.Z, -q.Y, q.W)
 
-        let ballPosition =
-            Vector3(float32 ball.Position.X, ballRadius + float32 ball.Height, -float32 ball.Position.Y)
+        let ballPosition = input.Ball
 
         transforms[SceneRoot.ball] <-
             Matrix4x4.CreateScale(ballScale)
             * Matrix4x4.CreateFromQuaternion(ballRotation)
             * Matrix4x4.CreateTranslation(ballPosition)
+
+        let standing player =
+            let place = input.Places[playerRoot player]
+            Vector3(place.X, 0.0f, place.Z)
 
         // During an injury stoppage the story is the player on the ground, not the ball someone is holding.
         let down =
@@ -233,7 +240,7 @@ module SceneBuilder =
         | ValueSome player, _, _, carrierOption ->
             match carrierOption with
             | ValueSome holder ->
-                let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
+                let position = standing holder
                 transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
             | ValueNone -> transforms[SceneRoot.carrierMarker] <- hidden
 
@@ -244,13 +251,13 @@ module SceneBuilder =
         | ValueNone, ValueNone, ValueSome restart, carrierOption ->
             match carrierOption with
             | ValueSome holder ->
-                let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
+                let position = standing holder
                 transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
             | ValueNone -> transforms[SceneRoot.carrierMarker] <- hidden
 
             setPieceFocus ballPosition restart
         | ValueNone, ValueNone, ValueNone, ValueSome player ->
-            let position = Vector3(float32 player.Position.X, 0.0f, -float32 player.Position.Y)
+            let position = standing player
             transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
             Vector3(position.X, 1.0f, position.Z)
         | ValueNone, ValueNone, ValueNone, ValueNone ->

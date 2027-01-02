@@ -1162,12 +1162,10 @@ module AppState =
                                 Match = MatchSlice.applyFailed error state.Match },
                             Cmd.batch commands
                         | MatchRuntimePublication.Finished result ->
-                            MatchRuntime.close runtimeId
-
+                            // The runtime stays open until the result is confirmed: the pitch is drawn from its stream.
                             { state with
                                 Match =
                                     { MatchSlice.applyFinished runtimeId result state.Match with
-                                        RuntimeId = None
                                         PendingResult = Some result } },
                             Cmd.batch commands
                 | _ -> state, Cmd.batch commands
@@ -1231,6 +1229,7 @@ module AppState =
                                     Match = MatchSlice.applyFailed error state.Match },
                                 Cmd.none
                             | Ok matchDay ->
+                                MatchRuntime.close runtimeId
                                 let committed, cmd = UpdateSim.handle (UserMatchDone matchDay) state
 
                                 { committed with
@@ -1281,6 +1280,7 @@ module AppState =
         | LiveMsg LiveMsg.TogglePause ->
             match state.Match.Live with
             | None -> state, Cmd.none
+            | Some _ when state.Match.PendingResult.IsSome -> state, Cmd.none
             | Some live ->
                 let payload =
                     match live.Status with

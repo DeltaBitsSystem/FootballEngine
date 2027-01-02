@@ -40,6 +40,8 @@ type BodyGesture =
     | NoGesture
     /// Both hands on the ball he holds out for a dropped ball.
     | HoldBall of ball: Vector3 * radius: float32
+    /// A goalkeeper's arms round a ball he has caught, against his chest; the weight takes them there and lets go.
+    | KeepBall of weight: float32 * radius: float32
     /// One arm straight along the direction: the way a restart goes, or up for an indirect free kick.
     | PointArm of direction: Vector3
     /// How a player takes a goal.

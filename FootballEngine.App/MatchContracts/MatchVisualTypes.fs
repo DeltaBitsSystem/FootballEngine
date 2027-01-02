@@ -105,14 +105,18 @@ type RenderPlayer =
       RestartRole: RestartRoleVisual }
 
 type RenderBall =
-    { Position: Vector2
-      Velocity: Vector2
-      VelocityZ: float
-      Orientation: System.Numerics.Quaternion
-      AngularVelocity: System.Numerics.Vector3
-      Radius: float
-      FootMotion: FootballEngine.Core.Match.FootMotion option
-      Height: float }
+    {
+        Position: Vector2
+        Velocity: Vector2
+        VelocityZ: float
+        Orientation: System.Numerics.Quaternion
+        AngularVelocity: System.Numerics.Vector3
+        Radius: float
+        FootMotion: FootballEngine.Core.Match.FootMotion option
+        /// A goalkeeper has it in his hands. Core then keeps it at his centre, which is not where he is seen to hold it.
+        Held: bool
+        Height: float
+    }
 
 type RenderOfficial =
     {

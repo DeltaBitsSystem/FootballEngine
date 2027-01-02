@@ -261,6 +261,22 @@ module MatchProjection =
                 awayStarterCount
                 (carrier 1y)
 
+        // A ball in the hands rides exactly on the goalkeeper, still; one at his feet rolls ahead of him, with a touch
+        // to come.
+        let held =
+            snapshot.Flow = 0uy
+            && snapshot.FootMotion
+               |> Option.forall (fun motion -> motion.ContactAt <= snapshot.Tick)
+            && snapshot.BallVx = 0.0f
+            && snapshot.BallVy = 0.0f
+            && snapshot.BallVz = 0.0f
+            && Array.append homePlayers awayPlayers
+               |> Array.exists (fun player ->
+                   player.HasBall
+                   && player.VisualSlot = 0
+                   && abs (player.Position.X - float snapshot.BallX) < 0.2
+                   && abs (player.Position.Y - float snapshot.BallY) < 0.2)
+
         let renderBall =
             { Position =
                 { X = float snapshot.BallX
@@ -273,6 +289,7 @@ module MatchProjection =
               AngularVelocity = System.Numerics.Vector3(snapshot.BallSpinX, snapshot.BallSpinY, snapshot.BallSpinZ)
               Radius = float snapshot.BallRadius
               FootMotion = snapshot.FootMotion
+              Held = held
               Height = float snapshot.BallZ }
 
         let officials =
@@ -474,6 +491,7 @@ module MatchInterp =
                     b0.FootMotion |> Option.orElse b1.FootMotion
                 else
                     b1.FootMotion
+              Held = b0.Held
               Height = max 0.0 (hermiteScalar b0.Height b0.VelocityZ b1.Height b1.VelocityZ t dt) }
 
         let officials =
@@ -569,6 +587,13 @@ module MatchInterp =
                         else
                             frame1.Ball.AngularVelocity
                     FootMotion = Some motion }
+            // Caught on the next pose, where Core has it at his centre: until then it stays where he met it.
+            | _ when frame1.Ball.Held && not frame0.Ball.Held ->
+                { ball with
+                    Position = frame0.Ball.Position
+                    Height = frame0.Ball.Height
+                    Velocity = Vector2.zero
+                    VelocityZ = 0.0 }
             | _ -> ball
 
         { frame0 with

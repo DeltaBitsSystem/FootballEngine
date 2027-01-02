@@ -244,6 +244,10 @@ module MatchSession =
         else
             captureMotion session
 
+    /// The boundary a viewer needs to stand everyone where the session is, for a seek that ran out of match and has no
+    /// stretch of play to warm up with.
+    let currentMotion (session: MatchSession) = captureMotion session
+
     let motionBlock tick (session: MatchSession) =
         match session.ReplayWriter with
         | Some writer -> writer.ReadMotionBlock tick

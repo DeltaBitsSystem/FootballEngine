@@ -26,6 +26,7 @@
     <Compile Include="ModEditorTests.fs" />
     <Compile Include="ModEditorPackageTests.fs" />
     <Compile Include="LiveMatchTests.fs" />
+    <Compile Include="MatchOnPitchTests.fs" />
     <Compile Include="ScoutingAssignmentsTests.fs" />
     <Compile Include="KeyMomentsTests.fs" />
     <Compile Include="NavigationTests.fs" />
