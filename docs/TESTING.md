@@ -42,7 +42,7 @@ dotnet fsi scripts/test.fsx --help
 
 Each invocation creates a unique `artifacts/tests/<timestamp-guid>/` directory with per-project build logs, test logs and JUnit XML. Unique directories prevent an old passing report from validating a failed or empty new run. Results are ignored by git under the repository's existing allowlist policy. Logs include test failures and Expecto's timing summary; XML contains per-case durations.
 
-`.github/workflows/ci.yml` installs the SDK from `global.json`, checks formatting and builds the solution/tools, then invokes exactly `dotnet fsi scripts/test.fsx`. It does not maintain another list of test projects. Reports/logs are uploaded with `always()` for diagnosis. Do not add a CI-only subset or retry failing tests until green.
+`.github/workflows/ci.yml` installs the SDK from `global.json`, checks formatting and builds the solution/tools, then invokes exactly `dotnet fsi scripts/test.fsx`. It does not maintain another list of test projects. Reports/logs are uploaded with `always()` for diagnosis. A job of its own builds the Linux package and plays a match in it, the same step the release runs. Do not add a CI-only subset or retry failing tests until green.
 
 This runner does not automatically execute Python/Blender probes, GPU screenshots, benchmarks, packaged-platform smoke tests or multi-season validation beyond registered Expecto cases. Record and run those separately for relevant work; future levels should extend this entrypoint explicitly without silently shrinking the default gate.
 

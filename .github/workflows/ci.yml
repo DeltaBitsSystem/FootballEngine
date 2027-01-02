@@ -84,6 +84,42 @@ jobs:
           path: artifacts/tests/
           if-no-files-found: warn
 
+  # The same step as the release: a package that does not start must show here, before there is a tag.
+  linux-package:
+    name: Linux package
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: release-${{ runner.os }}-nuget-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.fsproj') }}
+          restore-keys: |
+            release-${{ runner.os }}-nuget-
+
+      - name: Cache native WebGPU runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.fenix/native
+          key: release-${{ runner.os }}-wgpu-${{ hashFiles('external/Fenix/native/webgpu/runtimes.props') }}
+
+      - name: Install software Vulkan and virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers xvfb
+
+      - name: Publish and smoke test
+        run: xvfb-run -a dotnet fsi scripts/dev.fsx package linux-x64
+
   determinism-hash:
     name: Determinism hash (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
