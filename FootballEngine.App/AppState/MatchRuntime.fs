@@ -369,11 +369,6 @@ type private MatchRuntime
                             let mutable speed = Normal
                             let mutable currentHighlight = highlight
 
-                            let cruiseMultiplier () =
-                                match speed with
-                                | Normal -> KeyMoments.cruiseSpeedMultiplier
-                                | Fast -> KeyMoments.cruiseSpeedMultiplier * 1.5
-                                | VeryFast -> KeyMoments.cruiseSpeedMultiplier * 2.0
                             // Capture workflows hold the match at a tick; they must see every frame, so pacing stays off.
                             let pacing =
                                 (match runMode with
@@ -383,13 +378,6 @@ type private MatchRuntime
                                 && initialHold >= MatchSession.maxTicks
 
                             let mutable director = KeyMoments.init
-                            let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
-
-                            let lookAhead =
-                                KeyMoments.lookAheadSeconds
-                                * SimulationClock.defaultClock.SubTicksPerSecond
-                                * 1<subtick>
-
                             let mutable cruising = false
 
                             let nameOf (id: PlayerId) =
@@ -400,6 +388,8 @@ type private MatchRuntime
                                     ClubSide.Home
                                 else
                                     ClubSide.Away
+
+                            use scout = new KeyMomentScout(Scheduler.systems, job.Input, userSide)
 
                             let mutable nextAdvance = Stopwatch.GetTimestamp()
                             let mutable finished = Result.isError motionConfiguration
@@ -427,8 +417,6 @@ type private MatchRuntime
                             let mutable lastEvidence = 0UL
                             let mutable lastSemanticScore = 0, 0
                             let pendingEvents = ResizeArray<MatchEvent>()
-                            let mutable lastForecastTick = -1000<subtick>
-                            let mutable lastUpcoming: MatchEvent[] = [||]
 
                             let criticalEvent event =
                                 match MatchEvent.kind event with
@@ -661,7 +649,6 @@ type private MatchRuntime
 
                                             if isJumpCut then
                                                 cruising <- false
-                                                presentation.SetPace(1.0, Stopwatch.GetTimestamp())
 
                                             // A seek lands in the middle of play; the viewer still needs the move that
                                             // led here, so the recent record is republished after the reset.
@@ -748,8 +735,6 @@ type private MatchRuntime
                                                 lastSemanticScore <- score
                                                 lastEvidence <- session.World.Observation.Total
                                                 pendingEvents.Clear()
-                                                lastForecastTick <- -1000<subtick>
-                                                lastUpcoming <- [||]
                                                 nextAdvance <- Stopwatch.GetTimestamp()
 
                                                 enqueue
@@ -788,9 +773,6 @@ type private MatchRuntime
                                     nextAdvance <- Stopwatch.GetTimestamp()
                                     presentation.SetPlayback(value, paused, Stopwatch.GetTimestamp())
 
-                                    if cruising then
-                                        presentation.SetPace(cruiseMultiplier (), Stopwatch.GetTimestamp())
-
                                     acceptImmediate command
 
                                     enqueue
@@ -802,13 +784,10 @@ type private MatchRuntime
                                         ))
                                 | SetHighlightFilter value ->
                                     currentHighlight <- value
-                                    lastForecastTick <- -1000<subtick>
-                                    lastUpcoming <- [||]
                                     nextAdvance <- Stopwatch.GetTimestamp()
 
                                     if value = HighlightFilter.All && cruising then
                                         cruising <- false
-                                        presentation.SetPace(1.0, Stopwatch.GetTimestamp())
 
                                     acceptImmediate command
 
@@ -944,7 +923,6 @@ type private MatchRuntime
                                 | _ -> ()
 
                                 let held = session.World.State.Tick >= holdAt
-                                let fastForward = cruising
 
                                 // A seek drained above may have ended the match; one more advance would fail it.
                                 if finished then
@@ -958,26 +936,15 @@ type private MatchRuntime
                                     && session.World.State.Tick >= warmUntil
                                     && commandQueue.Reader.Count = 0
                                 then
-                                    // Jump-cut highlights: silently skip quiet midfield stretches in ~50-150 ms
-                                    // and land 5 s before the next real chance/stop for full-speed 1x 3D viewing.
-                                    match
-                                        forecast.NextJumpTarget(
-                                            session,
-                                            currentHighlight,
-                                            userSide,
-                                            lookAhead,
-                                            120<subtick>,
-                                            48000<subtick>,
-                                            shouldStop =
-                                                (fun () ->
-                                                    cancellation.IsCancellationRequested
-                                                    || commandQueue.Reader.Count > 0)
-                                        )
-                                    with
-                                    | Some target -> jumpTo (min target holdAt)
-                                    | None ->
+                                    // Quiet stretches are skipped in one silent cut that lands a few seconds before the
+                                    // next real chance or stop, which is then watched at full speed.
+                                    scout.Follow(session, currentHighlight)
+
+                                    match scout.Next with
+                                    | NextMoment.JumpTo target -> jumpTo (min target holdAt)
+                                    | NextMoment.Near
+                                    | NextMoment.Searching ->
                                         cruising <- false
-                                        presentation.SetPace(1.0, Stopwatch.GetTimestamp())
                                         enqueue dispatch (StatusChanged(Live speed))
                                 elif
                                     held
@@ -1007,15 +974,10 @@ type private MatchRuntime
                                                 if current < warmUntil then
                                                     min (int (warmUntil - current)) 40
                                                 else
-                                                    match previousFlow with
-                                                    | MatchFlow.HalfTime _
-                                                    | MatchFlow.ExtraTimeBreak _ when fastForward -> 800
-                                                    | _ when fastForward -> KeyMoments.cruiseSliceTicks
-                                                    | _ ->
-                                                        match speed with
-                                                        | Normal -> ticksPerSlice
-                                                        | Fast -> ticksPerSlice * 2
-                                                        | VeryFast -> ticksPerSlice * 4
+                                                    match speed with
+                                                    | Normal -> ticksPerSlice
+                                                    | Fast -> ticksPerSlice * 2
+                                                    | VeryFast -> ticksPerSlice * 4
 
                                             let target = min MatchSession.maxTicks (current + slice * 1<subtick>)
 
@@ -1058,37 +1020,14 @@ type private MatchRuntime
 
                                             capturedAt - int64 (secondsBehind * float Stopwatch.Frequency)
 
-                                        // Skipped poses would only be drawn as a burst; the newest keeps the viewer current.
-                                        let published =
-                                            if fastForward then
-                                                advance.Poses |> Array.tryLast |> Option.toArray
-                                            else
-                                                advance.Poses
-
                                         // Batch publish holds the presentation lock once per slice instead of once per pose.
-                                        presentation.PublishBatch(
-                                            published,
-                                            fun pose -> if fastForward then capturedAt else poseTimestamp pose
-                                        )
-                                        |> ignore
+                                        presentation.PublishBatch(advance.Poses, poseTimestamp) |> ignore
 
                                         presentation.PublishEvents advance.Events |> ignore
                                         pendingEvents.AddRange advance.Events
 
                                         if pacing && not finished then
-                                            // In Cruise, sampling the 5 s look-ahead every 2 s (80 ticks) still guarantees
-                                            // 3-5 s of build-up before every highlight while halving scout simulation load.
-                                            let forecastInterval = if cruising then 80<subtick> else 20<subtick>
-
-                                            let upcoming =
-                                                if currentHighlight = HighlightFilter.All then
-                                                    [||]
-                                                elif advance.ReachedTick - lastForecastTick >= forecastInterval then
-                                                    lastForecastTick <- advance.ReachedTick
-                                                    lastUpcoming <- forecast.Upcoming(session, lookAhead)
-                                                    lastUpcoming
-                                                else
-                                                    lastUpcoming
+                                            scout.Follow(session, currentHighlight)
 
                                             let input =
                                                 { KeyMoments.inputOf
@@ -1097,21 +1036,23 @@ type private MatchRuntime
                                                       nameOf
                                                       advance.Events
                                                       advance.ReachedTick with
-                                                    Upcoming = upcoming }
+                                                    Upcoming = scout.Upcoming }
 
                                             let next, stop = KeyMoments.step currentHighlight input director
                                             director <- next
 
+                                            // Until the next moment is found the match goes on at its own speed, so the search
+                                            // is never seen.
                                             let wantsCruise =
-                                                currentHighlight <> HighlightFilter.All && next.Pace = KeyMoments.Cruise
+                                                currentHighlight <> HighlightFilter.All
+                                                && next.Pace = KeyMoments.Cruise
+                                                && (match scout.Next with
+                                                    | NextMoment.JumpTo _ -> true
+                                                    | NextMoment.Near
+                                                    | NextMoment.Searching -> false)
 
                                             if wantsCruise <> cruising then
                                                 cruising <- wantsCruise
-
-                                                presentation.SetPace(
-                                                    (if cruising then cruiseMultiplier () else 1.0),
-                                                    Stopwatch.GetTimestamp()
-                                                )
 
                                                 if not paused then
                                                     enqueue
@@ -1170,13 +1111,10 @@ type private MatchRuntime
                                             finished <- true
 
                                         let multiplier =
-                                            if fastForward then
-                                                cruiseMultiplier ()
-                                            else
-                                                match speed with
-                                                | Normal -> 1.0
-                                                | Fast -> 2.0
-                                                | VeryFast -> 4.0
+                                            match speed with
+                                            | Normal -> 1.0
+                                            | Fast -> 2.0
+                                            | VeryFast -> 4.0
 
                                         // Rebase after backpressure: a stalled UI must not
                                         // trigger an unbounded catch-up burst on recovery.

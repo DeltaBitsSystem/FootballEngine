@@ -168,10 +168,23 @@ let unitTests =
               Expect.isNone stop0 "the finish has not been seen yet"
               let mid, stop1 = stepKeyMoments (quiet (goalTick + seconds 3)) first
               Expect.isNone stop1 "three seconds is still inside the delay"
+              Expect.equal mid.Pace KeyMoments.Watch "the picture stays with the goal until its stop"
               let after, stop2 = stepKeyMoments (quiet (goalTick + seconds 4)) mid
               Expect.equal stop2 (Some(GoalScored true)) "four seconds after the goal the user's goal stops the match"
               let _, stop3 = stepKeyMoments (quiet (goalTick + seconds 6)) after
               Expect.isNone stop3 "the same goal never stops twice"
+
+          testCase "a goal taken back by the video referee is shown with every highlight filter"
+          <| fun _ ->
+              let overturned =
+                  baseInput (seconds 100)
+                  |> withEvent (seconds 100) (EventData.VARDecision VARResult.GoalOverturned)
+
+              for filter in [ HighlightFilter.GoalsOnly; HighlightFilter.KeyMoments ] do
+                  let event = overturned.Events |> Array.exactlyOne
+                  Expect.isTrue (KeyMoments.isJumpTrigger filter ClubSide.Home event) "a jump lands before it"
+                  let watched, _ = KeyMoments.step filter overturned KeyMoments.init
+                  Expect.equal watched.Pace KeyMoments.Watch "it is watched"
 
           testCase "a rival goal reports the rival as scorer"
           <| fun _ ->
@@ -569,16 +582,11 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
         let stops = ResizeArray()
         let kinds = System.Collections.Generic.Dictionary<string, int>()
         let liveSlice = int LiveExecutionPolicy.defaultPolicy.WorkerSlice
-        let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
-
-        let lookAhead =
-            KeyMoments.lookAheadSeconds
-            * SimulationClock.defaultClock.SubTicksPerSecond
-            * 1<subtick>
+        use scout = new KeyMomentScout(Scheduler.systems, job.Input, userSide)
 
         while session.World.State.Flow <> MatchFlow.MatchEnded do
             let current = session.World.State.Tick
-            let slice = if cruising then KeyMoments.cruiseSliceTicks else liveSlice
+            let slice = if cruising then 40 else liveSlice
 
             match MatchSession.advanceTo (min MatchSession.maxTicks (current + slice * 1<subtick>)) session with
             | Error error -> failtestf "%A" error
@@ -598,9 +606,12 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
                          | true, n -> n + 1
                          | _ -> 1)
 
+                scout.Follow(session, HighlightFilter.KeyMoments)
+                scout.Settle()
+
                 let input =
                     { KeyMoments.inputOf session.World userSide nameOf advance.Events advance.ReachedTick with
-                        Upcoming = forecast.Upcoming(session, lookAhead) }
+                        Upcoming = scout.Upcoming }
 
                 let input =
                     if blind then
@@ -708,7 +719,7 @@ let integrationTests =
               Expect.isNonEmpty missed "the build-up assertion fails for a blind director"
               Expect.equal blind.Hash run.Hash "and the match is the same one"
 
-          testCase "NextJumpTarget skips quiet stretches and lands before highlights without touching the live session"
+          testCase "the scout finds where to land without touching the shown match, and an order makes it look again"
           <| fun _ ->
               let seed = seedWithGoals ()
               let job, gs = job seed
@@ -720,25 +731,59 @@ let integrationTests =
                       ClubSide.Away
 
               let session =
-                  match
-                      MatchSession.create
-                          Scheduler.systems
-                          job.Input
-                          (MatchRunMode.Live LiveExecutionPolicy.defaultPolicy)
-                  with
-                  | Ok s -> s
+                  match MatchSession.create Scheduler.systems job.Input MatchRunMode.Fast with
+                  | Ok session -> session
                   | Error error -> failtestf "%A" error
 
-              let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
-              let tickBefore = session.World.State.Tick
-              let lead = seconds KeyMoments.lookAheadSeconds
+              use scout = new KeyMomentScout(Scheduler.systems, job.Input, userSide)
 
-              let target =
-                  forecast.NextJumpTarget(session, HighlightFilter.GoalsOnly, userSide, lead, seconds 3, seconds 200)
+              let landing () =
+                  scout.Follow(session, HighlightFilter.GoalsOnly)
+                  scout.Settle()
 
-              Expect.equal session.World.State.Tick tickBefore "NextJumpTarget never mutates the live session"
-              Expect.isSome target "GoalsOnly finds a silent jump target over a quiet opening stretch"
-              let jumpTick = target.Value
-              Expect.isGreaterThan jumpTick (tickBefore + seconds 2) "jump skips meaningfully forward" ]
+                  match scout.Next with
+                  | NextMoment.JumpTo tick -> tick
+                  | other -> failtestf "no landing: %A" other
+
+              let first = landing ()
+              Expect.equal session.World.State.Tick 0<subtick> "the shown match did not move"
+              Expect.isGreaterThan first (seconds 2) "the jump skips something"
+
+              // Far enough for the scout to be past the order, so its copy is of a match that will not be played.
+              let advanceTo tick =
+                  match MatchSession.advanceSilentlyTo tick session with
+                  | Ok _ -> ()
+                  | Error error -> failtestf "%A" error
+
+              advanceTo (seconds 60)
+
+              let order =
+                  { EffectiveTick = seconds 61
+                    Sequence = 1UL
+                    Revision = job.Input.EffectiveConfig.Revision
+                    Manager = job.Input.Context.HomeClub.Id
+                    Action =
+                      ChangeTactics
+                          { job.Input.Context.HomeClub.BaseTactics with
+                              Formation = "4-4-2" } }
+
+              match MatchSession.receive order session with
+              | Ok() -> ()
+              | Error error -> failtestf "%A" error
+
+              scout.Follow(session, HighlightFilter.GoalsOnly)
+              Expect.equal scout.Next NextMoment.Searching "the old copy is not trusted"
+              let second = landing ()
+              let before = session.Events.Count
+              advanceTo second
+
+              let missed =
+                  Seq.skip before session.Events
+                  |> Seq.filter (fun event ->
+                      match event.Data with
+                      | EventData.Goal _ -> true
+                      | _ -> false)
+
+              Expect.isEmpty missed "no goal is skipped after the order" ]
 
 let tests = testList "KeyMoments" [ unitTests; integrationTests ]

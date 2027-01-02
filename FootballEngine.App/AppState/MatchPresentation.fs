@@ -68,9 +68,6 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
     let mutable presentationTick = 0.0
     let mutable paused = false
     let mutable speed = Normal
-    // Fast-forward factor of the key-moment pacing, applied on top of the chosen speed so the viewer clock keeps up
-    // with the sparse poses published while cruising.
-    let mutable pace = 1.0
 
     let speedValue value =
         match value with
@@ -83,7 +80,7 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
     let advanceClock timestamp =
         if clockStarted && not paused then
             let elapsed = float (timestamp - lastClockTimestamp) / float Stopwatch.Frequency
-            let desired = presentationTick + elapsed * ticksPerSecond * speedValue speed * pace
+            let desired = presentationTick + elapsed * ticksPerSecond * speedValue speed
 
             let latestIndex = (writeIndex - 1 + slots.Length) % slots.Length
 
@@ -172,8 +169,32 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
             recentEvents: MatchEvent[],
             nowTimestamp: int64
         ) : Result<unit, MotionRuntimeError> =
+        // Two seconds of twenty-five bodies take longer to animate than a frame lasts, so it is done before taking the
+        // lock the renderer draws under.
+        let landed =
+            lock gate (fun () -> motion |> Option.map _.Identity)
+            |> Option.map (fun identity ->
+                let runtime =
+                    MotionRuntime(
+                        AnimationConfig.defaultConfig,
+                        identity,
+                        startTick = int startTick,
+                        startCursor = startCursor
+                    )
+
+                let mutable ingestError = None
+
+                for boundary in motionBoundaries do
+                    if ingestError.IsNone then
+                        match runtime.Ingest boundary with
+                        | Error value -> ingestError <- Some value
+                        | Ok() -> ()
+
+                runtime, ingestError)
+
         lock gate (fun () ->
             if closed then
+                landed |> Option.iter (fun (runtime, _) -> runtime.Close())
                 Error RuntimeClosed
             else
                 for index = 0 to slots.Length - 1 do
@@ -191,31 +212,13 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                 motionRecoveryInFlight <- ValueNone
                 motionRecoveryError <- None
 
-                let mutable ingestError = None
-
-                match motion with
-                | Some old ->
-                    let identity = old.Identity
-                    old.Close()
-
-                    let runtime =
-                        MotionRuntime(
-                            AnimationConfig.defaultConfig,
-                            identity,
-                            startTick = int startTick,
-                            startCursor = startCursor
-                        )
-
-                    for boundary in motionBoundaries do
-                        if ingestError.IsNone then
-                            match runtime.Ingest boundary with
-                            | Error value -> ingestError <- Some value
-                            | Ok() -> ()
-
+                match landed with
+                | Some(runtime, _) ->
+                    motion |> Option.iter _.Close()
                     motion <- Some runtime
                 | None -> ()
 
-                match ingestError with
+                match landed |> Option.bind snd with
                 | Some value -> Error value
                 | None ->
                     for event in recentEvents do
@@ -499,18 +502,6 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                 let mutable result = ValueNone
                 let mutable checkedOldest = false
 
-                if pace > 1.0 then
-                    // During fast-forward Cruising, keep presentationTick inside the sliding MotionRuntime window
-                    // so we never trigger expensive checkpoint-based motion reconstruction mid-cruise.
-                    match motion with
-                    | Some runtime ->
-                        let minLiveTick = float (max 0 (runtime.Frontier - runtime.Config.WindowTicks + 64))
-
-                        if target < minLiveTick then
-                            presentationTick <- minLiveTick
-                            target <- minLiveTick
-                    | None -> ()
-
                 for offset = 0 to count - 1 do
                     let index = (writeIndex - count + offset + cap) % cap
 
@@ -574,12 +565,6 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                 clockStarted <- true
                 lastClockTimestamp <- nowTimestamp)
 
-    member _.SetPace(multiplier: float, nowTimestamp: int64) =
-        lock gate (fun () ->
-            if not closed then
-                advanceClock nowTimestamp
-                pace <- multiplier)
-
     member _.Close() =
         lock gate (fun () ->
             closed <- true
@@ -601,7 +586,6 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
 
         if
             not ready
-            && pace <= 1.0
             && time.Tick >= 0
             && time.Tick < runtime.Frontier - runtime.Config.WindowTicks + 1
             && motionRecoveryRequest.IsNone

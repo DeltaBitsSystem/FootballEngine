@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open System
+open System.Threading
 open FootballEngine.Core.Match
 open FootballEngine.LiveMatch
 open FootballEngine.Settings
@@ -30,12 +32,6 @@ module KeyMoments =
     /// A whole side tires within a few minutes; one stop per player would turn the last half hour into a list of
     /// interruptions, so the next name waits until the manager has had time to act on the last one.
     let tiredAlertSpacingSeconds = 600
-
-    /// Fast-forward speed relative to real time: skips quiet stretches quickly without pinning CPU cores.
-    let cruiseSpeedMultiplier = 36.0
-
-    /// One second of play per advance in Cruise: short enough that the 5 s forecast always catches build-up early.
-    let cruiseSliceTicks = 40
 
     type OnPitchPlayer =
         {
@@ -187,6 +183,7 @@ module KeyMoments =
         | EventData.Save _
         | EventData.Woodwork _
         | EventData.Goal _
+        | EventData.VARDecision VARResult.GoalOverturned
         | EventData.RedCardIssued _
         | EventData.SetPiece(SetPieceKind.Penalty, _)
         | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _) -> true
@@ -195,6 +192,8 @@ module KeyMoments =
     let isGoalEvent (event: MatchEvent) =
         match event.Data with
         | EventData.Goal _
+        // Skipping it would take a goal off the scoreboard with no word of why.
+        | EventData.VARDecision VARResult.GoalOverturned
         | EventData.SetPiece(SetPieceKind.Penalty, _)
         | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _) -> true
         | _ -> false
@@ -203,13 +202,11 @@ module KeyMoments =
         match filter with
         | HighlightFilter.All -> true
         | HighlightFilter.GoalsOnly ->
-            match event.Data with
-            | EventData.Goal _
-            | EventData.SetPiece(SetPieceKind.Penalty, _)
-            | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _)
-            | EventData.HalfTime
-            | EventData.FullTime -> true
-            | _ -> false
+            isGoalEvent event
+            || match event.Data with
+               | EventData.HalfTime
+               | EventData.FullTime -> true
+               | _ -> false
         | HighlightFilter.KeyMoments ->
             isPlayEvent event
             || match event.Data with
@@ -331,7 +328,13 @@ module KeyMoments =
                     @ (ready |> List.filter (fun item -> not (obj.ReferenceEquals(item, chosen))))
                 | None -> waiting
 
-            { Pace = if input.Tick < watchUntil then Watch else Cruise
+            // A stop still to come belongs to the play on screen; cutting away first would announce a goal over
+            // another move.
+            { Pace =
+                if input.Tick < watchUntil || not leftover.IsEmpty then
+                    Watch
+                else
+                    Cruise
               WatchUntilTick = watchUntil
               TiredAlerted = tiredAlerted
               NextTiredAlert =
@@ -342,152 +345,198 @@ module KeyMoments =
               Queue = leftover },
             stop |> Option.map snd
 
-/// The match a few seconds ahead of the one being shown, so the director can start watching before a chance instead of
-/// after it. The engine is deterministic, so a copy given the same commands produces exactly the events the shown match
-/// will; a new command or a rewind makes the copy stale, and it is rebuilt from a checkpoint of the shown match. It never
-/// touches the shown session, so the sporting record is the same with or without it.
-type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
-    let mutable scout: MatchSession option = None
-    let mutable lastTick = -1<subtick>
-    let mutable lastCommandCount = -1
+/// What the scout knows about the next moment worth stopping the jump for.
+[<RequireQualifiedAccess>]
+type NextMoment =
+    /// Not found yet; the match goes on being watched meanwhile.
+    | Searching
+    /// So close that a jump would skip nothing.
+    | Near
+    | JumpTo of int<subtick>
+
+/// Plays a copy of the match ahead of the one being shown, on a thread of its own, so the next moment is known before
+/// it is asked for and looking for it never holds the picture. The engine is deterministic, so a copy given the same
+/// commands produces exactly the events the shown match will; a new command makes the copy stale, and it starts again
+/// from the kickoff. It never touches the shown session, so the sporting record is the same with or without it.
+[<Sealed>]
+type KeyMomentScout(systems: SystemSpec list, input: MatchInput, userSide: ClubSide) =
+    let lead =
+        KeyMoments.lookAheadSeconds
+        * SimulationClock.defaultClock.SubTicksPerSecond
+        * 1<subtick>
+
+    /// A shorter jump is not worth the cut.
+    let minimumJump = 120<subtick>
+    /// Twenty minutes: a stretch this quiet is jumped even with nothing in sight.
+    let horizon = 48000<subtick>
+    /// Ten seconds of play between two looks at what was asked.
+    let stride = 400<subtick>
+
+    // Everything mutable here is read and written under `gate`; the copy itself belongs to the thread.
+    let gate = obj ()
+    let mutable thread: Thread option = None
+    let mutable disposed = false
+    let mutable failed = false
+    let mutable filter = HighlightFilter.All
+    let mutable commands: MatchCommand list = []
+    let mutable generation = 0
+    let mutable now = 0<subtick>
+    let mutable reached = -1<subtick>
+    let mutable ended = false
+    /// Events after `now`, in order.
     let ahead = ResizeArray<MatchEvent>()
+    /// Strides, by their last tick, in which the play stops for a break or for good.
+    let breaks = ResizeArray<int<subtick>>()
 
-    let rebuild (live: MatchSession) =
-        ahead.Clear()
-        lastCommandCount <- live.Commands.Length
+    /// Where to land for the next moment after `now`.
+    let nextLanding () =
+        let moment =
+            ahead
+            |> Seq.tryFind (fun event -> event.Tick > now && KeyMoments.isJumpTrigger filter userSide event)
+            |> Option.map (fun event -> event.Tick - lead)
 
-        scout <-
-            match
-                MatchSession.restore
-                    systems
-                    input
-                    { MatchSession.checkpoint live with
-                        Mode = MatchRunMode.Fast }
-            with
-            | Ok session -> Some session
-            | Error _ -> None
+        // The stride says that the break is in it, not where, so the landing is at its start.
+        let pause =
+            breaks
+            |> Seq.tryFind (fun tick -> tick > now)
+            |> Option.map (fun tick -> tick - stride)
 
-    /// The events in (now, now + horizon] of the shown match, assuming no further command.
-    member _.Upcoming(live: MatchSession, horizon: int<subtick>) : MatchEvent[] =
-        let now = live.World.State.Tick
+        match moment, pause with
+        | Some moment, Some pause -> Some(min moment pause)
+        | found, None
+        | None, found -> found
 
-        match scout with
-        | Some copy when
-            now >= lastTick
-            && live.Commands.Length = lastCommandCount
-            && copy.Pending.Length = live.Pending.Length
-            ->
-            ()
-        | _ -> rebuild live
+    let hasWork () =
+        filter <> HighlightFilter.All
+        && not failed
+        && not ended
+        && (reached < now + lead || (reached < now + horizon && (nextLanding ()).IsNone))
 
-        lastTick <- now
+    let startCopy (orders: MatchCommand list) =
+        MatchSession.create systems input MatchRunMode.Fast
+        |> Result.bind (fun copy ->
+            orders
+            |> List.fold (fun state order -> state |> Result.bind (fun () -> MatchSession.receive order copy)) (Ok())
+            |> Result.map (fun () -> copy))
 
-        match scout with
-        | None -> [||]
-        | Some copy ->
-            let target = min MatchSession.maxTicks (now + horizon)
+    let advance (copy: MatchSession) (owner: int) =
+        let before = copy.World.State.Flow
+        let known = copy.Events.Count
 
-            if copy.World.State.Flow <> MatchFlow.MatchEnded && copy.World.State.Tick < target then
-                match MatchSession.advanceTo target copy with
-                | Ok advance -> ahead.AddRange advance.Events
-                | Error _ -> scout <- None
+        let result =
+            MatchSession.advanceSilentlyTo (min MatchSession.maxTicks (copy.World.State.Tick + stride)) copy
 
-            if ahead.Count > 0 then
+        let flow = copy.World.State.Flow
+        let tick = copy.World.State.Tick
+
+        lock gate (fun () ->
+            if owner = generation then
+                match result with
+                | Error _ -> failed <- true
+                | Ok _ ->
+                    for index in known .. copy.Events.Count - 1 do
+                        if copy.Events[index].Tick > now then
+                            ahead.Add copy.Events[index]
+
+                    match before, flow with
+                    | MatchFlow.HalfTime _, MatchFlow.HalfTime _
+                    | MatchFlow.ExtraTimeBreak _, MatchFlow.ExtraTimeBreak _ -> ()
+                    | _, MatchFlow.HalfTime _
+                    | _, MatchFlow.ExtraTimeBreak _
+                    | _, MatchFlow.MatchEnded -> breaks.Add tick
+                    | _ -> ()
+
+                    ended <- flow = MatchFlow.MatchEnded || tick >= MatchSession.maxTicks
+                    reached <- tick
+
+                Monitor.PulseAll gate)
+
+    let run () =
+        let mutable copy: MatchSession option = None
+        let mutable copyOf = -1
+        let mutable alive = true
+
+        while alive do
+            let order =
+                lock gate (fun () ->
+                    while not disposed && not (hasWork ()) do
+                        Monitor.Wait gate |> ignore
+
+                    if disposed then None else Some(generation, commands))
+
+            match order with
+            | None -> alive <- false
+            | Some(owner, orders) ->
+                let refuse () =
+                    lock gate (fun () ->
+                        failed <- true
+                        Monitor.PulseAll gate)
+
+                try
+                    if copyOf <> owner then
+                        copy <- startCopy orders |> Result.toOption
+                        copyOf <- owner
+
+                    match copy with
+                    | Some copy -> advance copy owner
+                    | None -> refuse ()
+                with _ ->
+                    // Without a scout the match is watched from end to end, which is no reason to stop it.
+                    refuse ()
+
+    /// Tells the scout where the shown match is. Called after every stretch of it.
+    member _.Follow(live: MatchSession, highlights: HighlightFilter) =
+        lock gate (fun () ->
+            now <- live.World.State.Tick
+            filter <- highlights
+
+            if not (obj.ReferenceEquals(commands, live.Commands)) then
+                commands <- live.Commands
+                generation <- generation + 1
+                reached <- -1<subtick>
+                ended <- false
+                ahead.Clear()
+                breaks.Clear()
+            else
                 ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
+                breaks.RemoveAll(fun tick -> tick <= now) |> ignore
 
-            if ahead.Count = 0 then [||] else ahead.ToArray()
+            if thread.IsNone && filter <> HighlightFilter.All then
+                let worker =
+                    Thread(run, IsBackground = true, Name = "Key moments", Priority = ThreadPriority.BelowNormal)
 
-    /// Scans ahead on the deterministic scout copy to find the next tick worth landing at for a silent jump-cut:
-    /// `leadTicks` before the next highlight/stop, right at a HalfTime/FullTime boundary, or at the end of
-    /// `maxHorizon` if the stretch is completely quiet. Returns `None` when the next highlight is already within
-    /// `leadTicks + minSkipTicks` so playback stays in 1x 3D Watch.
-    member _.NextJumpTarget
-        (
-            live: MatchSession,
-            filter: HighlightFilter,
-            userSide: ClubSide,
-            leadTicks: int<subtick>,
-            minSkipTicks: int<subtick>,
-            maxHorizon: int<subtick>,
-            ?shouldStop: unit -> bool
-        ) : int<subtick> option =
-        let stopCheck = defaultArg shouldStop (fun () -> false)
-        let now = live.World.State.Tick
+                thread <- Some worker
+                worker.Start()
 
-        match scout with
-        | Some copy when
-            now >= lastTick
-            && live.Commands.Length = lastCommandCount
-            && copy.Pending.Length = live.Pending.Length
-            ->
-            ()
-        | _ -> rebuild live
+            Monitor.PulseAll gate)
 
-        lastTick <- now
+    /// The events the shown match will produce in the next `lookAheadSeconds`, as far as they are known.
+    member _.Upcoming: MatchEvent[] =
+        lock gate (fun () -> ahead |> Seq.takeWhile (fun event -> event.Tick <= now + lead) |> Seq.toArray)
 
-        match scout with
-        | None -> None
-        | Some copy ->
-            if ahead.Count > 0 then
-                ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
+    /// The next tick worth landing at: a few seconds before a highlight or a break.
+    member _.Next: NextMoment =
+        lock gate (fun () ->
+            let landing =
+                match nextLanding () with
+                | Some tick -> Some tick
+                | None when reached >= now + horizon -> Some(reached - lead)
+                | None -> None
 
-            let findHit () =
-                let mutable found = ValueNone
+            match landing with
+            | Some tick when tick - now >= minimumJump -> NextMoment.JumpTo tick
+            | Some _ -> NextMoment.Near
+            | None when failed || ended -> NextMoment.Near
+            | None -> NextMoment.Searching)
 
-                for i = 0 to ahead.Count - 1 do
-                    if found.IsNone then
-                        let ev = ahead[i]
+    /// Waits until everything that can be known from here is known.
+    member _.Settle() =
+        lock gate (fun () ->
+            while hasWork () && not disposed do
+                Monitor.Wait gate |> ignore)
 
-                        if ev.Tick > now && KeyMoments.isJumpTrigger filter userSide ev then
-                            found <- ValueSome ev
-
-                found
-
-            let limit = min MatchSession.maxTicks (now + maxHorizon)
-            let mutable hit = findHit ()
-            let mutable flowStop = ValueNone
-            let initialFlow = live.World.State.Flow
-
-            while hit.IsNone
-                  && flowStop.IsNone
-                  && copy.World.State.Flow <> MatchFlow.MatchEnded
-                  && copy.World.State.Tick < limit
-                  && not (stopCheck ()) do
-                let prevFlow = copy.World.State.Flow
-                let stepTarget = min limit (copy.World.State.Tick + 400<subtick>)
-
-                match MatchSession.advanceTo stepTarget copy with
-                | Ok advance ->
-                    ahead.AddRange advance.Events
-                    hit <- findHit ()
-
-                    if hit.IsNone then
-                        match prevFlow, copy.World.State.Flow with
-                        | MatchFlow.HalfTime _, MatchFlow.HalfTime _
-                        | MatchFlow.ExtraTimeBreak _, MatchFlow.ExtraTimeBreak _ -> ()
-                        | _, MatchFlow.HalfTime _
-                        | _, MatchFlow.ExtraTimeBreak _ when initialFlow <> copy.World.State.Flow ->
-                            flowStop <- ValueSome copy.World.State.Tick
-                        | _, MatchFlow.MatchEnded -> flowStop <- ValueSome copy.World.State.Tick
-                        | _ -> ()
-                | Error _ ->
-                    scout <- None
-                    flowStop <- ValueSome now
-
-            match hit, flowStop with
-            | ValueSome ev, _ ->
-                let landing =
-                    match ev.Data with
-                    | EventData.HalfTime
-                    | EventData.FullTime -> ev.Tick
-                    | _ -> max now (ev.Tick - leadTicks)
-
-                if landing - now >= minSkipTicks then Some landing else None
-            | ValueNone, ValueSome stopTick ->
-                if stopTick - now >= minSkipTicks then
-                    Some stopTick
-                else
-                    None
-            | ValueNone, ValueNone ->
-                let landing = max now (copy.World.State.Tick - leadTicks)
-                if landing - now >= minSkipTicks then Some landing else None
+    interface IDisposable with
+        member _.Dispose() =
+            lock gate (fun () ->
+                disposed <- true
+                Monitor.PulseAll gate)
