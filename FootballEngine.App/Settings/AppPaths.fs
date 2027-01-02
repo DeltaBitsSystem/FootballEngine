@@ -17,6 +17,14 @@ module AppPaths =
     let settingsFile () : string =
         Path.Combine(userData (), "football_engine_settings.json")
 
+    let mutable private demoDirectory: string option = None
+
+    /// The demo career saves like any other and would take the player's first slot, so a run that starts with it keeps
+    /// its files in a temporary folder. Called once, before anything is saved.
+    let keepDemoApart () =
+        demoDirectory <- Some(Directory.CreateTempSubdirectory("football-engine-demo-").FullName)
+
     /// Careers, drafts and diagnostics.
     let gameDirectory () : string =
-        Path.Combine(userData (), "FootballEngine")
+        demoDirectory
+        |> Option.defaultWith (fun () -> Path.Combine(userData (), "FootballEngine"))

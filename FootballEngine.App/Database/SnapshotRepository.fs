@@ -1102,7 +1102,7 @@ module Db =
                                           ClubName = None
                                           ManagerName = None
                                           GameDate = None
-                                          LastWrittenUtc = DateTime.MinValue
+                                          LastWrittenUtc = File.GetLastWriteTimeUtc path
                                           Status = CorruptSlot "Snapshot metadata is missing" }
                                     else
                                         let entry = entry.Value
@@ -1122,7 +1122,7 @@ module Db =
                                       ClubName = None
                                       ManagerName = None
                                       GameDate = None
-                                      LastWrittenUtc = DateTime.MinValue
+                                      LastWrittenUtc = File.GetLastWriteTimeUtc path
                                       Status =
                                         match error with
                                         | UnsupportedSave version -> IncompatibleSlot(CurrentSchema, version)
