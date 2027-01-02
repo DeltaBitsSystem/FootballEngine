@@ -307,7 +307,10 @@ module AppState =
         match fromRoute, toRoute with
         | Route.Match _, Route.Match _ -> state
         | Route.Match _, _ when
-            state.Match.RequestedMatchId.IsSome
+            state.Match.RequestedMatchId
+            |> Option.exists (fun matchId ->
+                // A match already in the record is only a recording: nobody has to finish watching it to go on.
+                not (Map.containsKey matchId state.WorldClock.MatchExecutions))
             && (state.Match.RuntimeId.IsSome || state.Match.PendingResult.IsSome)
             ->
             state

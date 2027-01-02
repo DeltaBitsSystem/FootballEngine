@@ -37,6 +37,19 @@ First versioned public milestone on the road to `1.0.0`.
 * The grass near the ball no longer shows as a darker disc: its blades follow the mowing stripes, are as bright as the turf around and thin out one by one.
 * A goalkeeper who catches the ball holds it against his chest while he gets up, and stays where he went down. The ball and the ring used to wait in the air metres away from him.
 * The pitch stays on screen with the final score after full time, until the result is confirmed. It used to turn black, or freeze on the picture before a skip.
+* The commentary, the chance chart and the goals in the result message show the scoreboard's minute. They used to count half-time and every pause, so a goal in the 91st minute read 109'.
+* Minutes played count the scoreboard's time too. A substitute who came on late was credited with none, and the man he replaced with too many.
+* The highlights no longer freeze the picture after an order from the bench. The next moment is looked for apart from the match, which goes on meanwhile, and an order late in the match used to hold the screen for seconds.
+* The stop for a goal comes with the goal on screen. The highlights could cut to another move one second before it.
+* A goal taken back after a video review is part of the highlights. It used to leave the scoreboard unseen.
+* Leaving a recording half way closes it. The career used to wait until the whole recording had been watched.
+* In a small window the date in the header is always whole, and the cards over the pitch no longer hide behind the match controls.
+* The broadcast camera no longer ends up over the main stand's roof in a narrow window when play, or a celebration, reaches the near touchline.
+* A drop-down near the bottom of the window opens upwards, stays inside the window, scrolls when it is long, and closes with Escape or a click elsewhere.
+* A fast turn of the mouse wheel scrolls as far as it should in every list.
+* A match that is still being prepared says so instead of showing an empty pitch.
+* A save from an incompatible version shows its date in the list.
+* The demo career keeps its files apart and never uses the player's save slots.
 * The theme cards in the settings no longer run under the next column in a small window.
 
 [Unreleased]: https://github.com/DeltaBitsSystem/FootballEngine/compare/v0.1.0...HEAD

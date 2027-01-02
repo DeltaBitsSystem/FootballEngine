@@ -822,6 +822,7 @@ type TranslationKey =
     | MatchYourTeam
     | MatchCouldNotStart
     | MatchPreparingTitle
+    | MatchFirstLoadDetail
     | MatchConnectingDetail
     | MatchRejectStale
     | MatchRejectState
@@ -2518,6 +2519,9 @@ module Localization =
           "{passes} passes · {shots} shots · {duels} duels won"
           TranslationKey.MatchYourTeam, "Tu equipo", "Your team"
           TranslationKey.MatchCouldNotStart, "El partido no pudo empezar", "The match could not start"
+          TranslationKey.MatchFirstLoadDetail,
+          "Armando el estadio. La primera vez tarda unos segundos más.",
+          "Setting up the stadium. The first time takes a few seconds longer."
           TranslationKey.MatchPreparingTitle, "Preparando el partido", "Preparing the match"
           TranslationKey.MatchConnectingDetail,
           "Conectando con el partido programado...",

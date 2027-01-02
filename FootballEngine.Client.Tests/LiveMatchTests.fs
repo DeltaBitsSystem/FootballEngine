@@ -304,6 +304,17 @@ let tests =
               | CareerFlow.AdvanceDay _ -> ()
               | other -> failtestf "expected next day after confirmation, got %A" other
 
+              let watching, _ =
+                  AppState.update (LiveMsg(LiveMsg.OpenReplay(id, 0<subtick>))) committed
+
+              Expect.isSome watching.Match.RuntimeId "the recording is open"
+              let left, _ = AppState.update (Navigate Route.Home) watching
+              Expect.isNone left.Match.RuntimeId "leaving a recording closes it"
+
+              match CareerFlow.continuation left with
+              | CareerFlow.AdvanceDay _ -> ()
+              | other -> failtestf "a recording left half way must not hold the career, got %A" other
+
           testCase "suggested lineup never selects suspended players"
           <| fun _ ->
               let gs = careerWithSeed 0xC02UL
@@ -1644,6 +1655,196 @@ let tests =
                   Expect.equal reset.Chances appended.Chances "a reset rebuilds the same chances, none twice"
                   Expect.equal reset.Goals.Length 1 "the goal is kept once"
                   Expect.equal reset.Goals.Head.Scorer (Some homeShooter) "with its scorer")
+
+          testCase
+              "a match seen by its goals shows each one, stops on it and at half time, and takes an order on the way"
+          <| fun _ ->
+              withRuntime (fun host runtime session _ _ ->
+                  let stream = host.PresentationStream runtime |> Option.get
+                  let clock = Stopwatch.StartNew()
+                  let shown = System.Collections.Generic.HashSet<int>()
+                  let goals = ResizeArray<int<subtick>>()
+                  let goalStops = ResizeArray<int>()
+                  let mutable halfTimes = 0
+                  let mutable revision = 0UL
+                  let mutable frontier = 0<subtick>
+                  let mutable lastCommand = 0UL
+                  let mutable ordered = false
+                  let mutable finished = false
+
+                  let send payload =
+                      lastCommand <- lastCommand + 1UL
+
+                      host.Submit(
+                          runtime,
+                          { CommandId = MatchCommandId lastCommand
+                            SessionId = session
+                            ExpectedRevision = revision
+                            IssuedAt = frontier
+                            Payload = payload }
+                      )
+
+                  let see () =
+                      match stream.Sample(Stopwatch.GetTimestamp()) with
+                      | Some(Hold pose)
+                      | Some(Between(pose, _, _)) ->
+                          shown.Add(int pose.Tick) |> ignore
+                          int pose.Tick
+                      | None -> -1
+
+                  send (SetHighlightFilter HighlightFilter.GoalsOnly)
+                  send (SetLiveSpeed VeryFast)
+
+                  while not finished && clock.Elapsed < TimeSpan.FromMinutes 3.0 do
+                      match host.TryTake runtime with
+                      | Some(MatchRuntimePublication.CommandApplied(_, value, _)) -> revision <- value
+                      | Some(MatchRuntimePublication.CommandRejected(_, reason)) -> failtestf "rejected: %A" reason
+                      | Some(MatchRuntimePublication.Semantic view) ->
+                          frontier <- view.Frontier
+                          revision <- view.Revision
+
+                          for event in view.Events do
+                              match event.Data with
+                              | EventData.Goal _ -> goals.Add event.Tick
+                              | _ -> ()
+                      | Some(MatchRuntimePublication.StatusChanged(KeyMomentStop reason)) ->
+                          match reason with
+                          | GoalScored _ -> goalStops.Add(see ())
+                          | other -> failtestf "only goals stop this match: %A" other
+
+                          send ResumeMatch
+                      | Some(MatchRuntimePublication.StatusChanged HalfTime) ->
+                          halfTimes <- halfTimes + 1
+
+                          if not ordered then
+                              ordered <- true
+                              send (SetTacticalDial(Instruction.Mentality, 4))
+
+                          send ResumeMatch
+                      | Some(MatchRuntimePublication.Finished _) -> finished <- true
+                      | Some(MatchRuntimePublication.Failed message) -> failtest message
+                      | Some _ -> ()
+                      | None ->
+                          see () |> ignore
+                          Thread.Sleep 2
+
+                  Expect.isTrue finished "the match ended"
+                  Expect.equal halfTimes 1 "half time stops the match once"
+                  Expect.isNonEmpty goals "the match has goals"
+                  Expect.equal goalStops.Count goals.Count "one stop for each goal"
+
+                  for goal, stop in Seq.zip goals goalStops do
+                      Expect.isTrue
+                          (shown |> Seq.exists (fun tick -> tick > int goal - 160 && tick < int goal - 40))
+                          "the move before the goal is on screen"
+
+                      Expect.isTrue
+                          (stop >= int goal && stop <= int goal + 240)
+                          $"the stop for the goal at {int goal} comes with the goal on screen, not at {stop}")
+
+          testCase "the manager changes a player by clicking who leaves and who comes on"
+          <| fun _ ->
+              withRuntime (fun host runtime session fixture gs ->
+                  let semantic =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.Semantic value -> Some value
+                          | _ -> None)
+
+                  let live =
+                      { LiveMatchState.create session fixture 0UL LiveSession with
+                          Squads = semantic.Squads
+                          Fixture =
+                              { fixture with
+                                  PlayerNames = fixture.PlayerNames |> Map.map (fun id _ -> string id) } }
+
+                  let initial, _ = AppState.initWithGlobal GlobalSettings.defaults None ()
+
+                  let mutable state =
+                      { initial with
+                          Mode = InGame(gs, AppTypes.managerEmployment gs)
+                          Navigation =
+                              { Current = Route.Match(fixture.MatchId, MatchPhase.Live)
+                                Back = []
+                                Forward = [] }
+                          Match =
+                              { MatchSlice.clearState with
+                                  Live = Some live } }
+
+                  let dispatch message =
+                      state <- AppState.update message state |> fst
+
+                  let squad =
+                      if fixture.Home.ClubId = fixture.UserClubId then
+                          live.Squads.Home
+                      else
+                          live.Squads.Away
+
+                  let nameOf status =
+                      squad.Players
+                      |> Array.filter (fun player -> player.Status = status)
+                      |> Array.head
+                      |> fun player -> player.Id, string player.Id
+
+                  let click text =
+                      PageClicks.click { Width = 1600f; Height = 1000f } (AppViews.mainView state dispatch) text
+
+                  dispatch (LiveMsg(LiveMsg.SelectManagerWorkspace(Some MatchDayWorkspace.Substitutions)))
+                  let outgoing, outgoingName = nameOf OnPitch
+                  click outgoingName
+                  Expect.equal state.Match.Live.Value.Ui.SubstitutionOutgoing (Some outgoing) "who leaves is chosen"
+                  let incoming, incomingName = nameOf OnBench
+                  click incomingName
+
+                  Expect.exists
+                      (state.Match.Live.Value.PendingCommands |> Map.toSeq |> Seq.map snd)
+                      (fun pending ->
+                          pending.Command.Payload = ConfirmSubstitution
+                              { Outgoing = outgoing
+                                Incoming = incoming })
+                      "the change is sent")
+
+          testCase "an old event keeps its scoreboard minute after the event window moves on"
+          <| fun _ ->
+              withRuntime (fun _ _ session fixture _ ->
+                  let initial = LiveMatchState.create session fixture 0UL LiveSession
+
+                  let update revision events : LiveSemanticUpdate =
+                      { Revision = revision
+                        Clock = initial.Clock
+                        Score = (1, 0)
+                        Metrics = initial.Metrics
+                        Squads = initial.Squads
+                        Events = events }
+
+                  let minute = int SimulationClock.minuteSubticks * 1<subtick>
+
+                  let at tick data : MatchEvent = { Tick = tick; Data = data }
+
+                  let story =
+                      [ at 0<subtick> (EventData.PlayClockChanged(true, 0<subtick>))
+                        at (47 * minute) (EventData.PlayClockChanged(false, 47 * minute))
+                        at (47 * minute) EventData.HalfTime
+                        at (62 * minute) (EventData.PlayClockChanged(true, 47 * minute))
+                        at (75 * minute) (EventData.Goal(ClubSide.Home, Some(PlayerId 1), None, 0.2)) ]
+
+                  let later =
+                      [ for i in 1..300 -> at (76 * minute + i * 1<subtick>) (EventData.Offside(PlayerId 2)) ]
+
+                  let step msg state =
+                      LiveMatchUpdate.update msg (Some state) |> fst |> Option.get
+
+                  let appended =
+                      initial
+                      |> step (SemanticReceived(update 1UL story))
+                      |> step (SemanticReceived(update 2UL later))
+
+                  let reset = appended |> step (SemanticReset(update 3UL (story @ later)))
+
+                  for state in [ appended; reset ] do
+                      Expect.equal
+                          (MatchReport.minuteLabel state.EventClock state.Goals.Head.Tick)
+                          "61'"
+                          "the half-time break is not played time")
 
           testCase "a long skip publishes the whole story so far, not only the last seconds"
           <| fun _ ->

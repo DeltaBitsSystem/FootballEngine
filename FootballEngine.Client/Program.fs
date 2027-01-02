@@ -55,34 +55,19 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
             Some(FootballEngine.Client.Match3D.StadiumScene.binding runtimeId live)
         | None -> None
 
-    let insets: FootballEngine.Client.Match3D.MatchHudInsets =
-        if state.Match.CleanView then
-            FootballEngine.Client.Match3D.MatchHudInsets.zero
-        else
-            match state.Match.Live with
-            | Some live ->
-                let right =
-                    match live.Ui.IntelligenceWorkspace, live.Ui.ManagerWorkspace with
-                    | FootballEngine.LiveMatch.IntelligenceWorkspace.Events, _ -> 380f
-                    | _, Some _ -> 360f
-                    | _, None -> 0f
-
-                let bottom =
-                    58f
-                    + (if live.Source = FootballEngine.LiveMatch.RecordedReplay then
-                           44f
-                       else
-                           0f)
-
-                { Right = right; Bottom = bottom }
-            | None -> FootballEngine.Client.Match3D.MatchHudInsets.zero
-
     scene.Bind binding
     scene.SetCamera state.Match.Camera
     scene.SetReadPlay state.Match.ReadPlay
     scene.SetShowFps state.Match.ShowFps
     scene.SetShowPitchControl state.Match.ShowPitchControl
-    scene.SetHudInsets insets
+
+    scene.SetCovered(
+        if state.Match.CleanView || state.Match.Live.IsNone then
+            FootballEngine.Client.Match3D.MatchHudInsets.zero
+        else
+            PitchArea.covered ()
+    )
+
     scene.SetVolume(state.Settings.Sound.Volume, state.Settings.Sound.Crowd)
 
 /// The pages follow the monitor; only a match on screen draws as fast as the player asked for.
@@ -173,6 +158,9 @@ let main args =
         || shotsContext.IsSome
         || Array.contains "--smoke-live" args
         || Array.contains "--fenix-snapshots" args
+
+    if wantsDemo then
+        AppPaths.keepDemoApart ()
 
     let initialModel =
         match wantsDemo, resolved with

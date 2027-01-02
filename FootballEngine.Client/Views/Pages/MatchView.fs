@@ -18,6 +18,31 @@ open FootballEngine.Client.Match3D
 open FootballEngine.Views.Ui
 open Fenix.Icons
 
+/// The part of the window where the pitch shows, measured where the page lays it out: the controls take one row or two
+/// depending on the window, the language and the scale of the interface, and the scoreboard's cards must stay clear.
+module PitchArea =
+    let mutable private pitch: Rect = Unchecked.defaultof<Rect>
+    let mutable private page: Rect = Unchecked.defaultof<Rect>
+
+    let private probe keep : Element =
+        Drawing.create [ widthFill; height 1f ] (fun context -> keep context.Bounds)
+
+    /// Goes last in the area left free for the pitch.
+    let pitchEnd () = probe (fun bounds -> pitch <- bounds)
+    /// Goes last in the page.
+    let pageEnd () = probe (fun bounds -> page <- bounds)
+
+    /// The shares of the window to the right of the pitch and below it.
+    let covered () : FootballEngine.Client.Match3D.MatchHudInsets =
+        let width = page.X + page.Width
+        let height = page.Y + page.Height
+
+        if width <= 0f || height <= 0f || pitch.Width <= 0f then
+            FootballEngine.Client.Match3D.MatchHudInsets.zero
+        else
+            { Right = System.Math.Clamp(1f - (pitch.X + pitch.Width) / width, 0f, 1f)
+              Bottom = System.Math.Clamp(1f - (pitch.Y + pitch.Height) / height, 0f, 1f) }
+
 /// The cumulative xG of both sides over the match, drawn as steps, with each goal marked on its side's line.
 type ChanceChart =
     {
@@ -565,7 +590,10 @@ module MatchView =
     /// best for the last half hour).
     let private chanceFlow (live: LiveMatchState) : Element =
         let ticksPerMinute = float (60 * SimulationClock.defaultClock.SubTicksPerSecond)
-        let minuteOf (tick: int<subtick>) = float tick / ticksPerMinute
+
+        let minuteOf (tick: int<subtick>) =
+            float (MatchReport.playClock live.EventClock tick) / ticksPerMinute
+
         let now = minuteOf live.Clock.Elapsed
         let span = max 90.0 now
 
@@ -605,7 +633,8 @@ module MatchView =
                     |> Option.bind (fun id -> live.Fixture.PlayerNames |> Map.tryFind id)
                     |> Option.defaultValue ""
 
-                minute, valueAt points minute, color, $"{int minute + 1}' {scorer}")
+                let label = MatchReport.minuteLabel live.EventClock scored.Tick
+                minute, valueAt points minute, color, $"{label} {scorer}")
 
         let chart =
             { Now = now
@@ -667,7 +696,7 @@ module MatchView =
                             else
                                 [ enabled false ])
                          [ label (Palette.bodyBold 13f Palette.textMain) (tr keys.Name) []
-                           label (Palette.body 11f Palette.textDim) (tr keys.Summary) [ textWrap true ] ])))
+                           label (Palette.body 11f Palette.textSub) (tr keys.Summary) [ textWrap true ] ])))
 
     let private commentaryFeed (live: LiveMatchState) : Element =
         let entries =
@@ -690,8 +719,8 @@ module MatchView =
                              [ widthFill; gap 8f ]
                              [ label
                                    (Palette.bodyBold 12f (if critical then Palette.accent else Palette.textMuted))
-                                   $"{int (SimulationClock.toMatchMinute entry.Tick) + 1}'"
-                                   [ width 34f ]
+                                   (MatchReport.minuteLabel live.EventClock entry.Tick)
+                                   [ width 40f ]
                                label
                                    (if critical then
                                         Palette.bodyBold 13f Palette.textMain
@@ -945,12 +974,13 @@ module MatchView =
                       cornerRadius 6f
                       background (fill (Palette.warning.WithOpacity 0.13f))
                       border (stroke (Palette.warning.WithOpacity 0.5f)) ]
-                    [ hint (
-                          Localization.resolve
+                    [ label
+                          (Palette.body 12f Palette.textMain)
+                          (Localization.resolve
                               TranslationKey.MatchSubWaiting
                               [ "incoming", playerName live change.Incoming
-                                "outgoing", playerName live change.Outgoing ]
-                      ) ])
+                                "outgoing", playerName live change.Outgoing ])
+                          [ textWrap true; widthFill ] ])
 
         let picker =
             if not (canManage live) then
@@ -1876,10 +1906,26 @@ module MatchView =
                 [ widthFill; heightFill ]
                 [ hstack
                       [ widthFill; heightFill; flex 1f ]
-                      [ vstack
-                            [ flex 1f; heightFill; justify Justify.End; padding 16f; gap 10f ]
-                            [ hstack [ widthFill; justify Justify.Center ] [ keyMomentBanner live dispatch ]
-                              commandToast live ]
+                      [ if live.Status = Preparing then
+                            // The first match compiles the stadium's shaders, which takes several seconds of black.
+                            vstack
+                                [ flex 1f; heightFill; gap 12f; align Align.Center; justify Justify.Center ]
+                                [ label
+                                      (Palette.display 28f Palette.textMain)
+                                      (tr TranslationKey.MatchPreparingTitle)
+                                      []
+                                  label
+                                      (Palette.body 13f Palette.textMuted)
+                                      (tr TranslationKey.MatchFirstLoadDetail)
+                                      [ textWrap true; width 520f; textAlign TextAlign.Center ] ]
+                        else
+                            vstack
+                                [ flex 1f; heightFill ]
+                                [ vstack
+                                      [ widthFill; flex 1f; justify Justify.End; padding 16f; gap 10f ]
+                                      [ hstack [ widthFill; justify Justify.Center ] [ keyMomentBanner live dispatch ]
+                                        commandToast live ]
+                                  PitchArea.pitchEnd () ]
                         match side with
                         | Some panel -> panel
                         | None -> vstack [] [] ]
@@ -1896,7 +1942,8 @@ module MatchView =
                       state.Match.ShowPitchControl
                       state.Match.ShowFps
                       state.Settings.MatchView.HighlightFilter
-                      dispatch ]
+                      dispatch
+                  PitchArea.pageEnd () ]
 
     let private noMatch (error: string option) : Element =
         vstack

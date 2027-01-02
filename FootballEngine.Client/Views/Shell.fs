@@ -273,8 +273,10 @@ module Shell =
 
         let commandBar =
             hstack
-                [ width 300f
-                  shrink 0f
+                // It gives way in a narrow window, so the date beside it is always whole.
+                [ flex 1f
+                  minWidth 90f
+                  maxWidth 300f
                   height 36f
                   paddingHorizontal 12f
                   gap 8f
@@ -316,9 +318,11 @@ module Shell =
               align Align.Center
               background (fill Palette.bgMain) ]
             [ vstack
-                  [ gap 0f; flex 1f ]
+                  [ gap 0f; shrink 0f ]
                   [ Label.title dayText [ fontSize 24f; foreground Palette.textMain; textMaxLines 1 ]
                     label (Palette.body 11.5f Palette.textMuted) seasonText [ textMaxLines 1 ] ]
+              // Keeps the search and the tools to the right once the search has its full width.
+              hstack [ flex 0.1f ] []
               commandBar
               hstack
                   [ gap 4f; shrink 0f; align Align.Center ]

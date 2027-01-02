@@ -1080,7 +1080,12 @@ module ShotsRunner =
 
                                 // A wheel turn over the page centre, as a reader would scroll, to review below the fold.
                                 if opts.ScrollY > 0 && not isLive then
-                                    automation.Scroll(width / 2f, height / 2f, -(float32 opts.ScrollY))
+                                    automation.Scroll(
+                                        width / 2f,
+                                        height / 2f,
+                                        -(float32 opts.ScrollY) / Fenix.Controls.ScrollContainer.wheelStep
+                                    )
+
                                     let! _ = automation.NextFrame()
                                     do! Task.Delay 300
 

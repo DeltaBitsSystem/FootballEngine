@@ -101,7 +101,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
     let mutable readPlay = false
     let mutable showFps = true
     let mutable showPitchControl = false
-    let mutable hudInsets = MatchHudInsets.zero
+    let mutable covered = MatchHudInsets.zero
     let cache = PitchProjectionCache()
     let mutable evaluator: MotionPaletteEvaluator option = None
 
@@ -250,7 +250,11 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                 active.SetCamera camera
                 active.SetShowFps showFps
                 active.SetShowPitchControl showPitchControl
-                active.SetHudInsets hudInsets
+
+                active.SetHudInsets
+                    { Right = covered.Right * float32 frame.Width
+                      Bottom = covered.Bottom * float32 frame.Height }
+
                 active.SetStadium(PitchStadium.ofFixture state.Binding.Fixture)
                 active.SetSky(MatchSky.shown state.Binding.Fixture.Environment)
 
@@ -356,7 +360,8 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
     member _.SetReadPlay(enabled: bool) = readPlay <- enabled
     member _.SetShowFps(enabled: bool) = showFps <- enabled
     member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
-    member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
+    /// What the page covers of the picture on the right and at the bottom, as shares of its size.
+    member _.SetCovered(shares: MatchHudInsets) = covered <- shares
 
     member _.SetVolume(volume: float, crowd: float) =
         sound |> Option.iter _.SetVolume(volume, crowd)

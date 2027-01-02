@@ -10,6 +10,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="PageClicks.fs" />
     <Compile Include="RoutingTests.fs" />
     <Compile Include="NewsPageTests.fs" />
     <Compile Include="ProjectTextTests.fs" />

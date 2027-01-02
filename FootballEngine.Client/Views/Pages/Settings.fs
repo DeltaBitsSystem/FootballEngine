@@ -193,7 +193,7 @@ module SettingsView =
                                 cornerRadius 4f
                                 background (fill Palette.bgElevated) ]
                               [ label (Palette.bodyBold 9.5f Palette.textMuted) polarityLabel [] ] ]
-                    label (Palette.body 11f Palette.textMuted) subtitle [ textMaxLines 1 ] ] ]
+                    label (Palette.body 11f Palette.textSub) subtitle [ textMaxLines 1 ] ] ]
 
     let private segmented (idPrefix: string) (items: (string * 'a) list) (selected: 'a) (onPick: 'a -> unit) : Element =
         hstack
