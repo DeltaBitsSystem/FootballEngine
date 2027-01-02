@@ -118,7 +118,13 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers xvfb
 
       - name: Publish and smoke test
-        run: xvfb-run -a dotnet fsi scripts/dev.fsx package linux-x64
+        run: |
+          set -o pipefail
+          if ! xvfb-run -a dotnet fsi scripts/dev.fsx package linux-x64 2>&1 | tee package.log; then
+            # The end of the output as an annotation, which the page of the run shows without opening the log.
+            echo "::error title=Linux package::$(tail -n 60 package.log | cut -c1-300 | sed 's/%/%25/g; s/\r$//; s/$/%0A/' | tr -d '\n')"
+            exit 1
+          fi
 
   determinism-hash:
     name: Determinism hash (${{ matrix.os }})
@@ -135,7 +141,16 @@ jobs:
         with:
           submodules: true
 
+      # On the Windows ARM64 runner the .NET installer itself sometimes crashes, before any of our code runs.
       - name: Setup .NET
+        id: dotnet
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup .NET, second attempt
+        if: steps.dotnet.outcome == 'failure'
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
