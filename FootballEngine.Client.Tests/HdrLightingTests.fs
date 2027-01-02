@@ -392,6 +392,67 @@ let tests =
                           Expect.isTrue (Single.IsFinite clip.W && clip.W > 0.0f) "finite forward projection"
                           Expect.isLessThan (abs (clip.X / clip.W)) 0.001f "target stays on optical axis"
                           Expect.isLessThan (abs (clip.Y / clip.W)) 0.001f "target stays on optical axis")
+          testCase "the near roof stays out of every shape of picture"
+          <| fun _ ->
+              let hidden = ResizeArray()
+
+              for seed in 1..12 do
+                  for seats in [ 5000; 12000; 25000; 45000; 200000 ] do
+                      let layout =
+                          StadiumLayout.generate (FootballEngine.Domain.Stadium.forCapacity seed seats)
+
+                      let main = layout.Stands |> List.find _.Main
+
+                      if main.Roofed then
+                          let front = StadiumLayout.roofFront main
+                          let line = abs (snd main.Start)
+                          let obstacles = StadiumLayout.sightObstacles layout
+
+                          for aspect in [ 1.0f; 1.25f; 1.5f; 1.78f; 2.4f ] do
+                              for z in [ -34.0f; 0.0f; 15.0f; 25.0f; 34.0f ] do
+                                  let frame =
+                                      ViewerCamera.frame
+                                          ViewerCamera.Broadcast
+                                          aspect
+                                          obstacles
+                                          (Vector3(-45.0f, 0.5f, z))
+
+                                  let mutable inverse = Matrix4x4.Identity
+
+                                  Matrix4x4.Invert(ViewerCamera.viewProjection aspect frame, &inverse) |> ignore
+
+                                  let lens = float frame.Position.Z - line
+                                  let mutable covered = 0
+
+                                  for column in -4 .. 4 do
+                                      for row in -4 .. 4 do
+                                          let ahead =
+                                              Vector4.Transform(
+                                                  Vector4(float32 column / 4.0f, float32 row / 4.0f, 0.5f, 1.0f),
+                                                  inverse
+                                              )
+
+                                          let ray = Vector3(ahead.X, ahead.Y, ahead.Z) / ahead.W - frame.Position
+                                          let slope = float (ray.Y / -ray.Z)
+
+                                          let crosses =
+                                              if ray.Z >= 0.0f then
+                                                  lens > front
+                                              else
+                                                  seq { front .. 0.5 .. lens }
+                                                  |> Seq.exists (fun offset ->
+                                                      let height = float frame.Position.Y + slope * (lens - offset)
+                                                      let roof = StadiumLayout.roofHeight main offset
+                                                      let over = StadiumLayout.roofHeight main lens
+                                                      (height > roof) <> (float frame.Position.Y > over))
+
+                                          if crosses then
+                                              covered <- covered + 1
+
+                                  if covered > 0 then
+                                      hidden.Add(seed, seats, aspect, z, covered, frame.Position)
+
+              Expect.isEmpty hidden $"the roof covers part of {hidden.Count} pictures of 81 points"
           testCase "the main stand's roof never covers the picture, and the lens glides over it" (fun _ ->
               let aspect = 16.0f / 9.0f
 

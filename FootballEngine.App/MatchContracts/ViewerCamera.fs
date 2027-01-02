@@ -45,13 +45,12 @@ module ViewerCamera =
     /// every obstacle. The least change is continuous in the target, so the lens glides instead of jumping.
     let private pastRoof
         aspect
+        (half: float32)
         (obstacles: SightObstacle list)
         (targetZ: float32)
         (distance: float32)
         (pitch: float32)
         =
-        let half = MathF.Tan(radians (broadcastLens / 2.0f))
-
         let clears (degrees: float32) (obstacle: SightObstacle) =
             let sine, cosine = MathF.Sin(radians degrees), MathF.Cos(radians degrees)
             let turn = radians broadcastYaw
@@ -97,20 +96,25 @@ module ViewerCamera =
         let position, target, fov =
             match mode with
             | Broadcast ->
-                let distance = 48.0f * max 1.0f (1.5f / aspect)
+                let distance = 48.0f
+                // A narrow picture takes a wider lens: stepping back instead would put the camera behind the main
+                // stand's roof.
+                let half = MathF.Tan(radians (broadcastLens / 2.0f)) * max 1.0f (1.5f / aspect)
                 // Rising rather than retreating keeps the camera out of the near-side stands.
                 let edge = Math.Clamp((focus.Z - 16.0f) / 14.0f, 0.0f, 1.0f)
                 let target = Vector3(focus.X, focus.Y, Math.Clamp(focus.Z - 2.5f, -14.0f, 22.0f))
 
                 let pitch =
-                    radians (pastRoof aspect obstacles target.Z distance (farPitch + edge * (nearPitch - farPitch)))
+                    radians (
+                        pastRoof aspect half obstacles target.Z distance (farPitch + edge * (nearPitch - farPitch))
+                    )
 
                 let yaw = radians broadcastYaw
 
                 let forward =
                     Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch))
 
-                target - forward * distance, target, radians broadcastLens
+                target - forward * distance, target, 2.0f * MathF.Atan half
             | Tactical ->
                 // A fixed full-pitch overview preserves team shape instead of chasing the carrier.
                 let distance = 78.0f * max 1.0f (1.55f / aspect)
